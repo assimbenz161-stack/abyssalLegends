@@ -239,17 +239,6 @@ export const TargetImpactPreviewModal: React.FC<TargetImpactPreviewModalProps> =
             }}
           />
 
-          {/* Glowing arcane rune circle on the cavern stone floor */}
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 260 120"
-            className="pointer-events-none absolute bottom-4 right-[10%] w-[260px] h-[120px] opacity-65"
-          >
-            <ellipse cx="130" cy="60" rx="112" ry="44" fill="none" stroke="#f59e0b" strokeWidth="1.5" opacity="0.55" />
-            <ellipse cx="130" cy="60" rx="88" ry="33" fill="none" stroke="#fb923c" strokeWidth="1.1" strokeDasharray="8 6" opacity="0.7" />
-            <ellipse cx="130" cy="60" rx="56" ry="20" fill="none" stroke="#fde047" strokeWidth="1" opacity="0.5" />
-          </svg>
-
           {/* Bottom-Left Attacker Card + Scroll Wheel Indicator */}
           <div
             ref={attackerRef}

@@ -46,7 +46,7 @@ export function savePersistedAppScreen(screen: string): void {
 
 export interface PersistedLibrariesTabs {
   mainCategory: 'art-forge' | 'general';
-  generalSubTab: 'tutorial' | 'all' | 'arena-art' | 'deleted';
+  generalSubTab: 'tutorial' | 'all' | 'arena-art' | 'deleted' | 'story-codex';
   artForgeSubTab: 'abilities-animations' | 'card-forge' | 'movie' | 'combat-rules';
 }
 
@@ -67,7 +67,8 @@ export function loadPersistedLibrariesTabs(): PersistedLibrariesTabs {
       generalSubTab:
         parsed.generalSubTab === 'tutorial' ||
         parsed.generalSubTab === 'arena-art' ||
-        parsed.generalSubTab === 'deleted'
+        parsed.generalSubTab === 'deleted' ||
+        parsed.generalSubTab === 'story-codex'
           ? parsed.generalSubTab
           : 'all',
       artForgeSubTab:

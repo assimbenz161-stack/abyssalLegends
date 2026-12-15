@@ -23,14 +23,6 @@ import {
 import { attackArtSpec } from '../game/attackVisuals';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import { soundEngine } from '../audio/soundEngine';
-import {
-  AbilityTriggerVfxOverlay,
-  EffectImpactVfxOverlay,
-  ScrollWheelInteractionVfxOverlay,
-  TouchedByEffectVfxOverlay,
-  useBattlefieldVfxConfig,
-} from './BattlefieldVfxShowcaseEffects';
-import { preloadExtractYVfxTextures } from '../game/battlefieldVfxExtractY';
 
 interface EffectPreviewModalProps {
   card: CardData;
@@ -88,7 +80,6 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
 }) => {
   const [animTriggerToken, setAnimTriggerToken] = useState(0);
   const [arenaShake, setArenaShake] = useState(false);
-  const vfxConfig = useBattlefieldVfxConfig();
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const slotRef = useRef<HTMLDivElement | null>(null);
@@ -110,10 +101,6 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
     );
     return initial >= 0 ? initial : 0;
   });
-
-  useEffect(() => {
-    preloadExtractYVfxTextures();
-  }, []);
 
   useEffect(() => {
     if (activeSlotIndex !== undefined && activeSlotIndex >= 0 && activeSlotIndex < 5) {
@@ -385,52 +372,6 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
                   boxShadow: `0 0 18px ${stageGlowColor}66`,
                 }}
               >
-                {vfxConfig['scroll-wheel-interaction'].enabled && (
-                  <ScrollWheelInteractionVfxOverlay
-                    key={`wheel-vfx-${animTriggerToken}-${resolvedWheelIndex}`}
-                    primaryColor={vfxConfig['scroll-wheel-interaction'].primaryColor}
-                    secondaryColor={vfxConfig['scroll-wheel-interaction'].secondaryColor}
-                    intensity={vfxConfig['scroll-wheel-interaction'].intensity}
-                    speed={vfxConfig['scroll-wheel-interaction'].speed}
-                    selectedIndex={resolvedWheelIndex}
-                  />
-                )}
-
-                {!hideAura && isProtective && vfxConfig['touched-by-effect'].enabled && (
-                  <TouchedByEffectVfxOverlay
-                    key={`touched-vfx-${animTriggerToken}-${resolvedEffectId}`}
-                    primaryColor={effectMeta.color}
-                    secondaryColor={effectMeta.secondary}
-                    intensity={vfxConfig['touched-by-effect'].intensity}
-                    speed={vfxConfig['touched-by-effect'].speed}
-                    mode="oneshot"
-                  />
-                )}
-
-                {vfxConfig['ability-trigger-effect'].enabled && (
-                  <AbilityTriggerVfxOverlay
-                    key={`ability-${animTriggerToken}-${resolvedEffectId}`}
-                    primaryColor={effectMeta.color}
-                    secondaryColor={effectMeta.secondary}
-                    intensity={Math.min(115, vfxConfig['ability-trigger-effect'].intensity)}
-                    speed={vfxConfig['ability-trigger-effect'].speed}
-                    bannerTitle={bannerText}
-                    showBanner
-                    mode="oneshot"
-                  />
-                )}
-
-                {!hideAura && isOffensive && vfxConfig['effect-impact'].enabled && (
-                  <EffectImpactVfxOverlay
-                    key={`impact-${animTriggerToken}-${resolvedEffectId}`}
-                    primaryColor={effectMeta.color}
-                    secondaryColor={effectMeta.secondary}
-                    intensity={vfxConfig['effect-impact'].intensity}
-                    speed={vfxConfig['effect-impact'].speed}
-                    mode="oneshot"
-                  />
-                )}
-
                 <BattleCardTile
                   card={card}
                   cachedArtMap={cachedArtMap}

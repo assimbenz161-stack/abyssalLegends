@@ -68,9 +68,9 @@ import {
 import { SEED_CARDS } from '../data/seedCards';
 
 test('Terrabane attack WebP loop, RGBA strip, and 6-frame sheet assets exist in public assets', () => {
-  assert.equal(TERRABANE_ATTACK_GIF_URL, '/assets/aistudio/terrabane_hammer_strike_clean.webp');
-  assert.equal(TERRABANE_ATTACK_RGBA_SHEET_URL, '/assets/aistudio/terrabane_hammer_strike_rgba_sheet.webp');
-  assert.equal(TERRABANE_ATTACK_SHEET_URL, '/assets/aistudio/image_158a0444.png');
+  assert.equal(TERRABANE_ATTACK_GIF_URL, '/assets/aistudio/terrabane_field_attack_clean.webp');
+  assert.equal(TERRABANE_ATTACK_RGBA_SHEET_URL, '/assets/aistudio/terrabane_field_attack_rgba_sheet.webp');
+  assert.equal(TERRABANE_ATTACK_SHEET_URL, '/assets/aistudio/terrabane_field_attack_sheet.jpg');
 
   const gifPath = path.join(process.cwd(), 'public', TERRABANE_ATTACK_GIF_URL);
   const rgbaSheetPath = path.join(process.cwd(), 'public', TERRABANE_ATTACK_RGBA_SHEET_URL);
@@ -81,9 +81,9 @@ test('Terrabane attack WebP loop, RGBA strip, and 6-frame sheet assets exist in 
 });
 
 test('Malakor v1 attack WebP loop, RGBA strip, sheet assets, and all 3 Movie examples exist in public assets', () => {
-  assert.equal(MALAKOR_ATTACK_GIF_URL, '/assets/aistudio/malakor_twin_maul_clean.webp');
-  assert.equal(MALAKOR_ATTACK_RGBA_SHEET_URL, '/assets/aistudio/malakor_twin_maul_rgba_sheet.webp');
-  assert.equal(MALAKOR_ATTACK_SHEET_URL, '/assets/aistudio/malakor_twin_maul_sheet.jpg');
+  assert.equal(MALAKOR_ATTACK_GIF_URL, '/assets/aistudio/malakor_field_attack_clean.webp');
+  assert.equal(MALAKOR_ATTACK_RGBA_SHEET_URL, '/assets/aistudio/malakor_field_attack_rgba_sheet.webp');
+  assert.equal(MALAKOR_ATTACK_SHEET_URL, '/assets/aistudio/malakor_field_attack_sheet.jpg');
   assert.equal(MALAKOR_ATTACK_EXAMPLES.length, 3);
 
   for (const example of MALAKOR_ATTACK_EXAMPLES) {
@@ -267,8 +267,8 @@ test('resolveCardAttackPlayback computes durations, Extract Y replacement, and c
   assert.equal(malakorPlayback.sequenceId, 'malakor-caldera-strike');
   assert.equal(malakorPlayback.durationMs, 1480);
   assert.equal(malakorPlayback.replacesStaticCard, true);
-  assert.equal(malakorPlayback.boxWidthPct, 218);
-  assert.equal(malakorPlayback.boxHeightPct, 139);
+  assert.equal(malakorPlayback.boxWidthPct, 161);
+  assert.equal(malakorPlayback.boxHeightPct, 118);
   assert.equal(malakorPlayback.gifUrl, MALAKOR_ATTACK_GIF_URL);
   assert.equal(malakorPlayback.stripUrl, MALAKOR_ATTACK_RGBA_SHEET_URL);
 
@@ -438,8 +438,8 @@ test('resolveCardSummonSequenceId and resolveCardSummonPlayback support Terraban
   assert.equal(malakorSummonPlayback.durationMs, 1620);
   assert.equal(malakorSummonPlayback.smoothness, DEFAULT_CARD_SUMMON_SMOOTHNESS);
   assert.equal(malakorSummonPlayback.replacesStaticCard, true);
-  assert.equal(malakorSummonPlayback.boxWidthPct, 219);
-  assert.equal(malakorSummonPlayback.boxHeightPct, 146);
+  assert.equal(malakorSummonPlayback.boxWidthPct, 161);
+  assert.equal(malakorSummonPlayback.boxHeightPct, 118);
   assert.equal(malakorSummonPlayback.stripUrl, MALAKOR_SUMMON_RGBA_SHEET_URL);
 
   const fastTerrabane = resolveCardSummonPlayback({

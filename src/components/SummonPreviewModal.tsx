@@ -6,11 +6,6 @@ import { BattleVfxCanvas, type BattleVfxHandle } from './BattleVfxCanvas';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import { soundEngine } from '../audio/soundEngine';
 import { resolveCardSummonPlayback } from '../game/attackSequences';
-import {
-  SummoningVfxOverlay,
-  useBattlefieldVfxConfig,
-} from './BattlefieldVfxShowcaseEffects';
-import { preloadExtractYVfxTextures } from '../game/battlefieldVfxExtractY';
 
 interface SummonPreviewModalProps {
   card: CardData;
@@ -34,15 +29,13 @@ export const SummonPreviewModal: React.FC<SummonPreviewModalProps> = ({
   const slotRef = useRef<HTMLDivElement | null>(null);
   const vfxRef = useRef<BattleVfxHandle | null>(null);
   const timersRef = useRef<number[]>([]);
-  const vfxConfig = useBattlefieldVfxConfig();
-  const summonVfx = vfxConfig['summoning-effect'];
 
   const colors = useMemo(
     () => ({
-      color: summonVfx.primaryColor || '#f97316',
-      secondary: summonVfx.secondaryColor || '#fde047',
+      color: '#f97316',
+      secondary: '#fde047',
     }),
-    [summonVfx.primaryColor, summonVfx.secondaryColor]
+    []
   );
 
   const clearTimers = useCallback(() => {
@@ -64,10 +57,6 @@ export const SummonPreviewModal: React.FC<SummonPreviewModalProps> = ({
 
   const summonPlayback = useMemo(() => resolveCardSummonPlayback(card), [card]);
   const hasExtractYSummon = summonPlayback.sequenceId !== 'none';
-
-  useEffect(() => {
-    preloadExtractYVfxTextures();
-  }, []);
 
   const playSummonAnimation = useCallback(() => {
     clearTimers();
@@ -264,18 +253,6 @@ export const SummonPreviewModal: React.FC<SummonPreviewModalProps> = ({
                   />
                 </span>
               </div>
-
-              {/* Extract Y Runic Floor Portal & Vortex overlay */}
-              {!hasExtractYSummon && summonVfx.enabled && summonPhase !== 'settled' && (
-                <SummoningVfxOverlay
-                  key={`summon-extract-${animTriggerToken}`}
-                  primaryColor={colors.color}
-                  secondaryColor={colors.secondary}
-                  intensity={summonVfx.intensity}
-                  speed={summonVfx.speed}
-                  mode="oneshot"
-                />
-              )}
 
               {/* Materializing Card keyed cleanly on animTriggerToken when summon fires */}
               {cardVisible && (

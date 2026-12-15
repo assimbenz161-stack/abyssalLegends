@@ -79,11 +79,6 @@ import { ElementEmblem, RarityGemIcon } from './PowerSocketIcon';
 import { FantasyArt } from './FantasyArt';
 import { GameCard } from './GameCard';
 import { BattleVfxCanvas, type BattleVfxHandle } from './BattleVfxCanvas';
-import {
-  DeathEffectVfxOverlay,
-  useBattlefieldVfxConfig,
-} from './BattlefieldVfxShowcaseEffects';
-import { preloadExtractYVfxTextures } from '../game/battlefieldVfxExtractY';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import { POWER_SOCKETS } from '../data/powerSockets';
 import { soundEngine } from '../audio/soundEngine';
@@ -309,14 +304,6 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     handIndex: number;
   } | null>(null);
   const [landedHandIdx, setLandedHandIdx] = useState<number | null>(null);
-  const vfxConfig = useBattlefieldVfxConfig();
-  const [deathFxList, setDeathFxList] = useState<Array<{
-    key: string;
-    x: number;
-    y: number;
-    w: number;
-    h: number;
-  }>>([]);
   const drawFlightRef = useRef<HTMLDivElement | null>(null);
   const handRef = useRef<HTMLDivElement | null>(null);
   const enemyHandRef = useRef<HTMLDivElement | null>(null);
@@ -433,52 +420,10 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
 
   useEffect(() => {
     const prev = prevPileCountsRef.current;
-    const prevBoards = prevBoardsRef.current;
     const pDeckChanged = grid.playerDeck.length < prev.pDeck;
     const eDeckChanged = grid.enemyDeck.length < prev.eDeck;
     const pGyChanged = grid.playerGraveyard.length > prev.pGy;
     const eGyChanged = grid.enemyGraveyard.length > prev.eGy;
-
-    // Trigger Extract Y Death Effect for any unit that fell to the graveyard
-    if (vfxConfig['death-effect'].enabled && (pGyChanged || eGyChanged)) {
-      const spawnDeathsForSide = (
-        side: 'player' | 'enemy',
-        prevRow: (typeof grid.playerBoard[number])[],
-        nextRow: (typeof grid.playerBoard[number])[]
-      ) => {
-        prevRow.forEach((prevUnit, slotIdx) => {
-          if (!prevUnit) return;
-          const nextUnit = nextRow[slotIdx];
-          if (nextUnit && nextUnit.uid === prevUnit.uid) return;
-          // Also check if unit was simply repositioned to another slot on the same board
-          const movedElsewhere = nextRow.some((u) => u && u.uid === prevUnit.uid);
-          if (movedElsewhere) return;
-          const el =
-            side === 'player'
-              ? playerSlotRefs.current[slotIdx]
-              : enemySlotRefs.current[slotIdx];
-          if (!el) return;
-          const r = el.getBoundingClientRect();
-          const key = `death-fx-${prevUnit.uid}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-          setDeathFxList((cur) => [
-            ...cur,
-            {
-              key,
-              x: r.left + r.width / 2,
-              y: r.top + r.height / 2,
-              w: r.width,
-              h: r.height,
-            },
-          ]);
-          window.setTimeout(() => {
-            setDeathFxList((cur) => cur.filter((d) => d.key !== key));
-          }, Math.round(2700 / Math.max(0.4, vfxConfig['death-effect'].speed)));
-        });
-      };
-
-      if (pGyChanged) spawnDeathsForSide('player', prevBoards.player, grid.playerBoard);
-      if (eGyChanged) spawnDeathsForSide('enemy', prevBoards.enemy, grid.enemyBoard);
-    }
 
     prevPileCountsRef.current = {
       pDeck: grid.playerDeck.length,
@@ -510,9 +455,6 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     grid.enemyDeck.length,
     grid.playerGraveyard.length,
     grid.enemyGraveyard.length,
-    grid.playerBoard,
-    grid.enemyBoard,
-    vfxConfig,
   ]);
 
   const scheduleTimeout = (fn: () => void, ms: number) => {
@@ -749,17 +691,6 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       anim.onfinish = () => {
         if (animationCancelled) return;
         soundEngine.playCardDrawSettle();
-        if (
-          vfxConfig['summoning-effect'].enabled ||
-          vfxConfig['scroll-wheel-interaction'].enabled ||
-          vfxConfig['effect-impact'].enabled
-        ) {
-          vfxRef.current?.spawnShockwave(
-            endX + ownRect.width / 2,
-            endY + ownRect.height / 2,
-            drawBeam.color
-          );
-        }
         setLandedHandIdx(landIdx);
         // Chain the next card of a multi-draw after a short beat so each
         // arrival reads as its own draw instead of a batch pop-in.
@@ -929,10 +860,6 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                 });
               }
             }, eSummonLifetimeMs);
-            if (eSummonPlayback.sequenceId === 'none' && vfxConfig['summoning-effect'].enabled) {
-              const pos = getSlotCenter('enemy', pending.slot);
-              vfxRef.current?.spawnShockwave(pos.x, pos.y, vfxConfig['summoning-effect'].primaryColor);
-            }
             sumRes.events.forEach((ev) => playHitVfx(ev, pending.card));
             setCombatLog(`Enemy summoned ${pending.card.name} to Slot ${pending.slot + 1}!`);
             // Sequential draws from on-summon effect (e.g. ABYSSAL ORACLE).
@@ -1384,9 +1311,6 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         scheduleTimeout(() => {
           setAttackSequenceSlot((cur) => (cur && cur.key === seqKey ? null : cur));
         }, playback.durationMs);
-        vfxRef.current?.spawnShockwave(toPos.x, toPos.y, beamColor);
-      } else if (vfxConfig['effect-impact'].enabled || vfxConfig['ability-trigger-effect'].enabled) {
-        vfxRef.current?.spawnShockwave(fromPos.x, fromPos.y, beamColor);
       }
 
       if (ev.damage > 0) {
@@ -1396,7 +1320,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         scheduleTimeout(() => setArenaShake(false), 300);
       }
     },
-    [allCards, vfxConfig]
+    [allCards]
   );
 
   const toggleEffectKey = (key: string) => {
@@ -1648,8 +1572,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         ? customBeam.beamSecondary
         : meta.secondary;
 
-    if (abilityPlayback.sequenceId === 'none' && vfxConfig['ability-trigger-effect'].enabled) {
-      vfxRef.current?.spawnShockwave(pos.x, pos.y, effectPrimaryColor);
+    if (abilityPlayback.sequenceId === 'none') {
       const vfxKey = Date.now();
       const vfxDur = Math.max(950, Math.min(1800, durationMs || 1200));
       setAbilityVfxSlot({
@@ -2062,10 +1985,6 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     }
 
     scheduleTimeout(() => {
-      if (pSummonPlayback.sequenceId === 'none' && vfxConfig['summoning-effect'].enabled) {
-        const pos = getSlotCenter('player', slotIndex);
-        vfxRef.current?.spawnShockwave(pos.x, pos.y, vfxConfig['summoning-effect'].primaryColor);
-      }
       res.events.forEach((ev) => playHitVfx(ev, card));
     }, 60);
 
@@ -2152,12 +2071,6 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     setSelectedAttackerSlot(null);
     setSelectedHandIdx(null);
     setDragSource(null);
-
-    const pos = getSlotCenter('player', toSlot);
-    const beam = getElementBeamColors(movingUnit.card.element);
-    if (vfxConfig['summoning-effect'].enabled || vfxConfig['effect-impact'].enabled) {
-      vfxRef.current?.spawnShockwave(pos.x, pos.y, beam.color);
-    }
 
     if (res.action === 'swap' && targetUnit) {
       setCombatLog(
@@ -2635,7 +2548,6 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   };
 
   useEffect(() => {
-    preloadExtractYVfxTextures();
     return () => {
       handDragCleanupRef.current?.();
       document.body.classList.remove('abyssal-card-grabbing');
@@ -2645,10 +2557,6 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const playTargetImpactTickVfx = (events: TargetImpactTickEvent[]) => {
     if (events.length === 0) return;
     for (const ev of events) {
-      const pos = getSlotCenter(ev.side, ev.slot);
-      if (vfxConfig['effect-impact'].enabled || vfxConfig['ability-trigger-effect'].enabled) {
-        vfxRef.current?.spawnShockwave(pos.x, pos.y, ev.color);
-      }
       if (ev.damage > 0) {
         setHitSlot({ side: ev.side, slot: ev.slot });
         scheduleTimeout(() => setHitSlot(null), 280);
@@ -3049,24 +2957,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         />
       )}
 
-      {/* Atmospheric Cavern Torchlight Rim Glows */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed -left-16 top-[22%] w-64 h-64 rounded-full blur-2xl animate-torch-flicker"
-        style={{
-          background: 'radial-gradient(circle, rgba(249,115,22,0.34) 0%, transparent 70%)',
-        }}
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed -right-16 top-[22%] w-64 h-64 rounded-full blur-2xl animate-torch-flicker"
-        style={{
-          animationDelay: '1.3s',
-          background: 'radial-gradient(circle, rgba(249,115,22,0.34) 0%, transparent 70%)',
-        }}
-      />
-
-      {/* Full-Screen 60FPS Canvas VFX Layer */}
+      {/* Full-Screen 60FPS Canvas VFX Layer (floating combat numbers only) */}
       <BattleVfxCanvas ref={vfxRef} />
 
 
@@ -3304,27 +3195,28 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       {/* MIDDLE: MIRRORED 9-SLOT ARENA + CENTER CARVED STONE BATTLEFIELD DIVIDER */}
       <main
         ref={arenaViewportRef}
-        className={`relative z-20 flex-1 min-h-0 flex flex-col items-center justify-center px-1 sm:px-2 py-0.5 [perspective:1400px] ${arenaShake ? 'animate-arena-shake' : ''}`}
+        className={`relative z-20 flex-1 min-h-0 flex flex-col items-center justify-center px-1 sm:px-2 py-0.5 ${arenaShake ? 'animate-arena-shake' : ''}`}
       >
         <div
           ref={arenaScrollRef}
-          className="w-full overflow-x-auto sm:overflow-visible no-scrollbar px-2 sm:px-0 py-1 flex sm:justify-center sm:items-center lg:[transform:rotateX(4deg)] [transform-style:preserve-3d]"
+          className="w-full overflow-x-auto sm:overflow-visible no-scrollbar px-2 sm:px-0 py-1 flex sm:justify-center sm:items-center"
         >
           <div
-            className="mx-auto shrink-0 relative [transform-style:preserve-3d]"
+            className="mx-auto shrink-0 relative"
             style={{
               width: `${Math.round(naturalStageW * arenaFitScale)}px`,
               height: `${Math.round(naturalStageH * arenaFitScale)}px`,
             }}
           >
-          <div className="flex flex-col items-center gap-1.5 sm:gap-2 [transform-style:preserve-3d]" style={rowStyle}>
+          <div className="flex flex-col items-center gap-1.5 sm:gap-2" style={rowStyle}>
           {/* ENEMY ROW (9 SLOTS) */}
           <div
             data-testid="enemy-board-row"
-            className={`relative flex items-center justify-center [transform-style:preserve-3d] ${
+            className={`relative flex items-center justify-center ${
               attackSequenceSlot?.side === 'enemy' ||
               abilitySequenceSlot?.side === 'enemy' ||
-              abilityVfxSlot?.side === 'enemy'
+              abilityVfxSlot?.side === 'enemy' ||
+              grid.enemyBoard.some((u) => u && summoningKeys[u.uid])
                 ? 'z-50'
                 : 'z-10'
             }`}
@@ -3513,10 +3405,11 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           {/* PLAYER ROW (9 SLOTS) */}
           <div
             data-testid="player-board-row"
-            className={`relative flex items-center justify-center [transform-style:preserve-3d] ${
+            className={`relative flex items-center justify-center ${
               attackSequenceSlot?.side === 'player' ||
               abilitySequenceSlot?.side === 'player' ||
-              abilityVfxSlot?.side === 'player'
+              abilityVfxSlot?.side === 'player' ||
+              grid.playerBoard.some((u) => u && summoningKeys[u.uid])
                 ? 'z-50'
                 : 'z-10'
             }`}
@@ -3715,9 +3608,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           </div>
         </div>
 
-        {/* Cinematic battle-start: fade in, then hero portrait circles, then summon into field */}
+        {/* Cinematic battle-start: fade in, then hero portrait cards, then summon into field */}
         {introActive && (
-          <div className="absolute inset-0 z-[70] pointer-events-none [transform-style:preserve-3d]">
+          <div className="absolute inset-0 z-[70] pointer-events-none">
             {(introPhase === 'portraits' || introPhase === 'transform' || introPhase === 'summon' || introPhase === 'fadein') && (
               <>
                 {/* Enemy hero - top right */}
@@ -3729,27 +3622,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     transition: `opacity ${Math.max(300, settings.introFadeInMs ?? 1000)}ms ease-in, transform ${Math.max(300, settings.heroSummonTransitionMs ?? 1200)}ms ease-in`,
                   }}
                 >
-                  {/* Hero card wrapped in rising smoke — no portrait circle */}
                   <div className="relative w-[150px] h-[208px] sm:w-[180px] sm:h-[248px]">
-                    <div aria-hidden="true" className="pointer-events-none absolute -inset-10">
-                      {[0, 1, 2, 3, 4].map((i) => (
-                        <span
-                          key={i}
-                          className="absolute animate-intro-smoke rounded-full blur-2xl"
-                          style={{
-                            left: `${6 + i * 19}%`,
-                            bottom: `${4 + (i % 3) * 18}%`,
-                            width: '80%',
-                            height: '80%',
-                            background:
-                              i % 2 === 0
-                                ? 'radial-gradient(circle, rgba(148,163,184,0.5) 0%, rgba(148,163,184,0) 70%)'
-                                : 'radial-gradient(circle, rgba(251,191,36,0.42) 0%, rgba(251,191,36,0) 70%)',
-                            animationDelay: `${i * 0.18}s`,
-                          }}
-                        />
-                      ))}
-                    </div>
                     <div className="relative w-full h-full overflow-hidden rounded-[14px] border-2 border-amber-400/80 shadow-[0_0_60px_rgba(251,191,36,0.65)] bg-[#1a120c]">
                       {grid.enemyBoard[4] ? (
                         <div className="w-full h-full flex items-center justify-center" style={{ transform: 'scale(1.3)' }}>
@@ -3782,27 +3655,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     transition: `opacity ${Math.max(300, settings.introFadeInMs ?? 1000)}ms ease-in, transform ${Math.max(300, settings.heroSummonTransitionMs ?? 1200)}ms ease-in`,
                   }}
                 >
-                  {/* Hero card wrapped in rising smoke — no portrait circle */}
                   <div className="relative w-[150px] h-[208px] sm:w-[180px] sm:h-[248px]">
-                    <div aria-hidden="true" className="pointer-events-none absolute -inset-10">
-                      {[0, 1, 2, 3, 4].map((i) => (
-                        <span
-                          key={i}
-                          className="absolute animate-intro-smoke rounded-full blur-2xl"
-                          style={{
-                            left: `${6 + i * 19}%`,
-                            bottom: `${4 + (i % 3) * 18}%`,
-                            width: '80%',
-                            height: '80%',
-                            background:
-                              i % 2 === 0
-                                ? 'radial-gradient(circle, rgba(148,163,184,0.5) 0%, rgba(148,163,184,0) 70%)'
-                                : 'radial-gradient(circle, rgba(251,191,36,0.42) 0%, rgba(251,191,36,0) 70%)',
-                            animationDelay: `${i * 0.18}s`,
-                          }}
-                        />
-                      ))}
-                    </div>
                     <div className="relative w-full h-full overflow-hidden rounded-[14px] border-2 border-amber-400/80 shadow-[0_0_60px_rgba(251,191,36,0.65)] bg-[#1a120c]">
                       {grid.playerBoard[4] ? (
                         <div className="w-full h-full flex items-center justify-center" style={{ transform: 'scale(1.3)' }}>
@@ -4354,33 +4207,6 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           </div>
         </div>
       )}
-
-      {/* EXTRACT Y: DEATH EFFECT OVERLAYS */}
-      {deathFxList.map((fx) => (
-        <div
-          key={fx.key}
-          className="pointer-events-none fixed z-[56]"
-          style={{ left: fx.x, top: fx.y }}
-          aria-hidden="true"
-        >
-          <div
-            className="absolute left-0 top-0"
-            style={{
-              width: fx.w,
-              height: fx.h,
-              transform: 'translate(-50%, -50%)',
-            }}
-          >
-            <DeathEffectVfxOverlay
-              primaryColor={vfxConfig['death-effect'].primaryColor}
-              secondaryColor={vfxConfig['death-effect'].secondaryColor}
-              intensity={vfxConfig['death-effect'].intensity}
-              speed={vfxConfig['death-effect'].speed}
-              mode="oneshot"
-            />
-          </div>
-        </div>
-      ))}
 
       {/* PAUSE MODAL */}
       {isPaused && !resultSnapshot && !introActive && (

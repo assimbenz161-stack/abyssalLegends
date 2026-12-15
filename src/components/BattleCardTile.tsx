@@ -25,17 +25,6 @@ import {
   isWheelSlotActive,
   isWheelSlotUnlocked,
 } from '../game/effectVisuals';
-import { TargetImpactOverlay } from './TargetImpactOverlay';
-import {
-  AbilityTriggerVfxOverlay,
-  EffectImpactVfxOverlay,
-  ExtractYPrepareIdleOverlay,
-  InPlaceEvolutionVfxOverlay,
-  ScrollWheelInteractionVfxOverlay,
-  SummoningVfxOverlay,
-  TouchedByEffectVfxOverlay,
-  useBattlefieldVfxConfig,
-} from './BattlefieldVfxShowcaseEffects';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import { soundEngine } from '../audio/soundEngine';
 import { formatStatDisplay } from '../game/cardLogic';
@@ -310,7 +299,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, sx: 50, sy: 50, active: false });
   const [dragOverSelf, setDragOverSelf] = useState(false);
   const [hovered, setHovered] = useState(false);
-  const vfxConfig = useBattlefieldVfxConfig();
+  const [sequenceWebpReady, setSequenceWebpReady] = useState(false);
   const smallHoverTimerRef = useRef<number | null>(null);
   const tiltRafRef = useRef<number | null>(null);
   const pendingTiltRef = useRef<{ rx: number; ry: number; sx: number; sy: number } | null>(null);
@@ -494,38 +483,71 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
 
   const attackPlayback = resolveCardAttackPlayback(card);
   const resolvedAttackSequenceId = attackPlayback.sequenceId;
+  const hasAttackWebpOrFrozen = Boolean(
+    attackPlayback.gifUrl ||
+      (resolvedAttackSequenceId === 'custom-movie-gif' && attackPlayback.stripUrl) ||
+      attackSequenceStage ||
+      attackSequencePaused
+  );
   const attackSequencePlaying =
     resolvedAttackSequenceId !== 'none' &&
+    hasAttackWebpOrFrozen &&
     Boolean(attackSequenceActive || animState === 'lunge-up' || animState === 'lunge-down');
   const hideStaticCardForAttack =
-    attackSequencePlaying && attackPlayback.replacesStaticCard && !attackSequencePaused;
+    attackSequencePlaying &&
+    attackPlayback.replacesStaticCard &&
+    Boolean(attackPlayback.gifUrl) &&
+    sequenceWebpReady &&
+    !attackSequencePaused;
 
   const hideArtworkForBreakout =
     attackSequencePlaying &&
     resolvedAttackSequenceId === 'terrabane-lvl1-xxv-breakout-strike' &&
+    Boolean(attackPlayback.gifUrl) &&
+    sequenceWebpReady &&
     !attackSequencePaused;
 
   const summonPlayback = resolveCardSummonPlayback(card);
   const resolvedSummonSequenceId = summonPlayback.sequenceId;
+  const hasSummonWebpOrFrozen = Boolean(
+    summonPlayback.gifUrl ||
+      (resolvedSummonSequenceId === 'custom-movie-summon' && summonPlayback.stripUrl) ||
+      summonSequenceStage ||
+      summonSequencePaused
+  );
   const summonSequencePlaying =
     !attackSequencePlaying &&
     resolvedSummonSequenceId !== 'none' &&
+    hasSummonWebpOrFrozen &&
     Boolean(summonSequenceActive || animState === 'summon');
   const hideStaticCardForSummon =
     summonSequencePlaying &&
     summonPlayback.replacesStaticCard &&
+    Boolean(summonPlayback.gifUrl) &&
+    sequenceWebpReady &&
     !summonSequencePaused &&
     (summonSequenceLoop || summonPhase < 0.85);
 
   const abilityPlayback = resolveCardAbilityPlayback(card);
   const resolvedAbilitySequenceId = abilityPlayback.sequenceId;
+  const hasAbilityWebpOrFrozen = Boolean(
+    abilityPlayback.gifUrl ||
+      (resolvedAbilitySequenceId === 'custom-movie-ability' && abilityPlayback.stripUrl) ||
+      abilitySequenceStage ||
+      abilitySequencePaused
+  );
   const abilitySequencePlaying =
     !attackSequencePlaying &&
     !summonSequencePlaying &&
     resolvedAbilitySequenceId !== 'none' &&
+    hasAbilityWebpOrFrozen &&
     Boolean(abilitySequenceActive);
   const hideStaticCardForAbility =
-    abilitySequencePlaying && abilityPlayback.replacesStaticCard && !abilitySequencePaused;
+    abilitySequencePlaying &&
+    abilityPlayback.replacesStaticCard &&
+    Boolean(abilityPlayback.gifUrl) &&
+    sequenceWebpReady &&
+    !abilitySequencePaused;
 
   const hideStaticCardForSequence =
     hideStaticCardForAttack || hideStaticCardForSummon || hideStaticCardForAbility;
@@ -537,11 +559,11 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
       ? 'animate-card-hit'
       : animState === 'transform'
       ? 'animate-card-transform-in-place'
-      : animState === 'lunge-up' && !attackPlayback.replacesStaticCard
+      : animState === 'lunge-up' && !hideStaticCardForAttack
       ? 'animate-lunge-up'
-      : animState === 'lunge-down' && !attackPlayback.replacesStaticCard
+      : animState === 'lunge-down' && !hideStaticCardForAttack
       ? 'animate-lunge-down'
-      : animState === 'summon' && !summonPlayback.replacesStaticCard
+      : animState === 'summon' && !hideStaticCardForSummon
       ? 'animate-summon-enlarge'
       : '';
 
@@ -732,43 +754,13 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
     }
   }, [summonSequencePlaying, summonSequenceReplayKey]);
 
-  // Track exact screen bounding rect while a field card attack or summon sequence plays so the portal overlay
-  // sits pixel-perfect over the card slot without 3D transform clipping or offset ghosting.
-  const [attackPortalRect, setAttackPortalRect] = useState<DOMRect | null>(null);
-  useLayoutEffect(() => {
-    if (!activeSequencePlaying || !isOnField) {
-      setAttackPortalRect(null);
-      return;
+  useEffect(() => {
+    if (!activeSequencePlaying) {
+      setSequenceWebpReady(false);
     }
-    const el = localRef.current;
-    if (!el) return;
-    let rafId = 0;
-    const syncRect = () => {
-      const next = el.getBoundingClientRect();
-      setAttackPortalRect((prev) => {
-        if (
-          prev &&
-          Math.abs(prev.left - next.left) < 0.5 &&
-          Math.abs(prev.top - next.top) < 0.5 &&
-          Math.abs(prev.width - next.width) < 0.5 &&
-          Math.abs(prev.height - next.height) < 0.5
-        ) {
-          return prev;
-        }
-        return next;
-      });
-      rafId = requestAnimationFrame(syncRect);
-    };
-    syncRect();
-    window.addEventListener('resize', syncRect);
-    window.addEventListener('scroll', syncRect, true);
-    return () => {
-      cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', syncRect);
-      window.removeEventListener('scroll', syncRect, true);
-    };
-  }, [activeSequencePlaying, isOnField]);
-  // Adjustable direct hover zoom (default 1.15) — lifts the card gently off the board.
+  }, [activeSequencePlaying, resolvedAttackSequenceId, resolvedSummonSequenceId, resolvedAbilitySequenceId]);
+
+  // Adjustable direct hover zoom (default 1.15) — lifts the card gently off the board without 3D Z-buffer clipping.
   const effectiveScale = fieldHoverZoom
     ? smallHoverScale
     : enlargeActive
@@ -782,23 +774,20 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
     : `${smallHoverDurationMs}ms`;
   const clampTilt = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
   const card3DTransform = summonAnimationActive
-    ? `perspective(920px) rotateX(0deg) rotateY(0deg) translateZ(${isOnField ? 8 : 0}px) scale(1)`
+    ? 'none'
     : isDragOrigin
-    ? 'perspective(920px) rotateX(12deg) rotateY(-9deg) translate3d(0, -4px, -8px) scale(0.94)'
+    ? 'translate3d(0, -4px, 0) scale(0.94)'
     : grabLift && grab
     ? `perspective(920px) rotateX(${clampTilt(tilt.rx * 0.4 + grab.rx, -30, 30)}deg) rotateY(${clampTilt(
         tilt.ry * 0.4 + grab.ry,
         -38,
         38
-      )}deg) translateZ(54px) scale(1.14)`
+      )}deg) scale(1.14)`
     : (hovered && tilt.active) || enlargeActive || fieldHoverZoom
     ? `perspective(920px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translate3d(0, ${
         fieldHoverZoom ? -6 : 0
-      }px, ${fieldHoverZoom ? 22 : 16}px) scale(${effectiveScale})`
-    : `perspective(920px) rotateX(0deg) rotateY(0deg) translateZ(${isOnField ? 8 : 0}px)`;
-
-  // One portal for both card shapes: fixed over the page, above every card.
-  const scrollInteractionCfg = vfxConfig['scroll-wheel-interaction'];
+      }px, 0) scale(${effectiveScale})`
+    : 'none';
 
   const wheelLayer =
     scrollWheelOpen && wheelPortal && typeof document !== 'undefined'
@@ -815,22 +804,11 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
               zIndex: 9999,
             }}
           >
-            {scrollInteractionCfg.enabled && (
-              <ScrollWheelInteractionVfxOverlay
-                primaryColor={scrollInteractionCfg.primaryColor}
-                secondaryColor={scrollInteractionCfg.secondaryColor}
-                intensity={scrollInteractionCfg.intensity}
-                speed={scrollInteractionCfg.speed}
-                alignLeft={wheelPortal.alignLeft}
-                selectedIndex={scrollWheelIndex}
-              />
-            )}
             <CardScrollWheel
               selectedIndex={scrollWheelIndex}
               slots={resolvedWheelSlots}
               shape={card.wheelShape ?? 'octagon'}
-              showRuneHalo={scrollInteractionCfg.enabled}
-              haloColor={scrollInteractionCfg.primaryColor}
+              showRuneHalo={false}
               alignLeft={wheelPortal.alignLeft}
               anchorOffsetX={
                 variant === 'board' ? Math.round(((effectiveScale - 1) * scaledWidth) / 2) : 0
@@ -956,7 +934,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         onMouseMove={handleMouseMove}
         onMouseEnter={handleTileMouseEnter}
         onMouseLeave={handleTileMouseLeave}
-        className={`group/field relative select-none [transform-style:preserve-3d] cursor-pointer ${animClass} ${
+        className={`group/field relative select-none cursor-pointer ${animClass} ${
           isDragOrigin ? 'opacity-45 scale-95' : ''
         } ${
           isSelected
@@ -982,14 +960,6 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           ...(animDurationMs ? { '--card-slam-duration': `${animDurationMs}ms` } : {}),
         } as React.CSSProperties}
       >
-        {/* 3D Tabletop Contact Shadow Plate */}
-        <div
-          aria-hidden="true"
-          className={`pointer-events-none absolute -inset-x-1 -bottom-2 top-3 rounded-[14px] bg-black/70 blur-[7px] -z-10 transition-all duration-150 ${
-            fieldHoverScaleDisabled ? '' : 'group-hover/field:blur-[11px] group-hover/field:translate-y-1.5'
-          } ${hideStaticCardForSequence ? 'opacity-0' : ''}`}
-        />
-
         <div
           className={`relative isolate w-full h-full rounded-t-[24px] sm:rounded-t-[26px] rounded-b-[11px] p-[3px] transition-transform ease-out ${
             hideStaticCardForSequence ? 'opacity-0' : ''
@@ -1111,21 +1081,6 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
                       'linear-gradient(105deg, transparent 36%, rgba(255,235,175,0.16) 50%, transparent 64%)',
                   }}
                 />
-              )}
-
-              {card.element === 'FIRE' && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-2 h-8 overflow-hidden z-10"
-                >
-                  {[24, 56, 78].map((leftPct, i) => (
-                    <span
-                      key={leftPct}
-                      className="animate-ember-rise absolute bottom-0 w-[2px] h-2.5 opacity-60 bg-gradient-to-t from-orange-500/80 via-amber-400/50 to-transparent"
-                      style={{ left: `${leftPct}%`, animationDelay: `${i * 0.45}s` }}
-                    />
-                  ))}
-                </div>
               )}
 
               {animState === 'hit' && (
@@ -1403,83 +1358,6 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           })()}
         </div>
 
-        {animState === 'transform' && (
-          <InPlaceEvolutionVfxOverlay
-            primaryColor={
-              card.element === 'FROST' || card.element === 'LIGHTNING'
-                ? '#38bdf8'
-                : card.element === 'POISON / DARK'
-                ? '#22c55e'
-                : card.element === 'DARK'
-                ? '#a855f7'
-                : '#f59e0b'
-            }
-            secondaryColor={card.element === 'DARK' ? '#f472b6' : '#38bdf8'}
-            durationMs={1050}
-          />
-        )}
-
-        {prepareThinkingVfx && !hideStaticCardForSequence && !activeSequencePlaying && (
-          <ExtractYPrepareIdleOverlay
-            primaryColor={transformReady ? '#cbd5e1' : '#94a3b8'}
-            secondaryColor="#d97706"
-            showPrepareSprite={card.id.startsWith('card-terrabane-')}
-          />
-        )}
-
-        {animState === 'summon' && !summonSequencePlaying && vfxConfig['summoning-effect'].enabled && (
-          <SummoningVfxOverlay
-            primaryColor={vfxConfig['summoning-effect'].primaryColor}
-            secondaryColor={vfxConfig['summoning-effect'].secondaryColor}
-            intensity={vfxConfig['summoning-effect'].intensity}
-            speed={vfxConfig['summoning-effect'].speed}
-            mode="oneshot"
-          />
-        )}
-
-        {abilityVfxActive && !abilitySequencePlaying && vfxConfig['ability-trigger-effect'].enabled && (
-          <AbilityTriggerVfxOverlay
-            primaryColor={abilityVfxPrimaryColor || vfxConfig['ability-trigger-effect'].primaryColor}
-            secondaryColor={abilityVfxSecondaryColor || vfxConfig['ability-trigger-effect'].secondaryColor}
-            intensity={vfxConfig['ability-trigger-effect'].intensity}
-            speed={vfxConfig['ability-trigger-effect'].speed}
-            bannerTitle={abilityVfxTitle || 'ABILITY!'}
-            compact
-            mode="oneshot"
-          />
-        )}
-
-        {animState === 'hit' && !hideStaticCardForSequence && vfxConfig['effect-impact'].enabled && (
-          <EffectImpactVfxOverlay
-            primaryColor={vfxConfig['effect-impact'].primaryColor}
-            secondaryColor={vfxConfig['effect-impact'].secondaryColor}
-            intensity={vfxConfig['effect-impact'].intensity}
-            speed={vfxConfig['effect-impact'].speed}
-            mode="oneshot"
-          />
-        )}
-
-        {((activeImpacts?.length ?? 0) > 0 || Boolean(activeEffectMode)) &&
-          !hideStaticCardForSequence &&
-          vfxConfig['touched-by-effect'].enabled && (
-            <TouchedByEffectVfxOverlay
-              primaryColor={vfxConfig['touched-by-effect'].primaryColor}
-              secondaryColor={vfxConfig['touched-by-effect'].secondaryColor}
-              intensity={vfxConfig['touched-by-effect'].intensity}
-              speed={vfxConfig['touched-by-effect'].speed}
-            />
-          )}
-
-        {activeImpacts?.map((impact) => (
-          <TargetImpactOverlay
-            key={`${impact.effectId}-${impact.artworkId}`}
-            artworkId={impact.artworkId}
-            speed={impact.speed}
-            transparency={impact.transparency}
-            variant={impactVariant ?? 'board'}
-          />
-        ))}
-
         {attackSequencePlaying && (
           <CardAttackSequenceOverlay
             mode="attack"
@@ -1498,8 +1376,8 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             centerLeftPct={attackPlayback.centerLeftPct}
             centerTopPct={attackPlayback.centerTopPct}
             loop={attackSequenceLoop}
-            anchorRect={attackPortalRect}
-            usePortal={isOnField && Boolean(attackPortalRect)}
+            onReadyChange={setSequenceWebpReady}
+            usePortal={false}
           />
         )}
 
@@ -1522,8 +1400,8 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             centerTopPct={summonPlayback.centerTopPct}
             loop={summonSequenceLoop}
             onPhaseChange={setSummonPhase}
-            anchorRect={attackPortalRect}
-            usePortal={isOnField && Boolean(attackPortalRect)}
+            onReadyChange={setSequenceWebpReady}
+            usePortal={false}
           />
         )}
 
@@ -1545,8 +1423,8 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             centerLeftPct={abilityPlayback.centerLeftPct}
             centerTopPct={abilityPlayback.centerTopPct}
             loop={abilitySequenceLoop}
-            anchorRect={attackPortalRect}
-            usePortal={isOnField && Boolean(attackPortalRect)}
+            onReadyChange={setSequenceWebpReady}
+            usePortal={false}
           />
         )}
 
@@ -1729,21 +1607,6 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
                   'linear-gradient(105deg, transparent 36%, rgba(255,235,175,0.16) 50%, transparent 64%)',
               }}
             />
-          )}
-
-          {card.element === 'FIRE' && (
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-2 h-9 overflow-hidden z-10"
-            >
-              {[22, 52, 80].map((leftPct, i) => (
-                <span
-                  key={leftPct}
-                  className="animate-ember-rise absolute bottom-0 w-[2px] h-2.5 opacity-60 bg-gradient-to-t from-orange-500/80 via-amber-400/50 to-transparent"
-                  style={{ left: `${leftPct}%`, animationDelay: `${i * 0.42}s` }}
-                />
-              ))}
-            </div>
           )}
 
           {/* Top-left Element Emblem & top-right Power Orb rendered outside inner frame so neither shifts the other */}
@@ -2049,86 +1912,6 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
 
 
 
-      {/* legacy gradient aura overlay removed */}
-
-      {animState === 'transform' && (
-        <InPlaceEvolutionVfxOverlay
-          primaryColor={
-            card.element === 'FROST' || card.element === 'LIGHTNING'
-              ? '#38bdf8'
-              : card.element === 'POISON / DARK'
-              ? '#22c55e'
-              : card.element === 'DARK'
-              ? '#a855f7'
-              : '#f59e0b'
-          }
-          secondaryColor={card.element === 'DARK' ? '#f472b6' : '#38bdf8'}
-          durationMs={1050}
-        />
-      )}
-
-      {isOnField && prepareThinkingVfx && !hideStaticCardForSequence && !activeSequencePlaying && (
-        <ExtractYPrepareIdleOverlay
-          primaryColor={transformReady ? '#cbd5e1' : '#94a3b8'}
-          secondaryColor="#d97706"
-          showPrepareSprite={card.id.startsWith('card-terrabane-')}
-        />
-      )}
-
-      {isOnField && animState === 'summon' && !summonSequencePlaying && vfxConfig['summoning-effect'].enabled && (
-        <SummoningVfxOverlay
-          primaryColor={vfxConfig['summoning-effect'].primaryColor}
-          secondaryColor={vfxConfig['summoning-effect'].secondaryColor}
-          intensity={vfxConfig['summoning-effect'].intensity}
-          speed={vfxConfig['summoning-effect'].speed}
-          mode="oneshot"
-        />
-      )}
-
-      {isOnField && abilityVfxActive && !abilitySequencePlaying && vfxConfig['ability-trigger-effect'].enabled && (
-        <AbilityTriggerVfxOverlay
-          primaryColor={abilityVfxPrimaryColor || vfxConfig['ability-trigger-effect'].primaryColor}
-          secondaryColor={abilityVfxSecondaryColor || vfxConfig['ability-trigger-effect'].secondaryColor}
-          intensity={vfxConfig['ability-trigger-effect'].intensity}
-          speed={vfxConfig['ability-trigger-effect'].speed}
-          bannerTitle={abilityVfxTitle || 'ABILITY!'}
-          compact={!isHero}
-          mode="oneshot"
-        />
-      )}
-
-      {isOnField && animState === 'hit' && !hideStaticCardForSequence && vfxConfig['effect-impact'].enabled && (
-        <EffectImpactVfxOverlay
-          primaryColor={vfxConfig['effect-impact'].primaryColor}
-          secondaryColor={vfxConfig['effect-impact'].secondaryColor}
-          intensity={vfxConfig['effect-impact'].intensity}
-          speed={vfxConfig['effect-impact'].speed}
-          mode="oneshot"
-        />
-      )}
-
-      {isOnField &&
-        ((activeImpacts?.length ?? 0) > 0 || Boolean(activeEffectMode)) &&
-        !hideStaticCardForSequence &&
-        vfxConfig['touched-by-effect'].enabled && (
-          <TouchedByEffectVfxOverlay
-            primaryColor={vfxConfig['touched-by-effect'].primaryColor}
-            secondaryColor={vfxConfig['touched-by-effect'].secondaryColor}
-            intensity={vfxConfig['touched-by-effect'].intensity}
-            speed={vfxConfig['touched-by-effect'].speed}
-          />
-        )}
-
-      {activeImpacts?.map((impact) => (
-        <TargetImpactOverlay
-          key={`${impact.effectId}-${impact.artworkId}`}
-          artworkId={impact.artworkId}
-          speed={impact.speed}
-          transparency={impact.transparency}
-          variant={impactVariant ?? 'hero'}
-        />
-      ))}
-
       {attackSequencePlaying && (
         <CardAttackSequenceOverlay
           mode="attack"
@@ -2147,8 +1930,8 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           centerLeftPct={attackPlayback.centerLeftPct}
           centerTopPct={attackPlayback.centerTopPct}
           loop={attackSequenceLoop}
-          anchorRect={attackPortalRect}
-          usePortal={isOnField && Boolean(attackPortalRect)}
+          onReadyChange={setSequenceWebpReady}
+          usePortal={false}
         />
       )}
 
@@ -2171,8 +1954,8 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           centerTopPct={summonPlayback.centerTopPct}
           loop={summonSequenceLoop}
           onPhaseChange={setSummonPhase}
-          anchorRect={attackPortalRect}
-          usePortal={isOnField && Boolean(attackPortalRect)}
+          onReadyChange={setSequenceWebpReady}
+          usePortal={false}
         />
       )}
 
@@ -2194,8 +1977,8 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           centerLeftPct={abilityPlayback.centerLeftPct}
           centerTopPct={abilityPlayback.centerTopPct}
           loop={abilitySequenceLoop}
-          anchorRect={attackPortalRect}
-          usePortal={isOnField && Boolean(attackPortalRect)}
+          onReadyChange={setSequenceWebpReady}
+          usePortal={false}
         />
       )}
 
@@ -2319,7 +2102,7 @@ export const EmptyBoardSlot: React.FC<{
 
   const innerRune = (
     <div
-      className={`relative rounded-[10px] p-1 sm:p-1.5 transition-all duration-100 flex items-center justify-center [transform-style:preserve-3d] shrink-0 ${
+      className={`relative rounded-[10px] p-1 sm:p-1.5 transition-all duration-100 flex items-center justify-center shrink-0 ${
         isHot
           ? 'bg-gradient-to-b from-[#543c22] to-[#261b10] border-2 border-amber-200 shadow-[0_6px_0_#1c140e,0_0_28px_rgba(253,224,71,0.9),inset_0_2px_12px_rgba(251,191,36,0.35)] -translate-y-1.5 scale-[1.06]'
           : canInteract

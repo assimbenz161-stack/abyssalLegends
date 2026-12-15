@@ -536,43 +536,6 @@ export const GameCard: React.FC<GameCardProps> = ({
             />
           )}
 
-          {/* Persistent Animated Hexagonal Arcane Shield Dome (Aegis Bastion / Spike Carapace) */}
-          {statuses && statuses.armor > 0 && (
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -inset-2 rounded-[18px] z-20 animate-shield-dome border-2 border-sky-300/80 shadow-[0_0_24px_rgba(56,189,248,0.45),inset_0_0_22px_rgba(56,189,248,0.28)] overflow-hidden"
-            >
-              <svg viewBox="0 0 120 160" className="w-full h-full opacity-35" preserveAspectRatio="none">
-                <defs>
-                  <pattern id={`hex-${card.id}`} width="24" height="28" patternUnits="userSpaceOnUse">
-                    <polygon
-                      points="12,1 23,7 23,21 12,27 1,21 1,7"
-                      fill="none"
-                      stroke="#7dd3fc"
-                      strokeWidth="1"
-                    />
-                  </pattern>
-                </defs>
-                <rect width="120" height="160" fill={`url(#hex-${card.id})`} />
-              </svg>
-            </div>
-          )}
-
-          {/* Persistent Animated Orbiting Skull Curse Spirits (2 Glowing Skulls) */}
-          {statuses && statuses.curse > 0 && (
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 flex items-center justify-center z-30"
-            >
-              <div className="animate-orbit-skull-a flex items-center justify-center w-8 h-8 rounded-full bg-purple-950/90 border border-purple-300 shadow-[0_0_16px_#c084fc]">
-                <Skull className="w-5 h-5 text-purple-200" />
-              </div>
-              <div className="animate-orbit-skull-b flex items-center justify-center w-8 h-8 rounded-full bg-purple-950/90 border border-purple-300 shadow-[0_0_16px_#c084fc]">
-                <Skull className="w-5 h-5 text-purple-200" />
-              </div>
-            </div>
-          )}
-
           {/* Impact Hit Flash Overlay */}
           {animState === 'hit' && (
             <div
@@ -691,29 +654,6 @@ export const GameCard: React.FC<GameCardProps> = ({
                       'linear-gradient(105deg, transparent 36%, rgba(255,235,175,0.14) 50%, transparent 64%)',
                   }}
                 />
-              )}
-
-              {/* Persistent Rising Burn Ember Wisps */}
-              {statuses && statuses.burn > 0 && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-2 h-16 overflow-hidden z-10"
-                  style={{
-                    background:
-                      'linear-gradient(to top, rgba(234,88,12,0.22) 0%, transparent 100%)',
-                  }}
-                >
-                  {[18, 42, 68, 86].map((leftPct, i) => (
-                    <span
-                      key={leftPct}
-                      className="animate-ember-rise absolute bottom-1 w-[2px] h-3 opacity-75 bg-gradient-to-t from-orange-500 via-amber-300 to-transparent"
-                      style={{
-                        left: `${leftPct}%`,
-                        animationDelay: `${i * 0.38}s`,
-                      }}
-                    />
-                  ))}
-                </div>
               )}
 
               {/* Persistent Overcharge Electric Aura */}

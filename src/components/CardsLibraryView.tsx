@@ -12,6 +12,7 @@ import {
   Palette,
   RotateCcw,
   Monitor,
+  Scroll,
   Search,
   Shield,
   Sparkles,
@@ -33,6 +34,7 @@ import { LibraryCardForgePanel } from './LibraryCardForgePanel';
 import { LibraryAbilitiesAnimationsStudio } from './LibraryAbilitiesAnimationsStudio';
 import { LibraryMovieStudio } from './LibraryMovieStudio';
 import { TutorialExtractYShowcase } from './TutorialExtractYShowcase';
+import { StoryAndExtractZCodex } from './StoryAndExtractZCodex';
 import { AI_ART_PROMPTS, BUNDLED_ART_URLS } from '../data/artRegistry';
 import { soundEngine } from '../audio/soundEngine';
 import { getCardStyleSpec } from '../game/cardForgeStyles';
@@ -88,7 +90,7 @@ interface CardsLibraryViewProps {
 }
 
 export type MainCategory = 'art-forge' | 'general';
-type GeneralSubTab = 'tutorial' | 'all' | 'arena-art' | 'deleted';
+type GeneralSubTab = 'tutorial' | 'all' | 'arena-art' | 'deleted' | 'story-codex';
 export type ArtForgeSubTab = 'abilities-animations' | 'card-forge' | 'movie' | 'combat-rules';
 
 const ARENA_ART_ASSETS = [
@@ -433,16 +435,16 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
               type="button"
               onClick={() => {
                 soundEngine.playClick();
-                setGeneralSubTab('arena-art');
+                setGeneralSubTab('story-codex');
               }}
               className={`px-4 py-1.5 rounded font-display text-xs font-bold tracking-wider flex items-center gap-2 cursor-pointer transition-all ${
-                generalSubTab === 'arena-art'
+                generalSubTab === 'story-codex'
                   ? 'btn-bronze-gold text-amber-100 shadow'
                   : 'btn-bronze-stone text-[#cfc2ab]'
               }`}
             >
-              <ImageIcon className="w-3.5 h-3.5" />
-              ARENA &amp; PILE ARTWORK
+              <Scroll className="w-3.5 h-3.5 text-amber-300" />
+              STORY &amp; EXTRACT Z CODEX
             </button>
             <button
               type="button"
@@ -458,6 +460,21 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
             >
               <BookOpen className="w-3.5 h-3.5" />
               TUTORIAL GUIDE
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                setGeneralSubTab('arena-art');
+              }}
+              className={`px-4 py-1.5 rounded font-display text-xs font-bold tracking-wider flex items-center gap-2 cursor-pointer transition-all ${
+                generalSubTab === 'arena-art'
+                  ? 'btn-bronze-gold text-amber-100 shadow'
+                  : 'btn-bronze-stone text-[#cfc2ab]'
+              }`}
+            >
+              <ImageIcon className="w-3.5 h-3.5" />
+              ARENA &amp; PILE ARTWORK
             </button>
             <button
               type="button"
@@ -545,15 +562,35 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        {/* ================= GENERAL ARCHIVES ================= */}
+        {/* ================= GENERAL ARCHIVES → STORY & EXTRACT Z CODEX ================= */}
+        {mainCategory === 'general' && generalSubTab === 'story-codex' && (
+          <StoryAndExtractZCodex
+            onNavigateToArtForge={(subTab) => {
+              setMainCategory('art-forge');
+              setArtForgeSubTab(subTab);
+            }}
+          />
+        )}
+
+        {/* ================= GENERAL ARCHIVES → TUTORIAL GUIDE ================= */}
         {mainCategory === 'general' && generalSubTab === 'tutorial' && tutorialCard && (
           <div className="space-y-8">
+            {/* ================= EXTRACT Z INTERACTIVE MASTERCLASS ================= */}
+            <TutorialExtractYShowcase
+              cards={cards}
+              cachedArtMap={cachedArtMap}
+              onNavigateToArtForge={(subTab) => {
+                setMainCategory('art-forge');
+                setArtForgeSubTab(subTab);
+              }}
+            />
+
             <div className="fantasy-panel rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <HelpCircle className="w-6 h-6 text-amber-300 shrink-0" />
                 <div>
                   <h2 className="font-display text-lg font-bold tracking-wider text-[#f5d28c]">
-                    TUTORIAL SHOW: CARD ANATOMY &amp; BATTLE ABILITIES
+                    CARD ANATOMY &amp; STATS BENCHMARK REFERENCE
                   </h2>
                   <p className="text-sm text-[#c8b99f]">
                     Read-only guide: the Rarity gem at the bottom-center opens the effect readout,
@@ -936,16 +973,6 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                       </ul>
                     </div>
                   </div>
-
-                  {/* ================= EXTRACT Y INTERACTIVE LABORATORY ================= */}
-                  <TutorialExtractYShowcase
-                    cards={cards}
-                    cachedArtMap={cachedArtMap}
-                    onNavigateToArtForge={(subTab) => {
-                      setMainCategory('art-forge');
-                      setArtForgeSubTab(subTab);
-                    }}
-                  />
 
                   {/* Monster Leveling & Average Card Power Benchmark Table (Lv 1–6) */}
                   <div className="fantasy-inset rounded-lg p-4 space-y-3 border border-[#5b472f]/60">

@@ -39,7 +39,7 @@ import type {
 } from '../types/game';
 import { BattleCardTile } from './BattleCardTile';
 import { CardScrollWheel, WHEEL_SHAPE_OPTIONS, WheelEffectBadge } from './CardScrollWheel';
-import { TargetImpactArtworkThumb, TargetImpactOverlay } from './TargetImpactOverlay';
+import { TargetImpactArtworkThumb } from './TargetImpactOverlay';
 import { AttackSequenceFrameThumb } from './CardAttackSequenceOverlay';
 import { AttackPreviewModal } from './AttackPreviewModal';
 import { EffectPreviewModal } from './EffectPreviewModal';
@@ -2883,13 +2883,12 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                 key={`studio-stage-${stageMode}-${stageReplayToken}-${stageLoop}-${transformedPreviewCard?.id ?? 'base'}`}
                 className="relative z-10 inline-flex items-center -ml-3 transition-transform duration-150 ease-out"
                 style={{
-                  transformStyle: 'preserve-3d',
                   transform: stage3dEnabled
                     ? `rotateX(${stage3dTilt.rx}deg) rotateY(${stage3dTilt.ry}deg)`
                     : 'none',
                 }}
               >
-                <div className="relative" style={{ transformStyle: 'preserve-3d' }}>
+                <div className="relative">
                   <BattleCardTile
                     card={transformedPreviewCard ?? previewCardWithDraft}
                     cachedArtMap={cachedArtMap}
@@ -2899,7 +2898,6 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                     maxHealth={(transformedPreviewCard ?? previewCardWithDraft).health}
                     turnsSurvived={simTurnsSurvived}
                     animState={transformedPreviewCard ? 'transform' : 'idle'}
-                    prepareThinkingVfx={wheelScrollPulseActive}
                     onClick={() => triggerSlotAnimationOnStage(selectedSlotIdx)}
                     attackSequenceActive={stageMode === 'attack'}
                     attackSequenceStage={stageMode === 'attack' ? selectedExtractStage : null}
@@ -2921,15 +2919,6 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                     showAbilitySequenceStageBadge={stageMode === 'ability'}
                     ariaLabel={`Interactive preview ${(transformedPreviewCard ?? previewCardWithDraft).name}`}
                   />
-
-                  {stageMode === 'target-impact' && (
-                    <TargetImpactOverlay
-                      artworkId={draftImpactConfig.artworkId}
-                      speed={draftImpactConfig.speed}
-                      transparency={draftImpactConfig.transparency}
-                      variant="preview"
-                    />
-                  )}
                 </div>
 
                 <CardScrollWheel

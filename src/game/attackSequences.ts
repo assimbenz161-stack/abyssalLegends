@@ -8,12 +8,13 @@ import type {
 import type { SheetSliceParams } from './spriteSheetToGif';
 
 export const TERRABANE_ATTACK_GIF_URL =
-  '/assets/aistudio/terrabane_hammer_strike_clean.webp';
+  '/assets/aistudio/terrabane_field_attack_clean.webp';
 
 export const TERRABANE_ATTACK_RGBA_SHEET_URL =
-  '/assets/aistudio/terrabane_hammer_strike_rgba_sheet.webp';
+  '/assets/aistudio/terrabane_field_attack_rgba_sheet.webp';
 
-export const TERRABANE_ATTACK_SHEET_URL = '/assets/aistudio/image_158a0444.png';
+export const TERRABANE_ATTACK_SHEET_URL =
+  '/assets/aistudio/terrabane_field_attack_sheet.jpg';
 
 /** Sheet XXV breakout strike (Terrabane LVL 1): frame-preserved character-exit animation. */
 export const TERRABANE_XXV_BREAKOUT_ID = 'terrabane-lvl1-xxv-breakout-strike' as const;
@@ -22,31 +23,31 @@ export const TERRABANE_XXV_BREAKOUT_RGBA_SHEET_URL = '/assets/aistudio/terrabane
 export const TERRABANE_XXV_BREAKOUT_SHEET_URL = '/assets/aistudio/terrabane_xxv_breakout_sheet.jpg';
 
 export const MALAKOR_ATTACK_GIF_URL =
-  '/assets/aistudio/malakor_twin_maul_clean.webp';
+  '/assets/aistudio/malakor_field_attack_clean.webp';
 
 export const MALAKOR_ATTACK_RGBA_SHEET_URL =
-  '/assets/aistudio/malakor_twin_maul_rgba_sheet.webp';
+  '/assets/aistudio/malakor_field_attack_rgba_sheet.webp';
 
 export const MALAKOR_ATTACK_SHEET_URL =
-  '/assets/aistudio/malakor_twin_maul_sheet.jpg';
+  '/assets/aistudio/malakor_field_attack_sheet.jpg';
 
 export const TERRABANE_SUMMON_GIF_URL =
-  '/assets/aistudio/terrabane_summon_clean.webp';
+  '/assets/aistudio/terrabane_field_summon_clean.webp';
 
 export const TERRABANE_SUMMON_RGBA_SHEET_URL =
-  '/assets/aistudio/terrabane_summon_rgba_sheet.webp';
+  '/assets/aistudio/terrabane_field_summon_rgba_sheet.webp';
 
 export const TERRABANE_SUMMON_SHEET_URL =
-  '/assets/aistudio/terrabane_summon_sheet.jpg';
+  '/assets/aistudio/terrabane_field_summon_sheet.jpg';
 
 export const MALAKOR_SUMMON_GIF_URL =
-  '/assets/aistudio/malakor_summon_clean.webp';
+  '/assets/aistudio/malakor_field_summon_clean.webp';
 
 export const MALAKOR_SUMMON_RGBA_SHEET_URL =
-  '/assets/aistudio/malakor_summon_rgba_sheet.webp';
+  '/assets/aistudio/malakor_field_summon_rgba_sheet.webp';
 
 export const MALAKOR_SUMMON_SHEET_URL =
-  '/assets/aistudio/malakor_summon_sheet.jpg';
+  '/assets/aistudio/malakor_field_summon_sheet.jpg';
 
 export const TERRABANE_ABILITY_DRAW_GIF_URL =
   '/assets/aistudio/terrabane_ability_draw_clean.webp';
@@ -143,23 +144,23 @@ export const MALAKOR_ATTACK_EXAMPLES: MalakorAttackExamplePreset[] = [
   {
     id: 'malakor-twin-maul',
     exampleNumber: 1,
-    title: 'TWIN-MAUL CALDERA SLAM',
-    subtitle: 'Malakor hoists twin blazing forge hammers high above the frame before shattering the card in a volcanic X-slam.',
-    badge: 'DEFAULT STRIKE · PURE BLACK EXTRACT Y',
-    gifUrl: '/assets/aistudio/malakor_twin_maul_clean.webp',
-    rgbaStripUrl: '/assets/aistudio/malakor_twin_maul_rgba_sheet.webp',
-    sheetUrl: '/assets/aistudio/malakor_twin_maul_sheet.jpg',
-    boxWidthPct: 218,
-    boxHeightPct: 139,
-    centerLeftPct: 46.1,
-    centerTopPct: 33.4,
+    title: 'EXTRACT Z TWIN-MAUL CALDERA SLAM',
+    subtitle: 'Extract Z: Malakor surges past the compact field frame with dual fiery mauls and shatters the terrain.',
+    badge: 'EXTRACT Z · FIELD FRAME STRIKE',
+    gifUrl: MALAKOR_ATTACK_GIF_URL,
+    rgbaStripUrl: MALAKOR_ATTACK_RGBA_SHEET_URL,
+    sheetUrl: MALAKOR_ATTACK_SHEET_URL,
+    boxWidthPct: 161,
+    boxHeightPct: 118,
+    centerLeftPct: 50.0,
+    centerTopPct: 50.5,
     recommendedSpeed: 1.0,
-    recommendedSmoothness: 75,
+    recommendedSmoothness: 80,
     slicerPreset: {
       cols: 2,
       rows: 3,
-      sheetTopPct: 3,
-      sheetBottomPct: 3,
+      sheetTopPct: 0,
+      sheetBottomPct: 0,
       sheetLeftPct: 0,
       sheetRightPct: 0,
       topTrimPct: 0,
@@ -276,54 +277,54 @@ export const TERRABANE_ATTACK_STAGES: CardAttackStageMeta[] = [
     stageNumber: 1,
     frameLabel: 'FRAME 1',
     stageTitle: 'INITIAL STANCE',
-    description: 'Terrabane holds the basalt hammer across his guard inside the stone frame.',
-    bgSize: '225% 397.24%',
-    bgPosition: '6.67% 11.83%',
+    description: 'Terrabane holds the basalt hammer in battle-ready guard inside the compact field frame.',
+    bgSize: '200% 300%',
+    bgPosition: '0% 0%',
     rgbaStripPosition: '0% 0%',
   },
   {
     stageNumber: 2,
     frameLabel: 'FRAME 2',
     stageTitle: 'HAMMER RAISE',
-    description: 'He hoists the hammer high overhead, breaking past the top-right card border.',
-    bgSize: '225% 397.24%',
-    bgPosition: '93.33% 11.83%',
+    description: 'He hoists the massive stone warhammer overhead as golden runes swirl.',
+    bgSize: '200% 300%',
+    bgPosition: '100% 0%',
     rgbaStripPosition: '20% 0%',
   },
   {
     stageNumber: 3,
     frameLabel: 'FRAME 3',
     stageTitle: 'POWERFUL SWING',
-    description: 'A sweeping golden arc cuts forward as the maul accelerates out of the card.',
-    bgSize: '225% 397.24%',
-    bgPosition: '6.67% 52.44%',
+    description: 'A luminous golden arc sweeps forward breaking outside the card border in 3D.',
+    bgSize: '200% 300%',
+    bgPosition: '0% 50%',
     rgbaStripPosition: '40% 0%',
   },
   {
     stageNumber: 4,
     frameLabel: 'FRAME 4',
     stageTitle: 'HEAVY STRIKE',
-    description: 'The hammer slams into the cavern floor, shattering the lower frame edge.',
-    bgSize: '225% 397.24%',
-    bgPosition: '93.33% 52.44%',
+    description: 'The hammer slams into the ground beneath the card, shattering deep earth fissures.',
+    bgSize: '200% 300%',
+    bgPosition: '100% 50%',
     rgbaStripPosition: '60% 0%',
   },
   {
     stageNumber: 5,
     frameLabel: 'FRAME 5',
     stageTitle: 'STONE SHOCKWAVE',
-    description: 'Volcanic amber energy and jagged basalt shards erupt outward on impact.',
-    bgSize: '225% 397.24%',
-    bgPosition: '6.67% 93.04%',
+    description: 'Volcanic amber light and flying basalt shards erupt outward in an explosive radial shockwave.',
+    bgSize: '200% 300%',
+    bgPosition: '0% 100%',
     rgbaStripPosition: '80% 0%',
   },
   {
     stageNumber: 6,
     frameLabel: 'FRAME 6',
     stageTitle: 'RECOVERY STANCE',
-    description: 'Dust settles as Terrabane returns cleanly to his resting battle guard.',
-    bgSize: '225% 397.24%',
-    bgPosition: '93.33% 93.04%',
+    description: 'Dust settles as Terrabane returns cleanly locked inside the crisp compact field frame.',
+    bgSize: '200% 300%',
+    bgPosition: '100% 100%',
     rgbaStripPosition: '100% 0%',
   },
 ];
@@ -333,54 +334,54 @@ export const MALAKOR_ATTACK_STAGES: CardAttackStageMeta[] = [
     stageNumber: 1,
     frameLabel: 'FRAME 1',
     stageTitle: 'FORGE GUARD',
-    description: 'Malakor holds both glowing magma hammers ready inside the crimson steel frame.',
-    bgSize: '240% 340%',
-    bgPosition: '12% 14%',
+    description: 'Malakor holds both glowing heated magma mauls ready inside the crimson field frame.',
+    bgSize: '200% 300%',
+    bgPosition: '0% 0%',
     rgbaStripPosition: '0% 0%',
   },
   {
     stageNumber: 2,
     frameLabel: 'FRAME 2',
     stageTitle: 'TWIN MAUL HOIST',
-    description: 'Both blazing forge hammers lift high above the top card border trailed by embers.',
-    bgSize: '240% 340%',
-    bgPosition: '88% 12%',
+    description: 'Both blazing forge hammers lift high overhead with showering embers.',
+    bgSize: '200% 300%',
+    bgPosition: '100% 0%',
     rgbaStripPosition: '20% 0%',
   },
   {
     stageNumber: 3,
     frameLabel: 'FRAME 3',
     stageTitle: 'BLAZING ARC SWEEP',
-    description: 'Twin fiery trails whip wide past the frame edges as Malakor swings with full weight.',
-    bgSize: '240% 340%',
-    bgPosition: '12% 52%',
+    description: 'A fiery crescent arc sweeps outside the card border as Malakor lunges in 3D.',
+    bgSize: '200% 300%',
+    bgPosition: '0% 50%',
     rgbaStripPosition: '40% 0%',
   },
   {
     stageNumber: 4,
     frameLabel: 'FRAME 4',
     stageTitle: 'CRACKED CALDERA IMPACT',
-    description: 'The blazing maul drives downward, splintering the bottom frame in molten rock.',
-    bgSize: '240% 340%',
-    bgPosition: '88% 52%',
+    description: 'Dual blazing mauls slam into the volcanic floor, detonating glowing lava fissures.',
+    bgSize: '200% 300%',
+    bgPosition: '100% 50%',
     rgbaStripPosition: '60% 0%',
   },
   {
     stageNumber: 5,
     frameLabel: 'FRAME 5',
     stageTitle: 'VOLCANIC GROUND SHATTER',
-    description: 'Molten magma fissures and jagged basalt fragments erupt wide on impact.',
-    bgSize: '240% 340%',
-    bgPosition: '12% 90%',
+    description: 'Molten magma blast and fiery obsidian rock fragments erupt outward across the slot.',
+    bgSize: '200% 300%',
+    bgPosition: '0% 100%',
     rgbaStripPosition: '80% 0%',
   },
   {
     stageNumber: 6,
     frameLabel: 'FRAME 6',
     stageTitle: 'EMBER RECOVERY',
-    description: 'Flames subside as Malakor settles back cleanly into his guard stance.',
-    bgSize: '240% 340%',
-    bgPosition: '88% 90%',
+    description: 'Flames subside smoothly as Malakor settles back into his compact field guard.',
+    bgSize: '200% 300%',
+    bgPosition: '100% 100%',
     rgbaStripPosition: '100% 0%',
   },
 ];
@@ -419,16 +420,16 @@ export const CARD_ATTACK_SEQUENCE_OPTIONS: CardAttackSequenceMeta[] = [
   },
   {
     id: 'terrabane-hammer-strike',
-    label: 'TERRABANE HAMMER STRIKE',
-    subtitle: '6-Stage Transparent Card-Breaking Stone Shockwave (LVL 1)',
+    label: 'EXTRACT Z TERRABANE HAMMER STRIKE',
+    subtitle: 'Extract Z: 6-Stage 3D Frame-Breakout Stone Hammer Slam (LVL 1)',
     gifUrl: TERRABANE_ATTACK_GIF_URL,
     rgbaStripUrl: TERRABANE_ATTACK_RGBA_SHEET_URL,
     sheetUrl: TERRABANE_ATTACK_SHEET_URL,
     durationMs: 1520,
-    boxWidthPct: 231,
-    boxHeightPct: 116,
-    centerLeftPct: '50.1%',
-    centerTopPct: '47.8%',
+    boxWidthPct: 154,
+    boxHeightPct: 114,
+    centerLeftPct: '48.5%',
+    centerTopPct: '51.5%',
     stages: TERRABANE_ATTACK_STAGES,
   },
   {
@@ -463,16 +464,16 @@ export const CARD_ATTACK_SEQUENCE_OPTIONS: CardAttackSequenceMeta[] = [
   },
   {
     id: 'malakor-caldera-strike',
-    label: 'MALAKOR CALDERA STRIKE',
-    subtitle: '6-Stage Extract Y Twin-Maul Volcanic Slam for Malakor v1',
+    label: 'EXTRACT Z MALAKOR CALDERA STRIKE',
+    subtitle: 'Extract Z: 6-Stage 3D Frame-Breakout Twin-Maul Volcanic Slam for Malakor LVL 1',
     gifUrl: MALAKOR_ATTACK_GIF_URL,
     rgbaStripUrl: MALAKOR_ATTACK_RGBA_SHEET_URL,
     sheetUrl: MALAKOR_ATTACK_SHEET_URL,
     durationMs: 1480,
-    boxWidthPct: 218,
-    boxHeightPct: 139,
-    centerLeftPct: '46.1%',
-    centerTopPct: '33.4%',
+    boxWidthPct: 161,
+    boxHeightPct: 118,
+    centerLeftPct: '50%',
+    centerTopPct: '50.5%',
     stages: MALAKOR_ATTACK_STAGES,
   },
   {
@@ -1007,10 +1008,10 @@ export const CARD_SUMMON_SEQUENCE_OPTIONS: CardSummonSequenceMeta[] = [
     rgbaStripUrl: TERRABANE_SUMMON_RGBA_SHEET_URL,
     sheetUrl: TERRABANE_SUMMON_SHEET_URL,
     durationMs: 1620,
-    boxWidthPct: 219,
-    boxHeightPct: 146,
-    centerLeftPct: '58.6%',
-    centerTopPct: '43.5%',
+    boxWidthPct: 154,
+    boxHeightPct: 114,
+    centerLeftPct: '45.9%',
+    centerTopPct: '52.1%',
     stages: TERRABANE_SUMMON_STAGES,
   },
   {
@@ -1021,10 +1022,10 @@ export const CARD_SUMMON_SEQUENCE_OPTIONS: CardSummonSequenceMeta[] = [
     rgbaStripUrl: MALAKOR_SUMMON_RGBA_SHEET_URL,
     sheetUrl: MALAKOR_SUMMON_SHEET_URL,
     durationMs: 1620,
-    boxWidthPct: 219,
-    boxHeightPct: 146,
-    centerLeftPct: '57.5%',
-    centerTopPct: '43.6%',
+    boxWidthPct: 161,
+    boxHeightPct: 118,
+    centerLeftPct: '47.8%',
+    centerTopPct: '51.2%',
     stages: MALAKOR_SUMMON_STAGES,
   },
   {
@@ -1054,29 +1055,29 @@ export const SUMMON_EXTRACT_Y_PRESETS: ExtractYSummonExamplePreset[] = [
     gifUrl: MALAKOR_SUMMON_GIF_URL,
     rgbaStripUrl: MALAKOR_SUMMON_RGBA_SHEET_URL,
     sheetUrl: MALAKOR_SUMMON_SHEET_URL,
-    boxWidthPct: 219,
-    boxHeightPct: 146,
-    centerLeftPct: 57.5,
-    centerTopPct: 43.6,
+    boxWidthPct: 161,
+    boxHeightPct: 118,
+    centerLeftPct: 47.8,
+    centerTopPct: 51.2,
     recommendedSpeed: 1.0,
     recommendedSmoothness: 88,
     slicerPreset: {
       cols: 2,
       rows: 3,
-      maxFrameDim: 440,
-      sheetTopPct: 1.5,
-      sheetBottomPct: 3.5,
+      maxFrameDim: 480,
+      sheetTopPct: 0,
+      sheetBottomPct: 0,
       sheetLeftPct: 0,
       sheetRightPct: 0,
-      topTrimPct: 2,
+      topTrimPct: 0,
       bottomTrimPct: 0,
-      sideTrimPct: 2,
+      sideTrimPct: 0,
       autoCropBounds: true,
       cutout: {
         cutBlack: true,
         cutWhite: false,
-        tolerance: 24,
-        feather: 85,
+        tolerance: 18,
+        feather: 55,
         cleanupSpeckles: true,
       },
     },
@@ -1099,29 +1100,29 @@ export const SUMMON_EXTRACT_Y_PRESETS: ExtractYSummonExamplePreset[] = [
     gifUrl: TERRABANE_SUMMON_GIF_URL,
     rgbaStripUrl: TERRABANE_SUMMON_RGBA_SHEET_URL,
     sheetUrl: TERRABANE_SUMMON_SHEET_URL,
-    boxWidthPct: 219,
-    boxHeightPct: 146,
-    centerLeftPct: 58.6,
-    centerTopPct: 43.5,
+    boxWidthPct: 154,
+    boxHeightPct: 114,
+    centerLeftPct: 45.9,
+    centerTopPct: 52.1,
     recommendedSpeed: 1.0,
     recommendedSmoothness: 88,
     slicerPreset: {
       cols: 2,
       rows: 3,
-      maxFrameDim: 440,
-      sheetTopPct: 2,
-      sheetBottomPct: 3.5,
+      maxFrameDim: 480,
+      sheetTopPct: 0,
+      sheetBottomPct: 0,
       sheetLeftPct: 0,
       sheetRightPct: 0,
-      topTrimPct: 1,
+      topTrimPct: 0,
       bottomTrimPct: 0,
-      sideTrimPct: 2,
+      sideTrimPct: 0,
       autoCropBounds: true,
       cutout: {
         cutBlack: true,
         cutWhite: false,
-        tolerance: 24,
-        feather: 85,
+        tolerance: 18,
+        feather: 55,
         cleanupSpeckles: true,
       },
     },

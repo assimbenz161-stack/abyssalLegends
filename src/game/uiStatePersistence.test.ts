@@ -54,6 +54,16 @@ test('libraries tabs persist with safe defaults on corrupt data', () => {
     generalSubTab: 'deleted',
     artForgeSubTab: 'card-forge',
   });
+  savePersistedLibrariesTabs({
+    mainCategory: 'general',
+    generalSubTab: 'story-codex',
+    artForgeSubTab: 'movie',
+  });
+  assert.deepEqual(loadPersistedLibrariesTabs(), {
+    mainCategory: 'general',
+    generalSubTab: 'story-codex',
+    artForgeSubTab: 'movie',
+  });
   mem.set(LIBRARIES_TABS_STORAGE_KEY, '{not json');
   assert.deepEqual(loadPersistedLibrariesTabs(), {
     mainCategory: 'art-forge',

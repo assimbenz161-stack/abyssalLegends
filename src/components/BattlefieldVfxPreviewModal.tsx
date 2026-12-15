@@ -11,7 +11,6 @@ import {
 } from '../game/battlefieldVfxExtractY';
 import { BattleCardTile } from './BattleCardTile';
 import { CardScrollWheel } from './CardScrollWheel';
-import { renderBattlefieldVfxOverlay } from './BattlefieldVfxShowcaseEffects';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import { getCardWheelSlots } from '../game/effectVisuals';
 import { soundEngine } from '../audio/soundEngine';
@@ -138,11 +137,10 @@ export const BattlefieldVfxPreviewModal: React.FC<BattlefieldVfxPreviewModalProp
                 showWheel ? '-ml-4' : ''
               }`}
               style={{
-                transformStyle: 'preserve-3d',
                 transform: `rotateX(${stage3dTilt.rx}deg) rotateY(${stage3dTilt.ry}deg)`,
               }}
             >
-              <div className="relative" style={{ transformStyle: 'preserve-3d' }}>
+              <div className="relative">
                 <BattleCardTile
                   card={card}
                   cachedArtMap={cachedArtMap}
@@ -152,13 +150,6 @@ export const BattlefieldVfxPreviewModal: React.FC<BattlefieldVfxPreviewModalProp
                   maxHealth={card.health}
                   ariaLabel={`Extract Y stage preview ${card.name}`}
                 />
-                {renderBattlefieldVfxOverlay(categoryId, config, {
-                  bannerTitle:
-                    card.name.length > 14 ? 'MAGMA BURST!' : `${card.name.toUpperCase()}!`,
-                  loopDeath: true,
-                  mode: 'loop',
-                  selectedSlotIdx: previewSlotIdx,
-                })}
               </div>
 
               {showWheel && (
@@ -166,7 +157,7 @@ export const BattlefieldVfxPreviewModal: React.FC<BattlefieldVfxPreviewModalProp
                   selectedIndex={previewSlotIdx}
                   slots={slots}
                   shape={card.wheelShape ?? 'octagon'}
-                  showRuneHalo
+                  showRuneHalo={false}
                   haloColor={config.primaryColor}
                   inline
                   compact
