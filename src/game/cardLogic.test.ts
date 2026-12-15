@@ -18,6 +18,7 @@ import {
   formatCombatAttackBanner,
   formatStatDisplay,
   formatWheelAbilityBanner,
+  getDeckCardStacks,
   getDefaultNextEvolutionCard,
   getEffectiveDefaultSettings,
   getEvolutionPackCards,
@@ -28,6 +29,8 @@ import {
   loadPersistedCards,
   loadPersistedDeletedItems,
   loadPersistedSettings,
+  reorderDeckCardGroup,
+  reorderDeckCardIds,
   resetAllCharactersAndApplyCrimsonhornExample,
   resolveBasicStrike,
   resolveSocketAbility,
@@ -3532,3 +3535,34 @@ test('Malakor LVL 1-3 Field Drag ability values, adjustable drag counts, and per
   }
 });
 
+test('reorderDeckCardIds and reorderDeckCardGroup sort deck draw priority accurately', () => {
+  const initial = ['A', 'B', 'C', 'D', 'E', 'F', 'B'];
+
+  // Move card #6 ('F', index 5) into slot #1 (gap 0) -> becomes first card in Opening Hand
+  const fFirst = reorderDeckCardIds(initial, 5, 0);
+  assert.deepEqual(fFirst, ['F', 'A', 'B', 'C', 'D', 'E', 'B']);
+
+  // Move card #1 ('F', index 0) after #3 ('B', gap 3) -> lands at index 2
+  const fAfterB = reorderDeckCardIds(fFirst, 0, 3);
+  assert.deepEqual(fAfterB, ['A', 'B', 'F', 'C', 'D', 'E', 'B']);
+
+  // No-op when dropped directly before or after itself
+  assert.equal(reorderDeckCardIds(initial, 2, 2), initial);
+  assert.equal(reorderDeckCardIds(initial, 2, 3), initial);
+  assert.equal(reorderDeckCardIds(initial, -1, 0), initial);
+
+  // Stack summary preserves first appearance order & earliest draw slot
+  const stacks = getDeckCardStacks(initial);
+  assert.deepEqual(stacks, [
+    { id: 'A', count: 1, firstIndex: 0 },
+    { id: 'B', count: 2, firstIndex: 1 },
+    { id: 'C', count: 1, firstIndex: 2 },
+    { id: 'D', count: 1, firstIndex: 3 },
+    { id: 'E', count: 1, firstIndex: 4 },
+    { id: 'F', count: 1, firstIndex: 5 },
+  ]);
+
+  // Moving stack 'B' (groupIndex 1) to stack #1 (gap 0) groups both B copies at the start
+  const bGroupFirst = reorderDeckCardGroup(initial, 1, 0);
+  assert.deepEqual(bGroupFirst, ['B', 'B', 'A', 'C', 'D', 'E', 'F']);
+});

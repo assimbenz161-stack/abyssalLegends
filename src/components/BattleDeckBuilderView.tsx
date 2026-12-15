@@ -32,8 +32,11 @@ import {
   MIN_EQUIPPABLE_BATTLE_DECK,
   createDefaultEnemyBattleDecks,
   getCardEvolutionInfo,
+  getDeckCardStacks,
   getEvolutionPackCards,
   isEvolutionLockedTier,
+  reorderDeckCardGroup,
+  reorderDeckCardIds,
 } from '../game/cardLogic';
 import {
   WHEEL_EFFECT_META,
@@ -176,6 +179,24 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
   const [inDeckOnly, setInDeckOnly] = useState(false);
   const [levelPreview, setLevelPreview] = useState<{ title: string; cards: CardData[] } | null>(null);
 
+  const [deckTrayMode, setDeckTrayMode] = useState<'order' | 'stacks'>('order');
+  const [deckDrag, setDeckDrag] = useState<{
+    mode: 'order' | 'stacks';
+    fromIndex: number;
+    insertIndex: number;
+    card: CardData;
+    count: number;
+    x: number;
+    y: number;
+  } | null>(null);
+  const deckDragRef = useRef(deckDrag);
+  deckDragRef.current = deckDrag;
+  const deckIdsRef = useRef(deckIds);
+  deckIdsRef.current = deckIds;
+  const deckStripRef = useRef<HTMLDivElement | null>(null);
+  const deckItemRefs = useRef<(HTMLElement | null)[]>([]);
+  const suppressNextDeckClickRef = useRef(false);
+
   // Hover inspect: the hovered card plus the anchor rect of the grid tile.
   const [inspect, setInspect] = useState<{ card: CardData; rect: DOMRect } | null>(null);
   const inspectRef = useRef(inspect);
@@ -237,6 +258,8 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     return seen;
   }, [cards]);
 
+  const cardById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
+
   const deckCounts = useMemo(() => {
     const map = new Map<string, number>();
     for (const id of deckIds) map.set(id, (map.get(id) ?? 0) + 1);
@@ -245,10 +268,34 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
 
   const deckCards = useMemo(
     () =>
-      Array.from(deckCounts.entries())
-        .map(([id, count]) => ({ card: cards.find((c) => c.id === id), count, id }))
-        .filter((row): row is { card: CardData; count: number; id: string } => Boolean(row.card)),
-    [deckCounts, cards]
+      getDeckCardStacks(deckIds)
+        .map((stack, stackIndex) => ({
+          card: cardById.get(stack.id),
+          count: stack.count,
+          id: stack.id,
+          firstIndex: stack.firstIndex,
+          stackIndex,
+        }))
+        .filter(
+          (
+            row
+          ): row is {
+            card: CardData;
+            count: number;
+            id: string;
+            firstIndex: number;
+            stackIndex: number;
+          } => Boolean(row.card)
+        ),
+    [deckIds, cardById]
+  );
+
+  const deckOrderCards = useMemo(
+    () =>
+      deckIds
+        .map((id, slotIndex) => ({ card: cardById.get(id), id, slotIndex }))
+        .filter((row): row is { card: CardData; id: string; slotIndex: number } => Boolean(row.card)),
+    [deckIds, cardById]
   );
 
   const deckLevelCounts = useMemo(() => {
@@ -797,6 +844,156 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
       next.splice(idx, 1);
       return next;
     });
+  };
+
+  const removeCopyAt = (slotIndex: number) => {
+    if (slotIndex < 0 || slotIndex >= deckIds.length) return;
+    soundEngine.playClick();
+    setDeckIds((prev) => {
+      if (slotIndex < 0 || slotIndex >= prev.length) return prev;
+      const next = [...prev];
+      next.splice(slotIndex, 1);
+      return next;
+    });
+  };
+
+  const beginDeckTrayDrag = (
+    e: React.PointerEvent<HTMLElement>,
+    payload: {
+      mode: 'order' | 'stacks';
+      fromIndex: number;
+      card: CardData;
+      count: number;
+      itemCount: number;
+    }
+  ) => {
+    if (e.button !== 0 || payload.itemCount <= 1) return;
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let lastX = e.clientX;
+    let lastY = e.clientY;
+    let started = false;
+    let rafId = 0;
+
+    const computeInsertIndex = (clientX: number): number => {
+      for (let i = 0; i < payload.itemCount; i++) {
+        const el = deckItemRefs.current[i];
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (clientX < rect.left + rect.width / 2) {
+          return i;
+        }
+      }
+      return payload.itemCount;
+    };
+
+    const runAutoScroll = () => {
+      if (!started) return;
+      const strip = deckStripRef.current;
+      if (strip) {
+        const rect = strip.getBoundingClientRect();
+        const edgeZone = Math.min(84, Math.max(40, rect.width * 0.14));
+        let delta = 0;
+        if (lastX < rect.left + edgeZone) {
+          const ratio = Math.min(1, (rect.left + edgeZone - lastX) / edgeZone);
+          delta = -Math.ceil(4 + ratio * 14);
+        } else if (lastX > rect.right - edgeZone) {
+          const ratio = Math.min(1, (lastX - (rect.right - edgeZone)) / edgeZone);
+          delta = Math.ceil(4 + ratio * 14);
+        }
+        if (delta !== 0) {
+          const prevScroll = strip.scrollLeft;
+          strip.scrollLeft += delta;
+          if (strip.scrollLeft !== prevScroll) {
+            const nextInsert = computeInsertIndex(lastX);
+            setDeckDrag((prev) =>
+              prev ? { ...prev, insertIndex: nextInsert, x: lastX, y: lastY } : prev
+            );
+          }
+        }
+      }
+      rafId = window.requestAnimationFrame(runAutoScroll);
+    };
+
+    const cleanup = () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+      window.removeEventListener('blur', onPointerCancel);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+
+    const finishDrag = (commit: boolean) => {
+      cleanup();
+      if (started) {
+        window.setTimeout(() => {
+          suppressNextDeckClickRef.current = false;
+        }, 0);
+        if (commit) {
+          const finalInsert = computeInsertIndex(lastX);
+          const currentIds = deckIdsRef.current;
+          if (payload.mode === 'order') {
+            const reordered = reorderDeckCardIds(currentIds, payload.fromIndex, finalInsert);
+            if (reordered !== currentIds) {
+              setDeckIds(reordered);
+              soundEngine.playClick();
+              const targetIdx = finalInsert > payload.fromIndex ? finalInsert - 1 : finalInsert;
+              const drawSlot = targetIdx + 1;
+              setNotice(
+                `Moved ${payload.card.name} to Draw #${drawSlot}${drawSlot <= 5 ? ' (Opening Hand 1–5)' : ''}.`
+              );
+            }
+          } else {
+            const reordered = reorderDeckCardGroup(currentIds, payload.fromIndex, finalInsert);
+            if (reordered !== currentIds) {
+              setDeckIds(reordered);
+              soundEngine.playClick();
+              const targetIdx = finalInsert > payload.fromIndex ? finalInsert - 1 : finalInsert;
+              setNotice(
+                `Moved ${payload.card.name} (×${payload.count}) to Stack #${targetIdx + 1}.`
+              );
+            }
+          }
+        }
+        setDeckDrag(null);
+      }
+    };
+
+    const onPointerMove = (ev: PointerEvent) => {
+      lastX = ev.clientX;
+      lastY = ev.clientY;
+      if (!started) {
+        if (Math.hypot(lastX - startX, lastY - startY) < 6) return;
+        started = true;
+        suppressNextDeckClickRef.current = true;
+        setInspect(null);
+        rafId = window.requestAnimationFrame(runAutoScroll);
+      }
+      const nextInsert = computeInsertIndex(lastX);
+      setDeckDrag({
+        mode: payload.mode,
+        fromIndex: payload.fromIndex,
+        insertIndex: nextInsert,
+        card: payload.card,
+        count: payload.count,
+        x: lastX,
+        y: lastY,
+      });
+    };
+
+    const onPointerUp = () => finishDrag(true);
+    const onPointerCancel = () => finishDrag(false);
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') finishDrag(false);
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
+    window.addEventListener('blur', onPointerCancel);
+    window.addEventListener('keydown', onKeyDown);
   };
 
   const setLead = (card: CardData, forceAllow = false) => {
@@ -1960,7 +2157,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
             )}
           </section>
 
-          {/* Deck contents strip — card pictures at the bottom */}
+          {/* Deck contents strip — drag cards to organize draw order (#1–#5 opening hand) */}
           <section className="fantasy-panel rounded-lg px-3 py-2 flex-1 min-w-0">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div className="flex items-center gap-2 flex-wrap">
@@ -1971,6 +2168,45 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                 >
                   {teamMode === 'enemy' ? 'ENEMY CARDS' : 'DECK CARDS'} ({deckIds.length} / {MAX_BATTLE_DECK_SIZE})
                 </h3>
+                {/* Draw Order vs Grouped Stacks toggle */}
+                <div
+                  role="group"
+                  aria-label="Deck tray view mode"
+                  className="inline-flex rounded border border-[#5b472f] bg-[#0e0b0a] overflow-hidden"
+                >
+                  <button
+                    type="button"
+                    data-testid="deck-tray-mode-order"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setDeckTrayMode('order');
+                    }}
+                    title="Show every card slot in exact battle draw order (#1–#5 Opening Hand, #6+ Draw Pile)"
+                    className={`px-2 py-0.5 text-[8.5px] font-display font-bold tracking-wider cursor-pointer transition-colors ${
+                      deckTrayMode === 'order'
+                        ? 'bg-amber-400 text-[#241a0c]'
+                        : 'text-[#b8aa93] hover:text-amber-200'
+                    }`}
+                  >
+                    DRAW ORDER
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="deck-tray-mode-stacks"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setDeckTrayMode('stacks');
+                    }}
+                    title="Group duplicate copies into stacks (drag stacks to reorder groups)"
+                    className={`px-2 py-0.5 text-[8.5px] font-display font-bold tracking-wider border-l border-[#5b472f] cursor-pointer transition-colors ${
+                      deckTrayMode === 'stacks'
+                        ? 'bg-amber-400 text-[#241a0c]'
+                        : 'text-[#b8aa93] hover:text-amber-200'
+                    }`}
+                  >
+                    STACKS
+                  </button>
+                </div>
                 {testMode && (
                   <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/60 text-[8.5px] font-display font-extrabold tracking-wider text-cyan-200">
                     TEST
@@ -2008,6 +2244,11 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                 )}
               </div>
               <div className="flex items-center gap-3">
+                {deckIds.length > 1 && (
+                  <span className="hidden xl:inline text-[9px] text-[#b8aa93]">
+                    Drag cards to sort draw order (#1–#5 start hand)
+                  </span>
+                )}
                 <div className="hidden sm:flex items-end gap-[3px] h-6" title="Total power curve" aria-hidden="true">
                   {manaCurve.map((n, i) => (
                     <span
@@ -2039,119 +2280,391 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                 )}
               </div>
             </div>
-            <div className="mt-2 flex gap-2.5 overflow-x-auto no-scrollbar py-1 px-0.5 items-center min-h-[130px] sm:min-h-[142px]">
-              {deckCards.length === 0 ? (
+            <div
+              ref={deckStripRef}
+              data-testid="deck-tray-strip"
+              className="mt-2 flex gap-2.5 overflow-x-auto no-scrollbar py-1.5 px-1 items-center min-h-[134px] sm:min-h-[146px] select-none"
+            >
+              {deckIds.length === 0 ? (
                 <p className="text-[11px] text-[#8a7d6a] px-1">
                   No cards yet — left-click cards in the vault above to add copies (right-click to remove).
                 </p>
-              ) : (
-                deckCards.map(({ card, count }) => {
+              ) : deckTrayMode === 'order' ? (
+                deckOrderCards.map(({ card, slotIndex }, idx) => {
                   const lvl = getCardLevelNumber(card);
+                  const isStartHand = slotIndex < 5;
+                  const count = deckCounts.get(card.id) ?? 1;
+                  const totalItems = deckOrderCards.length;
+                  const isDraggedSource =
+                    deckDrag?.mode === 'order' && deckDrag.fromIndex === slotIndex;
+                  const showInsertBefore =
+                    deckDrag?.mode === 'order' &&
+                    deckDrag.insertIndex === idx &&
+                    deckDrag.fromIndex !== idx &&
+                    deckDrag.fromIndex !== idx - 1;
+                  const showInsertAfter =
+                    idx === totalItems - 1 &&
+                    deckDrag?.mode === 'order' &&
+                    deckDrag.insertIndex === totalItems &&
+                    deckDrag.fromIndex !== totalItems - 1;
+                  const showStartHandDivider = idx === 5;
+
                   return (
-                    <button
-                      key={card.id}
-                      type="button"
-                      onClick={() => addCopy(card)}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        removeCopy(card.id);
-                        if (count <= 1) {
-                          setInspect(null);
-                        }
-                      }}
-                      onMouseEnter={(e) => setInspect({ card, rect: e.currentTarget.getBoundingClientRect() })}
-                      onMouseLeave={() => setInspect(null)}
-                      title={`${card.name} (${count}/${MAX_BATTLE_DECK_COPIES}) — Left-click to add · Right-click to remove · Scroll to preview LVL 1–6`}
-                      aria-label={`${card.name}, ${count} in deck. Left-click to add one copy, right-click to remove one copy.`}
-                      className={`relative shrink-0 w-[88px] h-[122px] sm:w-[98px] sm:h-[134px] rounded-[8px] overflow-hidden border-2 bg-[#121014] flex flex-col hover:scale-[1.03] cursor-pointer transition-all shadow-[0_6px_16px_rgba(0,0,0,0.85)] group text-left ${
-                        lvl > 1 ? 'border-cyan-400/85 hover:border-cyan-200' : 'border-[#8b8f96] hover:border-amber-300'
-                      }`}
-                    >
-                      <div className="relative flex-1 w-full bg-[#0b0d12] overflow-hidden">
-                        <FantasyArt
-                          artKey={card.artKey}
-                          customArtUrl={card.customArtUrl}
-                          cachedArtMap={cachedArtMap}
-                          alt={card.name}
-                          artScale={card.artScale}
-                          artPanX={card.artPanX}
-                          artPanY={card.artPanY}
-                        />
+                    <React.Fragment key={`${card.id}-slot-${slotIndex}`}>
+                      {showStartHandDivider && (
                         <div
                           aria-hidden="true"
-                          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/15 to-black/35"
-                        />
-
-                        {/* Top-left Element Emblem & Level Badge */}
-                        <div className="pointer-events-none absolute top-1 left-1 flex items-center gap-1">
-                          <ElementEmblem
-                            element={card.element}
-                            secondaryElement={card.secondaryElement}
-                            sizePx={16}
-                            className="shadow-[0_0_6px_rgba(0,0,0,0.9)]"
-                          />
-                          <span
-                            className={`px-1 py-px rounded text-[8px] font-display font-extrabold leading-none border ${
-                              lvl > 1
-                                ? 'bg-cyan-500 border-cyan-200 text-[#041418]'
-                                : 'bg-[#15110e]/90 border-[#685338] text-[#e8dac2]'
-                            }`}
-                          >
-                            L{lvl}
-                          </span>
-                        </div>
-
-                        {/* Top-right Power Orb */}
-                        <span
-                          className="pointer-events-none absolute top-1 right-1 min-w-[20px] h-[20px] px-1 rounded-full flex items-center justify-center border border-amber-300 font-display text-[9px] font-extrabold text-white tabular-nums shadow-md"
-                          style={{ background: 'radial-gradient(circle at 35% 30%, #60a5fa 0%, #1d4ed8 58%, #0f172a 100%)' }}
+                          className="shrink-0 self-stretch flex flex-col items-center justify-center px-1 border-l-2 border-dashed border-amber-400/50 text-[7.5px] font-display font-extrabold tracking-wider text-amber-300/80 leading-tight select-none"
+                          title="Cards #1–#5 are your Starting Hand; #6+ are drawn from your deck in order"
                         >
-                          {card.power}
-                        </span>
-
-                        {/* Copy count badge */}
-                        <span
-                          className={`pointer-events-none absolute bottom-4 right-1 px-1.5 py-0.5 rounded font-display text-[9.5px] font-black leading-none border shadow-md tabular-nums ${
-                            count > 1
-                              ? 'bg-amber-400 border-amber-100 text-[#241a0c]'
-                              : 'bg-[#1a1510]/90 border-[#6e5638] text-amber-200'
+                          <span>NEXT</span>
+                          <span>DRAWS</span>
+                          <span>→</span>
+                        </div>
+                      )}
+                      <div
+                        ref={(el) => {
+                          deckItemRefs.current[idx] = el;
+                        }}
+                        className="relative shrink-0 flex items-center"
+                      >
+                        {showInsertBefore && (
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute -left-[7px] top-0 bottom-0 z-20 flex flex-col items-center"
+                          >
+                            <span className="px-1 py-px rounded bg-amber-300 text-[#1d1306] font-display text-[7px] font-black leading-none shadow whitespace-nowrap mb-0.5">
+                              #{idx < deckDrag.fromIndex ? idx + 1 : idx}
+                            </span>
+                            <div className="w-[3px] flex-1 rounded-full bg-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.95)]" />
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          draggable={false}
+                          data-testid={`deck-tray-card-${slotIndex}`}
+                          onDragStart={(e) => e.preventDefault()}
+                          onPointerDown={(e) =>
+                            beginDeckTrayDrag(e, {
+                              mode: 'order',
+                              fromIndex: slotIndex,
+                              card,
+                              count,
+                              itemCount: totalItems,
+                            })
+                          }
+                          onClick={() => {
+                            if (suppressNextDeckClickRef.current) return;
+                            addCopy(card);
+                          }}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            if (count <= 1) setInspect(null);
+                            removeCopyAt(slotIndex);
+                          }}
+                          onMouseEnter={(e) => {
+                            if (!deckDragRef.current) {
+                              setInspect({ card, rect: e.currentTarget.getBoundingClientRect() });
+                            }
+                          }}
+                          onMouseLeave={() => setInspect(null)}
+                          title={`Draw #${slotIndex + 1}${isStartHand ? ' (Opening Hand)' : ''} · ${card.name} — Drag to reorder · Left-click to add copy · Right-click to remove · Scroll to preview LVL 1–6`}
+                          aria-label={`Draw position ${slotIndex + 1}${isStartHand ? ', opening hand' : ''}: ${card.name}. Drag to reorder, left-click to add a copy, right-click to remove.`}
+                          className={`relative shrink-0 w-[88px] h-[122px] sm:w-[98px] sm:h-[134px] rounded-[8px] overflow-hidden border-2 bg-[#121014] flex flex-col transition-all shadow-[0_6px_16px_rgba(0,0,0,0.85)] group text-left ${
+                            totalItems > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                          } ${
+                            isDraggedSource
+                              ? 'opacity-30 scale-95 border-amber-300'
+                              : isStartHand
+                                ? lvl > 1
+                                  ? 'border-cyan-300 ring-1 ring-amber-400/65 hover:scale-[1.03]'
+                                  : 'border-amber-400/90 hover:border-amber-200 hover:scale-[1.03]'
+                                : lvl > 1
+                                  ? 'border-cyan-400/80 hover:border-cyan-200 hover:scale-[1.03]'
+                                  : 'border-[#72767d] hover:border-amber-300 hover:scale-[1.03]'
                           }`}
                         >
-                          ×{count}
-                        </span>
+                          <div className="relative flex-1 w-full bg-[#0b0d12] overflow-hidden">
+                            <FantasyArt
+                              artKey={card.artKey}
+                              customArtUrl={card.customArtUrl}
+                              cachedArtMap={cachedArtMap}
+                              alt={card.name}
+                              artScale={card.artScale}
+                              artPanX={card.artPanX}
+                              artPanY={card.artPanY}
+                            />
+                            <div
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/15 to-black/35"
+                            />
 
-                        {/* Card Name */}
-                        <div className="pointer-events-none absolute inset-x-0 bottom-0 px-1 pb-0.5">
+                            {/* Top-left Element Emblem & Level Badge */}
+                            <div className="pointer-events-none absolute top-1 left-1 flex items-center gap-1">
+                              <ElementEmblem
+                                element={card.element}
+                                secondaryElement={card.secondaryElement}
+                                sizePx={16}
+                                className="shadow-[0_0_6px_rgba(0,0,0,0.9)]"
+                              />
+                              <span
+                                className={`px-1 py-px rounded text-[8px] font-display font-extrabold leading-none border ${
+                                  lvl > 1
+                                    ? 'bg-cyan-500 border-cyan-200 text-[#041418]'
+                                    : 'bg-[#15110e]/90 border-[#685338] text-[#e8dac2]'
+                                }`}
+                              >
+                                L{lvl}
+                              </span>
+                            </div>
+
+                            {/* Top-right Power Orb */}
+                            <span
+                              className="pointer-events-none absolute top-1 right-1 min-w-[20px] h-[20px] px-1 rounded-full flex items-center justify-center border border-amber-300 font-display text-[9px] font-extrabold text-white tabular-nums shadow-md"
+                              style={{ background: 'radial-gradient(circle at 35% 30%, #60a5fa 0%, #1d4ed8 58%, #0f172a 100%)' }}
+                            >
+                              {card.power}
+                            </span>
+
+                            {/* Draw order position badge (#1–#5 START vs #6+ DECK) */}
+                            <span
+                              className={`pointer-events-none absolute bottom-4 right-1 px-1.5 py-0.5 rounded font-display text-[8.5px] font-black leading-none border shadow-md tabular-nums ${
+                                isStartHand
+                                  ? 'bg-amber-400 border-amber-100 text-[#241a0c]'
+                                  : 'bg-[#171310]/92 border-[#6e5638] text-[#e5d6bd]'
+                              }`}
+                            >
+                              #{slotIndex + 1}{isStartHand ? ' START' : ''}
+                            </span>
+
+                            {/* Card Name */}
+                            <div className="pointer-events-none absolute inset-x-0 bottom-0 px-1 pb-0.5">
+                              <div
+                                className="truncate text-center font-display text-[8px] sm:text-[8.5px] font-bold tracking-wide text-[#f3dfb6] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
+                                style={card.nameColor ? { color: card.nameColor } : undefined}
+                              >
+                                {card.name}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Bottom ATK | HP Stat Bar */}
+                          <div className="grid grid-cols-2 items-center px-1.5 py-0.5 bg-[#191411] border-t border-[#4b3a27] text-[9px] font-display font-bold tabular-nums shrink-0">
+                            <span className="inline-flex items-center gap-0.5 text-amber-300 justify-self-start">
+                              <AttackStatIcon
+                                icon={card.attackIcon}
+                                color={card.attackIconColor}
+                                sizePx={10}
+                              />
+                              {card.attack}
+                            </span>
+                            <span className="inline-flex items-center gap-0.5 text-emerald-300 justify-self-end">
+                              {card.health}
+                              <HealthStatIcon
+                                icon={card.healthIcon}
+                                color={card.healthIconColor}
+                                sizePx={10}
+                              />
+                            </span>
+                          </div>
+                        </button>
+                        {showInsertAfter && (
                           <div
-                            className="truncate text-center font-display text-[8px] sm:text-[8.5px] font-bold tracking-wide text-[#f3dfb6] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
-                            style={card.nameColor ? { color: card.nameColor } : undefined}
+                            aria-hidden="true"
+                            className="pointer-events-none absolute -right-[7px] top-0 bottom-0 z-20 flex flex-col items-center"
                           >
-                            {card.name}
+                            <span className="px-1 py-px rounded bg-amber-300 text-[#1d1306] font-display text-[7px] font-black leading-none shadow whitespace-nowrap mb-0.5">
+                              #{totalItems}
+                            </span>
+                            <div className="w-[3px] flex-1 rounded-full bg-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.95)]" />
+                          </div>
+                        )}
+                      </div>
+                    </React.Fragment>
+                  );
+                })
+              ) : (
+                deckCards.map(({ card, count, firstIndex, stackIndex }, idx) => {
+                  const lvl = getCardLevelNumber(card);
+                  const totalItems = deckCards.length;
+                  const isDraggedSource =
+                    deckDrag?.mode === 'stacks' && deckDrag.fromIndex === stackIndex;
+                  const showInsertBefore =
+                    deckDrag?.mode === 'stacks' &&
+                    deckDrag.insertIndex === idx &&
+                    deckDrag.fromIndex !== idx &&
+                    deckDrag.fromIndex !== idx - 1;
+                  const showInsertAfter =
+                    idx === totalItems - 1 &&
+                    deckDrag?.mode === 'stacks' &&
+                    deckDrag.insertIndex === totalItems &&
+                    deckDrag.fromIndex !== totalItems - 1;
+
+                  return (
+                    <div
+                      key={card.id}
+                      ref={(el) => {
+                        deckItemRefs.current[idx] = el;
+                      }}
+                      className="relative shrink-0 flex items-center"
+                    >
+                      {showInsertBefore && (
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute -left-[7px] top-0 bottom-0 z-20 flex flex-col items-center"
+                        >
+                          <div className="w-[3px] flex-1 rounded-full bg-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.95)]" />
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        draggable={false}
+                        data-testid={`deck-tray-stack-${stackIndex}`}
+                        onDragStart={(e) => e.preventDefault()}
+                        onPointerDown={(e) =>
+                          beginDeckTrayDrag(e, {
+                            mode: 'stacks',
+                            fromIndex: stackIndex,
+                            card,
+                            count,
+                            itemCount: totalItems,
+                          })
+                        }
+                        onClick={() => {
+                          if (suppressNextDeckClickRef.current) return;
+                          addCopy(card);
+                        }}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          removeCopy(card.id);
+                          if (count <= 1) {
+                            setInspect(null);
+                          }
+                        }}
+                        onMouseEnter={(e) => {
+                          if (!deckDragRef.current) {
+                            setInspect({ card, rect: e.currentTarget.getBoundingClientRect() });
+                          }
+                        }}
+                        onMouseLeave={() => setInspect(null)}
+                        title={`${card.name} (${count}/${MAX_BATTLE_DECK_COPIES}, starts #${firstIndex + 1}) — Drag stack to reorder · Left-click to add · Right-click to remove · Scroll to preview LVL 1–6`}
+                        aria-label={`${card.name}, ${count} in deck, first draw position ${firstIndex + 1}. Drag to reorder stack, left-click to add one copy, right-click to remove one copy.`}
+                        className={`relative shrink-0 w-[88px] h-[122px] sm:w-[98px] sm:h-[134px] rounded-[8px] overflow-hidden border-2 bg-[#121014] flex flex-col transition-all shadow-[0_6px_16px_rgba(0,0,0,0.85)] group text-left ${
+                          totalItems > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                        } ${
+                          isDraggedSource
+                            ? 'opacity-30 scale-95 border-amber-300'
+                            : lvl > 1
+                              ? 'border-cyan-400/85 hover:border-cyan-200 hover:scale-[1.03]'
+                              : 'border-[#8b8f96] hover:border-amber-300 hover:scale-[1.03]'
+                        }`}
+                      >
+                        <div className="relative flex-1 w-full bg-[#0b0d12] overflow-hidden">
+                          <FantasyArt
+                            artKey={card.artKey}
+                            customArtUrl={card.customArtUrl}
+                            cachedArtMap={cachedArtMap}
+                            alt={card.name}
+                            artScale={card.artScale}
+                            artPanX={card.artPanX}
+                            artPanY={card.artPanY}
+                          />
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/15 to-black/35"
+                          />
+
+                          {/* Top-left Element Emblem & Level Badge */}
+                          <div className="pointer-events-none absolute top-1 left-1 flex items-center gap-1">
+                            <ElementEmblem
+                              element={card.element}
+                              secondaryElement={card.secondaryElement}
+                              sizePx={16}
+                              className="shadow-[0_0_6px_rgba(0,0,0,0.9)]"
+                            />
+                            <span
+                              className={`px-1 py-px rounded text-[8px] font-display font-extrabold leading-none border ${
+                                lvl > 1
+                                  ? 'bg-cyan-500 border-cyan-200 text-[#041418]'
+                                  : 'bg-[#15110e]/90 border-[#685338] text-[#e8dac2]'
+                              }`}
+                            >
+                              L{lvl}
+                            </span>
+                          </div>
+
+                          {/* Top-right Power Orb */}
+                          <span
+                            className="pointer-events-none absolute top-1 right-1 min-w-[20px] h-[20px] px-1 rounded-full flex items-center justify-center border border-amber-300 font-display text-[9px] font-extrabold text-white tabular-nums shadow-md"
+                            style={{ background: 'radial-gradient(circle at 35% 30%, #60a5fa 0%, #1d4ed8 58%, #0f172a 100%)' }}
+                          >
+                            {card.power}
+                          </span>
+
+                          {/* First draw slot tag on bottom-left above name */}
+                          <span
+                            className={`pointer-events-none absolute bottom-4 left-1 px-1 py-0.5 rounded font-display text-[8px] font-black leading-none border shadow-md tabular-nums ${
+                              firstIndex < 5
+                                ? 'bg-amber-400/95 border-amber-100 text-[#241a0c]'
+                                : 'bg-[#171310]/90 border-[#5b472f] text-[#cfc1a8]'
+                            }`}
+                          >
+                            #{firstIndex + 1}
+                          </span>
+
+                          {/* Copy count badge */}
+                          <span
+                            className={`pointer-events-none absolute bottom-4 right-1 px-1.5 py-0.5 rounded font-display text-[9.5px] font-black leading-none border shadow-md tabular-nums ${
+                              count > 1
+                                ? 'bg-amber-400 border-amber-100 text-[#241a0c]'
+                                : 'bg-[#1a1510]/90 border-[#6e5638] text-amber-200'
+                            }`}
+                          >
+                            ×{count}
+                          </span>
+
+                          {/* Card Name */}
+                          <div className="pointer-events-none absolute inset-x-0 bottom-0 px-1 pb-0.5">
+                            <div
+                              className="truncate text-center font-display text-[8px] sm:text-[8.5px] font-bold tracking-wide text-[#f3dfb6] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
+                              style={card.nameColor ? { color: card.nameColor } : undefined}
+                            >
+                              {card.name}
+                            </div>
                           </div>
                         </div>
-                      </div>
 
-                      {/* Bottom ATK | HP Stat Bar */}
-                      <div className="grid grid-cols-2 items-center px-1.5 py-0.5 bg-[#191411] border-t border-[#4b3a27] text-[9px] font-display font-bold tabular-nums shrink-0">
-                        <span className="inline-flex items-center gap-0.5 text-amber-300 justify-self-start">
-                          <AttackStatIcon
-                            icon={card.attackIcon}
-                            color={card.attackIconColor}
-                            sizePx={10}
-                          />
-                          {card.attack}
-                        </span>
-                        <span className="inline-flex items-center gap-0.5 text-emerald-300 justify-self-end">
-                          {card.health}
-                          <HealthStatIcon
-                            icon={card.healthIcon}
-                            color={card.healthIconColor}
-                            sizePx={10}
-                          />
-                        </span>
-                      </div>
-                    </button>
+                        {/* Bottom ATK | HP Stat Bar */}
+                        <div className="grid grid-cols-2 items-center px-1.5 py-0.5 bg-[#191411] border-t border-[#4b3a27] text-[9px] font-display font-bold tabular-nums shrink-0">
+                          <span className="inline-flex items-center gap-0.5 text-amber-300 justify-self-start">
+                            <AttackStatIcon
+                              icon={card.attackIcon}
+                              color={card.attackIconColor}
+                              sizePx={10}
+                            />
+                            {card.attack}
+                          </span>
+                          <span className="inline-flex items-center gap-0.5 text-emerald-300 justify-self-end">
+                            {card.health}
+                            <HealthStatIcon
+                              icon={card.healthIcon}
+                              color={card.healthIconColor}
+                              sizePx={10}
+                            />
+                          </span>
+                        </div>
+                      </button>
+                      {showInsertAfter && (
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute -right-[7px] top-0 bottom-0 z-20 flex flex-col items-center"
+                        >
+                          <div className="w-[3px] flex-1 rounded-full bg-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.95)]" />
+                        </div>
+                      )}
+                    </div>
                   );
                 })
               )}
@@ -2191,6 +2704,53 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
           </div>
         </div>
       </footer>
+
+      {/* Floating dragged deck card preview */}
+      {deckDrag && (() => {
+        const targetIdx =
+          deckDrag.insertIndex > deckDrag.fromIndex
+            ? deckDrag.insertIndex - 1
+            : deckDrag.insertIndex;
+        const targetNum = targetIdx + 1;
+        const targetLabel =
+          deckDrag.mode === 'order'
+            ? targetNum <= 5
+              ? `→ #${targetNum} START`
+              : `→ #${targetNum}`
+            : `→ STACK #${targetNum}`;
+        return (
+          <div
+            aria-hidden="true"
+            className="fixed z-[75] pointer-events-none flex flex-col items-center gap-1"
+            style={{
+              left: deckDrag.x,
+              top: deckDrag.y,
+              transform: 'translate(-50%, -62%) rotate(-2deg) scale(1.06)',
+            }}
+          >
+            <span className="px-2 py-0.5 rounded bg-amber-300 text-[#1d1306] font-display text-[9px] font-black tracking-wider border border-amber-100 shadow-[0_4px_14px_rgba(0,0,0,0.9)]">
+              {targetLabel}
+            </span>
+            <div className="w-[88px] h-[122px] rounded-[8px] overflow-hidden border-2 border-amber-300 bg-[#121014] flex flex-col shadow-[0_14px_34px_rgba(0,0,0,0.95)]">
+              <div className="relative flex-1 w-full bg-[#0b0d12] overflow-hidden">
+                <FantasyArt
+                  artKey={deckDrag.card.artKey}
+                  customArtUrl={deckDrag.card.customArtUrl}
+                  cachedArtMap={cachedArtMap}
+                  alt={deckDrag.card.name}
+                  artScale={deckDrag.card.artScale}
+                  artPanX={deckDrag.card.artPanX}
+                  artPanY={deckDrag.card.artPanY}
+                />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/25" />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 px-1 pb-0.5 truncate text-center font-display text-[8px] font-bold text-[#f3dfb6]">
+                  {deckDrag.card.name}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

@@ -22,7 +22,7 @@ import {
 } from './battleGridLogic';
 import { DEFAULT_TARGET_IMPACTS } from './targetImpactVisuals';
 import { getCardWheelSlots, stepNonEmptyWheelSlot } from './effectVisuals';
-import { roundStat } from './cardLogic';
+import { reorderDeckCardIds, roundStat } from './cardLogic';
 import { SEED_CARDS } from '../data/seedCards';
 
 test('createInitialBattleGridState places initial hero and enemy commander in Center Slot 5 (index 4)', () => {
@@ -1000,3 +1000,36 @@ test('Field Drag enforces drag-only movement, commander immunity, Malakor LVL 1-
   assert.equal(getUnitRemainingDrags(nextTurn.playerBoard[3], 3), 3);
 });
 
+test('Reordered deck cards determine exact opening hand (#1-#5) and sequential draw order (#6+)', () => {
+  const orderedIds = [
+    'card-dawnblade-lvl1',
+    'card-frostveil-lvl1',
+    'card-emberfang-lvl1',
+    'card-veilwing-lvl1',
+    'card-crimsonhorn-lvl1',
+    'card-malakor-lvl1',
+    'card-blightfang-lvl1',
+    'card-duskweaver-lvl1',
+    'card-voltreaver-lvl1',
+    'card-ironclad-lvl1',
+  ];
+
+  // Simulate dragging #6 (Malakor, idx 5) to #1 (Start Hand) and #10 (Ironclad, idx 9) to #6 (first draw)
+  const afterDrag1 = reorderDeckCardIds(orderedIds, 5, 0);
+  const finalOrder = reorderDeckCardIds(afterDrag1, 9, 5);
+
+  const battle = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1'], {
+    leadHeroId: 'card-terrabane-lvl1',
+    cardIds: finalOrder,
+  });
+
+  // Opening hand matches cards #1..#5 in exact order
+  assert.deepEqual(
+    battle.playerHand.map((c) => c.id),
+    finalOrder.slice(0, 5)
+  );
+  // Next card in deck is #6 ('card-ironclad-lvl1'), drawn first on Turn 2
+  assert.equal(battle.playerDeck[0]?.id, 'card-ironclad-lvl1');
+  const turn2 = beginNextPlayerTurn(battle);
+  assert.equal(turn2.playerHand[0]?.id, 'card-ironclad-lvl1');
+});

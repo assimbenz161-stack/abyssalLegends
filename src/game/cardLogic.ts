@@ -1846,6 +1846,87 @@ export function savePersistedBattleDecks(state: BattleDecksState): void {
   }
 }
 
+export interface DeckCardStackSummary {
+  id: string;
+  count: number;
+  firstIndex: number;
+}
+
+/** Group deck card IDs in order of first appearance while tracking copy counts & first draw index. */
+export function getDeckCardStacks(cardIds: string[]): DeckCardStackSummary[] {
+  const stacks: DeckCardStackSummary[] = [];
+  const byId = new Map<string, DeckCardStackSummary>();
+  for (let i = 0; i < cardIds.length; i++) {
+    const id = cardIds[i];
+    const existing = byId.get(id);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      const entry: DeckCardStackSummary = { id, count: 1, firstIndex: i };
+      byId.set(id, entry);
+      stacks.push(entry);
+    }
+  }
+  return stacks;
+}
+
+/**
+ * Reorder an individual card slot from `fromIndex` to visual gap `insertIndex` (`0..cardIds.length`).
+ * Preserves exact draw order (`[0..4]` = Opening Hand, `[5..]` = Reserve Draw Pile).
+ */
+export function reorderDeckCardIds(
+  cardIds: string[],
+  fromIndex: number,
+  insertIndex: number
+): string[] {
+  if (
+    fromIndex < 0 ||
+    fromIndex >= cardIds.length ||
+    !Number.isInteger(fromIndex) ||
+    !Number.isInteger(insertIndex)
+  ) {
+    return cardIds;
+  }
+  const clampedInsert = Math.max(0, Math.min(cardIds.length, insertIndex));
+  if (clampedInsert === fromIndex || clampedInsert === fromIndex + 1) {
+    return cardIds;
+  }
+  const next = [...cardIds];
+  const [moved] = next.splice(fromIndex, 1);
+  const targetIdx = clampedInsert > fromIndex ? clampedInsert - 1 : clampedInsert;
+  next.splice(targetIdx, 0, moved);
+  return next;
+}
+
+/**
+ * Reorder an entire grouped card stack from `fromGroupIndex` to visual gap `insertGroupIndex`.
+ * Rebuilds the flat draw list with each stack's copies kept together in the new order.
+ */
+export function reorderDeckCardGroup(
+  cardIds: string[],
+  fromGroupIndex: number,
+  insertGroupIndex: number
+): string[] {
+  const stacks = getDeckCardStacks(cardIds);
+  if (
+    fromGroupIndex < 0 ||
+    fromGroupIndex >= stacks.length ||
+    !Number.isInteger(fromGroupIndex) ||
+    !Number.isInteger(insertGroupIndex)
+  ) {
+    return cardIds;
+  }
+  const clampedInsert = Math.max(0, Math.min(stacks.length, insertGroupIndex));
+  if (clampedInsert === fromGroupIndex || clampedInsert === fromGroupIndex + 1) {
+    return cardIds;
+  }
+  const nextStacks = [...stacks];
+  const [moved] = nextStacks.splice(fromGroupIndex, 1);
+  const targetIdx = clampedInsert > fromGroupIndex ? clampedInsert - 1 : clampedInsert;
+  nextStacks.splice(targetIdx, 0, moved);
+  return nextStacks.flatMap((stack) => Array.from({ length: stack.count }, () => stack.id));
+}
+
 /** Which Options blocks start open (all collapsed by default). Saved per block id in settings. */
 export const DEFAULT_OPTIONS_SECTIONS_OPEN: Record<string, boolean> = {
   'store-all-data': false,
