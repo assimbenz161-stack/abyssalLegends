@@ -737,7 +737,8 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     nextAttackSeq: CardAttackSequenceId,
     nextAttackSpd: number,
     nextAttackSm: number,
-    noticeText?: string
+    noticeText?: string,
+    nextBreakoutShowLocation?: boolean
   ) => {
     if (!selectedCard) return;
     const primaryActive =
@@ -749,6 +750,10 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
 
     const isBreakoutLocCapable =
       nextAttackSeq === TERRABANE_EXTRACT_Z1_ID || nextAttackSeq === TERRABANE_EXTRACT_Z2_ID;
+    const resolvedBreakoutShowLocation =
+      typeof nextBreakoutShowLocation === 'boolean'
+        ? nextBreakoutShowLocation
+        : attackBreakoutShowLocation;
     const updatedCard: CardData = {
       ...selectedCard,
       wheelShape: nextShape,
@@ -766,7 +771,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
       attackSequence: nextAttackSeq,
       attackSpeed: clampAttackSpeed(nextAttackSpd),
       attackSmoothness: clampAttackSmoothness(nextAttackSm),
-      attackBreakoutShowLocation: isBreakoutLocCapable ? attackBreakoutShowLocation : undefined,
+      attackBreakoutShowLocation: isBreakoutLocCapable ? resolvedBreakoutShowLocation : undefined,
     };
 
     onUpdateCard?.(updatedCard);
@@ -1197,10 +1202,14 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
 
   const selectAttackSequenceForCard = (nextSeqId: CardAttackSequenceId) => {
     setAttackSequenceId(nextSeqId);
-    if (nextSeqId === TERRABANE_EXTRACT_Z2_ID) {
-      setAttackBreakoutShowLocation(true);
-    } else if (nextSeqId === TERRABANE_EXTRACT_Z1_ID) {
-      setAttackBreakoutShowLocation(false);
+    const nextBreakoutShowLocation =
+      nextSeqId === TERRABANE_EXTRACT_Z2_ID
+        ? true
+        : nextSeqId === TERRABANE_EXTRACT_Z1_ID
+          ? false
+          : attackBreakoutShowLocation;
+    if (nextSeqId === TERRABANE_EXTRACT_Z2_ID || nextSeqId === TERRABANE_EXTRACT_Z1_ID) {
+      setAttackBreakoutShowLocation(nextBreakoutShowLocation);
     }
     setExtractChannel('attack');
     setCenterTab('extract-y');
@@ -1208,15 +1217,54 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     setStagePaused(false);
     setStageMode('attack');
     setStageReplayToken((t) => t + 1);
+    if (selectedCard) {
+      const spec = cardAttackSequenceSpec(nextSeqId);
+      persistCardConfig(
+        draftSlots,
+        wheelShape,
+        ruleMeta,
+        abilitySequenceId,
+        abilitySpeed,
+        abilitySmoothness,
+        summonSequenceId,
+        summonSpeed,
+        summonSmoothness,
+        nextSeqId,
+        attackSpeed,
+        attackSmoothness,
+        `Saved ${selectedCard.name} attack mode (${spec.label}) across deck & battlefield.`,
+        nextBreakoutShowLocation
+      );
+    }
   };
 
   const handleToggleBreakoutLocation = (nextShow?: boolean) => {
     soundEngine.playClick();
-    setAttackBreakoutShowLocation((prev) => (typeof nextShow === 'boolean' ? nextShow : !prev));
+    const resolvedNextShow =
+      typeof nextShow === 'boolean' ? nextShow : !attackBreakoutShowLocation;
+    setAttackBreakoutShowLocation(resolvedNextShow);
     setSelectedExtractStage(null);
     setStagePaused(false);
     setStageMode('attack');
     setStageReplayToken((t) => t + 1);
+    if (selectedCard) {
+      persistCardConfig(
+        draftSlots,
+        wheelShape,
+        ruleMeta,
+        abilitySequenceId,
+        abilitySpeed,
+        abilitySmoothness,
+        summonSequenceId,
+        summonSpeed,
+        summonSmoothness,
+        attackSequenceId,
+        attackSpeed,
+        attackSmoothness,
+        `Saved ${selectedCard.name} card location (${resolvedNextShow ? 'Character + Location' : 'Character Only'}) across deck & battlefield.`,
+        resolvedNextShow
+      );
+    }
   };
 
   const previewCardWithDraft: CardData | null = selectedCard

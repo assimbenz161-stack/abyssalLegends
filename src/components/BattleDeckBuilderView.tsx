@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpDown,
@@ -44,6 +44,7 @@ import { FantasyArt } from './FantasyArt';
 import { BattleCardTile } from './BattleCardTile';
 import { GameCard } from './GameCard';
 import { ElementEmblem } from './PowerSocketIcon';
+import { AttackStatIcon, HealthStatIcon } from './StatIcon';
 import { soundEngine } from '../audio/soundEngine';
 import { enterFullscreenOnPlay } from '../utils/fullscreen';
 import { getCardStyleSpec } from '../game/cardForgeStyles';
@@ -177,6 +178,49 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
 
   // Hover inspect: the hovered card plus the anchor rect of the grid tile.
   const [inspect, setInspect] = useState<{ card: CardData; rect: DOMRect } | null>(null);
+  const inspectRef = useRef(inspect);
+  inspectRef.current = inspect;
+  const cardsRef = useRef(cards);
+  cardsRef.current = cards;
+  const lastInspectWheelRef = useRef(0);
+  const isInspectActive = Boolean(inspect);
+
+  // While hovering any card with an Evolution Pack, vertical mouse-wheel scrolling steps through LVL 1–6.
+  useEffect(() => {
+    if (!isInspectActive) return;
+    const handleWheel = (e: WheelEvent) => {
+      const currentInspect = inspectRef.current;
+      if (!currentInspect) return;
+      const pack = getEvolutionPackCards(currentInspect.card, cardsRef.current);
+      if (pack.length <= 1) return;
+
+      // Preserve horizontal wheel/trackpad scrolling for the deck tray strip.
+      if (Math.abs(e.deltaY) < 1 || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      const now = performance.now();
+      if (now - lastInspectWheelRef.current < 65) return;
+      lastInspectWheelRef.current = now;
+
+      const step = e.deltaY > 0 ? 1 : -1;
+      setInspect((prev) => {
+        if (!prev) return null;
+        const latestPack = getEvolutionPackCards(prev.card, cardsRef.current);
+        if (latestPack.length <= 1) return prev;
+        const idx = latestPack.findIndex((c) => c.id === prev.card.id);
+        const baseIdx = idx >= 0 ? idx : 0;
+        const nextIdx = (baseIdx + step + latestPack.length) % latestPack.length;
+        const nextCard = latestPack[nextIdx];
+        if (!nextCard || nextCard.id === prev.card.id) return prev;
+        return { ...prev, card: nextCard };
+      });
+    };
+
+    window.addEventListener('wheel', handleWheel, { passive: false });
+    return () => window.removeEventListener('wheel', handleWheel);
+  }, [isInspectActive]);
 
   useEffect(() => {
     if (!levelPreview) return;
@@ -744,6 +788,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
   };
 
   const removeCopy = (cardId: string) => {
+    if (!deckIds.includes(cardId)) return;
     soundEngine.playClick();
     setDeckIds((prev) => {
       const idx = prev.lastIndexOf(cardId);
@@ -799,28 +844,29 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
   };
 
   // Keep the inspect card fully on screen: prefer the tile's right side,
-  // flip to the left near the edge, and clamp vertically.
+  // flip to the left near the edge, and clamp vertically above the footer tray.
   // For bottom deck tray cards, float the preview cleanly above the thumbnail.
-  const inspectStyle = (rect: DOMRect) => {
-    const popW = 240;
-    const popH = 340;
+  const inspectStyle = (rect: DOMRect, hasPack: boolean) => {
+    const popW = 244;
+    const popH = hasPack ? 426 : 344;
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
 
-    const isNearBottom = rect.bottom > vh - 130;
+    const isNearBottom = rect.bottom > vh - 210;
 
     let left: number;
     let top: number;
 
     if (isNearBottom) {
-      // Float directly above the bottom card thumbnail, centered if possible
+      // Float directly above the bottom card, centered if possible
       left = Math.max(12, Math.min(vw - popW - 12, rect.left + rect.width / 2 - popW / 2));
-      top = Math.max(10, rect.top - popH - 12);
+      top = Math.max(10, rect.top - popH - 14);
     } else {
       left = rect.right + 14;
       if (left + popW > vw - 10) left = rect.left - popW - 14;
       if (left < 10) left = Math.max(10, Math.min(vw - popW - 10, rect.left));
-      top = Math.max(10, Math.min(rect.top - 16, vh - popH - 10));
+      const maxTop = vh > popH + 220 ? vh - popH - 196 : vh - popH - 12;
+      top = Math.max(10, Math.min(rect.top - 16, maxTop));
     }
 
     return { left, top };
@@ -1316,7 +1362,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
             )}
           </div>
           <span className="text-[10px] text-[#8a7d6a] hidden sm:inline">
-            Click card or + to add · -/right-click removes · LVLS compares LVL 1–6 · Crown sets Lead
+            Left-click card to add · Right-click to remove · Scroll hovered card to preview LVL 1–6 · Crown sets Lead
           </span>
         </div>
 
@@ -1669,8 +1715,17 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                         </div>
                       </div>
 
-                      {/* Full card preview */}
-                      <div className="flex justify-center">
+                      {/* Full card preview — left-click adds, right-click removes */}
+                      <div
+                        className="flex justify-center cursor-pointer"
+                        title="Left-click to add copy · Right-click to remove copy"
+                        onClick={() => addCopy(tierCard)}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          removeCopy(tierCard.id);
+                        }}
+                      >
                         <GameCard
                           card={tierCard}
                           cachedArtMap={cachedArtMap}
@@ -1772,34 +1827,37 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
       )}
 
       {/* Hover inspect — the game's big card with effect text + Evolution Pack strip */}
-      {inspect && (
-        <div
-          data-testid="deck-card-inspect"
-          className="fixed z-[60] pointer-events-none drop-shadow-[0_18px_40px_rgba(0,0,0,0.95)] flex flex-col items-center gap-1.5"
-          style={inspectStyle(inspect.rect)}
-        >
-          <GameCard
-            card={inspect.card}
-            cachedArtMap={cachedArtMap}
-            socketLayout="none"
-            enableTilt={false}
-            compact
-            showPowerLabel={getCardStyleSpec(inspect.card.cardStyle).layout === 'crest-bar'}
-            effectOpen={showEffectText}
-          />
-          {(() => {
-            const pack = getEvolutionPackCards(inspect.card, cards);
-            if (pack.length <= 1) return null;
-            return (
-              <div className="w-[240px] rounded-lg border border-sky-400/60 bg-[#0d141e]/95 px-2 py-1.5 shadow-xl">
-                <div className="font-display text-[8px] font-bold tracking-widest text-sky-300 mb-1 flex items-center justify-between">
+      {inspect && (() => {
+        const pack = getEvolutionPackCards(inspect.card, cards);
+        const hasPack = pack.length > 1;
+        return (
+          <div
+            data-testid="deck-card-inspect"
+            className="fixed z-[60] pointer-events-none drop-shadow-[0_18px_40px_rgba(0,0,0,0.95)] flex flex-col items-center gap-1.5"
+            style={inspectStyle(inspect.rect, hasPack)}
+          >
+            <GameCard
+              card={inspect.card}
+              cachedArtMap={cachedArtMap}
+              socketLayout="none"
+              enableTilt={false}
+              compact
+              showPowerLabel={getCardStyleSpec(inspect.card.cardStyle).layout === 'crest-bar'}
+              effectOpen={showEffectText}
+            />
+            {hasPack && (
+              <div className="w-[244px] rounded-lg border border-sky-400/60 bg-[#0d141e]/95 px-2 py-1.5 shadow-xl">
+                <div className="font-display text-[8px] font-bold tracking-widest text-sky-300 mb-1 flex items-center justify-between gap-1">
                   <span>EVOLUTION PACK (LVL 1→{pack.length})</span>
-                  {isEvolutionLockedTier(inspect.card) && (
-                    <span className={testMode ? 'text-cyan-300' : 'text-amber-300'}>
-                      {testMode ? 'TEST UNLOCKED' : 'ENABLE TEST OR ADD LVL 1'}
-                    </span>
-                  )}
+                  <span className="px-1 py-px rounded bg-sky-500/20 border border-sky-400/50 text-[7px] text-sky-200">
+                    SCROLL ↕
+                  </span>
                 </div>
+                {isEvolutionLockedTier(inspect.card) && (
+                  <div className={`font-display text-[7.5px] font-bold tracking-wider mb-1 ${testMode ? 'text-cyan-300' : 'text-amber-300'}`}>
+                    {testMode ? 'TEST UNLOCKED' : 'ENABLE TEST OR ADD LVL 1'}
+                  </div>
+                )}
                 <div className="grid grid-cols-6 gap-1">
                   {pack.map((tier, idx) => (
                     <div
@@ -1807,7 +1865,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                       className={`rounded overflow-hidden border text-center ${
                         tier.id === inspect.card.id
                           ? 'border-amber-300 ring-1 ring-amber-300'
-                          : 'border-[#4a3926] opacity-85'
+                          : 'border-[#4a3926] opacity-80'
                       }`}
                     >
                       <div className="h-7 w-full bg-[#090b10]">
@@ -1825,10 +1883,10 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                   ))}
                 </div>
               </div>
-            );
-          })()}
-        </div>
-      )}
+            )}
+          </div>
+        );
+      })()}
 
       {/* Bottom bar: Lead Hero | deck contents strip | save actions */}
       <footer className="sticky bottom-0 z-40 border-t border-[#5b472f] bg-[#141110]/98 backdrop-blur-md px-4 sm:px-6 py-2.5 shadow-[0_-8px_24px_rgba(0,0,0,0.85)]">
@@ -1852,10 +1910,10 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                 onMouseEnter={(e) => setInspect({ card: leadCard, rect: e.currentTarget.getBoundingClientRect() })}
                 onMouseLeave={() => setInspect(null)}
               >
-                <div className="relative w-[46px] h-[62px] rounded-md overflow-hidden border-2 border-amber-400/80 group-hover:border-amber-300 shrink-0 transition-colors shadow-md">
+                <div className="relative w-[64px] h-[88px] rounded-md overflow-hidden border-2 border-amber-400/80 group-hover:border-amber-300 shrink-0 transition-colors shadow-md">
                   <FantasyArt artKey={leadCard.artKey} customArtUrl={leadCard.customArtUrl} cachedArtMap={cachedArtMap} alt={leadCard.name} />
                   <span
-                    className="absolute top-0.5 right-0.5 min-w-4 h-4 px-0.5 rounded-full flex items-center justify-center border border-amber-300 font-display text-[8px] font-extrabold text-white tabular-nums"
+                    className="absolute top-0.5 right-0.5 min-w-5 h-5 px-1 rounded-full flex items-center justify-center border border-amber-300 font-display text-[9px] font-extrabold text-white tabular-nums"
                     style={{ background: 'radial-gradient(circle at 35% 30%, #60a5fa 0%, #1d4ed8 58%, #0f172a 100%)' }}
                   >
                     {leadCard.power}
@@ -1981,10 +2039,10 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                 )}
               </div>
             </div>
-            <div className="mt-1.5 flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5 items-center min-h-[64px]">
+            <div className="mt-2 flex gap-2.5 overflow-x-auto no-scrollbar py-1 px-0.5 items-center min-h-[130px] sm:min-h-[142px]">
               {deckCards.length === 0 ? (
-                <p className="text-[10.5px] text-[#8a7d6a] px-1">
-                  No cards yet — click cards in the vault above to add copies.
+                <p className="text-[11px] text-[#8a7d6a] px-1">
+                  No cards yet — left-click cards in the vault above to add copies (right-click to remove).
                 </p>
               ) : (
                 deckCards.map(({ card, count }) => {
@@ -1993,7 +2051,10 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                     <button
                       key={card.id}
                       type="button"
-                      onClick={() => {
+                      onClick={() => addCopy(card)}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
                         removeCopy(card.id);
                         if (count <= 1) {
                           setInspect(null);
@@ -2001,26 +2062,95 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                       }}
                       onMouseEnter={(e) => setInspect({ card, rect: e.currentTarget.getBoundingClientRect() })}
                       onMouseLeave={() => setInspect(null)}
-                      title={`${card.name} — click to remove one copy`}
-                      aria-label={`Remove one copy of ${card.name}`}
-                      className={`relative shrink-0 w-[46px] h-[62px] rounded-[5px] overflow-hidden border bg-[#0b0d12] hover:scale-105 cursor-pointer transition-all shadow-[0_2px_8px_rgba(0,0,0,0.7)] group ${
-                        lvl > 1 ? 'border-cyan-400/80 hover:border-cyan-200' : 'border-[#8b8f96] hover:border-amber-300'
+                      title={`${card.name} (${count}/${MAX_BATTLE_DECK_COPIES}) — Left-click to add · Right-click to remove · Scroll to preview LVL 1–6`}
+                      aria-label={`${card.name}, ${count} in deck. Left-click to add one copy, right-click to remove one copy.`}
+                      className={`relative shrink-0 w-[88px] h-[122px] sm:w-[98px] sm:h-[134px] rounded-[8px] overflow-hidden border-2 bg-[#121014] flex flex-col hover:scale-[1.03] cursor-pointer transition-all shadow-[0_6px_16px_rgba(0,0,0,0.85)] group text-left ${
+                        lvl > 1 ? 'border-cyan-400/85 hover:border-cyan-200' : 'border-[#8b8f96] hover:border-amber-300'
                       }`}
                     >
-                      <FantasyArt artKey={card.artKey} customArtUrl={card.customArtUrl} cachedArtMap={cachedArtMap} alt={card.name} />
-                      {lvl > 1 && (
-                        <span className="pointer-events-none absolute top-0 left-0 px-1 rounded-br bg-cyan-500 text-[#041418] text-[7.5px] font-extrabold leading-3.5">
-                          L{lvl}
+                      <div className="relative flex-1 w-full bg-[#0b0d12] overflow-hidden">
+                        <FantasyArt
+                          artKey={card.artKey}
+                          customArtUrl={card.customArtUrl}
+                          cachedArtMap={cachedArtMap}
+                          alt={card.name}
+                          artScale={card.artScale}
+                          artPanX={card.artPanX}
+                          artPanY={card.artPanY}
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/15 to-black/35"
+                        />
+
+                        {/* Top-left Element Emblem & Level Badge */}
+                        <div className="pointer-events-none absolute top-1 left-1 flex items-center gap-1">
+                          <ElementEmblem
+                            element={card.element}
+                            secondaryElement={card.secondaryElement}
+                            sizePx={16}
+                            className="shadow-[0_0_6px_rgba(0,0,0,0.9)]"
+                          />
+                          <span
+                            className={`px-1 py-px rounded text-[8px] font-display font-extrabold leading-none border ${
+                              lvl > 1
+                                ? 'bg-cyan-500 border-cyan-200 text-[#041418]'
+                                : 'bg-[#15110e]/90 border-[#685338] text-[#e8dac2]'
+                            }`}
+                          >
+                            L{lvl}
+                          </span>
+                        </div>
+
+                        {/* Top-right Power Orb */}
+                        <span
+                          className="pointer-events-none absolute top-1 right-1 min-w-[20px] h-[20px] px-1 rounded-full flex items-center justify-center border border-amber-300 font-display text-[9px] font-extrabold text-white tabular-nums shadow-md"
+                          style={{ background: 'radial-gradient(circle at 35% 30%, #60a5fa 0%, #1d4ed8 58%, #0f172a 100%)' }}
+                        >
+                          {card.power}
                         </span>
-                      )}
-                      <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/80 text-[7.5px] font-bold text-amber-200 text-center truncate px-0.5 py-px tabular-nums">
-                        {card.power}
-                      </span>
-                      {count > 1 && (
-                        <span className="pointer-events-none absolute top-0 right-0 px-1 rounded-bl bg-amber-400 text-[#241a0c] text-[8px] font-extrabold leading-3.5">
+
+                        {/* Copy count badge */}
+                        <span
+                          className={`pointer-events-none absolute bottom-4 right-1 px-1.5 py-0.5 rounded font-display text-[9.5px] font-black leading-none border shadow-md tabular-nums ${
+                            count > 1
+                              ? 'bg-amber-400 border-amber-100 text-[#241a0c]'
+                              : 'bg-[#1a1510]/90 border-[#6e5638] text-amber-200'
+                          }`}
+                        >
                           ×{count}
                         </span>
-                      )}
+
+                        {/* Card Name */}
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 px-1 pb-0.5">
+                          <div
+                            className="truncate text-center font-display text-[8px] sm:text-[8.5px] font-bold tracking-wide text-[#f3dfb6] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
+                            style={card.nameColor ? { color: card.nameColor } : undefined}
+                          >
+                            {card.name}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Bottom ATK | HP Stat Bar */}
+                      <div className="grid grid-cols-2 items-center px-1.5 py-0.5 bg-[#191411] border-t border-[#4b3a27] text-[9px] font-display font-bold tabular-nums shrink-0">
+                        <span className="inline-flex items-center gap-0.5 text-amber-300 justify-self-start">
+                          <AttackStatIcon
+                            icon={card.attackIcon}
+                            color={card.attackIconColor}
+                            sizePx={10}
+                          />
+                          {card.attack}
+                        </span>
+                        <span className="inline-flex items-center gap-0.5 text-emerald-300 justify-self-end">
+                          {card.health}
+                          <HealthStatIcon
+                            icon={card.healthIcon}
+                            color={card.healthIconColor}
+                            sizePx={10}
+                          />
+                        </span>
+                      </div>
                     </button>
                   );
                 })

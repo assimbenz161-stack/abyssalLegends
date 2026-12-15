@@ -1783,6 +1783,9 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
         attackSequence,
         attackSpeed,
         attackSmoothness,
+        ...(typeof editingCard.attackBreakoutShowLocation === 'boolean'
+          ? { attackBreakoutShowLocation: editingCard.attackBreakoutShowLocation }
+          : {}),
         ...(editingCard.effectSlots ? { effectSlots: editingCard.effectSlots } : {}),
         ...(editingCard.effectDurationByWheel
           ? { effectDurationByWheel: editingCard.effectDurationByWheel }
