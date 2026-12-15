@@ -79,7 +79,7 @@ export const TargetImpactPreviewModal: React.FC<TargetImpactPreviewModalProps> =
       turnsRemaining: effectMeta.defaultTurns,
       tickDamage: effectMeta.defaultTickDamage,
       tickHeal: effectMeta.defaultTickHeal,
-      sourceCardName: attackerCard?.name ?? 'SHADOW FIEND',
+      sourceCardName: attackerCard?.name ?? 'TERRABANE LVL 1',
     };
   }, [config, effectMeta, attackerCard?.name]);
 

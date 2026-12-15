@@ -1290,7 +1290,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                   className="px-2.5 py-1 cursor-pointer hover:text-amber-200 inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <span className="text-[9px] text-amber-300/90">
-                    {preset.isBuiltIn ? 'CORE' : preset.isAutoSaved ? 'AUTO' : 'SAVED'}
+                    {preset.isBuiltIn ? 'PRESET' : preset.isAutoSaved ? 'AUTO' : 'SAVED'}
                   </span>
                   <span>{preset.name}</span>
                 </button>

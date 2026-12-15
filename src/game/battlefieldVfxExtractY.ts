@@ -23,6 +23,20 @@ export const EXTRACT_Y_TEXTURE_URLS = {
   impactPlasmaSlash: '/assets/vfx/extract_y/6_impact_plasma_slash.webp',
 } as const;
 
+let extractYPreloaded = false;
+
+export function preloadExtractYVfxTextures(): void {
+  if (extractYPreloaded || typeof window === 'undefined' || typeof Image === 'undefined') {
+    return;
+  }
+  extractYPreloaded = true;
+  for (const url of Object.values(EXTRACT_Y_TEXTURE_URLS)) {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+  }
+}
+
 export interface BattlefieldVfxPresetOption {
   id: string;
   label: string;

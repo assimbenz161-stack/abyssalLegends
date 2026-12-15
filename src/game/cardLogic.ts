@@ -37,7 +37,8 @@ export const STORAGE_KEYS = {
   TERRABANE_LVL2_ATTACKS_V1: 'abyssal_legends_terrabane_lvl2_attacks_v1',
   LEGACY_VISUAL_ART_STRIP_V1: 'abyssal_legends_legacy_art_strip_v1',
   CORE_CARDS_AND_XXV_CLEANUP_V1: 'abyssal_legends_core_cleanup_xxv_v1',
-  OPTIONS_SECTIONS_OPEN_V2: 'abyssal_legends_options_open_v2',
+  OPTIONS_SECTIONS_OPEN_V3: 'abyssal_legends_options_open_v3',
+  GLOBAL_DEFAULT_SETTINGS: 'abyssal_legends_global_default_settings_v1',
 };
 
 export const LEGACY_CORE_CARD_IDS = new Set<string>([
@@ -1727,24 +1728,24 @@ export function savePersistedBattleDecks(state: BattleDecksState): void {
   }
 }
 
-/** Which Options blocks start open. Saved per block id in settings. */
+/** Which Options blocks start open (all collapsed by default). Saved per block id in settings. */
 export const DEFAULT_OPTIONS_SECTIONS_OPEN: Record<string, boolean> = {
-  'cloud-sync': true,
-  sound: true,
-  'hand-card-hover': true,
-  'battle-field-sizes': true,
-  'card-preview-timing': true,
-  'fade-options': true,
-  'speed-draw-card': true,
-  'ai-control-speed': true,
-  'battle-start-intro': true,
-  'summon-grow': true,
-  'explain-banner': true,
-  'card-display': true,
-  'scroll-wheel': true,
-  testing: true,
-  admin: true,
-  'store-all-data': true,
+  'store-all-data': false,
+  'cloud-sync': false,
+  sound: false,
+  'hand-card-hover': false,
+  'battle-field-sizes': false,
+  'card-preview-timing': false,
+  'fade-options': false,
+  'speed-draw-card': false,
+  'ai-control-speed': false,
+  'battle-start-intro': false,
+  'summon-grow': false,
+  'explain-banner': false,
+  'card-display': false,
+  'scroll-wheel': false,
+  testing: false,
+  admin: false,
 };
 
 /** Default values for every option. RESET ALL writes these back. */
@@ -1831,19 +1832,56 @@ function loadOptionsSectionsOpen(saved: unknown): Record<string, boolean> {
   return sectionsOpen;
 }
 
+export function loadLocalGlobalDefaultSettings(): GameSettings | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.GLOBAL_DEFAULT_SETTINGS);
+    if (!raw) return null;
+    return sanitizeSettings(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+export function saveLocalGlobalDefaultSettings(settings: GameSettings): GameSettings {
+  const clean = sanitizeSettings({
+    ...settings,
+    optionsSectionsOpen: { ...DEFAULT_OPTIONS_SECTIONS_OPEN },
+  });
+  try {
+    localStorage.setItem(STORAGE_KEYS.GLOBAL_DEFAULT_SETTINGS, JSON.stringify(clean));
+  } catch {
+    // Ignore quota errors
+  }
+  return clean;
+}
+
+export function getEffectiveDefaultSettings(): GameSettings {
+  const savedGlobal = loadLocalGlobalDefaultSettings();
+  if (savedGlobal) {
+    return {
+      ...savedGlobal,
+      optionsSectionsOpen: { ...DEFAULT_OPTIONS_SECTIONS_OPEN },
+    };
+  }
+  return {
+    ...DEFAULT_SETTINGS,
+    optionsSectionsOpen: { ...DEFAULT_OPTIONS_SECTIONS_OPEN },
+  };
+}
+
 export function loadPersistedSettings(): GameSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-    if (!raw) return { ...DEFAULT_SETTINGS, optionsSectionsOpen: { ...DEFAULT_OPTIONS_SECTIONS_OPEN } };
+    if (!raw) return getEffectiveDefaultSettings();
     const hydrated = sanitizeSettings(JSON.parse(raw));
-    if (localStorage.getItem(STORAGE_KEYS.OPTIONS_SECTIONS_OPEN_V2) !== '1') {
+    if (localStorage.getItem(STORAGE_KEYS.OPTIONS_SECTIONS_OPEN_V3) !== '1') {
       hydrated.optionsSectionsOpen = { ...DEFAULT_OPTIONS_SECTIONS_OPEN };
-      localStorage.setItem(STORAGE_KEYS.OPTIONS_SECTIONS_OPEN_V2, '1');
+      localStorage.setItem(STORAGE_KEYS.OPTIONS_SECTIONS_OPEN_V3, '1');
       localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(hydrated));
     }
     return hydrated;
   } catch {
-    return { ...DEFAULT_SETTINGS, optionsSectionsOpen: { ...DEFAULT_OPTIONS_SECTIONS_OPEN } };
+    return getEffectiveDefaultSettings();
   }
 }
 

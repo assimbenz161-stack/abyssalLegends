@@ -27,9 +27,13 @@ import {
 } from '../game/effectVisuals';
 import { TargetImpactOverlay } from './TargetImpactOverlay';
 import {
+  AbilityTriggerVfxOverlay,
+  EffectImpactVfxOverlay,
   ExtractYPrepareIdleOverlay,
   InPlaceEvolutionVfxOverlay,
   ScrollWheelInteractionVfxOverlay,
+  SummoningVfxOverlay,
+  TouchedByEffectVfxOverlay,
   useBattlefieldVfxConfig,
 } from './BattlefieldVfxShowcaseEffects';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
@@ -212,6 +216,11 @@ interface BattleCardTileProps {
   turnsSurvived?: number;
   /** Subtle Extract Y animated prepare/thinking aura (e.g. Terrabane or ready Transform). */
   prepareThinkingVfx?: boolean;
+  /** Play Extract Y AbilityTriggerVfxOverlay oneshot when triggering a wheel ability without custom sheet. */
+  abilityVfxActive?: boolean;
+  abilityVfxTitle?: string;
+  abilityVfxPrimaryColor?: string;
+  abilityVfxSecondaryColor?: string;
 }
 
 export const BattleCardTile: React.FC<BattleCardTileProps> = ({
@@ -291,6 +300,10 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   abilitySequenceLoop = false,
   turnsSurvived = 0,
   prepareThinkingVfx = false,
+  abilityVfxActive = false,
+  abilityVfxTitle,
+  abilityVfxPrimaryColor,
+  abilityVfxSecondaryColor,
 }) => {
   const localRef = useRef<HTMLDivElement | null>(null);
   const [summonPhase, setSummonPhase] = useState(0);
@@ -1414,6 +1427,49 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           />
         )}
 
+        {animState === 'summon' && !summonSequencePlaying && vfxConfig['summoning-effect'].enabled && (
+          <SummoningVfxOverlay
+            primaryColor={vfxConfig['summoning-effect'].primaryColor}
+            secondaryColor={vfxConfig['summoning-effect'].secondaryColor}
+            intensity={vfxConfig['summoning-effect'].intensity}
+            speed={vfxConfig['summoning-effect'].speed}
+            mode="oneshot"
+          />
+        )}
+
+        {abilityVfxActive && !abilitySequencePlaying && vfxConfig['ability-trigger-effect'].enabled && (
+          <AbilityTriggerVfxOverlay
+            primaryColor={abilityVfxPrimaryColor || vfxConfig['ability-trigger-effect'].primaryColor}
+            secondaryColor={abilityVfxSecondaryColor || vfxConfig['ability-trigger-effect'].secondaryColor}
+            intensity={vfxConfig['ability-trigger-effect'].intensity}
+            speed={vfxConfig['ability-trigger-effect'].speed}
+            bannerTitle={abilityVfxTitle || 'ABILITY!'}
+            compact
+            mode="oneshot"
+          />
+        )}
+
+        {animState === 'hit' && !hideStaticCardForSequence && vfxConfig['effect-impact'].enabled && (
+          <EffectImpactVfxOverlay
+            primaryColor={vfxConfig['effect-impact'].primaryColor}
+            secondaryColor={vfxConfig['effect-impact'].secondaryColor}
+            intensity={vfxConfig['effect-impact'].intensity}
+            speed={vfxConfig['effect-impact'].speed}
+            mode="oneshot"
+          />
+        )}
+
+        {((activeImpacts?.length ?? 0) > 0 || Boolean(activeEffectMode)) &&
+          !hideStaticCardForSequence &&
+          vfxConfig['touched-by-effect'].enabled && (
+            <TouchedByEffectVfxOverlay
+              primaryColor={vfxConfig['touched-by-effect'].primaryColor}
+              secondaryColor={vfxConfig['touched-by-effect'].secondaryColor}
+              intensity={vfxConfig['touched-by-effect'].intensity}
+              speed={vfxConfig['touched-by-effect'].speed}
+            />
+          )}
+
         {activeImpacts?.map((impact) => (
           <TargetImpactOverlay
             key={`${impact.effectId}-${impact.artworkId}`}
@@ -2018,6 +2074,50 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           showPrepareSprite={card.id.startsWith('card-terrabane-')}
         />
       )}
+
+      {isOnField && animState === 'summon' && !summonSequencePlaying && vfxConfig['summoning-effect'].enabled && (
+        <SummoningVfxOverlay
+          primaryColor={vfxConfig['summoning-effect'].primaryColor}
+          secondaryColor={vfxConfig['summoning-effect'].secondaryColor}
+          intensity={vfxConfig['summoning-effect'].intensity}
+          speed={vfxConfig['summoning-effect'].speed}
+          mode="oneshot"
+        />
+      )}
+
+      {isOnField && abilityVfxActive && !abilitySequencePlaying && vfxConfig['ability-trigger-effect'].enabled && (
+        <AbilityTriggerVfxOverlay
+          primaryColor={abilityVfxPrimaryColor || vfxConfig['ability-trigger-effect'].primaryColor}
+          secondaryColor={abilityVfxSecondaryColor || vfxConfig['ability-trigger-effect'].secondaryColor}
+          intensity={vfxConfig['ability-trigger-effect'].intensity}
+          speed={vfxConfig['ability-trigger-effect'].speed}
+          bannerTitle={abilityVfxTitle || 'ABILITY!'}
+          compact={!isHero}
+          mode="oneshot"
+        />
+      )}
+
+      {isOnField && animState === 'hit' && !hideStaticCardForSequence && vfxConfig['effect-impact'].enabled && (
+        <EffectImpactVfxOverlay
+          primaryColor={vfxConfig['effect-impact'].primaryColor}
+          secondaryColor={vfxConfig['effect-impact'].secondaryColor}
+          intensity={vfxConfig['effect-impact'].intensity}
+          speed={vfxConfig['effect-impact'].speed}
+          mode="oneshot"
+        />
+      )}
+
+      {isOnField &&
+        ((activeImpacts?.length ?? 0) > 0 || Boolean(activeEffectMode)) &&
+        !hideStaticCardForSequence &&
+        vfxConfig['touched-by-effect'].enabled && (
+          <TouchedByEffectVfxOverlay
+            primaryColor={vfxConfig['touched-by-effect'].primaryColor}
+            secondaryColor={vfxConfig['touched-by-effect'].secondaryColor}
+            intensity={vfxConfig['touched-by-effect'].intensity}
+            speed={vfxConfig['touched-by-effect'].speed}
+          />
+        )}
 
       {activeImpacts?.map((impact) => (
         <TargetImpactOverlay

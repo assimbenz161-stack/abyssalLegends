@@ -18,6 +18,7 @@ import {
   formatStatDisplay,
   formatWheelAbilityBanner,
   getDefaultNextEvolutionCard,
+  getEffectiveDefaultSettings,
   getEvolutionPackCards,
   getExplainBannerText,
   isEvolutionLockedTier,
@@ -34,6 +35,7 @@ import {
   sanitizeCharacterAbilityPresets,
   sanitizeDeletedItems,
   sanitizeSettings,
+  saveLocalGlobalDefaultSettings,
   saveNamedCharacterAbilityPreset,
   savePersistedBattleDecks,
   savePersistedCards,
@@ -3045,8 +3047,9 @@ test('muxSingleWebpFramesToAnimatedWebp packs VP8L alpha frames into valid RIFF 
   assert.equal(String.fromCharCode(...animated.subarray(44, 48)), 'ANMF');
 });
 
-test('DEFAULT_OPTIONS_SECTIONS_OPEN expands every options panel by default and migrates previously collapsed panels', () => {
+test('DEFAULT_OPTIONS_SECTIONS_OPEN collapses every options panel by default, migrates previously open panels, and honors global default settings', () => {
   for (const key of [
+    'store-all-data',
     'cloud-sync',
     'sound',
     'hand-card-hover',
@@ -3058,12 +3061,12 @@ test('DEFAULT_OPTIONS_SECTIONS_OPEN expands every options panel by default and m
     'battle-start-intro',
     'summon-grow',
     'explain-banner',
+    'card-display',
     'scroll-wheel',
     'testing',
     'admin',
-    'store-all-data',
   ]) {
-    assert.equal(DEFAULT_OPTIONS_SECTIONS_OPEN[key], true, `Expected ${key} default open`);
+    assert.equal(DEFAULT_OPTIONS_SECTIONS_OPEN[key], false, `Expected ${key} default collapsed`);
   }
 
   const prevStorage = (globalThis as { localStorage?: unknown }).localStorage;
@@ -3090,32 +3093,48 @@ test('DEFAULT_OPTIONS_SECTIONS_OPEN expands every options panel by default and m
   };
 
   try {
-    // Simulate legacy saved settings where options were collapsed and V2 flag is absent
+    // Simulate legacy saved settings where options were open and V3 flag is absent
     savePersistedSettings({
       ...DEFAULT_SETTINGS,
       optionsSectionsOpen: {
-        sound: false,
-        'fade-options': false,
-        'speed-draw-card': false,
-        'ai-control-speed': false,
+        sound: true,
+        'fade-options': true,
+        'speed-draw-card': true,
+        'ai-control-speed': true,
       },
     });
     const migrated = loadPersistedSettings();
-    assert.equal(migrated.optionsSectionsOpen.sound, true);
-    assert.equal(migrated.optionsSectionsOpen['fade-options'], true);
-    assert.equal(migrated.optionsSectionsOpen['cloud-sync'], true);
-    assert.equal(mem.get(STORAGE_KEYS.OPTIONS_SECTIONS_OPEN_V2), '1');
+    assert.equal(migrated.optionsSectionsOpen.sound, false);
+    assert.equal(migrated.optionsSectionsOpen['fade-options'], false);
+    assert.equal(migrated.optionsSectionsOpen['cloud-sync'], false);
+    assert.equal(migrated.optionsSectionsOpen['store-all-data'], false);
+    assert.equal(mem.get(STORAGE_KEYS.OPTIONS_SECTIONS_OPEN_V3), '1');
 
-    // Subsequent user collapse stays respected after V2 migration
+    // Subsequent user expansion stays respected after V3 migration
     savePersistedSettings({
       ...migrated,
       optionsSectionsOpen: {
         ...migrated.optionsSectionsOpen,
-        'fade-options': false,
+        'fade-options': true,
       },
     });
-    const afterUserCollapse = loadPersistedSettings();
-    assert.equal(afterUserCollapse.optionsSectionsOpen['fade-options'], false);
+    const afterUserExpand = loadPersistedSettings();
+    assert.equal(afterUserExpand.optionsSectionsOpen['fade-options'], true);
+
+    // Global defaults override factory defaults when no per-user settings exist
+    mem.delete(STORAGE_KEYS.SETTINGS);
+    saveLocalGlobalDefaultSettings({
+      ...DEFAULT_SETTINGS,
+      soundVolume: 35,
+      allCardsCostOnePower: true,
+    });
+    const effective = getEffectiveDefaultSettings();
+    assert.equal(effective.soundVolume, 35);
+    assert.equal(effective.allCardsCostOnePower, true);
+    assert.equal(effective.optionsSectionsOpen.sound, false);
+    const freshLoad = loadPersistedSettings();
+    assert.equal(freshLoad.soundVolume, 35);
+    assert.equal(freshLoad.allCardsCostOnePower, true);
   } finally {
     if (prevStorage === undefined) {
       delete (globalThis as { localStorage?: unknown }).localStorage;

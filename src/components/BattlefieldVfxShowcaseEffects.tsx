@@ -75,14 +75,13 @@ function hexToHueDeg(hex: string): number {
  */
 function buildTextureFilter(
   primaryColor: string,
-  baseHex: string,
-  glowRadius = 10
-): string {
+  baseHex: string
+): string | undefined {
   const baseHue = hexToHueDeg(baseHex);
   const targetHue = hexToHueDeg(primaryColor);
   const delta = ((targetHue - baseHue + 540) % 360) - 180;
-  const huePart = Math.abs(delta) <= 8 ? '' : `hue-rotate(${delta}deg) `;
-  return `${huePart}brightness(1.08) contrast(1.04) drop-shadow(0 0 ${glowRadius}px ${primaryColor}88)`;
+  if (Math.abs(delta) <= 8) return undefined;
+  return `hue-rotate(${delta}deg)`;
 }
 
 /**
@@ -113,7 +112,7 @@ export const SummoningVfxOverlay: React.FC<CommonVfxProps> = ({
   const opacity = Math.min(1, Math.max(0.38, intensity / 100));
   const dur = `${((mode === 'oneshot' ? 2.1 : 3.2) / Math.max(0.4, speed)).toFixed(2)}s`;
   const spinDur = `${(4.8 / Math.max(0.4, speed)).toFixed(2)}s`;
-  const textureFilter = buildTextureFilter(primaryColor, '#f97316', 12);
+  const textureFilter = buildTextureFilter(primaryColor, '#f97316');
   const isOneshot = mode === 'oneshot';
 
   return (
@@ -123,13 +122,12 @@ export const SummoningVfxOverlay: React.FC<CommonVfxProps> = ({
       className={`pointer-events-none absolute inset-0 overflow-visible ${paused ? 'vfx-paused' : ''}`}
       style={{ opacity, perspective: '920px', transformStyle: 'preserve-3d' }}
     >
-      {/* Rear 3D Vertical Volumetric Light Pillar */}
+      {/* Rear 3D Vertical Volumetric Light Pillar (no expensive CSS blur filter) */}
       <div
         className="absolute left-1/2 -top-12 -bottom-6 w-[138%] -translate-x-1/2 pointer-events-none"
         style={{
           transform: 'translateZ(-24px)',
-          background: `radial-gradient(ellipse at 50% 62%, ${primaryColor}55 0%, ${secondaryColor}22 36%, transparent 72%)`,
-          filter: 'blur(6px)',
+          background: `radial-gradient(ellipse at 50% 62%, ${primaryColor}4a 0%, ${secondaryColor}1e 36%, transparent 72%)`,
         }}
       />
 
@@ -230,7 +228,7 @@ export const AbilityTriggerVfxOverlay: React.FC<
   const isOneshot = mode === 'oneshot';
   const dur = `${((isOneshot ? 1.95 : 1.15) / Math.max(0.4, speed)).toFixed(2)}s`;
   const ringDur = `${(1.8 / Math.max(0.4, speed)).toFixed(2)}s`;
-  const textureFilter = buildTextureFilter(primaryColor, '#f97316', 10);
+  const textureFilter = buildTextureFilter(primaryColor, '#f97316');
 
   return (
     <div
@@ -315,9 +313,7 @@ export const AbilityTriggerVfxOverlay: React.FC<
             alt=""
             draggable={false}
             className="w-full h-auto pointer-events-none select-none"
-            style={{
-              filter: buildTextureFilter(primaryColor, '#f97316', 8),
-            }}
+            style={textureFilter ? { filter: textureFilter } : undefined}
           />
         </div>
       )}
@@ -346,7 +342,7 @@ export const DeathEffectVfxOverlay: React.FC<
   const isLoop = mode ? mode === 'loop' : loop;
   const opacity = Math.min(1, Math.max(0.45, intensity / 100));
   const dur = `${((isLoop ? 3.2 : 2.6) / Math.max(0.4, speed)).toFixed(2)}s`;
-  const textureFilter = buildTextureFilter(primaryColor, '#ea580c', 13);
+  const textureFilter = buildTextureFilter(primaryColor, '#ea580c');
 
   return (
     <div
@@ -440,31 +436,69 @@ export const DeathEffectVfxOverlay: React.FC<
  * gyroscope orbital energy rings + sweeping foreground ribbons.
  */
 export const TouchedByEffectVfxOverlay: React.FC<CommonVfxProps> = ({
-  primaryColor = '#c2883a',
-  secondaryColor = '#e2e8f0',
+  primaryColor = '#eab308',
+  secondaryColor = '#4ade80',
   intensity = 100,
   speed = 1,
   mode = 'loop',
   paused = false,
 }) => {
-  const opacity = Math.min(0.82, Math.max(0.28, (intensity / 100) * 0.72));
-  const dur = `${(3.2 / Math.max(0.4, speed)).toFixed(2)}s`;
+  const opacity = Math.min(0.95, Math.max(0.32, (intensity / 100) * 0.85));
+  const dur = `${(3.6 / Math.max(0.4, speed)).toFixed(2)}s`;
+  const textureFilter = buildTextureFilter(primaryColor, '#eab308');
+  const isOneshot = mode === 'oneshot';
 
   return (
     <div
       aria-hidden="true"
       data-testid="extract-y-touched-by-vfx"
-      className={`pointer-events-none absolute inset-0 overflow-visible animate-extract-y-soft-in ${
-        mode === 'oneshot' ? 'animate-extract-y-scene-oneshot' : ''
+      className={`pointer-events-none absolute inset-0 overflow-visible ${
+        isOneshot ? 'animate-extract-y-scene-oneshot' : 'animate-extract-y-soft-in'
       } ${paused ? 'vfx-paused' : ''}`}
       style={
         {
           opacity,
+          perspective: '920px',
+          transformStyle: 'preserve-3d',
           '--vfx-dur': dur,
         } as React.CSSProperties
       }
     >
-      {/* Realistic Dark-Fantasy Metallic Edge Sheen (zero giant orbital circles) */}
+      {/* Extracted HD Hexagonal Geodesic Barrier Sphere */}
+      <img
+        src={EXTRACT_Y_TEXTURE_URLS.touchedHexSphere}
+        alt=""
+        draggable={false}
+        className="animate-extract-y-soft-in absolute pointer-events-none select-none"
+        style={
+          {
+            ...CENTERED_VFX_BOX,
+            maxWidth: 'none',
+            mixBlendMode: 'screen',
+            ...(textureFilter ? { filter: textureFilter } : {}),
+            '--vfx-dur': dur,
+          } as React.CSSProperties
+        }
+      />
+
+      {/* Extracted HD Dual-Tone Swirling Orbital Energy Ribbons */}
+      <img
+        src={EXTRACT_Y_TEXTURE_URLS.touchedFrontRibbons}
+        alt=""
+        draggable={false}
+        className="animate-extract-y-orbital-3d absolute pointer-events-none select-none z-20"
+        style={
+          {
+            ...CENTERED_VFX_BOX,
+            maxWidth: 'none',
+            mixBlendMode: 'screen',
+            ...(textureFilter ? { filter: textureFilter } : {}),
+            '--vfx-dur': dur,
+          } as React.CSSProperties
+        }
+      />
+
+      {/* Crisp Metallic Edge Sheen */}
       <div
         className="absolute -inset-0.5 rounded-xl border transition-colors duration-200"
         style={{
@@ -477,9 +511,9 @@ export const TouchedByEffectVfxOverlay: React.FC<CommonVfxProps> = ({
 };
 
 /**
- * 5. SCROLL WHEEL INTERACTION (Dark Fantasy):
- * Restrained forged-edge highlight facing the active scroll wheel socket
- * (zero giant yellow/violet orbital circles or arcade puffs).
+ * 5. SCROLL WHEEL INTERACTION (Extract Y):
+ * Rotating Extract Y circular arcane rune glyph ring + violet socket lightning
+ * tendrils arcing toward the active scroll wheel hex socket.
  */
 export const ScrollWheelInteractionVfxOverlay: React.FC<
   CommonVfxProps & {
@@ -487,15 +521,19 @@ export const ScrollWheelInteractionVfxOverlay: React.FC<
     selectedIndex?: number;
   }
 > = ({
-  primaryColor = '#c2883a',
-  secondaryColor = '#cbd5e1',
+  primaryColor = '#a855f7',
+  secondaryColor = '#f0abfc',
   intensity = 100,
+  speed = 1,
   alignLeft = false,
   selectedIndex = 0,
   paused = false,
 }) => {
-  const opacity = Math.min(0.9, Math.max(0.35, (intensity / 100) * 0.82));
+  const opacity = Math.min(0.95, Math.max(0.38, (intensity / 100) * 0.88));
+  const spinDur = `${(11 / Math.max(0.4, speed)).toFixed(2)}s`;
+  const dur = `${(1.25 / Math.max(0.4, speed)).toFixed(2)}s`;
   const focusY = Math.max(18, Math.min(82, 18 + selectedIndex * 16));
+  const textureFilter = buildTextureFilter(primaryColor, '#a855f7');
 
   return (
     <div
@@ -504,7 +542,47 @@ export const ScrollWheelInteractionVfxOverlay: React.FC<
       className={`pointer-events-none absolute inset-0 overflow-visible ${paused ? 'vfx-paused' : ''}`}
       style={{ opacity }}
     >
-      {/* Crisp Forged Rim Highlight */}
+      {/* Extracted HD Rotating Circular Arcane Rune Glyph Ring */}
+      <img
+        src={EXTRACT_Y_TEXTURE_URLS.scrollRuneRing}
+        alt=""
+        draggable={false}
+        className="animate-extract-y-spin absolute pointer-events-none select-none"
+        style={
+          {
+            ...CENTERED_VFX_BOX,
+            maxWidth: 'none',
+            mixBlendMode: 'screen',
+            ...(textureFilter ? { filter: textureFilter } : {}),
+            '--vfx-spin-dur': spinDur,
+          } as React.CSSProperties
+        }
+      />
+
+      {/* Extracted HD Violet Lightning Tendrils Arcing Toward Active Wheel Socket */}
+      <img
+        src={EXTRACT_Y_TEXTURE_URLS.scrollVioletTendrils}
+        alt=""
+        draggable={false}
+        className="animate-extract-y-lightning absolute pointer-events-none select-none z-20"
+        style={
+          {
+            width: '210%',
+            height: '145%',
+            left: '50%',
+            top: `${focusY}%`,
+            transform: alignLeft
+              ? 'translate(-55%, -50%) scaleX(-1)'
+              : 'translate(-45%, -50%)',
+            maxWidth: 'none',
+            mixBlendMode: 'screen',
+            ...(textureFilter ? { filter: textureFilter } : {}),
+            '--vfx-dur': dur,
+          } as React.CSSProperties
+        }
+      />
+
+      {/* Crisp Rim Highlight */}
       <div
         className="absolute -inset-[2px] rounded-[11px] border transition-colors duration-150"
         style={{
@@ -513,7 +591,7 @@ export const ScrollWheelInteractionVfxOverlay: React.FC<
         }}
       />
 
-      {/* Directional Metallic Glint Pointing Cleanly Toward Active Slot */}
+      {/* Directional Metallic Glint Pointing Toward Active Slot */}
       <div
         className={`absolute ${alignLeft ? '-left-[3px]' : '-right-[3px]'} w-[3px] h-7 -translate-y-1/2 rounded-full transition-all duration-150`}
         style={{
@@ -533,7 +611,6 @@ export const ScrollWheelInteractionVfxOverlay: React.FC<
  */
 export const EffectImpactVfxOverlay: React.FC<CommonVfxProps> = ({
   primaryColor = '#f97316',
-  secondaryColor = '#fde047',
   intensity = 100,
   speed = 1,
   mode = 'loop',
@@ -542,7 +619,7 @@ export const EffectImpactVfxOverlay: React.FC<CommonVfxProps> = ({
   const opacity = Math.min(1, Math.max(0.45, intensity / 100));
   const isOneshot = mode === 'oneshot';
   const dur = `${((isOneshot ? 1.4 : 1.45) / Math.max(0.4, speed)).toFixed(2)}s`;
-  const textureFilter = buildTextureFilter(primaryColor, '#f97316', 12);
+  const textureFilter = buildTextureFilter(primaryColor, '#f97316');
 
   return (
     <div
@@ -757,7 +834,7 @@ export const ExtractYTransformOverlay: React.FC<{
   compact = false,
 }) => {
   const dur = `${Math.max(1.2, durationMs / 1000).toFixed(2)}s`;
-  const textureFilter = buildTextureFilter(primaryColor, '#f97316', 14);
+  const textureFilter = buildTextureFilter(primaryColor, '#f97316');
   const cardW = compact ? 104 : 152;
   const cardH = compact ? 142 : 206;
 

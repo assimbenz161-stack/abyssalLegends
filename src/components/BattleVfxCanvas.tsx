@@ -1,13 +1,6 @@
 import React, { useEffect, useImperativeHandle, useRef, forwardRef } from 'react';
 import type { SkillVfxType } from '../types/game';
 
-export interface ChargeUpPayload {
-  x: number;
-  y: number;
-  color: string;
-  secondary: string;
-}
-
 export interface BeamTriggerPayload {
   fromX: number;
   fromY: number;
@@ -27,10 +20,8 @@ export interface BeamTriggerPayload {
 }
 
 export interface BattleVfxHandle {
-  triggerChargeUp: (payload: ChargeUpPayload) => void;
   triggerBeam: (payload: BeamTriggerPayload) => void;
   spawnShockwave: (x: number, y: number, color?: string) => void;
-  spawnSummonPuff: (x: number, y: number, color?: string, secondary?: string) => void;
   spawnDrawTrail: (
     sx: number,
     sy: number,
@@ -40,15 +31,6 @@ export interface BattleVfxHandle {
     secondary?: string
   ) => void;
   spawnFloatingText: (x: number, y: number, text: string, color: string, isCrit?: boolean) => void;
-}
-
-interface ChargeRing {
-  x: number;
-  y: number;
-  color: string;
-  secondary: string;
-  age: number;
-  duration: number;
 }
 
 interface VoidRift {
@@ -113,7 +95,7 @@ interface Particle {
   color: string;
   age: number;
   maxAge: number;
-  kind: 'spark' | 'skull' | 'ring' | 'inward' | 'puff';
+  kind: 'spark' | 'skull' | 'ring' | 'inward';
   targetX?: number;
   targetY?: number;
 }
@@ -171,7 +153,6 @@ export interface BattleVfxCanvasProps {
 export const BattleVfxCanvas = forwardRef<BattleVfxHandle, BattleVfxCanvasProps>(
   ({ contained = false, className }, ref) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const chargesRef = useRef<ChargeRing[]>([]);
   const beamsRef = useRef<ActiveBeam[]>([]);
   const riftsRef = useRef<VoidRift[]>([]);
   const drawTrailsRef = useRef<DrawTrail[]>([]);
@@ -228,38 +209,6 @@ export const BattleVfxCanvas = forwardRef<BattleVfxHandle, BattleVfxCanvasProps>
   };
 
   useImperativeHandle(ref, () => ({
-    triggerChargeUp(payload) {
-      chargesRef.current.push({
-        x: payload.x,
-        y: payload.y,
-        color: payload.color,
-        secondary: payload.secondary,
-        age: 0,
-        duration: 0.26,
-      });
-
-      // Pull inward energy motes toward socket center
-      for (let i = 0; i < 16; i++) {
-        const ang = (i / 16) * Math.PI * 2 + Math.random() * 0.2;
-        const radius = 48 + Math.random() * 26;
-        const sx = payload.x + Math.cos(ang) * radius;
-        const sy = payload.y + Math.sin(ang) * radius;
-        spawnParticle(
-          sx,
-          sy,
-          (payload.x - sx) * 3.8,
-          (payload.y - sy) * 3.8,
-          2.2 + Math.random() * 2.2,
-          i % 2 === 0 ? payload.color : payload.secondary,
-          0.25,
-          'inward',
-          0,
-          payload.x,
-          payload.y
-        );
-      }
-      startLoopRef.current?.();
-    },
 
     triggerBeam(payload) {
       const midX = (payload.fromX + payload.toX) * 0.5;
@@ -330,44 +279,6 @@ export const BattleVfxCanvas = forwardRef<BattleVfxHandle, BattleVfxCanvasProps>
           0.42 + Math.random() * 0.2,
           'spark',
           260
-        );
-      }
-      startLoopRef.current?.();
-    },
-
-    spawnSummonPuff(x, y, color = '#fbbf24', secondary = '#fff7ed') {
-      spawnParticle(x, y, 0, 0, 18, color, 0.48, 'ring', 0);
-      spawnParticle(x, y, 0, 0, 8, secondary, 0.36, 'ring', 0);
-      // Expanding cloud puffs ("puuffffffffff")
-      for (let i = 0; i < 18; i++) {
-        const ang = (i / 18) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
-        const spd = 45 + Math.random() * 95;
-        spawnParticle(
-          x + Math.cos(ang) * 8,
-          y + Math.sin(ang) * 8,
-          Math.cos(ang) * spd,
-          Math.sin(ang) * spd * 0.72 - 18,
-          14 + Math.random() * 14,
-          i % 3 === 0 ? secondary : color,
-          0.46 + Math.random() * 0.24,
-          'puff',
-          -22
-        );
-      }
-      // Bright summon sparks
-      for (let i = 0; i < 16; i++) {
-        const ang = (i / 16) * Math.PI * 2;
-        const spd = 85 + Math.random() * 130;
-        spawnParticle(
-          x,
-          y,
-          Math.cos(ang) * spd,
-          Math.sin(ang) * spd * 0.8 - 35,
-          2.4 + Math.random() * 2.4,
-          i % 2 === 0 ? '#fde68a' : color,
-          0.38 + Math.random() * 0.22,
-          'spark',
-          180
         );
       }
       startLoopRef.current?.();
@@ -531,37 +442,7 @@ export const BattleVfxCanvas = forwardRef<BattleVfxHandle, BattleVfxCanvasProps>
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
 
-      // 1. Socket Charge-Up Arcane Rune Rings
-      const charges = chargesRef.current;
-      for (let i = charges.length - 1; i >= 0; i--) {
-        const c = charges[i];
-        c.age += dt;
-        const p = Math.min(1, c.age / c.duration);
-        const radius = 24 + (1 - p) * 18;
-        const rot = p * Math.PI * 2.5;
-
-        ctx.save();
-        ctx.translate(c.x, c.y);
-        ctx.rotate(rot);
-        ctx.globalAlpha = 0.85 * Math.sin(p * Math.PI);
-        ctx.strokeStyle = c.color;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(0, 0, radius, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Inner rune square
-        ctx.strokeStyle = c.secondary;
-        ctx.lineWidth = 1.8;
-        ctx.strokeRect(-radius * 0.62, -radius * 0.62, radius * 1.24, radius * 1.24);
-        ctx.restore();
-
-        if (c.age >= c.duration) {
-          charges.splice(i, 1);
-        }
-      }
-
-      // 2. Swirling Purple Necro Rift Portals (Graveyard Echo)
+      // Swirling Purple Necro Rift Portals (Graveyard Echo)
       const rifts = riftsRef.current;
       for (let i = rifts.length - 1; i >= 0; i--) {
         const r = rifts[i];
@@ -926,19 +807,6 @@ export const BattleVfxCanvas = forwardRef<BattleVfxHandle, BattleVfxCanvasProps>
           ctx.arc(p.x, p.y, p.size + t * 115, 0, Math.PI * 2);
           ctx.stroke();
           ctx.restore();
-        } else if (p.kind === 'puff') {
-          const puffRadius = p.size * (0.65 + t * 1.15);
-          ctx.save();
-          ctx.globalAlpha = alpha * 0.38;
-          const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, puffRadius);
-          grad.addColorStop(0, p.color);
-          grad.addColorStop(0.55, p.color);
-          grad.addColorStop(1, 'transparent');
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, puffRadius, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
         } else if (p.kind === 'skull') {
           drawSkull(p.x, p.y, p.size, Math.min(1, alpha * 1.4), p.color);
         } else {
@@ -992,7 +860,6 @@ export const BattleVfxCanvas = forwardRef<BattleVfxHandle, BattleVfxCanvasProps>
       }
 
       if (
-        charges.length > 0 ||
         drawTrails.length > 0 ||
         beams.length > 0 ||
         rifts.length > 0 ||

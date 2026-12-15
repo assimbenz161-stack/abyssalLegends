@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Cloud, Layers, LogIn } from 'lucide-react';
 import { MainMenuBackdrop } from './MainMenuBackdrop';
 import { soundEngine } from '../audio/soundEngine';
+import { enterFullscreenOnPlay } from '../utils/fullscreen';
 import type { CloudUserSummary } from './OptionsModal';
 
 interface MainMenuProps {
@@ -36,6 +37,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         if (tag === 'BUTTON' || tag === 'INPUT') return;
         e.preventDefault();
         soundEngine.playClick();
+        enterFullscreenOnPlay();
         onStartPlay();
       }
     };
@@ -123,6 +125,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             data-start="true"
             onClick={() => {
               soundEngine.playClick();
+              enterFullscreenOnPlay();
               onStartPlay();
             }}
             className="btn-bronze-orange w-full sm:w-auto sm:min-w-[225px] px-7 sm:px-8 py-3.5 sm:py-4 rounded-lg font-display text-base sm:text-lg font-bold tracking-wide text-[#fff7e8] cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"

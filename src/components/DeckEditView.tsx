@@ -9,6 +9,7 @@ import {
   toggleHeroInDeck,
 } from '../game/cardLogic';
 import { soundEngine } from '../audio/soundEngine';
+import { enterFullscreenOnPlay } from '../utils/fullscreen';
 
 interface DeckEditViewProps {
   cards: CardData[];
@@ -63,6 +64,7 @@ export const DeckEditView: React.FC<DeckEditViewProps> = ({
       return;
     }
     soundEngine.playClick();
+    enterFullscreenOnPlay();
     onSaveDeck(draftIds);
     onStartBattle(draftIds);
   };

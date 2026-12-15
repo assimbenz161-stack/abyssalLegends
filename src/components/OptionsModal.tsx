@@ -21,9 +21,14 @@ import {
   Upload,
   Zap,
   Shield,
+  Save,
 } from 'lucide-react';
 import type { BackupCategoryId, FullGameBackupFile, GameSettings } from '../types/game';
-import { DEFAULT_OPTIONS_SECTIONS_OPEN, DEFAULT_SETTINGS, sanitizeSettings } from '../game/cardLogic';
+import {
+  DEFAULT_OPTIONS_SECTIONS_OPEN,
+  getEffectiveDefaultSettings,
+  sanitizeSettings,
+} from '../game/cardLogic';
 import { soundEngine } from '../audio/soundEngine';
 
 const FadeSlider: React.FC<{
@@ -102,6 +107,7 @@ const OptionsSection: React.FC<{
 
 /** Search index for Options sections: keywords name the actual controls inside each panel. */
 export const OPTIONS_SECTION_INDEX: { id: string; title: string; category: string; keywords: string }[] = [
+  { id: 'store-all-data', title: 'STORE ALL DATA · IMPORT & EXPORT', category: 'cat-data', keywords: 'import store backup export data archive cloud deleted' },
   { id: 'cloud-sync', title: 'CLOUD SAVE SYNC', category: 'cat-data', keywords: 'cloud sync google save backup account sign in' },
   { id: 'sound', title: 'SOUND', category: 'cat-data', keywords: 'sound volume ambient audio mute' },
   { id: 'hand-card-hover', title: 'HAND CARD HOVER', category: 'cat-display', keywords: 'hand hover enlarge preview scale small hover' },
@@ -116,7 +122,6 @@ export const OPTIONS_SECTION_INDEX: { id: string; title: string; category: strin
   { id: 'summon-grow', title: 'SUMMON GROW ANIMATION', category: 'cat-speed', keywords: 'summon grow enlarge animation delay pop' },
   { id: 'testing', title: 'TESTING', category: 'cat-data', keywords: 'testing heroes never die cost one power all cards cheap' },
   { id: 'admin', title: 'ADMIN', category: 'cat-data', keywords: 'admin credentials password activation' },
-  { id: 'store-all-data', title: 'STORE ALL DATA', category: 'cat-data', keywords: 'store backup export import data archive cloud deleted' },
 ];
 
 const BACKUP_CATEGORY_OPTIONS: {
@@ -206,6 +211,7 @@ interface OptionsModalProps {
   onCloudSignIn?: () => Promise<void> | void;
   onCloudSignOut?: () => Promise<void> | void;
   onCloudSyncNow?: () => Promise<void> | void;
+  onSaveAsGlobalDefault?: (settings: GameSettings) => Promise<void> | void;
 }
 
 export const OptionsModal: React.FC<OptionsModalProps> = ({
@@ -226,6 +232,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
   onCloudSignIn,
   onCloudSignOut,
   onCloudSyncNow,
+  onSaveAsGlobalDefault,
 }) => {
   const [position, setPosition] = useState(() => ({
     x: typeof window !== 'undefined' ? window.innerWidth / 2 : 0,
@@ -240,6 +247,11 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
   const [isBackupBusy, setIsBackupBusy] = useState(false);
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
   const [backupError, setBackupError] = useState<string | null>(null);
+  const [isSavingGlobalDefault, setIsSavingGlobalDefault] = useState(false);
+  const [globalDefaultStatus, setGlobalDefaultStatus] = useState<{
+    type: 'saved' | 'error';
+    text: string;
+  } | null>(null);
   const [optionsSearch, setOptionsSearch] = useState('');
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const dragStartRef = useRef({ x: 0, y: 0 });
@@ -323,12 +335,34 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
   };
 
   const handleResetAll = () => {
+    const defaults = getEffectiveDefaultSettings();
     soundEngine.playToggle(false);
-    soundEngine.setVolume(DEFAULT_SETTINGS.soundVolume);
+    soundEngine.setVolume(defaults.soundVolume);
     onUpdateSettings({
-      ...DEFAULT_SETTINGS,
-      optionsSectionsOpen: { ...DEFAULT_SETTINGS.optionsSectionsOpen },
+      ...defaults,
+      optionsSectionsOpen: { ...DEFAULT_OPTIONS_SECTIONS_OPEN },
     });
+  };
+
+  const handleSaveAsGlobalDefaultClick = async () => {
+    if (!onSaveAsGlobalDefault || isSavingGlobalDefault) return;
+    setIsSavingGlobalDefault(true);
+    setGlobalDefaultStatus(null);
+    try {
+      await onSaveAsGlobalDefault(settingsRef.current);
+      soundEngine.playClick();
+      setGlobalDefaultStatus({
+        type: 'saved',
+        text: 'Saved as global default settings (applies automatically on fresh opens & Reset All).',
+      });
+    } catch {
+      setGlobalDefaultStatus({
+        type: 'error',
+        text: 'Could not save global defaults to server.',
+      });
+    } finally {
+      setIsSavingGlobalDefault(false);
+    }
   };
 
   const selectedCategoryCount = BACKUP_CATEGORY_OPTIONS.filter(
@@ -497,11 +531,11 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
 
   // While searching, matching sections are forced open and non-matches hidden (see `hidden` prop).
   const isSectionOpen = (id: string) =>
-    searchQuery ? sectionMatchesSearch(id) : (settings.optionsSectionsOpen?.[id] ?? true);
+    searchQuery ? sectionMatchesSearch(id) : (settings.optionsSectionsOpen?.[id] ?? false);
 
   const handleToggleSection = (id: string) => {
     const current = settingsRef.current;
-    const nextOpen = !(current.optionsSectionsOpen?.[id] ?? true);
+    const nextOpen = !(current.optionsSectionsOpen?.[id] ?? false);
     const nextSettings = {
       ...current,
       optionsSectionsOpen: { ...current.optionsSectionsOpen, [id]: nextOpen },
@@ -661,12 +695,24 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
           )}
         </div>
 
-        {/* Expand / Collapse All Sections Controls */}
-        <div className="flex items-center justify-between gap-2 mb-3 px-1">
+        {/* Expand / Collapse All + Save Global Default Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2 px-1">
           <span className="text-[10px] font-display tracking-wider text-[#a99a82]">
             ALL PANELS
           </span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {onSaveAsGlobalDefault && (
+              <button
+                type="button"
+                data-testid="save-global-default-btn"
+                disabled={isSavingGlobalDefault}
+                onClick={handleSaveAsGlobalDefaultClick}
+                className="px-2.5 py-1 rounded border border-emerald-400/60 bg-[#10261b] hover:border-emerald-300 text-[9.5px] font-display font-bold tracking-wider text-emerald-200 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              >
+                <Save className="w-3 h-3" />
+                {isSavingGlobalDefault ? 'SAVING...' : 'SAVE AS GLOBAL DEFAULT'}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => handleSetAllSectionsOpen(true)}
@@ -684,7 +730,156 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
           </div>
         </div>
 
+        {globalDefaultStatus && (
+          <p
+            role={globalDefaultStatus.type === 'error' ? 'alert' : 'status'}
+            className={`mb-2.5 px-2.5 py-1.5 rounded border text-[10.5px] leading-snug ${
+              globalDefaultStatus.type === 'error'
+                ? 'border-rose-400/50 bg-rose-950/50 text-rose-200'
+                : 'border-emerald-400/50 bg-emerald-950/45 text-emerald-200'
+            }`}
+          >
+            {globalDefaultStatus.text}
+          </p>
+        )}
+
         <div className="space-y-3">
+          {/* IMPORT / EXPORT & STORE ALL DATA Section (placed at top of Settings) */}
+          <OptionsSection
+            title="STORE ALL DATA · IMPORT & EXPORT"
+            icon={<Database className="w-4 h-4 text-[#e6b96d]" />}
+            isOpen={isSectionOpen('store-all-data')} hidden={!sectionMatchesSearch('store-all-data')}
+            onToggle={() => handleToggleSection('store-all-data')}
+          >
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10.5px] leading-relaxed text-[#b8aa93]">
+                  Check any combination below to bundle into one JSON backup file, or pick which data to restore when importing.
+                </p>
+                <span className="shrink-0 text-[9.5px] font-mono-nums font-bold px-2 py-0.5 rounded bg-[#181310] border border-[#5a442e] text-amber-200">
+                  {selectedCategoryCount}/{BACKUP_CATEGORY_OPTIONS.length}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-display font-bold tracking-wider text-[#d9ccb4]">
+                  INCLUDE IN BACKUP FILE
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setAllBackupCategories(true)}
+                    className="px-2 py-1 rounded border border-[#6e563a] bg-[#2a2420] text-[9.5px] font-display font-bold tracking-wider text-amber-200 hover:border-amber-400 cursor-pointer"
+                  >
+                    CHECK ALL
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAllBackupCategories(false)}
+                    className="px-2 py-1 rounded border border-[#5a442e] bg-[#181310] text-[9.5px] font-display font-bold tracking-wider text-[#a99a82] hover:border-[#8e6e43] cursor-pointer"
+                  >
+                    CLEAR
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                {BACKUP_CATEGORY_OPTIONS.map((opt) => {
+                  const checked = selectedBackupCategories[opt.id];
+                  const meta = getCategoryMetaLabel(opt.id);
+                  return (
+                    <label
+                      key={opt.id}
+                      className={`flex items-start gap-2.5 p-2.5 rounded-lg border transition-all cursor-pointer select-none ${
+                        checked
+                          ? 'bg-[#261c12] border-amber-500/60 shadow-[0_0_10px_rgba(245,158,11,0.12)]'
+                          : 'bg-[#15110e] border-[#3d2e20] opacity-75 hover:opacity-100 hover:border-[#6e563a]'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleBackupCategory(opt.id)}
+                        className="sr-only"
+                        aria-label={opt.label}
+                      />
+                      <span
+                        aria-hidden="true"
+                        className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
+                          checked
+                            ? 'bg-amber-500 border-amber-300 text-[#1a1106]'
+                            : 'bg-[#120e0b] border-[#6e563a] text-transparent'
+                        }`}
+                      >
+                        <Check className="w-3 h-3 stroke-[3]" />
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span
+                            className={`font-display text-[11px] font-bold tracking-wider ${
+                              checked ? 'text-[#f3cf88]' : 'text-[#b8aa93]'
+                            }`}
+                          >
+                            {opt.label}
+                          </span>
+                          {meta && (
+                            <span className="text-[9.5px] font-mono-nums text-[#a99a82]">
+                              {meta}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[9.5px] leading-snug text-[#a99a82] mt-0.5">
+                          {opt.description}
+                        </p>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={isBackupBusy || selectedCategoryCount === 0}
+                  onClick={handleExportAllData}
+                  className="btn-bronze-gold py-2.5 px-2 rounded-md flex items-center justify-center gap-1.5 font-display text-[10.5px] font-bold tracking-wider text-amber-100 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  EXPORT SELECTED
+                </button>
+                <button
+                  type="button"
+                  disabled={isBackupBusy || selectedCategoryCount === 0}
+                  onClick={() => importInputRef.current?.click()}
+                  className="btn-bronze-stone py-2.5 px-2 rounded-md flex items-center justify-center gap-1.5 font-display text-[10.5px] font-bold tracking-wider text-[#f3ead8] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  {isBackupBusy ? 'IMPORTING...' : 'IMPORT FILE'}
+                </button>
+              </div>
+
+              <input
+                ref={importInputRef}
+                type="file"
+                accept="application/json,.json"
+                onChange={handleImportAllData}
+                className="hidden"
+                aria-label="Import game data backup"
+              />
+
+              {backupMessage && (
+                <p role="status" className="text-[10.5px] text-emerald-300 leading-relaxed">
+                  {backupMessage}
+                </p>
+              )}
+              {backupError && (
+                <p role="alert" className="text-[10.5px] text-rose-300 leading-relaxed">
+                  {backupError}
+                </p>
+              )}
+            </div>
+          </OptionsSection>
+
           {/* CLOUD SAVE SYNC Section */}
           {(onCloudSignIn || onCloudSignOut) && (
             <OptionsSection
@@ -2345,141 +2540,6 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             )}
           </OptionsSection>
 
-          {/* STORE ALL DATA Section (placed right under ADMIN) */}
-          <OptionsSection
-            title="STORE ALL DATA"
-            icon={<Database className="w-4 h-4 text-[#e6b96d]" />}
-            isOpen={isSectionOpen('store-all-data')} hidden={!sectionMatchesSearch('store-all-data')}
-            onToggle={() => handleToggleSection('store-all-data')}
-          >
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[10.5px] leading-relaxed text-[#b8aa93]">
-                  Check any combination below to bundle into one JSON backup file, or pick which data to restore when importing.
-                </p>
-                <span className="shrink-0 text-[9.5px] font-mono-nums font-bold px-2 py-0.5 rounded bg-[#181310] border border-[#5a442e] text-amber-200">
-                  {selectedCategoryCount}/{BACKUP_CATEGORY_OPTIONS.length}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-display font-bold tracking-wider text-[#d9ccb4]">
-                  INCLUDE IN BACKUP FILE
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setAllBackupCategories(true)}
-                    className="px-2 py-1 rounded border border-[#6e563a] bg-[#2a2420] text-[9.5px] font-display font-bold tracking-wider text-amber-200 hover:border-amber-400 cursor-pointer"
-                  >
-                    CHECK ALL
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAllBackupCategories(false)}
-                    className="px-2 py-1 rounded border border-[#5a442e] bg-[#181310] text-[9.5px] font-display font-bold tracking-wider text-[#a99a82] hover:border-[#8e6e43] cursor-pointer"
-                  >
-                    CLEAR
-                  </button>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                {BACKUP_CATEGORY_OPTIONS.map((opt) => {
-                  const checked = selectedBackupCategories[opt.id];
-                  const meta = getCategoryMetaLabel(opt.id);
-                  return (
-                    <label
-                      key={opt.id}
-                      className={`flex items-start gap-2.5 p-2.5 rounded-lg border transition-all cursor-pointer select-none ${
-                        checked
-                          ? 'bg-[#261c12] border-amber-500/60 shadow-[0_0_10px_rgba(245,158,11,0.12)]'
-                          : 'bg-[#15110e] border-[#3d2e20] opacity-75 hover:opacity-100 hover:border-[#6e563a]'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleBackupCategory(opt.id)}
-                        className="sr-only"
-                        aria-label={opt.label}
-                      />
-                      <span
-                        aria-hidden="true"
-                        className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
-                          checked
-                            ? 'bg-amber-500 border-amber-300 text-[#1a1106]'
-                            : 'bg-[#120e0b] border-[#6e563a] text-transparent'
-                        }`}
-                      >
-                        <Check className="w-3 h-3 stroke-[3]" />
-                      </span>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2 flex-wrap">
-                          <span
-                            className={`font-display text-[11px] font-bold tracking-wider ${
-                              checked ? 'text-[#f3cf88]' : 'text-[#b8aa93]'
-                            }`}
-                          >
-                            {opt.label}
-                          </span>
-                          {meta && (
-                            <span className="text-[9.5px] font-mono-nums text-[#a99a82]">
-                              {meta}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[9.5px] leading-snug text-[#a99a82] mt-0.5">
-                          {opt.description}
-                        </p>
-                      </div>
-                    </label>
-                  );
-                })}
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={isBackupBusy || selectedCategoryCount === 0}
-                  onClick={handleExportAllData}
-                  className="btn-bronze-gold py-2.5 px-2 rounded-md flex items-center justify-center gap-1.5 font-display text-[10.5px] font-bold tracking-wider text-amber-100 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  EXPORT SELECTED
-                </button>
-                <button
-                  type="button"
-                  disabled={isBackupBusy || selectedCategoryCount === 0}
-                  onClick={() => importInputRef.current?.click()}
-                  className="btn-bronze-stone py-2.5 px-2 rounded-md flex items-center justify-center gap-1.5 font-display text-[10.5px] font-bold tracking-wider text-[#f3ead8] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  {isBackupBusy ? 'IMPORTING...' : 'IMPORT FILE'}
-                </button>
-              </div>
-
-              <input
-                ref={importInputRef}
-                type="file"
-                accept="application/json,.json"
-                onChange={handleImportAllData}
-                className="hidden"
-                aria-label="Import game data backup"
-              />
-
-              {backupMessage && (
-                <p role="status" className="text-[10.5px] text-emerald-300 leading-relaxed">
-                  {backupMessage}
-                </p>
-              )}
-              {backupError && (
-                <p role="alert" className="text-[10.5px] text-rose-300 leading-relaxed">
-                  {backupError}
-                </p>
-              )}
-            </div>
-          </OptionsSection>
         </div>
 
         {/* Bottom Buttons */}

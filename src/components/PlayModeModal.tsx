@@ -2,6 +2,7 @@ import React from 'react';
 import { Grid, Swords, X } from 'lucide-react';
 import type { PlayMode } from '../types/game';
 import { soundEngine } from '../audio/soundEngine';
+import { enterFullscreenOnPlay } from '../utils/fullscreen';
 
 interface PlayModeModalProps {
   isOpen: boolean;
@@ -66,6 +67,7 @@ export const PlayModeModal: React.FC<PlayModeModalProps> = ({
             data-testid="mode-duel-btn"
             onClick={() => {
               soundEngine.playClick();
+              enterFullscreenOnPlay();
               onSelectMode('duel');
             }}
             className="group fantasy-inset rounded-xl p-5 text-left flex flex-col justify-between gap-4 border-2 border-[#7f6039] hover:border-amber-400 hover:bg-[#231b15] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
@@ -100,6 +102,7 @@ export const PlayModeModal: React.FC<PlayModeModalProps> = ({
             data-testid="mode-battle-btn"
             onClick={() => {
               soundEngine.playClick();
+              enterFullscreenOnPlay();
               onSelectMode('battle');
             }}
             className="group fantasy-inset rounded-xl p-5 text-left flex flex-col justify-between gap-4 border-2 border-[#6e528c] hover:border-purple-300 hover:bg-[#1e1826] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"

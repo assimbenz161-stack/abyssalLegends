@@ -57,7 +57,6 @@ import {
   stepNonEmptyWheelSlot,
   wheelEffectToModeId,
 } from '../game/effectVisuals';
-import { summonArtColors } from '../game/summonVisuals';
 import { cardWheelAttackSpec, resolveBattleModeActionVisual } from '../game/attackVisuals';
 import {
   resolveCardAbilityPlayback,
@@ -84,6 +83,7 @@ import {
   DeathEffectVfxOverlay,
   useBattlefieldVfxConfig,
 } from './BattlefieldVfxShowcaseEffects';
+import { preloadExtractYVfxTextures } from '../game/battlefieldVfxExtractY';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import { POWER_SOCKETS } from '../data/powerSockets';
 import { soundEngine } from '../audio/soundEngine';
@@ -364,6 +364,14 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const [abilitySequenceSlot, setAbilitySequenceSlot] = useState<{
     side: 'player' | 'enemy';
     slot: number;
+    key: number;
+  } | null>(null);
+  const [abilityVfxSlot, setAbilityVfxSlot] = useState<{
+    side: 'player' | 'enemy';
+    slot: number;
+    title: string;
+    color: string;
+    secondary: string;
     key: number;
   } | null>(null);
   const [transformingSlot, setTransformingSlot] = useState<{
@@ -922,9 +930,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
               }
             }, eSummonLifetimeMs);
             if (eSummonPlayback.sequenceId === 'none' && vfxConfig['summoning-effect'].enabled) {
-              const beam = summonArtColors(pending.card.summonArt, pending.card.element);
               const pos = getSlotCenter('enemy', pending.slot);
-              vfxRef.current?.spawnSummonPuff(pos.x, pos.y, beam.color, beam.secondary);
+              vfxRef.current?.spawnShockwave(pos.x, pos.y, vfxConfig['summoning-effect'].primaryColor);
             }
             sumRes.events.forEach((ev) => playHitVfx(ev, pending.card));
             setCombatLog(`Enemy summoned ${pending.card.name} to Slot ${pending.slot + 1}!`);
@@ -1643,6 +1650,19 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
 
     if (abilityPlayback.sequenceId === 'none' && vfxConfig['ability-trigger-effect'].enabled) {
       vfxRef.current?.spawnShockwave(pos.x, pos.y, effectPrimaryColor);
+      const vfxKey = Date.now();
+      const vfxDur = Math.max(950, Math.min(1800, durationMs || 1200));
+      setAbilityVfxSlot({
+        side: 'player',
+        slot: slotIndex,
+        title: meta.formatBannerText(resolvedAmount),
+        color: effectPrimaryColor,
+        secondary: effectSecondaryColor,
+        key: vfxKey,
+      });
+      scheduleTimeout(() => {
+        setAbilityVfxSlot((cur) => (cur && cur.key === vfxKey ? null : cur));
+      }, vfxDur);
     }
 
     if (effectId === 'draw') {
@@ -1651,9 +1671,6 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         customAura || libCard.attackArtByWheel?.draw ? customBeam.vfxType : 'lightning',
         false
       );
-      if (abilityPlayback.sequenceId === 'none' && vfxConfig['ability-trigger-effect'].enabled) {
-        vfxRef.current?.spawnSummonPuff(pos.x, pos.y, effectPrimaryColor, effectSecondaryColor);
-      }
       const drawBanner = formatWheelAbilityBanner({
         effectId: 'draw',
         amount: resolvedAmount,
@@ -2046,9 +2063,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
 
     scheduleTimeout(() => {
       if (pSummonPlayback.sequenceId === 'none' && vfxConfig['summoning-effect'].enabled) {
-        const beam = summonArtColors(card.summonArt, card.element);
         const pos = getSlotCenter('player', slotIndex);
-        vfxRef.current?.spawnSummonPuff(pos.x, pos.y, beam.color, beam.secondary);
+        vfxRef.current?.spawnShockwave(pos.x, pos.y, vfxConfig['summoning-effect'].primaryColor);
       }
       res.events.forEach((ev) => playHitVfx(ev, card));
     }, 60);
@@ -2619,6 +2635,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   };
 
   useEffect(() => {
+    preloadExtractYVfxTextures();
     return () => {
       handDragCleanupRef.current?.();
       document.body.classList.remove('abyssal-card-grabbing');
@@ -2631,7 +2648,6 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       const pos = getSlotCenter(ev.side, ev.slot);
       if (vfxConfig['effect-impact'].enabled || vfxConfig['ability-trigger-effect'].enabled) {
         vfxRef.current?.spawnShockwave(pos.x, pos.y, ev.color);
-        vfxRef.current?.spawnSummonPuff(pos.x, pos.y, ev.color, ev.secondary);
       }
       if (ev.damage > 0) {
         setHitSlot({ side: ev.side, slot: ev.slot });
@@ -3306,7 +3322,11 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           <div
             data-testid="enemy-board-row"
             className={`relative flex items-center justify-center [transform-style:preserve-3d] ${
-              attackSequenceSlot?.side === 'enemy' || abilitySequenceSlot?.side === 'enemy' ? 'z-50' : 'z-10'
+              attackSequenceSlot?.side === 'enemy' ||
+              abilitySequenceSlot?.side === 'enemy' ||
+              abilityVfxSlot?.side === 'enemy'
+                ? 'z-50'
+                : 'z-10'
             }`}
             style={{ gap: slotGapValue }}
             aria-label="Enemy 9-Slot Battlefield Row"
@@ -3358,6 +3378,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                       ? abilitySequenceSlot.key
                       : undefined
                   }
+                  abilityVfxActive={
+                    abilityVfxSlot?.side === 'enemy' && abilityVfxSlot.slot === idx
+                  }
+                  abilityVfxTitle={abilityVfxSlot?.title}
+                  abilityVfxPrimaryColor={abilityVfxSlot?.color}
+                  abilityVfxSecondaryColor={abilityVfxSlot?.secondary}
                   effectOpen={Boolean(effectOpenKeys[unit.uid])}
                   onToggleEffect={() => toggleEffectKey(unit.uid)}
                   onClick={() => handleEnemyBoardCardClick(idx)}
@@ -3488,7 +3514,11 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           <div
             data-testid="player-board-row"
             className={`relative flex items-center justify-center [transform-style:preserve-3d] ${
-              attackSequenceSlot?.side === 'player' || abilitySequenceSlot?.side === 'player' ? 'z-50' : 'z-10'
+              attackSequenceSlot?.side === 'player' ||
+              abilitySequenceSlot?.side === 'player' ||
+              abilityVfxSlot?.side === 'player'
+                ? 'z-50'
+                : 'z-10'
             }`}
             style={{ gap: slotGapValue }}
             aria-label="Player 9-Slot Battlefield Row"
@@ -3587,6 +3617,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                       ? abilitySequenceSlot.key
                       : undefined
                   }
+                  abilityVfxActive={
+                    abilityVfxSlot?.side === 'player' && abilityVfxSlot.slot === idx
+                  }
+                  abilityVfxTitle={abilityVfxSlot?.title}
+                  abilityVfxPrimaryColor={abilityVfxSlot?.color}
+                  abilityVfxSecondaryColor={abilityVfxSlot?.secondary}
                   effectOpen={Boolean(effectOpenKeys[unit.uid])}
                   onToggleEffect={() => toggleEffectKey(unit.uid)}
                   onClick={() => handlePlayerBoardCardClick(idx)}

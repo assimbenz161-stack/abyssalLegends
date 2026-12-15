@@ -1,4 +1,5 @@
 import express from 'express';
+import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
@@ -9,6 +10,43 @@ dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const GLOBAL_DEFAULT_SETTINGS_FILE = path.resolve(
+  __dirname,
+  '.data',
+  'global-default-settings.json'
+);
+
+function isPlainSettingsPayload(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (entries.length === 0 || entries.length > 128) return false;
+  for (const [key, val] of entries) {
+    if (!key || key.length > 64) return false;
+    if (
+      typeof val === 'string' ||
+      typeof val === 'number' ||
+      typeof val === 'boolean'
+    ) {
+      continue;
+    }
+    if (Array.isArray(val)) {
+      if (val.length > 24 || val.some((item) => typeof item !== 'string')) return false;
+      continue;
+    }
+    if (val && typeof val === 'object') {
+      const subEntries = Object.entries(val as Record<string, unknown>);
+      if (
+        subEntries.length > 32 ||
+        subEntries.some(([, subVal]) => typeof subVal !== 'boolean')
+      ) {
+        return false;
+      }
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
 
 function getAiClient(apiKey: string): GoogleGenAI {
   return new GoogleGenAI({
@@ -24,6 +62,41 @@ function getAiClient(apiKey: string): GoogleGenAI {
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '4mb' }));
+
+  app.get('/api/global-default-settings', async (_req, res) => {
+    try {
+      const raw = await fs.readFile(GLOBAL_DEFAULT_SETTINGS_FILE, 'utf8');
+      const parsed = JSON.parse(raw) as unknown;
+      if (!isPlainSettingsPayload(parsed)) {
+        res.json({ settings: null });
+        return;
+      }
+      res.json({ settings: parsed });
+    } catch {
+      res.json({ settings: null });
+    }
+  });
+
+  app.post('/api/global-default-settings', async (req, res) => {
+    try {
+      const body = req.body as { settings?: unknown } | null;
+      const candidate = body?.settings;
+      if (!isPlainSettingsPayload(candidate)) {
+        res.status(400).json({ error: 'Invalid settings payload.' });
+        return;
+      }
+      const serialized = JSON.stringify(candidate, null, 2);
+      if (serialized.length > 65536) {
+        res.status(400).json({ error: 'Settings payload exceeds allowed size.' });
+        return;
+      }
+      await fs.mkdir(path.dirname(GLOBAL_DEFAULT_SETTINGS_FILE), { recursive: true });
+      await fs.writeFile(GLOBAL_DEFAULT_SETTINGS_FILE, serialized, 'utf8');
+      res.json({ ok: true, settings: candidate });
+    } catch {
+      res.status(500).json({ error: 'Failed to save global default settings.' });
+    }
+  });
 
   app.post('/api/generate-art', async (req, res) => {
     try {

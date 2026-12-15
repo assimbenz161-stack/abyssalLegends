@@ -3,14 +3,18 @@ import { RotateCcw, Sparkles, X } from 'lucide-react';
 import type { CardData, SummonArtId } from '../types/game';
 import { BattleCardTile } from './BattleCardTile';
 import { BattleVfxCanvas, type BattleVfxHandle } from './BattleVfxCanvas';
-import { SUMMON_ART_OPTIONS, summonArtColors } from '../game/summonVisuals';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import { soundEngine } from '../audio/soundEngine';
 import { resolveCardSummonPlayback } from '../game/attackSequences';
+import {
+  SummoningVfxOverlay,
+  useBattlefieldVfxConfig,
+} from './BattlefieldVfxShowcaseEffects';
+import { preloadExtractYVfxTextures } from '../game/battlefieldVfxExtractY';
 
 interface SummonPreviewModalProps {
   card: CardData;
-  summonArtId: SummonArtId;
+  summonArtId?: SummonArtId;
   cachedArtMap: Record<string, string>;
   onClose: () => void;
 }
@@ -19,7 +23,6 @@ type SummonPhase = 'portal' | 'summon' | 'settled';
 
 export const SummonPreviewModal: React.FC<SummonPreviewModalProps> = ({
   card,
-  summonArtId,
   cachedArtMap,
   onClose,
 }) => {
@@ -31,12 +34,15 @@ export const SummonPreviewModal: React.FC<SummonPreviewModalProps> = ({
   const slotRef = useRef<HTMLDivElement | null>(null);
   const vfxRef = useRef<BattleVfxHandle | null>(null);
   const timersRef = useRef<number[]>([]);
+  const vfxConfig = useBattlefieldVfxConfig();
+  const summonVfx = vfxConfig['summoning-effect'];
 
-  const artOption =
-    SUMMON_ART_OPTIONS.find((o) => o.id === summonArtId) || SUMMON_ART_OPTIONS[0];
   const colors = useMemo(
-    () => summonArtColors(summonArtId, card.element),
-    [summonArtId, card.element]
+    () => ({
+      color: summonVfx.primaryColor || '#f97316',
+      secondary: summonVfx.secondaryColor || '#fde047',
+    }),
+    [summonVfx.primaryColor, summonVfx.secondaryColor]
   );
 
   const clearTimers = useCallback(() => {
@@ -59,6 +65,10 @@ export const SummonPreviewModal: React.FC<SummonPreviewModalProps> = ({
   const summonPlayback = useMemo(() => resolveCardSummonPlayback(card), [card]);
   const hasExtractYSummon = summonPlayback.sequenceId !== 'none';
 
+  useEffect(() => {
+    preloadExtractYVfxTextures();
+  }, []);
+
   const playSummonAnimation = useCallback(() => {
     clearTimers();
     setAnimTriggerToken((t) => t + 1);
@@ -76,7 +86,6 @@ export const SummonPreviewModal: React.FC<SummonPreviewModalProps> = ({
         const pos = getSlotCenter();
         if (pos && vfxRef.current) {
           soundEngine.playCardSlam();
-          vfxRef.current.spawnSummonPuff(pos.cx, pos.cy, colors.color, colors.secondary);
           vfxRef.current.spawnShockwave(pos.cx, pos.cy, colors.color);
         }
         setArenaShake(true);
@@ -89,36 +98,22 @@ export const SummonPreviewModal: React.FC<SummonPreviewModalProps> = ({
       return;
     }
 
-    // Phase 1: Empty battlefield slot charges the summon rift portal
-    schedule(() => {
-      const pos = getSlotCenter();
-      if (!pos || !vfxRef.current) return;
-      vfxRef.current.triggerChargeUp({
-        x: pos.cx,
-        y: pos.cy,
-        color: colors.color,
-        secondary: colors.secondary,
-      });
-    }, 60);
-
-    // Phase 2: Card materializes out of the glowing portal + impact puff + shockwave + screen shake
+    // Phase 1: Extract Y floor portal opens, then Phase 2 materializes the unit
     schedule(() => {
       setSummonPhase('summon');
       const pos = getSlotCenter();
       if (pos && vfxRef.current) {
         soundEngine.playCardSlam();
-        vfxRef.current.spawnSummonPuff(pos.cx, pos.cy, colors.color, colors.secondary);
         vfxRef.current.spawnShockwave(pos.cx, pos.cy, colors.color);
       }
       setArenaShake(true);
       schedule(() => setArenaShake(false), 320);
-    }, 360);
+    }, 340);
 
-    // Phase 3: Settled in slot until next replay cycle
     schedule(() => {
       setSummonPhase('settled');
-    }, 1500);
-  }, [clearTimers, colors, hasExtractYSummon, summonPlayback.durationMs]);
+    }, 1750);
+  }, [clearTimers, colors.color, hasExtractYSummon, summonPlayback.durationMs]);
 
   useEffect(() => {
     playSummonAnimation();
@@ -148,7 +143,7 @@ export const SummonPreviewModal: React.FC<SummonPreviewModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80"
       role="dialog"
       aria-modal="true"
-      aria-label={`Summon preview: ${artOption.label}`}
+      aria-label="Summon preview: Extract Y"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -166,7 +161,7 @@ export const SummonPreviewModal: React.FC<SummonPreviewModalProps> = ({
                 className="px-2 py-0.5 rounded border font-display text-[10px] font-bold tracking-wider text-amber-100"
                 style={{ backgroundColor: `${colors.color}33`, borderColor: colors.color }}
               >
-                {artOption.label}
+                {hasExtractYSummon ? 'EXTRACT Y · XXV' : 'EXTRACT Y'}
               </span>
             </div>
             <p className="text-[11px] text-[#cbb89a] mt-0.5">
@@ -209,7 +204,7 @@ export const SummonPreviewModal: React.FC<SummonPreviewModalProps> = ({
             className="absolute inset-0 bg-gradient-to-b from-black/55 via-[#0d0a12]/30 to-black/75"
           />
 
-          {/* Top Opponent Slots Row (depth backdrop matching battlefield screenshot) */}
+          {/* Top Opponent Slots Row */}
           <div className="relative z-10 grid grid-cols-3 items-center justify-items-center gap-3 pt-1">
             {[0, 1, 2].map((i) => (
               <div
@@ -234,9 +229,8 @@ export const SummonPreviewModal: React.FC<SummonPreviewModalProps> = ({
             />
           </div>
 
-          {/* Player Summon Row: empty flanking slots + active animated center summon slot */}
+          {/* Player Summon Row */}
           <div className="relative z-10 grid grid-cols-3 items-center justify-items-center gap-3 pb-1">
-            {/* Left empty slot */}
             <div className="w-[88px] h-[120px] sm:w-[100px] sm:h-[134px] rounded-xl border border-[#7c613d]/60 bg-[#120e0a]/65 flex items-center justify-center opacity-80">
               <span className="w-8 h-8 rounded-full border border-[#7c613d]/50 flex items-center justify-center">
                 <span className="w-2.5 h-2.5 rotate-45 bg-[#7c613d]/55" />
@@ -271,21 +265,16 @@ export const SummonPreviewModal: React.FC<SummonPreviewModalProps> = ({
                 </span>
               </div>
 
-              {/* Phase 1 charging swirl inside empty slot */}
-              {!cardVisible && (
-                <div
-                  key={`charge-${animTriggerToken}`}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2"
-                >
-                  <div
-                    className="w-16 h-16 rounded-full border-2 animate-ping"
-                    style={{
-                      borderColor: colors.color,
-                      boxShadow: `0 0 22px ${colors.color}`,
-                    }}
-                  />
-                </div>
+              {/* Extract Y Runic Floor Portal & Vortex overlay */}
+              {!hasExtractYSummon && summonVfx.enabled && summonPhase !== 'settled' && (
+                <SummoningVfxOverlay
+                  key={`summon-extract-${animTriggerToken}`}
+                  primaryColor={colors.color}
+                  secondaryColor={colors.secondary}
+                  intensity={summonVfx.intensity}
+                  speed={summonVfx.speed}
+                  mode="oneshot"
+                />
               )}
 
               {/* Materializing Card keyed cleanly on animTriggerToken when summon fires */}
@@ -312,7 +301,6 @@ export const SummonPreviewModal: React.FC<SummonPreviewModalProps> = ({
               )}
             </div>
 
-            {/* Right empty slot */}
             <div className="w-[88px] h-[120px] sm:w-[100px] sm:h-[134px] rounded-xl border border-[#7c613d]/60 bg-[#120e0a]/65 flex items-center justify-center opacity-80">
               <span className="w-8 h-8 rounded-full border border-[#7c613d]/50 flex items-center justify-center">
                 <span className="w-2.5 h-2.5 rotate-45 bg-[#7c613d]/55" />
@@ -326,7 +314,7 @@ export const SummonPreviewModal: React.FC<SummonPreviewModalProps> = ({
         {/* Footer */}
         <div className="flex items-center justify-between gap-3 mt-3">
           <span className="text-[11px] text-[#b5a58d]">
-            Portal Art: <strong className="text-amber-200">{artOption.label}</strong>
+            Portal Art: <strong className="text-amber-200">Extract Y Sheet</strong>
           </span>
           <div className="flex items-center gap-2">
             <button

@@ -12,8 +12,10 @@ import type {
   TargetImpactsMap,
 } from './types/game';
 import {
+  DEFAULT_OPTIONS_SECTIONS_OPEN,
   MAX_BATTLE_DECK_COPIES,
   MAX_BATTLE_DECK_SIZE,
+  STORAGE_KEYS,
   loadPersistedBattleDecks,
   loadCharacterAbilityPresets,
   loadPersistedCards,
@@ -27,6 +29,7 @@ import {
   sanitizeDeletedItems,
   sanitizeSettings,
   saveCharacterAbilityPresets,
+  saveLocalGlobalDefaultSettings,
   savePersistedBattleDecks,
   savePersistedCards,
   savePersistedDeck,
@@ -35,6 +38,7 @@ import {
   savePersistedForgePresets,
   savePersistedSettings,
 } from './game/cardLogic';
+import { enterFullscreenOnPlay } from './utils/fullscreen';
 import {
   loadPersistedTargetImpacts,
   sanitizeTargetImpacts,
@@ -86,6 +90,9 @@ export default function App() {
   const [cards, setCards] = useState<CardData[]>(() => loadPersistedCards());
   const [chosenHeroIds, setChosenHeroIds] = useState<string[]>(() =>
     loadPersistedDeck(loadPersistedCards())
+  );
+  const hadSavedSettingsOnBootRef = useRef<boolean>(
+    typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEYS.SETTINGS) !== null
   );
   const [settings, setSettings] = useState<GameSettings>(() => loadPersistedSettings());
   const [battleDecks, setBattleDecks] = useState<BattleDecksState>(() =>
@@ -241,6 +248,42 @@ export default function App() {
   const handleUpdateSettings = (next: GameSettings) => {
     setSettings(next);
   };
+
+  const handleSaveAsGlobalDefault = useCallback(async (nextSettings: GameSettings) => {
+    const clean = saveLocalGlobalDefaultSettings(nextSettings);
+    savePersistedSettings(nextSettings);
+    const res = await fetch('/api/global-default-settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ settings: clean }),
+    });
+    if (!res.ok) {
+      throw new Error('Could not save global default settings.');
+    }
+  }, []);
+
+  // Hydrate server-side global default settings on startup so fresh sessions inherit them automatically.
+  useEffect(() => {
+    let active = true;
+    fetch('/api/global-default-settings')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { settings?: unknown } | null) => {
+        if (!active || !data?.settings || typeof data.settings !== 'object') return;
+        const normalized = saveLocalGlobalDefaultSettings(sanitizeSettings(data.settings));
+        if (!hadSavedSettingsOnBootRef.current) {
+          setSettings({
+            ...normalized,
+            optionsSectionsOpen: { ...DEFAULT_OPTIONS_SECTIONS_OPEN },
+          });
+        }
+      })
+      .catch(() => {
+        // Offline or unreachable: retain local defaults without erroring
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Persist every settings change as it happens, so no change is lost.
   useEffect(() => {
@@ -1063,6 +1106,7 @@ export default function App() {
           onCloudSignIn={() => void handleCloudSignIn()}
           onStartPlay={() => {
             soundEngine.playModalOpen();
+            enterFullscreenOnPlay();
             setScreen('battle-grid');
           }}
           onDeckEdit={() => setScreen('battle-deck-edit')}
@@ -1113,6 +1157,7 @@ export default function App() {
           onPersist={handlePersistBattleDecks}
           onBack={() => setScreen('title')}
           onEnterBattle={(state) => {
+            enterFullscreenOnPlay();
             handlePersistBattleDecks(state);
             setScreen('battle-grid');
           }}
@@ -1150,6 +1195,7 @@ export default function App() {
         isOpen={optionsOpen}
         settings={settings}
         onUpdateSettings={handleUpdateSettings}
+        onSaveAsGlobalDefault={handleSaveAsGlobalDefault}
         onClose={() => setOptionsOpen(false)}
         onOpenCardForge={() => {
           setOptionsOpen(false);

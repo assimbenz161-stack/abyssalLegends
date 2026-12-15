@@ -69,7 +69,7 @@ test('shouldShowHandCardName reflects disableNameInHand (name text in hand)', ()
   assert.equal(shouldShowHandCardName({}), true);
 });
 
-test('sanitizeSettings defaults and preserves the new display toggles; card-display section starts open', () => {
+test('sanitizeSettings defaults and preserves the new display toggles; card-display section starts collapsed', () => {
   const fresh = sanitizeSettings({});
   assert.equal(fresh.disableSubtitleInHand, false);
   assert.equal(fresh.disableNameInHand, false);
@@ -79,7 +79,7 @@ test('sanitizeSettings defaults and preserves the new display toggles; card-disp
   assert.equal(DEFAULT_SETTINGS.disableSubtitleInHand, false);
   assert.equal(DEFAULT_SETTINGS.disableNameInHand, false);
   assert.equal(DEFAULT_SETTINGS.disableFieldCardHoverScale, false);
-  assert.equal(DEFAULT_SETTINGS.optionsSectionsOpen['card-display'], true);
+  assert.equal(DEFAULT_SETTINGS.optionsSectionsOpen['card-display'], false);
 
   const restored = sanitizeSettings({
     disableSubtitleInHand: true,

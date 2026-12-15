@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCcw, Shield, Skull, Sparkles, X } from 'lucide-react';
+import { RotateCcw, Sparkles, X } from 'lucide-react';
 import type {
   AttackArtId,
   CardData,
@@ -17,18 +17,20 @@ import {
   getCardWheelSlots,
   modeIdToWheelEffect,
   resolveSlotValue,
+  stepNonEmptyWheelSlot,
   visualArtOptionById,
 } from '../game/effectVisuals';
 import { attackArtSpec } from '../game/attackVisuals';
-import { EffectAuraOverlay } from './EffectAuraOverlay';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import { soundEngine } from '../audio/soundEngine';
 import {
   AbilityTriggerVfxOverlay,
+  EffectImpactVfxOverlay,
+  ScrollWheelInteractionVfxOverlay,
+  TouchedByEffectVfxOverlay,
   useBattlefieldVfxConfig,
 } from './BattlefieldVfxShowcaseEffects';
-import { stepNonEmptyWheelSlot } from '../game/effectVisuals';
-import { EXTRACT_Y_TEXTURE_URLS } from '../game/battlefieldVfxExtractY';
+import { preloadExtractYVfxTextures } from '../game/battlefieldVfxExtractY';
 
 interface EffectPreviewModalProps {
   card: CardData;
@@ -44,7 +46,7 @@ interface EffectPreviewModalProps {
   visualArtId?: VisualArtId;
   /** Optional Attack / Cast VFX art associated with this ability. */
   attackArtId?: AttackArtId;
-  /** When true (e.g. Core Principles -> Trigger Abilities), previews ability trigger without painting card aura art. */
+  /** When true, previews ability trigger without painting card aura art. */
   hideAura?: boolean;
   /** Trigger duration in ms (0.5s – 3.0s, or null for infinite). */
   durationMs?: number | null;
@@ -52,7 +54,24 @@ interface EffectPreviewModalProps {
   onClose: () => void;
 }
 
-const ORBIT_CARD_ANGLES = [-150, -90, -25, 32, 95, 148];
+const OFFENSIVE_EFFECTS = new Set<WheelEffectId>([
+  'burn',
+  'curse',
+  'poison',
+  'drain',
+  'blood',
+  'crit',
+  'fury',
+  'strike',
+  'summon-burst',
+]);
+
+const PROTECTIVE_EFFECTS = new Set<WheelEffectId>([
+  'shield',
+  'thorns',
+  'heal',
+  'summon-bless',
+]);
 
 export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
   card,
@@ -81,15 +100,20 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
     [slots, card]
   );
 
+  const fallbackEffectId = effectId ?? modeIdToWheelEffect(modeId);
   const [previewSlotIdx, setPreviewSlotIdx] = useState<number>(() => {
     if (activeSlotIndex !== undefined && activeSlotIndex >= 0 && activeSlotIndex < 5) {
       return activeSlotIndex;
     }
     const initial = resolvedSlots.findIndex(
-      (s) => s.enabled && s.effectId === resolvedEffectId
+      (s) => s.enabled && s.effectId === fallbackEffectId
     );
     return initial >= 0 ? initial : 0;
   });
+
+  useEffect(() => {
+    preloadExtractYVfxTextures();
+  }, []);
 
   useEffect(() => {
     if (activeSlotIndex !== undefined && activeSlotIndex >= 0 && activeSlotIndex < 5) {
@@ -101,7 +125,7 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
   const resolvedEffectId: WheelEffectId =
     activeSlotObj?.enabled && activeSlotObj.effectId
       ? activeSlotObj.effectId
-      : effectId ?? modeIdToWheelEffect(modeId);
+      : fallbackEffectId;
 
   const effectMeta = WHEEL_EFFECT_META[resolvedEffectId];
   const resolvedWheelIndex = previewSlotIdx;
@@ -121,38 +145,21 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
       ? '∞ INFINITE'
       : `${(effectiveDurationMs / 1000).toFixed(1)}s`;
 
-  // Aura overlay over the card (disabled when hideAura=true from Core Principles -> Trigger Abilities)
   const chosenArtOption =
     visualArtId !== undefined ? visualArtOptionById(visualArtId) : null;
-  const aura = hideAura
-    ? null
-    : visualArtId !== undefined
-    ? chosenArtOption?.aura
-      ? { ...chosenArtOption.aura, art: chosenArtOption.gradient }
-      : null
-    : null;
 
   const attackSpec =
     attackArtId && attackArtId !== 'element'
       ? attackArtSpec(attackArtId, card.element)
       : null;
 
-  const isFountainAura = !hideAura && visualArtId === 'life-fountain';
-  const stageGlowColor = isFountainAura
-    ? 'rgba(56, 189, 248, 0.92)'
-    : aura
-    ? aura.ring
-    : attackSpec
-    ? attackSpec.beamColor
-    : effectMeta.glow;
+  const stageGlowColor = attackSpec ? attackSpec.beamColor : effectMeta.color;
 
   const footerVisualLabel = hideAura
-    ? 'Ability Trigger Only (No Art)'
+    ? 'Extract Y Trigger Only'
     : visualArtId !== undefined
-    ? chosenArtOption?.label ?? 'NO VISUAL ARTWORK'
-    : aura
-    ? effectMeta.label
-    : 'NO VISUAL ARTWORK';
+    ? chosenArtOption?.label ?? 'EXTRACT Y'
+    : 'EXTRACT Y';
 
   const clearTimers = useCallback(() => {
     timersRef.current.forEach((id) => window.clearTimeout(id));
@@ -179,16 +186,8 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
       const cx = slotRect.left - stageRect.left + slotRect.width * 0.5;
       const cy = slotRect.top - stageRect.top + slotRect.height * 0.5;
 
-      const color = isFountainAura
-        ? '#38bdf8'
-        : attackSpec
-        ? attackSpec.beamColor
-        : effectMeta.color;
-      const secondary = isFountainAura
-        ? '#e0f7ff'
-        : attackSpec
-        ? attackSpec.beamSecondary
-        : effectMeta.secondary;
+      const color = attackSpec ? attackSpec.beamColor : effectMeta.color;
+      const secondary = attackSpec ? attackSpec.beamSecondary : effectMeta.secondary;
 
       const vfxType =
         resolvedEffectId === 'heal' ||
@@ -214,17 +213,9 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
         attackSpec ? attackSpec.vfxType : vfxType,
         resolvedEffectId === 'overcharge' || resolvedEffectId === 'crit'
       );
-      vfxRef.current.spawnShockwave(cx, cy, isFountainAura ? '#38bdf8' : secondary);
-      vfxRef.current.triggerChargeUp({ x: cx, y: cy, color, secondary });
+      vfxRef.current.spawnShockwave(cx, cy, secondary);
 
-      if (resolvedEffectId === 'draw') {
-        vfxRef.current.spawnSummonPuff(
-          cx,
-          cy,
-          '#38bdf8',
-          isFountainAura ? '#e0f7ff' : '#fde68a'
-        );
-      } else if (resolvedEffectId === 'curse' || resolvedEffectId === 'drain' || resolvedEffectId === 'summon-burst') {
+      if (resolvedEffectId === 'curse' || resolvedEffectId === 'drain' || resolvedEffectId === 'summon-burst') {
         vfxRef.current.triggerBeam({
           fromX: cx,
           fromY: cy - 52,
@@ -235,10 +226,6 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
           vfxType: resolvedEffectId === 'drain' ? 'void' : 'skull',
           spawnSkulls: true,
         });
-      } else if (resolvedEffectId === 'heal' || resolvedEffectId === 'summon-bless') {
-        vfxRef.current.spawnSummonPuff(cx, cy, isFountainAura ? '#38bdf8' : color, secondary);
-      } else if (resolvedEffectId === 'shield' || resolvedEffectId === 'thorns') {
-        vfxRef.current.spawnSummonPuff(cx, cy, color, secondary);
       } else if (resolvedEffectId === 'overcharge') {
         vfxRef.current.triggerBeam({
           fromX: cx,
@@ -250,7 +237,12 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
           vfxType: 'lightning',
           isCrit: true,
         });
-      } else if (resolvedEffectId === 'burn' || resolvedEffectId === 'fury' || resolvedEffectId === 'poison' || resolvedEffectId === 'blood') {
+      } else if (
+        resolvedEffectId === 'burn' ||
+        resolvedEffectId === 'fury' ||
+        resolvedEffectId === 'poison' ||
+        resolvedEffectId === 'blood'
+      ) {
         vfxRef.current.triggerBeam({
           fromX: cx,
           fromY: cy - 82,
@@ -258,9 +250,14 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
           toY: cy,
           beamColor: color,
           beamSecondary: secondary,
-          vfxType: resolvedEffectId === 'poison' ? 'poison' : resolvedEffectId === 'blood' ? 'blood' : 'flame',
+          vfxType:
+            resolvedEffectId === 'poison'
+              ? 'poison'
+              : resolvedEffectId === 'blood'
+              ? 'blood'
+              : 'flame',
         });
-      } else {
+      } else if (resolvedEffectId === 'crit' || resolvedEffectId === 'strike') {
         vfxRef.current.triggerBeam({
           fromX: cx - 50,
           fromY: cy - 60,
@@ -274,11 +271,11 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
       }
 
       setArenaShake(true);
-      schedule(() => setArenaShake(false), 280);
+      schedule(() => setArenaShake(false), 260);
     };
 
     schedule(triggerVfx, 140);
-  }, [clearTimers, effectMeta.color, effectMeta.secondary, resolvedEffectId, isFountainAura, attackSpec]);
+  }, [clearTimers, effectMeta.color, effectMeta.secondary, resolvedEffectId, attackSpec]);
 
   useEffect(() => {
     playEffectAnimation();
@@ -301,6 +298,8 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
   }, [onClose]);
 
   const arenaBg = cachedArtMap['bg-arena'] || BUNDLED_ART_URLS.arenaBg;
+  const isOffensive = OFFENSIVE_EFFECTS.has(resolvedEffectId);
+  const isProtective = PROTECTIVE_EFFECTS.has(resolvedEffectId);
 
   return (
     <div
@@ -377,144 +376,37 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
             className="absolute inset-0 bg-gradient-to-b from-black/55 via-[#0d0a12]/25 to-black/75"
           />
 
-          {/* Radiant Ambient Stage Glow under Card */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute w-[260px] h-[260px] rounded-full blur-2xl opacity-55"
-            style={{
-              background: `radial-gradient(circle, ${stageGlowColor} 0%, transparent 70%)`,
-            }}
-          />
-
-          {/* Floating Banner Text + Extracted Crest Above Card */}
-          <div
-            key={`banner-${animTriggerToken}-${resolvedEffectId}`}
-            className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center animate-draw-callout"
-          >
-            <span
-              className="font-display text-lg sm:text-xl font-extrabold tracking-widest text-amber-100 whitespace-nowrap"
-              style={{
-                textShadow: `0 0 14px ${stageGlowColor}, 0 2px 6px rgba(0,0,0,0.95)`,
-              }}
-            >
-              {bannerText}
-            </span>
-            <img
-              src={EXTRACT_Y_TEXTURE_URLS.abilityBannerCrest}
-              alt=""
-              draggable={false}
-              className="w-40 h-auto -mt-0.5 opacity-95 pointer-events-none select-none"
-              style={{ filter: `drop-shadow(0 0 8px ${stageGlowColor})` }}
-            />
-          </div>
-
-          {/* Centered Card + Attached Scroll Wheel + Orbiting Cards/Effect FX */}
-          <div ref={slotRef} className="relative z-10 flex items-center justify-center mt-8">
-            {/* Effect-specific orbiting / surrounding visuals */}
-            {resolvedEffectId === 'draw' && (
-              <div
-                key={`orbit-${animTriggerToken}`}
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 flex items-center justify-center z-20"
-              >
-                {/* Swirling cyan-gold arcane ring */}
-                <div
-                  className="absolute w-[248px] h-[248px] rounded-full border border-sky-300/45 shadow-[0_0_26px_rgba(56,189,248,0.45),inset_0_0_24px_rgba(251,191,36,0.28)] animate-orbit-ring"
-                  style={{
-                    background:
-                      'radial-gradient(circle, transparent 58%, rgba(56,189,248,0.16) 72%, transparent 80%)',
-                  }}
-                >
-                  {ORBIT_CARD_ANGLES.slice(0, Math.min(ORBIT_CARD_ANGLES.length, Math.max(1, slotValue))).map((deg, idx) => (
-                    <div
-                      key={deg}
-                      className="absolute left-1/2 top-1/2"
-                      style={{
-                        transform: `translate(-50%, -50%) rotate(${deg}deg) translateY(-116px)`,
-                      }}
-                    >
-                      <div className="animate-orbit-ring-counter">
-                        <div
-                          className="w-8 h-11 rounded-[4px] border border-amber-200/90 flex items-center justify-center shadow-[0_0_16px_rgba(56,189,248,0.85),0_0_10px_rgba(251,191,36,0.75)]"
-                          style={{
-                            transform: `rotate(${idx % 2 === 0 ? -12 : 14}deg)`,
-                            background:
-                              'linear-gradient(155deg, rgba(14,116,144,0.75) 0%, rgba(30,27,75,0.82) 55%, rgba(180,83,9,0.7) 100%)',
-                          }}
-                        >
-                          <div className="w-5 h-7 rounded-[2px] border border-amber-300/70 flex items-center justify-center">
-                            <span className="w-2 h-2 rotate-45 bg-amber-200/90 shadow-[0_0_6px_#fde047]" />
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {(resolvedEffectId === 'shield' || resolvedEffectId === 'thorns') && (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -inset-7 rounded-[22px] z-20 animate-shield-dome border-2 border-sky-300/85 shadow-[0_0_28px_rgba(59,130,246,0.65),inset_0_0_24px_rgba(147,197,253,0.35)] flex items-center justify-center"
-              >
-                <Shield className="w-12 h-12 text-sky-200/35" />
-              </div>
-            )}
-
-            {resolvedEffectId === 'curse' && (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 flex items-center justify-center z-20"
-              >
-                <div className="animate-orbit-skull-a flex items-center justify-center w-9 h-9 rounded-full bg-purple-950/95 border border-purple-300 shadow-[0_0_18px_#c084fc]">
-                  <Skull className="w-5 h-5 text-purple-200" />
-                </div>
-                <div className="animate-orbit-skull-b flex items-center justify-center w-9 h-9 rounded-full bg-purple-950/95 border border-purple-300 shadow-[0_0_18px_#c084fc]">
-                  <Skull className="w-5 h-5 text-purple-200" />
-                </div>
-              </div>
-            )}
-
-            {resolvedEffectId === 'heal' && (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -inset-6 z-20 overflow-hidden"
-              >
-                {[18, 38, 62, 82].map((leftPct, i) => (
-                  <span
-                    key={leftPct}
-                    className="animate-ember-rise absolute bottom-3 w-[2.5px] h-4 opacity-80 bg-gradient-to-t from-emerald-400 via-emerald-200 to-transparent"
-                    style={{ left: `${leftPct}%`, animationDelay: `${i * 0.3}s` }}
-                  />
-                ))}
-              </div>
-            )}
-
-            {resolvedEffectId === 'burn' && (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -inset-6 z-20 overflow-hidden"
-              >
-                {[15, 36, 54, 74, 88].map((leftPct, i) => (
-                  <span
-                    key={leftPct}
-                    className="animate-ember-rise absolute bottom-3 w-[2.5px] h-4 opacity-80 bg-gradient-to-t from-orange-500 via-amber-300 to-transparent"
-                    style={{ left: `${leftPct}%`, animationDelay: `${i * 0.28}s` }}
-                  />
-                ))}
-              </div>
-            )}
-
+          {/* Centered Card + Attached Scroll Wheel + Extract Y Overlays */}
+          <div ref={slotRef} className="relative z-10 flex items-center justify-center mt-10">
             <div className="relative inline-flex items-center">
               <div
                 className="relative rounded-t-[26px] rounded-b-[12px] p-[2px]"
                 style={{
-                  boxShadow: hideAura
-                    ? '0 0 18px rgba(217,119,6,0.28)'
-                    : `0 0 22px ${stageGlowColor}`,
+                  boxShadow: `0 0 18px ${stageGlowColor}66`,
                 }}
               >
+                {vfxConfig['scroll-wheel-interaction'].enabled && (
+                  <ScrollWheelInteractionVfxOverlay
+                    key={`wheel-vfx-${animTriggerToken}-${resolvedWheelIndex}`}
+                    primaryColor={vfxConfig['scroll-wheel-interaction'].primaryColor}
+                    secondaryColor={vfxConfig['scroll-wheel-interaction'].secondaryColor}
+                    intensity={vfxConfig['scroll-wheel-interaction'].intensity}
+                    speed={vfxConfig['scroll-wheel-interaction'].speed}
+                    selectedIndex={resolvedWheelIndex}
+                  />
+                )}
+
+                {!hideAura && isProtective && vfxConfig['touched-by-effect'].enabled && (
+                  <TouchedByEffectVfxOverlay
+                    key={`touched-vfx-${animTriggerToken}-${resolvedEffectId}`}
+                    primaryColor={effectMeta.color}
+                    secondaryColor={effectMeta.secondary}
+                    intensity={vfxConfig['touched-by-effect'].intensity}
+                    speed={vfxConfig['touched-by-effect'].speed}
+                    mode="oneshot"
+                  />
+                )}
+
                 {vfxConfig['ability-trigger-effect'].enabled && (
                   <AbilityTriggerVfxOverlay
                     key={`ability-${animTriggerToken}-${resolvedEffectId}`}
@@ -522,10 +414,23 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
                     secondaryColor={effectMeta.secondary}
                     intensity={Math.min(115, vfxConfig['ability-trigger-effect'].intensity)}
                     speed={vfxConfig['ability-trigger-effect'].speed}
-                    showBanner={false}
+                    bannerTitle={bannerText}
+                    showBanner
                     mode="oneshot"
                   />
                 )}
+
+                {!hideAura && isOffensive && vfxConfig['effect-impact'].enabled && (
+                  <EffectImpactVfxOverlay
+                    key={`impact-${animTriggerToken}-${resolvedEffectId}`}
+                    primaryColor={effectMeta.color}
+                    secondaryColor={effectMeta.secondary}
+                    intensity={vfxConfig['effect-impact'].intensity}
+                    speed={vfxConfig['effect-impact'].speed}
+                    mode="oneshot"
+                  />
+                )}
+
                 <BattleCardTile
                   card={card}
                   cachedArtMap={cachedArtMap}
@@ -535,13 +440,6 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
                   maxHealth={card.health}
                   ariaLabel={`Preview card ${card.name}`}
                 />
-                {aura && (
-                  <EffectAuraOverlay
-                    key={`${resolvedEffectId}-${animTriggerToken}`}
-                    aura={aura}
-                    variant="board"
-                  />
-                )}
               </div>
 
               {/* 5-Slot Scroll Wheel attached directly to the right edge of the card */}

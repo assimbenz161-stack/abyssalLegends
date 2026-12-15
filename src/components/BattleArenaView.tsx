@@ -279,12 +279,6 @@ export const BattleArenaView: React.FC<BattleArenaViewProps> = ({
       if (action.type === 'socket') {
         setEnemyChargingSocket(action.socketIndex);
         soundEngine.playSkillCharge(socketDef?.vfxType || 'dark');
-        vfxRef.current?.triggerChargeUp({
-          x: fromPos.x,
-          y: fromPos.y,
-          color: socketDef?.beamColor || '#a855f7',
-          secondary: socketDef?.beamSecondary || '#f3e8ff',
-        });
       }
 
       scheduleTimeout(() => {
@@ -452,16 +446,11 @@ export const BattleArenaView: React.FC<BattleArenaViewProps> = ({
     const fromPos = getElementCenter(fromEl, window.innerWidth * 0.38, window.innerHeight * 0.42);
     const toPos = getElementCenter(enemyCardRef.current, window.innerWidth * 0.68, window.innerHeight * 0.46);
 
-    // Step 1: 0.25s Anticipation Charge-Up
+    // Step 1: 0.25s Anticipation Shockwave
     if (mode.type === 'socket') {
       setPlayerChargingSocket(mode.index);
       soundEngine.playSkillCharge(socketDef?.vfxType || 'flame');
-      vfxRef.current?.triggerChargeUp({
-        x: fromPos.x,
-        y: fromPos.y,
-        color: socketDef?.beamColor || '#f59e0b',
-        secondary: socketDef?.beamSecondary || '#fef08a',
-      });
+      vfxRef.current?.spawnShockwave(fromPos.x, fromPos.y, socketDef?.beamColor || '#f59e0b');
     }
 
     const nextTotalDmg = totalDamageDealt + res.finalDamage;

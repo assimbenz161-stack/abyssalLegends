@@ -2386,7 +2386,7 @@ export interface CardData {
   attackArtByMode?: Partial<Record<EffectModeId, AttackArtId>>;
   /** Summoning art this card rises with (ring, beams and sparks). */
   summonArt?: SummonArtId;
-  /** Up to 5 ability wheel slots configured in Core Principles -> Trigger Abilities. */
+  /** Up to 5 ability wheel slots configured in Trigger Abilities. */
   effectSlots?: CardWheelSlot[];
   /** Visual aura artwork customized per 5-slot wheel ability in Art & Arena Forge. */
   effectArtByWheel?: WheelEffectArtMap;

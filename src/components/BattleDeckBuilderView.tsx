@@ -30,6 +30,7 @@ import { BattleCardTile } from './BattleCardTile';
 import { GameCard } from './GameCard';
 import { ElementEmblem } from './PowerSocketIcon';
 import { soundEngine } from '../audio/soundEngine';
+import { enterFullscreenOnPlay } from '../utils/fullscreen';
 import { getCardStyleSpec } from '../game/cardForgeStyles';
 import {
   loadPersistedDeckBuilderTab,
@@ -325,6 +326,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     setDraftName(name);
     if (enterBattle) {
       soundEngine.playVictory();
+      enterFullscreenOnPlay();
       setNotice(`Equipped ${teamMode === 'enemy' ? 'Enemy ' : ''}"${name}" — entering battle!`);
       onEnterBattle(next);
     } else if (equip) {
