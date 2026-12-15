@@ -73,7 +73,7 @@ export const SEED_CARDS: CardData[] = [
       { slotNumber: 5, effectId: null, enabled: false, durationMs: 1500 },
     ],
     abilitySequence: 'terrabane-ability-draw',
-    attackSequence: 'terrabane-lvl2-monolith-quake',
+    attackSequence: 'terrabane-hammer-strike',
     summonSequence: 'terrabane-summon-rise',
   },
   {
@@ -106,7 +106,7 @@ export const SEED_CARDS: CardData[] = [
       { slotNumber: 5, effectId: null, enabled: false, durationMs: 1500 },
     ],
     abilitySequence: 'terrabane-ability-draw',
-    attackSequence: 'terrabane-lvl2-monolith-quake',
+    attackSequence: 'terrabane-extract-z1-strike',
     summonSequence: 'terrabane-summon-rise',
   },
   {
@@ -139,7 +139,8 @@ export const SEED_CARDS: CardData[] = [
       { slotNumber: 5, effectId: null, enabled: false, durationMs: 1500 },
     ],
     abilitySequence: 'terrabane-ability-draw',
-    attackSequence: 'terrabane-lvl2-monolith-quake',
+    attackSequence: 'terrabane-extract-z2-strike',
+    attackBreakoutShowLocation: true,
     summonSequence: 'terrabane-summon-rise',
   },
   {
@@ -173,7 +174,7 @@ export const SEED_CARDS: CardData[] = [
       { slotNumber: 5, effectId: null, enabled: false, durationMs: 1500 },
     ],
     abilitySequence: 'terrabane-ability-draw',
-    attackSequence: 'terrabane-lvl2-monolith-quake',
+    attackSequence: 'terrabane-hammer-strike',
     summonSequence: 'terrabane-summon-rise',
   },
   {
@@ -207,7 +208,7 @@ export const SEED_CARDS: CardData[] = [
       { slotNumber: 5, effectId: null, enabled: false, durationMs: 1500 },
     ],
     abilitySequence: 'terrabane-ability-draw',
-    attackSequence: 'terrabane-lvl2-monolith-quake',
+    attackSequence: 'terrabane-hammer-strike',
     summonSequence: 'terrabane-summon-rise',
   },
   {

@@ -837,58 +837,69 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                     <div className="fantasy-inset rounded-lg p-4 space-y-3 border border-amber-500/35">
                       <h4 className="font-display text-sm font-bold text-orange-300 flex items-center gap-2">
                         <Zap className="w-4 h-4" />
-                        2. The Extract Y Protocol: 60fps WebP Video, WebGL2 Morph &amp; Studio Pipeline
+                        2. The Extract Y, Z, Z1 &amp; Z2 Protocol: 60fps WebP &amp; Breakout Studio
                       </h4>
                       <div className="rounded-md border border-orange-500/40 bg-orange-950/30 px-3 py-2 text-xs text-orange-100 leading-relaxed">
-                        <strong>The Extract Y v3 Standard:</strong> Extract Y replaces legacy GIFs with a <strong>60fps 24-bit Animated WebP, WebP Strip &amp; WebGL2 + 2D Canvas compositor</strong>. Follow the steps below to forge, equip, and trigger smooth animations across battle and laboratory modes.
+                        <strong>The Extract Z / Z1 / Z2 Standard:</strong> Builds on Extract Y&apos;s{' '}
+                        <strong>60fps 24-bit Animated WebP, 6×1 RGBA Strips &amp; WebGL2 compositor</strong>{' '}
+                        with static-frame extended breakouts and toggleable card scene locations.
                       </div>
                       <div className="space-y-2 text-xs text-[#d6c9b2] leading-relaxed">
                         <div className="font-display text-xs font-bold text-amber-200">
-                          THE OPERATIONAL STEPS OF EXTRACT Y v3:
+                          PERMANENT EXTRACT Z / Z1 / Z2 RULES (SAVED IN APP GUIDE):
                         </div>
                         <ul className="text-xs text-[#c8b99f] space-y-2 list-none">
                           <li className="p-2 rounded bg-[#15110d] border border-[#4a3723]">
-                            <strong className="text-amber-300 font-display">Step 1 — 3 Dedicated WebP Animation Channels:</strong>
+                            <strong className="text-amber-300 font-display">Step 1 — 3 Speed-Accurate Action Channels:</strong>
                             <p className="mt-0.5 text-[#d6c9b2]">
-                              Every card supports up to 3 independent Extract Y channels:
-                              <strong> (1) Summoning-to-Field</strong> (e.g. Malakor Caldera Rift Eruption &amp; Terrabane Earth Vortex),
-                              <strong> (2) Ability Activation</strong> (e.g. Terrabane Runic Draw 1 Card &amp; LVL 2 +20% ATK Fury Surge), and
-                              <strong> (3) Combat Strike</strong> (e.g. Malakor Twin-Maul Volcanic Slam, Terrabane Basalt Hammer Strike, and the new <strong>Terrabane LVL 1 Sheet XXV Breakout Strike</strong> — frame-preserved: only the character moves, exiting the card in 3D and returning, best lossless WebP strip + animated WebP). Frame-breaking channels replace the static card shell during execution with zero ghost cards or red seam artifacts.
+                              Every card supports 3 independent channels with real click-triggered speed scaling:
+                              <strong> (1) Summoning-to-Field</strong> (Terrabane Earth Vortex &amp; Malakor Caldera Eruption),
+                              <strong> (2) Ability Activation</strong> (Terrabane Slot 2 Draw 1 Card at user-tuned speed), and
+                              <strong> (3) Combat Strike</strong> across Terrabane&apos;s progression:
+                              <strong> LVL 1 Sheet XXV</strong>, <strong>LVL 2 Extract Z Hammer Strike</strong>,{' '}
+                              <strong>LVL 3 Extract Z1</strong>, and <strong>LVL 4 Extract Z2</strong>.
                             </p>
                           </li>
 
                           <li className="p-2 rounded bg-[#15110d] border border-[#4a3723]">
-                            <strong className="text-amber-300 font-display">Step 2 — Fast Magnetic Summoning &amp; Scroll &rarr; Click Wheel (Slots 1–5):</strong>
+                            <strong className="text-cyan-300 font-display">Step 2 — Extract Z1 Standard (Terrabane LVL 3 · Static Card):</strong>
                             <p className="mt-0.5 text-[#d6c9b2]">
-                              Drag any hand card toward your side of the board to snap magnetically into the nearest open slot with zero deadzone waiting. Mouse-wheel scroll over field cards to select <strong>Slot 2 (Draw 1 Card)</strong> or <strong>Slot 3 (Transform / +20% ATK Fury)</strong>, then <strong>click</strong> to unleash its 60fps WebP sequence!
+                              <strong>Extract Z1 always keeps the card 100% static</strong> — zero card lunge,
+                              zero tilt, and zero hover scale during the strike. Inside the stationary border, the
+                              static portrait hides so <strong>only the character leaps far outside the frame</strong>{' '}
+                              in 3D and drops cleanly back inside.
                             </p>
                           </li>
 
                           <li className="p-2 rounded bg-[#15110d] border border-[#4a3723]">
-                            <strong className="text-amber-300 font-display">Step 3 — Auto-Saved Character Ability Presets:</strong>
+                            <strong className="text-orange-300 font-display">Step 3 — Extract Z2 &amp; Card Location ON / OFF (Terrabane LVL 4):</strong>
                             <p className="mt-0.5 text-[#d6c9b2]">
-                              Inside the <em>ACTION</em> tab, follow the numbered flow: choose a character (remembered on restart; Terrabane LVL 1 &amp; LVL 2 preserve their core powers) → level → wheel ability → attack mode → tweak → play on the field preview. Every save automatically updates your <strong>Character Ability Presets</strong> bar (Core + Auto-Saved + Custom) and syncs to cloud so setups are never lost.
+                              <strong>Extract Z2</strong> keeps the exact Z1 static-card extended character breakout
+                              and adds a <strong>Card Location ON / OFF</strong> switch in{' '}
+                              <strong>Action Studio (Step 4 &amp; Step 5)</strong>: turn Location{' '}
+                              <strong>OFF</strong> for <strong>Character Only</strong>, or <strong>ON</strong> (default
+                              on Terrabane LVL 4) to keep the character-removed volcanic/temple scene visible inside the
+                              static card while the warrior leaps out.
                             </p>
                           </li>
 
                           <li className="p-2 rounded bg-[#15110d] border border-[#4a3723]">
-                            <strong className="text-amber-300 font-display">Step 4 — Lossless WebP Extract Y Engine &amp; Movie Studio:</strong>
+                            <strong className="text-amber-300 font-display">Step 4 — Lossless WebP Extract Engine &amp; Movie Studio:</strong>
                             <p className="mt-0.5 text-[#d6c9b2]">
-                              All built-in Extract Y strips, animated loops, and 3D VFX overlays now run in native <strong>24-bit Lossless RGBA WebP</strong>. Movie Studio slices sheets up to 512px HD and exports crisp <strong>Animated WebP</strong>, <strong>60fps WebP Strips</strong>, or <strong>WebM Video</strong>. Best-version workflow (Sheet XXV): generate poses on a <strong>pure-black sheet</strong>, extract characters with the <strong>transparent trick</strong> (flood/matte the black + backdrop away), keep the <strong>card frame unchanged</strong> so the character exits in 3D and returns, and <strong>verify in Card Forge FIELD preview</strong> before equipping.
+                              All built-in strips and loops run in native <strong>24-bit Lossless RGBA WebP</strong>.
+                              Movie Studio includes quick presets for <strong>Extract Z</strong>,{' '}
+                              <strong>Extract Z1</strong>, and <strong>Extract Z2</strong>, slices sheets up to 512px HD,
+                              floods pure `#000000` cleanly, and exports Animated WebP, 6×1 WebP Strips, or WebM.
                             </p>
                           </li>
 
                           <li className="p-2 rounded bg-[#15110d] border border-[#4a3723]">
-                            <strong className="text-amber-300 font-display">Step 5 — Hollow-Center WebGL2 + WebP Transformation:</strong>
+                            <strong className="text-amber-300 font-display">Step 5 — Auto-Saved Presets, Deck Edit Enable Test &amp; Cloud Sync:</strong>
                             <p className="mt-0.5 text-[#d6c9b2]">
-                              Card evolution uses a hollow-perimeter <strong>WebGL2 + 2D Canvas + WebP Sigil</strong> compositor that frames the card edge with ember plasma and runes while keeping the character portrait crisp with zero milky/white interior wash or bottom-border dot artifacts.
-                            </p>
-                          </li>
-
-                          <li className="p-2 rounded bg-[#15110d] border border-[#4a3723]">
-                            <strong className="text-amber-300 font-display">Step 6 — Enemy Army Editor, Expanded Options &amp; Cloud Sync:</strong>
-                            <p className="mt-0.5 text-[#d6c9b2]">
-                              Switch between <strong>Player Army</strong> and <strong>Enemy Army</strong> in Deck Edit; open Options with every section expanded by default; and sign in with Google to automatically sync cards, both decks, ability presets, and settings across PCs.
+                              In <strong>Action Studio</strong>, every save updates your Character Ability Presets
+                              (including your Location ON/OFF choice). In <strong>Deck Edit</strong>, switch on{' '}
+                              <strong>Enable Test</strong> to add any LVL 1–6 card directly to a deck, browse multi-level
+                              previews, and hide/enable tiers before testing in Battle Mode.
                             </p>
                           </li>
                         </ul>
@@ -904,7 +915,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                         <li><strong>Realistic Dark Fantasy Only:</strong> Forged obsidian, bronze, and ember realism across every aura and rim highlight—never cartoon yellow circles, orbital rings, or old gradient templates.</li>
                         <li><strong>Top Banner Owns All Field Text:</strong> Never place text labels, evolution badges, or scrolled mode names on/under battlefield cards; the top battle banner displays all combat &amp; ability text cleanly.</li>
                         <li><strong>Calm At Rest · Subtle Prepare On Scroll:</strong> Cards never pulse continuously at rest; subtle rim glow appears only while actively scrolling the wheel. Rotating the wheel in studio previews locks outer page scrolling cleanly.</li>
-                        <li><strong>In-Slot Transformation &amp; Evolution Packs:</strong> Adding LVL 1 to a deck packs LVL 2–6 automatically in the Evolution Reserve (LVL 2–6 cannot be played standalone). Transformations morph cleanly inside the card&apos;s own slot while preserving all existing slot abilities (like Slot 2 Draw 1 Card).</li>
+                        <li><strong>In-Slot Transformation &amp; Evolution Packs:</strong> Adding LVL 1 to a deck packs LVL 2–6 automatically in the Evolution Reserve (enable <strong>Test Mode</strong> in Deck Edit whenever you want to place LVL 2–6 standalone for strike testing).</li>
                       </ul>
 
                       <div className="rounded-lg border border-[#4b3a25] bg-[#120e0b] overflow-x-auto">
@@ -948,12 +959,12 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                         4. Card Forge &amp; ACTION Studio
                       </h4>
                       <p className="text-xs text-[#d6c9b2] leading-relaxed">
-                        Customize 3D visual styles, scroll wheel rules, and battlefield animations inside <em>Art &amp; Arena Forge &rarr; ACTION</em>:
+                        Customize 3D visual styles, scroll wheel rules, and Extract Z / Z1 / Z2 strikes inside <em>Art &amp; Arena Forge &rarr; ACTION</em>:
                       </p>
                       <ul className="text-xs text-[#c8b99f] space-y-1.5 list-disc list-inside">
-                        <li><strong>Numbered 1–6 Flow (use a big computer screen):</strong> Step 1 choose character (remembered on restart, default Terrabane LVL 1) → Step 2 choose level → Step 3 choose wheel ability → Step 4 choose attack mode (Attack 1/2 where available, e.g. Terrabane LVL 2) → Step 5 tweak → Step 6 play it on the battlefield-field preview.</li>
-                        <li><strong>Movie Studio WebP Builder (always available):</strong> Slice any sheet → preview/export Animated WebP, WebP Strip or WebM → install on a card. The builder is the first surface in that tab (examples collapsed) with a sticky preview, so it stays usable on a laptop.</li>
-                        <li><strong>5-Socket Scroll Wheel:</strong> Configure Slot 1 physical strikes and Slots 2–5 customized abilities (such as Terrabane Slot 2 Draw 1 Card and Slot 3 Transformation) with trigger conditions, duration timing, and targeting behavior.</li>
+                        <li><strong>Numbered 1–6 Flow (use a big computer screen):</strong> Step 1 choose character (remembered on restart) → Step 2 choose level → Step 3 choose wheel ability → Step 4 choose attack mode &amp; optional Card Location ON/OFF → Step 5 tune speed, smoothness, and Location scene → Step 6 play on the field preview.</li>
+                        <li><strong>Movie Studio WebP Builder (always available):</strong> Slice any sheet → preview/export Animated WebP, WebP Strip or WebM → install on a card. Includes one-click presets for Extract Z, Z1, and Z2.</li>
+                        <li><strong>5-Socket Scroll Wheel:</strong> Configure Slot 1 physical strikes and Slots 2–5 abilities (such as Terrabane Slot 2 Draw 1 Card and Slot 3 Transformation) with calibrated speed playback.</li>
                         <li><strong>Full Character Presets &amp; Card Forge:</strong> Craft or modify cards, browse portraits cleanly, and load or export Full Character Presets Lv 1–6.</li>
                       </ul>
                     </div>
@@ -961,13 +972,13 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                     <div className="fantasy-inset rounded-lg p-4 space-y-3">
                       <h4 className="font-display text-sm font-bold text-emerald-300 flex items-center gap-2">
                         <Shield className="w-4 h-4" />
-                        5. Tactical Battle, Enemy Deck Builder &amp; Cloud Save Sync
+                        5. Tactical Battle, Deck Edit Test Mode &amp; Cloud Save Sync
                       </h4>
                       <p className="text-xs text-[#d6c9b2] leading-relaxed">
-                        Turn-based combat, opponent customization, and cross-PC cloud saves:
+                        Turn-based combat, multi-level deck tools, opponent customization, and cross-PC cloud saves:
                       </p>
                       <ul className="text-xs text-[#c8b99f] space-y-1.5 list-disc list-inside">
-                        <li><strong>Player &amp; Enemy Battle Decks:</strong> Switch between <em>Player Army</em> and <em>Enemy Army</em> inside Deck Edit to customize the AI opponent&apos;s Lead Hero and reserve deck.</li>
+                        <li><strong>Player &amp; Enemy Armies + Enable Test:</strong> Switch between <em>Player Army</em> and <em>Enemy Army</em> inside Deck Edit, preview every LVL 1–6 card tier side by side, hide or enable specific levels, and toggle <strong>Enable Test</strong> to drop any level directly into your deck for immediate battle testing.</li>
                         <li><strong>Auto Cloud Save Sync (No More Manual Exports):</strong> Sign in with Google inside Options (or on the Main Menu) to automatically sync your cards, decks, settings, and presets across PCs.</li>
                         <li><strong>3-Tier Card Previews &amp; Full Stage Auto-Fit:</strong> Hover or right-click cards to inspect, and play in Fullscreen or Full Stage with automatic viewport scaling and expanded Options panels.</li>
                       </ul>

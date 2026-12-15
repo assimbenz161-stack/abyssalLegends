@@ -36,6 +36,10 @@ import {
   MALAKOR_ATTACK_EXAMPLES,
   SUMMON_EXTRACT_Y_PRESETS,
   TERRABANE_ATTACK_SHEET_URL,
+  TERRABANE_EXTRACT_Z1_ID,
+  TERRABANE_EXTRACT_Z1_SHEET_URL,
+  TERRABANE_EXTRACT_Z2_ID,
+  TERRABANE_EXTRACT_Z2_SHEET_URL,
   TERRABANE_XXV_BREAKOUT_ID,
   TERRABANE_XXV_BREAKOUT_SHEET_URL,
   abilitySequenceIdsForCard,
@@ -133,6 +137,52 @@ const GAME_SHEET_PRESETS: GameSheetPreset[] = [
     boxHeightPct: 150,
     centerLeftPct: 50,
     centerTopPct: 47,
+  },
+  {
+    id: TERRABANE_EXTRACT_Z1_ID,
+    label: 'Terrabane LVL 3 — Extract Z1 Breakout (Default · 2×3)',
+    sheetUrl: TERRABANE_EXTRACT_Z1_SHEET_URL,
+    installRole: 'attack',
+    cols: 2,
+    rows: 3,
+    maxFrameDim: 448,
+    sheetTopPct: 0,
+    sheetBottomPct: 0,
+    topTrimPct: 0,
+    bottomTrimPct: 0,
+    sideTrimPct: 0,
+    autoCropBounds: true,
+    cutout: { cutBlack: true, cutWhite: false, tolerance: 20, feather: 40, cleanupSpeckles: true },
+    recommendedSpeed: 1.0,
+    recommendedSmoothness: 75,
+    replacesCard: false,
+    boxWidthPct: 244,
+    boxHeightPct: 178,
+    centerLeftPct: 50,
+    centerTopPct: 40,
+  },
+  {
+    id: TERRABANE_EXTRACT_Z2_ID,
+    label: 'Terrabane LVL 4 — Extract Z2 Character + Location (Default · 2×3)',
+    sheetUrl: TERRABANE_EXTRACT_Z2_SHEET_URL,
+    installRole: 'attack',
+    cols: 2,
+    rows: 3,
+    maxFrameDim: 448,
+    sheetTopPct: 0,
+    sheetBottomPct: 0,
+    topTrimPct: 0,
+    bottomTrimPct: 0,
+    sideTrimPct: 0,
+    autoCropBounds: true,
+    cutout: { cutBlack: true, cutWhite: false, tolerance: 20, feather: 40, cleanupSpeckles: true },
+    recommendedSpeed: 1.0,
+    recommendedSmoothness: 75,
+    replacesCard: false,
+    boxWidthPct: 246,
+    boxHeightPct: 180,
+    centerLeftPct: 50,
+    centerTopPct: 40,
   },
   ...(TERRABANE_SUMMON_PRESET
     ? [
@@ -2152,11 +2202,15 @@ export const LibraryMovieStudio: React.FC<LibraryMovieStudioProps> = ({
                         <div className="font-display text-[9px] font-bold tracking-wider truncate">
                           {opt.id === 'none'
                             ? 'LUNGE'
-                            : opt.id === 'terrabane-hammer-strike'
-                              ? 'TERRABANE'
-                              : opt.id === 'malakor-caldera-strike'
-                                ? 'MALAKOR'
-                                : 'WEBP STRIKE'}
+                            : opt.id === TERRABANE_EXTRACT_Z1_ID
+                              ? 'EXTRACT Z1'
+                              : opt.id === TERRABANE_EXTRACT_Z2_ID
+                                ? 'EXTRACT Z2'
+                                : opt.id === 'terrabane-hammer-strike'
+                                  ? 'TERRABANE'
+                                  : opt.id === 'malakor-caldera-strike'
+                                    ? 'MALAKOR'
+                                    : 'WEBP STRIKE'}
                         </div>
                       </button>
                     );

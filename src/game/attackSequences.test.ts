@@ -25,9 +25,20 @@ import {
   TERRABANE_SUMMON_GIF_URL,
   TERRABANE_SUMMON_RGBA_SHEET_URL,
   TERRABANE_SUMMON_SHEET_URL,
-  TERRABANE_LVL2_ATTACK_SEQUENCE_IDS,
   TERRABANE_LVL2_BASALT_CLEAVE_ID,
   TERRABANE_LVL2_MONOLITH_QUAKE_ID,
+  TERRABANE_EXTRACT_Z1_GIF_URL,
+  TERRABANE_EXTRACT_Z1_ID,
+  TERRABANE_EXTRACT_Z1_RGBA_SHEET_URL,
+  TERRABANE_EXTRACT_Z1_SHEET_URL,
+  TERRABANE_EXTRACT_Z1_STAGES,
+  TERRABANE_EXTRACT_Z2_GIF_URL,
+  TERRABANE_EXTRACT_Z2_ID,
+  TERRABANE_EXTRACT_Z2_RGBA_SHEET_URL,
+  TERRABANE_EXTRACT_Z2_SHEET_URL,
+  TERRABANE_EXTRACT_Z2_STAGES,
+  TERRABANE_LVL3_LOCATION_BG_URL,
+  TERRABANE_LVL4_LOCATION_BG_URL,
   TERRABANE_XXV_BREAKOUT_GIF_URL,
   TERRABANE_XXV_BREAKOUT_ID,
   TERRABANE_XXV_BREAKOUT_RGBA_SHEET_URL,
@@ -132,7 +143,13 @@ test('resolveCardAttackSequenceId enables Terrabane Lv1-Lv6 and Malakor v1 by de
     const terrabane = SEED_CARDS.find((c) => c.id === `card-terrabane-lvl${lvl}`)!;
     assert.ok(terrabane, `SEED_CARDS should include card-terrabane-lvl${lvl}`);
     const expectedSeq =
-      lvl === 1 ? TERRABANE_XXV_BREAKOUT_ID : TERRABANE_LVL2_MONOLITH_QUAKE_ID;
+      lvl === 1
+        ? TERRABANE_XXV_BREAKOUT_ID
+        : lvl === 3
+          ? TERRABANE_EXTRACT_Z1_ID
+          : lvl === 4
+            ? TERRABANE_EXTRACT_Z2_ID
+            : 'terrabane-hammer-strike';
     assert.equal(terrabane.attackSequence, expectedSeq);
     assert.equal(defaultAttackSequenceForCard(terrabane), expectedSeq);
     assert.equal(resolveCardAttackSequenceId(terrabane), expectedSeq);
@@ -148,10 +165,11 @@ test('resolveCardAttackSequenceId enables Terrabane Lv1-Lv6 and Malakor v1 by de
   assert.equal(resolveCardAttackSequenceId({ id: 'custom-m', artKey: 'malakor-lvl1' }), 'malakor-caldera-strike');
   assert.equal(resolveCardAttackSequenceId({ id: 'card-malakor-lvl2' }), 'none');
 
-  // Legacy saved Terrabane without attackSequence property or custom Terrabane defaults to Sheet XXV Breakout
+  // Legacy saved Terrabane without attackSequence defaults to XXV (LVL 1), Extract Z1 (LVL 3), Extract Z2 (LVL 4), or Extract Z (LVL 2/5/6)
   assert.equal(resolveCardAttackSequenceId({ id: 'card-terrabane-lvl1' }), TERRABANE_XXV_BREAKOUT_ID);
-  assert.equal(resolveCardAttackSequenceId({ id: 'card-terrabane-lvl4' }), TERRABANE_LVL2_MONOLITH_QUAKE_ID);
-  assert.equal(resolveCardAttackSequenceId({ id: 'custom-1', artKey: 'terrabane-lvl2' }), TERRABANE_LVL2_MONOLITH_QUAKE_ID);
+  assert.equal(resolveCardAttackSequenceId({ id: 'card-terrabane-lvl3' }), TERRABANE_EXTRACT_Z1_ID);
+  assert.equal(resolveCardAttackSequenceId({ id: 'card-terrabane-lvl4' }), TERRABANE_EXTRACT_Z2_ID);
+  assert.equal(resolveCardAttackSequenceId({ id: 'custom-1', artKey: 'terrabane-lvl2' }), 'terrabane-hammer-strike');
 
   // Explicit 'none' disables it
   assert.equal(
@@ -186,16 +204,20 @@ test('per-character sequence option helpers scope strike arts to the chosen char
   const terrabane2 = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl2')!;
   const malakor1 = SEED_CARDS.find((c) => c.id === 'card-malakor-lvl1')!;
 
-  // Terrabane LVL 1 sees Hammer + Sheet XXV Breakout (never Malakor caldera), LVL 2 sees Quake+Cleave.
+  // Terrabane LVL 1 and LVL 2 expose Extract Z Hammer + Extract Z1 + Extract Z2 + Sheet XXV Breakout.
   assert.deepEqual(attackSequenceIdsForCard(terrabane1), [
     'none',
     'terrabane-hammer-strike',
+    TERRABANE_EXTRACT_Z1_ID,
+    TERRABANE_EXTRACT_Z2_ID,
     TERRABANE_XXV_BREAKOUT_ID,
   ]);
   assert.deepEqual(attackSequenceIdsForCard(terrabane2), [
     'none',
-    TERRABANE_LVL2_MONOLITH_QUAKE_ID,
-    TERRABANE_LVL2_BASALT_CLEAVE_ID,
+    'terrabane-hammer-strike',
+    TERRABANE_EXTRACT_Z1_ID,
+    TERRABANE_EXTRACT_Z2_ID,
+    TERRABANE_XXV_BREAKOUT_ID,
   ]);
   assert.deepEqual(attackSequenceIdsForCard(malakor1), ['none', 'malakor-caldera-strike']);
   assert.ok(!attackSequenceOptionsForCard(terrabane1).some((o) => o.id === 'malakor-caldera-strike'));
@@ -335,66 +357,152 @@ test('cardAttackSequenceSpec returns complete spec with clean GIF and RGBA strip
   assert.equal(fallback.gifUrl, null);
 });
 
-test('Terrabane LVL 2 exposes exactly two selectable Extract Y attacks (Quake default, Cleave alternate) preserving the static card', () => {
-  assert.deepEqual(TERRABANE_LVL2_ATTACK_SEQUENCE_IDS, [
-    TERRABANE_LVL2_MONOLITH_QUAKE_ID,
-    TERRABANE_LVL2_BASALT_CLEAVE_ID,
-  ]);
+test('Terrabane LVL 2 removes legacy non-Extract-Z composites and runs Extract Z Strike & Draw Card with speed scaling', () => {
   assert.ok(isTerrabaneLvl2AttackId(TERRABANE_LVL2_MONOLITH_QUAKE_ID));
   assert.ok(isTerrabaneLvl2AttackId(TERRABANE_LVL2_BASALT_CLEAVE_ID));
   assert.ok(!isTerrabaneLvl2AttackId('terrabane-hammer-strike'));
   assert.ok(!isTerrabaneLvl2AttackId(undefined));
 
-  // Both new attacks are real selectable options (forge/tutorial surface), composites with no strip stages.
-  for (const id of TERRABANE_LVL2_ATTACK_SEQUENCE_IDS) {
-    const spec = cardAttackSequenceSpec(id);
-    assert.equal(spec.id, id);
-    assert.equal(spec.stages.length, 0);
-    assert.ok(spec.label.length > 0);
-    assert.ok(spec.subtitle.includes('Extract Y'));
-    assert.ok(spec.durationMs >= 800);
-    assert.ok(spec.rgbaStripUrl, `${id} needs a primary Extract Y texture`);
-    const texturePath = path.join(process.cwd(), 'public', spec.rgbaStripUrl!);
-    assert.ok(fs.existsSync(texturePath), `Missing LVL2 attack texture at ${texturePath}`);
+  // Legacy composite options are excluded from CARD_ATTACK_SEQUENCE_OPTIONS and alias to Extract Z Hammer Strike.
+  for (const legacyId of [
+    TERRABANE_LVL2_MONOLITH_QUAKE_ID,
+    TERRABANE_LVL2_BASALT_CLEAVE_ID,
+    'terrabane-lvl2-fury-strike',
+  ] as const) {
+    assert.ok(!CARD_ATTACK_SEQUENCE_OPTIONS.some((o) => o.id === legacyId));
+    assert.equal(cardAttackSequenceSpec(legacyId).id, 'terrabane-hammer-strike');
+    assert.equal(
+      resolveCardAttackSequenceId({ id: 'card-terrabane-lvl2', attackSequence: legacyId }),
+      'terrabane-hammer-strike'
+    );
   }
-  assert.equal(cardAttackSequenceSpec(TERRABANE_LVL2_MONOLITH_QUAKE_ID).durationMs, 980);
-  assert.equal(cardAttackSequenceSpec(TERRABANE_LVL2_BASALT_CLEAVE_ID).durationMs, 1150);
 
-  // Legacy Fury Strike id is no longer a selectable option but still resolves (spec + card) to Attack A.
-  assert.ok(!CARD_ATTACK_SEQUENCE_OPTIONS.some((o) => o.id === 'terrabane-lvl2-fury-strike'));
-  assert.equal(
-    cardAttackSequenceSpec('terrabane-lvl2-fury-strike').id,
-    TERRABANE_LVL2_MONOLITH_QUAKE_ID
-  );
-  assert.equal(
-    resolveCardAttackSequenceId({ id: 'card-terrabane-lvl2', attackSequence: 'terrabane-lvl2-fury-strike' }),
-    TERRABANE_LVL2_MONOLITH_QUAKE_ID
-  );
-  // LVL 1 hammer assigned to LVL 2 upgrades to Attack A; explicit Attack B on LVL 2 is respected.
-  assert.equal(
-    resolveCardAttackSequenceId({ id: 'card-terrabane-lvl2', attackSequence: 'terrabane-hammer-strike' }),
-    TERRABANE_LVL2_MONOLITH_QUAKE_ID
-  );
-  assert.equal(
-    resolveCardAttackSequenceId({ id: 'card-terrabane-lvl2', attackSequence: TERRABANE_LVL2_BASALT_CLEAVE_ID }),
-    TERRABANE_LVL2_BASALT_CLEAVE_ID
-  );
-
-  // Seed LVL 2 defaults to Attack A and playback preserves the Granite Sentinel static card.
+  // Seed LVL 2 defaults to Extract Z Hammer Strike + Extract Z Draw Card, and supports XXV Breakout too.
   const lvl2 = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl2')!;
-  assert.equal(lvl2.attackSequence, TERRABANE_LVL2_MONOLITH_QUAKE_ID);
-  const playbackA = resolveCardAttackPlayback(lvl2);
-  assert.equal(playbackA.sequenceId, TERRABANE_LVL2_MONOLITH_QUAKE_ID);
-  assert.equal(playbackA.durationMs, 980);
-  assert.equal(playbackA.replacesStaticCard, false);
-  assert.equal(playbackA.frameCount, 1);
-  const playbackB = resolveCardAttackPlayback({ ...lvl2, attackSequence: TERRABANE_LVL2_BASALT_CLEAVE_ID });
-  assert.equal(playbackB.sequenceId, TERRABANE_LVL2_BASALT_CLEAVE_ID);
-  assert.equal(playbackB.durationMs, 1150);
-  assert.equal(playbackB.replacesStaticCard, false);
+  assert.equal(lvl2.attackSequence, 'terrabane-hammer-strike');
+  assert.equal(lvl2.abilitySequence, 'terrabane-ability-draw');
 
-  // Reset-to-default gives LVL 1 the hammer and LVL 2 Attack A.
-  assert.equal(buildTerrabaneDefaultExtractYCard(lvl2).attackSequence, TERRABANE_LVL2_MONOLITH_QUAKE_ID);
+  const strikePlayback = resolveCardAttackPlayback({ ...lvl2, attackSpeed: 2.0 });
+  assert.equal(strikePlayback.sequenceId, 'terrabane-hammer-strike');
+  assert.equal(strikePlayback.durationMs, 760);
+  assert.equal(strikePlayback.replacesStaticCard, true);
+  assert.equal(strikePlayback.frameCount, 6);
+  assert.equal(strikePlayback.stripUrl, TERRABANE_ATTACK_RGBA_SHEET_URL);
+
+  const xxvPlayback = resolveCardAttackPlayback({
+    ...lvl2,
+    attackSequence: TERRABANE_XXV_BREAKOUT_ID,
+    attackSpeed: 1.0,
+  });
+  assert.equal(xxvPlayback.sequenceId, TERRABANE_XXV_BREAKOUT_ID);
+  assert.equal(xxvPlayback.replacesStaticCard, false);
+  assert.equal(xxvPlayback.frameCount, 6);
+
+  const drawPlayback = resolveCardAbilityPlayback({ ...lvl2, abilitySpeed: 2.0 });
+  assert.equal(drawPlayback.sequenceId, 'terrabane-ability-draw');
+  assert.equal(drawPlayback.replacesStaticCard, true);
+  assert.equal(drawPlayback.frameCount, 6);
+  assert.equal(drawPlayback.stripUrl, TERRABANE_ABILITY_DRAW_RGBA_SHEET_URL);
+  assert.ok(drawPlayback.durationMs < resolveCardAbilityPlayback(lvl2).durationMs);
+
+  // Reset-to-default assigns Extract Z Hammer Strike + Extract Z Draw Card for LVL 2.
+  const resetLvl2 = buildTerrabaneDefaultExtractYCard(lvl2);
+  assert.equal(resetLvl2.attackSequence, 'terrabane-hammer-strike');
+  assert.equal(resetLvl2.abilitySequence, 'terrabane-ability-draw');
+});
+
+test('Extract Z1 on Terrabane LVL 3 keeps card static, extends character further out, and ships RGBA strip assets', () => {
+  assert.equal(TERRABANE_EXTRACT_Z1_STAGES.length, 6);
+  const spec = cardAttackSequenceSpec(TERRABANE_EXTRACT_Z1_ID);
+  const xxvSpec = cardAttackSequenceSpec(TERRABANE_XXV_BREAKOUT_ID);
+  assert.equal(spec.id, TERRABANE_EXTRACT_Z1_ID);
+  assert.equal(spec.gifUrl, TERRABANE_EXTRACT_Z1_GIF_URL);
+  assert.equal(spec.rgbaStripUrl, TERRABANE_EXTRACT_Z1_RGBA_SHEET_URL);
+  assert.equal(spec.sheetUrl, TERRABANE_EXTRACT_Z1_SHEET_URL);
+  assert.ok(spec.boxWidthPct > xxvSpec.boxWidthPct);
+  assert.ok(spec.boxHeightPct > xxvSpec.boxHeightPct);
+
+  for (const url of [spec.gifUrl!, spec.rgbaStripUrl!, spec.sheetUrl!]) {
+    const disk = path.join(process.cwd(), 'public', url);
+    assert.ok(fs.existsSync(disk), `Missing Extract Z1 asset at ${disk}`);
+    assert.ok(fs.statSync(disk).size > 10000, `Extract Z1 asset ${url} should not be empty`);
+  }
+
+  const lvl3 = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl3')!;
+  assert.equal(lvl3.attackSequence, TERRABANE_EXTRACT_Z1_ID);
+  assert.equal(resolveCardAttackSequenceId(lvl3), TERRABANE_EXTRACT_Z1_ID);
+
+  const playback = resolveCardAttackPlayback(lvl3);
+  assert.equal(playback.sequenceId, TERRABANE_EXTRACT_Z1_ID);
+  assert.equal(playback.replacesStaticCard, false);
+  assert.equal(playback.keepCardStatic, true);
+  assert.equal(playback.hideArtworkOnBreakout, true);
+  assert.equal(playback.frameCount, 6);
+  assert.equal(playback.stripUrl, TERRABANE_EXTRACT_Z1_RGBA_SHEET_URL);
+
+  const fastZ1 = resolveCardAttackPlayback({ ...lvl3, attackSpeed: 2.0 });
+  assert.equal(fastZ1.durationMs, 780);
+  assert.equal(playback.showBreakoutLocation, false);
+  assert.equal(playback.locationBgUrl, TERRABANE_LVL3_LOCATION_BG_URL);
+
+  const lvl3WithLocation = resolveCardAttackPlayback({ ...lvl3, attackBreakoutShowLocation: true });
+  assert.equal(lvl3WithLocation.showBreakoutLocation, true);
+  assert.equal(lvl3WithLocation.locationBgUrl, TERRABANE_LVL3_LOCATION_BG_URL);
+
+  const resetLvl3 = buildTerrabaneDefaultExtractYCard(lvl3);
+  assert.equal(resetLvl3.attackSequence, TERRABANE_EXTRACT_Z1_ID);
+  assert.equal(resetLvl3.attackBreakoutShowLocation, false);
+});
+
+test('Extract Z2 on Terrabane LVL 4 keeps card static, toggles scene Location ON/OFF, and ships RGBA + location assets', () => {
+  assert.equal(TERRABANE_EXTRACT_Z2_STAGES.length, 6);
+  const spec = cardAttackSequenceSpec(TERRABANE_EXTRACT_Z2_ID);
+  const xxvSpec = cardAttackSequenceSpec(TERRABANE_XXV_BREAKOUT_ID);
+  assert.equal(spec.id, TERRABANE_EXTRACT_Z2_ID);
+  assert.equal(spec.gifUrl, TERRABANE_EXTRACT_Z2_GIF_URL);
+  assert.equal(spec.rgbaStripUrl, TERRABANE_EXTRACT_Z2_RGBA_SHEET_URL);
+  assert.equal(spec.sheetUrl, TERRABANE_EXTRACT_Z2_SHEET_URL);
+  assert.ok(spec.boxWidthPct > xxvSpec.boxWidthPct);
+  assert.ok(spec.boxHeightPct > xxvSpec.boxHeightPct);
+
+  for (const url of [
+    spec.gifUrl!,
+    spec.rgbaStripUrl!,
+    spec.sheetUrl!,
+    TERRABANE_LVL3_LOCATION_BG_URL,
+    TERRABANE_LVL4_LOCATION_BG_URL,
+  ]) {
+    const disk = path.join(process.cwd(), 'public', url);
+    assert.ok(fs.existsSync(disk), `Missing Extract Z2 or location asset at ${disk}`);
+    assert.ok(fs.statSync(disk).size > 10000, `Extract Z2 asset ${url} should not be empty`);
+  }
+
+  const lvl4 = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl4')!;
+  assert.equal(lvl4.attackSequence, TERRABANE_EXTRACT_Z2_ID);
+  assert.equal(lvl4.attackBreakoutShowLocation, true);
+  assert.equal(resolveCardAttackSequenceId(lvl4), TERRABANE_EXTRACT_Z2_ID);
+
+  const playback = resolveCardAttackPlayback(lvl4);
+  assert.equal(playback.sequenceId, TERRABANE_EXTRACT_Z2_ID);
+  assert.equal(playback.replacesStaticCard, false);
+  assert.equal(playback.keepCardStatic, true);
+  assert.equal(playback.hideArtworkOnBreakout, true);
+  assert.equal(playback.showBreakoutLocation, true);
+  assert.equal(playback.locationBgUrl, TERRABANE_LVL4_LOCATION_BG_URL);
+  assert.equal(playback.frameCount, 6);
+  assert.equal(playback.stripUrl, TERRABANE_EXTRACT_Z2_RGBA_SHEET_URL);
+
+  const charOnlyZ2 = resolveCardAttackPlayback({ ...lvl4, attackBreakoutShowLocation: false });
+  assert.equal(charOnlyZ2.showBreakoutLocation, false);
+  assert.equal(charOnlyZ2.keepCardStatic, true);
+  assert.equal(charOnlyZ2.locationBgUrl, TERRABANE_LVL4_LOCATION_BG_URL);
+
+  const fastZ2 = resolveCardAttackPlayback({ ...lvl4, attackSpeed: 2.0 });
+  assert.equal(fastZ2.durationMs, 780);
+
+  const resetLvl4 = buildTerrabaneDefaultExtractYCard(lvl4);
+  assert.equal(resetLvl4.attackSequence, TERRABANE_EXTRACT_Z2_ID);
+  assert.equal(resetLvl4.attackBreakoutShowLocation, true);
 });
 
 test('Terrabane and Malakor HD Extract Y summon assets exist on disk and expose 6 stages', () => {

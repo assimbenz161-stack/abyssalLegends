@@ -86,7 +86,8 @@ import {
   DEFAULT_CARD_ATTACK_SMOOTHNESS,
   DEFAULT_CARD_ATTACK_SPEED,
   DEFAULT_CARD_SUMMON_SMOOTHNESS,
-  TERRABANE_LVL2_ATTACK_SEQUENCE_IDS,
+  TERRABANE_EXTRACT_Z1_ID,
+  TERRABANE_EXTRACT_Z2_ID,
   abilitySequenceIdsForCard,
   abilitySequenceOptionsForCard,
   attackSequenceIdsForCard,
@@ -99,7 +100,7 @@ import {
   summonSequenceOptionsForCard,
   clampAttackSmoothness,
   clampAttackSpeed,
-  isTerrabaneLvl2AttackId,
+  resolveBreakoutLocationBgUrl,
   resolveCardAbilityPlayback,
   resolveCardAbilitySequenceId,
   resolveCardAttackPlayback,
@@ -158,6 +159,7 @@ interface AbilityDraftSnapshot {
   attackSequenceId: CardAttackSequenceId;
   attackSpeed: number;
   attackSmoothness: number;
+  attackBreakoutShowLocation?: boolean;
 }
 
 function loadPersistedAbilityDrafts(): Record<string, AbilityDraftSnapshot> {
@@ -348,6 +350,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
         attackSequenceId,
         attackSpeed,
         attackSmoothness,
+        attackBreakoutShowLocation,
       };
       draftCacheRef.current = { ...draftCacheRef.current, [selectedCard.id]: snapshot };
       savePersistedAbilityDrafts(draftCacheRef.current);
@@ -449,6 +452,9 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
   const [attackSmoothness, setAttackSmoothness] = useState<number>(() =>
     clampAttackSmoothness(selectedCard?.attackSmoothness ?? DEFAULT_CARD_ATTACK_SMOOTHNESS)
   );
+  const [attackBreakoutShowLocation, setAttackBreakoutShowLocation] = useState<boolean>(() =>
+    resolveCardAttackPlayback(selectedCard).showBreakoutLocation
+  );
 
   const [selectedExtractStage, setSelectedExtractStage] = useState<number | null>(null);
   const [sheetModalOpen, setSheetModalOpen] = useState(false);
@@ -495,6 +501,11 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
       setAttackSequenceId(cachedDraft.attackSequenceId);
       setAttackSpeed(clampAttackSpeed(cachedDraft.attackSpeed));
       setAttackSmoothness(clampAttackSmoothness(cachedDraft.attackSmoothness));
+      setAttackBreakoutShowLocation(
+        typeof cachedDraft.attackBreakoutShowLocation === 'boolean'
+          ? cachedDraft.attackBreakoutShowLocation
+          : cachedDraft.attackSequenceId === TERRABANE_EXTRACT_Z2_ID
+      );
       setSelectedExtractStage(null);
       setStageMode('idle');
       setStageLoop(false);
@@ -530,6 +541,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     setAttackSmoothness(
       clampAttackSmoothness(selectedCard?.attackSmoothness ?? DEFAULT_CARD_ATTACK_SMOOTHNESS)
     );
+    setAttackBreakoutShowLocation(resolveCardAttackPlayback(selectedCard).showBreakoutLocation);
 
     setSelectedExtractStage(null);
     setStageMode('idle');
@@ -566,6 +578,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
       attackSequenceId,
       attackSpeed,
       attackSmoothness,
+      attackBreakoutShowLocation,
     };
     draftCacheRef.current = { ...draftCacheRef.current, [selectedCard.id]: snapshot };
     savePersistedAbilityDrafts(draftCacheRef.current);
@@ -584,6 +597,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     attackSequenceId,
     attackSpeed,
     attackSmoothness,
+    attackBreakoutShowLocation,
   ]);
 
   useEffect(() => {
@@ -733,6 +747,8 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
       nextSlots[selectedSlotIdx]?.effectId ?? primaryActive?.effectId ?? 'strike';
     const syncedMode = wheelEffectToModeId(focusEffId);
 
+    const isBreakoutLocCapable =
+      nextAttackSeq === TERRABANE_EXTRACT_Z1_ID || nextAttackSeq === TERRABANE_EXTRACT_Z2_ID;
     const updatedCard: CardData = {
       ...selectedCard,
       wheelShape: nextShape,
@@ -750,6 +766,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
       attackSequence: nextAttackSeq,
       attackSpeed: clampAttackSpeed(nextAttackSpd),
       attackSmoothness: clampAttackSmoothness(nextAttackSm),
+      attackBreakoutShowLocation: isBreakoutLocCapable ? attackBreakoutShowLocation : undefined,
     };
 
     onUpdateCard?.(updatedCard);
@@ -787,12 +804,15 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     setAttackSmoothness(
       clampAttackSmoothness(updatedCard.attackSmoothness ?? DEFAULT_CARD_ATTACK_SMOOTHNESS)
     );
+    setAttackBreakoutShowLocation(resolveCardAttackPlayback(updatedCard).showBreakoutLocation);
     setStudioNotice(`Loaded preset "${preset.name}" onto ${selectedCard.name}.`);
   };
 
   const handleSaveNamedPreset = () => {
     if (!selectedCard) return;
     soundEngine.playClick();
+    const isBreakoutLocCapable =
+      attackSequenceId === TERRABANE_EXTRACT_Z1_ID || attackSequenceId === TERRABANE_EXTRACT_Z2_ID;
     const updatedCard: CardData = {
       ...selectedCard,
       wheelShape,
@@ -808,6 +828,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
       attackSequence: attackSequenceId,
       attackSpeed,
       attackSmoothness,
+      attackBreakoutShowLocation: isBreakoutLocCapable ? attackBreakoutShowLocation : undefined,
     };
     const nextName =
       presetNameDraft.trim() ||
@@ -1021,6 +1042,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     setAttackSmoothness(
       clampAttackSmoothness(nextCard.attackSmoothness ?? DEFAULT_CARD_ATTACK_SMOOTHNESS)
     );
+    setAttackBreakoutShowLocation(resolveCardAttackPlayback(nextCard).showBreakoutLocation);
     setSelectedExtractStage(null);
     setStageMode('idle');
 
@@ -1052,6 +1074,17 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     setStudioNotice(
       `Saved ${activeImpactMeta.title}: ${activeImpactArtwork.shortName} (${TARGET_IMPACT_TIMING_LABELS[normalized.timing]} · ${formatImpactSpeedLabel(normalized.speed)} · ${normalized.transparency}%).`
     );
+  };
+
+  const triggerActiveExtractChannelOnStage = (channel: ExtractYChannel = extractChannel) => {
+    if (!selectedCard) return;
+    soundEngine.playCardOverlay();
+    setSelectedExtractStage(null);
+    setStagePaused(false);
+    setStageLoop(false);
+    setTransformedPreviewCard(null);
+    setStageMode(channel);
+    setStageReplayToken((t) => t + 1);
   };
 
   // ================= SCROLL → CLICK INTERACTIVE STAGE HANDLERS =================
@@ -1158,6 +1191,34 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
   const allowedSummonSequenceIds = summonSequenceIdsForCard(selectedCard);
   const allowedAttackSequenceIds = attackSequenceIdsForCard(selectedCard);
 
+  const isBreakoutLocationCapable =
+    attackSequenceId === TERRABANE_EXTRACT_Z1_ID || attackSequenceId === TERRABANE_EXTRACT_Z2_ID;
+  const breakoutLocationPreviewUrl = resolveBreakoutLocationBgUrl(selectedCard, attackSequenceId);
+
+  const selectAttackSequenceForCard = (nextSeqId: CardAttackSequenceId) => {
+    setAttackSequenceId(nextSeqId);
+    if (nextSeqId === TERRABANE_EXTRACT_Z2_ID) {
+      setAttackBreakoutShowLocation(true);
+    } else if (nextSeqId === TERRABANE_EXTRACT_Z1_ID) {
+      setAttackBreakoutShowLocation(false);
+    }
+    setExtractChannel('attack');
+    setCenterTab('extract-y');
+    setSelectedExtractStage(null);
+    setStagePaused(false);
+    setStageMode('attack');
+    setStageReplayToken((t) => t + 1);
+  };
+
+  const handleToggleBreakoutLocation = (nextShow?: boolean) => {
+    soundEngine.playClick();
+    setAttackBreakoutShowLocation((prev) => (typeof nextShow === 'boolean' ? nextShow : !prev));
+    setSelectedExtractStage(null);
+    setStagePaused(false);
+    setStageMode('attack');
+    setStageReplayToken((t) => t + 1);
+  };
+
   const previewCardWithDraft: CardData | null = selectedCard
     ? {
         ...selectedCard,
@@ -1174,6 +1235,9 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
         attackSequence: attackSequenceId,
         attackSpeed,
         attackSmoothness,
+        attackBreakoutShowLocation: isBreakoutLocationCapable
+          ? attackBreakoutShowLocation
+          : undefined,
       }
     : null;
 
@@ -1629,13 +1693,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                       aria-pressed={active}
                       onClick={() => {
                         soundEngine.playClick();
-                        setAttackSequenceId(optId);
-                        setExtractChannel('attack');
-                        setCenterTab('extract-y');
-                        setSelectedExtractStage(null);
-                        setStagePaused(false);
-                        setStageMode('attack');
-                        setStageReplayToken((t) => t + 1);
+                        selectAttackSequenceForCard(optId);
                       }}
                       className={`px-2.5 py-2 rounded-md border text-left cursor-pointer transition-all ${
                         active
@@ -1657,6 +1715,39 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                 No Extract Y attack equipped for this level — pick one in STEP 5 → Extract Y tab →
                 Combat Strike.
               </p>
+            )}
+            {isBreakoutLocationCapable && (
+              <div
+                data-testid="step4-breakout-location-toggle"
+                className="mt-2 rounded-md border border-amber-500/45 bg-[#15110d] px-2.5 py-2 flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <div className="font-display text-[9.5px] font-bold tracking-wider text-amber-200">
+                    CARD LOCATION ({attackBreakoutShowLocation ? 'CHARACTER + LOCATION' : 'CHARACTER ONLY'})
+                  </div>
+                  <div className="text-[8.5px] text-[#b4a48a] truncate">
+                    Keep static card empty or show scene backdrop while character attacks out
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={attackBreakoutShowLocation}
+                  aria-label="Toggle card location backdrop in Step 4"
+                  onClick={() => handleToggleBreakoutLocation()}
+                  className={`relative w-9 h-4.5 rounded-full transition-colors cursor-pointer border shrink-0 ${
+                    attackBreakoutShowLocation
+                      ? 'bg-[#c58932] border-amber-200/80'
+                      : 'bg-[#2a231c] border-[#5a4733]'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${
+                      attackBreakoutShowLocation ? 'left-[19px]' : 'left-0.5 opacity-70'
+                    }`}
+                  />
+                </button>
+              </div>
             )}
           </div>
 
@@ -2278,11 +2369,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                         aria-pressed={isSel}
                         onClick={() => {
                           soundEngine.playClick();
-                          setAttackSequenceId(seqOpt.id);
-                          setSelectedExtractStage(null);
-                          setStageMode('attack');
-                          setStagePaused(false);
-                          setStageReplayToken((t) => t + 1);
+                          selectAttackSequenceForCard(seqOpt.id);
                         }}
                         className={`w-full px-3 py-2 rounded-lg border flex items-center gap-2.5 cursor-pointer text-left transition-all ${
                           isSel
@@ -2314,6 +2401,88 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                     );
                   })}
               </div>
+
+              {/* Extract Z1 / Z2 Card Location Backdrop Toggle */}
+              {extractChannel === 'attack' && isBreakoutLocationCapable && (
+                <div
+                  data-testid="breakout-location-controls"
+                  className="rounded-lg border border-amber-400/50 bg-[#17120d] p-2.5 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="font-display text-[10px] font-bold tracking-wider text-[#f3cf88]">
+                        CARD LOCATION BACKDROP ({attackSequenceId === TERRABANE_EXTRACT_Z2_ID ? 'EXTRACT Z2' : 'EXTRACT Z1'})
+                      </div>
+                      <p className="text-[9.5px] text-[#b4a48a] leading-snug">
+                        Keep the static card unmoved while choosing Character Only or Character + Location.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={attackBreakoutShowLocation}
+                      aria-label="Enable or disable card location backdrop during Extract Z1/Z2"
+                      data-testid="toggle-breakout-location"
+                      onClick={() => handleToggleBreakoutLocation()}
+                      className={`relative w-10 h-5 rounded-full transition-colors cursor-pointer border shrink-0 ${
+                        attackBreakoutShowLocation
+                          ? 'bg-[#c58932] border-amber-200/80'
+                          : 'bg-[#2a231c] border-[#5a4733]'
+                      }`}
+                    >
+                      <span
+                        className={`absolute top-0.5 w-3.5 h-3.5 rounded-full bg-white shadow transition-transform ${
+                          attackBreakoutShowLocation ? 'left-[21px]' : 'left-0.5 opacity-70'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      data-testid="breakout-location-off"
+                      aria-pressed={!attackBreakoutShowLocation}
+                      onClick={() => handleToggleBreakoutLocation(false)}
+                      className={`px-2 py-1.5 rounded-md border text-left cursor-pointer transition-all ${
+                        !attackBreakoutShowLocation
+                          ? 'border-amber-400 bg-[#362615] text-amber-100'
+                          : 'border-[#4b3b29] bg-[#14100d] text-[#b4a48a] hover:border-amber-400/50'
+                      }`}
+                    >
+                      <div className="font-display text-[9.5px] font-bold tracking-wider">
+                        LOCATION OFF
+                      </div>
+                      <div className="text-[8.5px] opacity-80">Character Only (Z1 style)</div>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="breakout-location-on"
+                      aria-pressed={attackBreakoutShowLocation}
+                      onClick={() => handleToggleBreakoutLocation(true)}
+                      className={`px-2 py-1.5 rounded-md border text-left cursor-pointer transition-all flex items-center gap-2 ${
+                        attackBreakoutShowLocation
+                          ? 'border-amber-400 bg-[#362615] text-amber-100'
+                          : 'border-[#4b3b29] bg-[#14100d] text-[#b4a48a] hover:border-amber-400/50'
+                      }`}
+                    >
+                      {breakoutLocationPreviewUrl && (
+                        <img
+                          src={breakoutLocationPreviewUrl}
+                          alt=""
+                          className="w-6 h-8 rounded object-cover border border-amber-400/40 shrink-0"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <div className="font-display text-[9.5px] font-bold tracking-wider">
+                          LOCATION ON
+                        </div>
+                        <div className="text-[8.5px] opacity-80 truncate">Character + Location (Z2)</div>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Speed & Smoothness Controls for active channel */}
               <div className="rounded-lg border border-[#4a3a28] bg-[#14110f] p-2.5 space-y-2.5">
@@ -2373,6 +2542,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                       else if (extractChannel === 'summon') setSummonSpeed(val);
                       else setAttackSpeed(val);
                       setStageMode(extractChannel);
+                      setStagePaused(false);
                     }}
                     aria-label="Playback speed multiplier"
                     className="w-full fantasy-slider"
@@ -2409,6 +2579,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                       else if (extractChannel === 'summon') setSummonSmoothness(val);
                       else setAttackSmoothness(val);
                       setStageMode(extractChannel);
+                      setStagePaused(false);
                     }}
                     aria-label="Smoothness blend"
                     className="w-full fantasy-slider"
@@ -2941,13 +3112,38 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
 
           <div className="fantasy-inset rounded-lg px-3 py-2 text-[10.5px] text-[#d6c6ac] flex items-center justify-between gap-2">
             <span>
-              Scroll wheel to select <strong className="text-amber-300">Slot 2</strong>, then{' '}
-              <strong className="text-amber-300">Click slot or card</strong> to trigger Extract Y.
+              {centerTab === 'extract-y' ? (
+                <>
+                  Active channel:{' '}
+                  <strong className="text-amber-300">{extractChannel.toUpperCase()}</strong> at{' '}
+                  <strong className="text-amber-200 tabular-nums">
+                    {(extractChannel === 'ability'
+                      ? abilitySpeed
+                      : extractChannel === 'summon'
+                        ? summonSpeed
+                        : attackSpeed
+                    ).toFixed(2)}
+                    x
+                  </strong>{' '}
+                  — click <strong className="text-amber-300">ACTIVATE</strong> to preview.
+                </>
+              ) : (
+                <>
+                  Scroll wheel to select <strong className="text-amber-300">Slot 2</strong>, then{' '}
+                  <strong className="text-amber-300">Click slot or card</strong> to trigger animation.
+                </>
+              )}
             </span>
             <button
               type="button"
-              disabled={!selectedCard || !activeSlotEffectId}
-              onClick={() => triggerSlotAnimationOnStage(selectedSlotIdx)}
+              disabled={!selectedCard || (centerTab !== 'extract-y' && !activeSlotEffectId)}
+              onClick={() => {
+                if (centerTab === 'extract-y') {
+                  triggerActiveExtractChannelOnStage(extractChannel);
+                } else {
+                  triggerSlotAnimationOnStage(selectedSlotIdx);
+                }
+              }}
               className="px-2.5 py-1 rounded bg-amber-600/80 hover:bg-amber-500 text-white font-display text-[9.5px] font-bold tracking-wider cursor-pointer shrink-0 disabled:opacity-40"
             >
               ACTIVATE

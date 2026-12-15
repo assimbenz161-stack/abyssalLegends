@@ -1,12 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowUpDown,
   Check,
   Copy,
   Crown,
+  Eye,
+  Filter,
+  FlaskConical,
+  Grid2x2,
   Layers,
+  LayoutGrid,
   Lock,
+  Minus,
   Play,
+  Plus,
   RotateCcw,
   Save,
   Search,
@@ -15,6 +23,7 @@ import {
   Sparkles,
   Swords,
   Trash2,
+  X,
 } from 'lucide-react';
 import type { BattleDeckEntry, BattleDecksState, CardData, ElementType, RarityTier } from '../types/game';
 import {
@@ -22,9 +31,15 @@ import {
   MAX_BATTLE_DECK_SIZE,
   MIN_EQUIPPABLE_BATTLE_DECK,
   createDefaultEnemyBattleDecks,
+  getCardEvolutionInfo,
   getEvolutionPackCards,
   isEvolutionLockedTier,
 } from '../game/cardLogic';
+import {
+  WHEEL_EFFECT_META,
+  getCardWheelSlots,
+  resolveSlotValue,
+} from '../game/effectVisuals';
 import { FantasyArt } from './FantasyArt';
 import { BattleCardTile } from './BattleCardTile';
 import { GameCard } from './GameCard';
@@ -47,8 +62,23 @@ interface BattleDeckBuilderViewProps {
 }
 
 const RARITY_OPTIONS: ('ALL' | RarityTier)[] = ['ALL', 'COMMON', 'UNCOMMON', 'RARE', 'EPIC', 'LEGENDARY'];
+const ALL_LEVELS = [1, 2, 3, 4, 5, 6] as const;
 const MAX_SAVED_DECKS = 12;
-type DeckSortBy = 'default' | 'power-asc' | 'attack-desc' | 'health-desc';
+type DeckSortBy = 'default' | 'power-asc' | 'attack-desc' | 'health-desc' | 'level-asc';
+type VaultViewMode = 'grid' | 'families';
+type CardDensity = 'S' | 'M' | 'L';
+
+function getCardLevelNumber(card: CardData): number {
+  const info = getCardEvolutionInfo(card);
+  if (!info) return 1;
+  return Math.min(6, Math.max(1, info.level));
+}
+
+function getCardFamilyTitle(cardsInFamily: CardData[]): string {
+  const first = cardsInFamily[0];
+  if (!first) return 'CHARACTER';
+  return first.name.replace(/\s+LVL\s*\d+$/i, '').trim() || first.name;
+}
 
 function elementChipLabel(element: ElementType): string {
   switch (element) {
@@ -119,9 +149,10 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
   const [leadHeroId, setLeadHeroId] =
     useState(initialDraft?.leadHeroId ?? cards[0]?.id ?? '');
   const [deckIds, setDeckIds] = useState<string[]>(initialDraft?.cardIds ?? []);
+  const [testMode, setTestMode] = useState<boolean>(Boolean(initialDraft?.testMode));
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Filters & sorting
+  // Filters, level toggles, layouts & preview modal
   const [search, setSearch] = useState('');
   const [elementFilter, setElementFilter] = useState<'ALL' | ElementType>('ALL');
   const [rarityFilter, setRarityFilter] = useState<'ALL' | RarityTier>('ALL');
@@ -131,8 +162,30 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
   const [attackMin, setAttackMin] = useState('0');
   const [attackMax, setAttackMax] = useState('1000');
   const [showEffectText, setShowEffectText] = useState(true);
+  const [enabledLevels, setEnabledLevels] = useState<Record<number, boolean>>({
+    1: true,
+    2: true,
+    3: true,
+    4: true,
+    5: true,
+    6: true,
+  });
+  const [viewMode, setViewMode] = useState<VaultViewMode>('grid');
+  const [cardDensity, setCardDensity] = useState<CardDensity>('M');
+  const [inDeckOnly, setInDeckOnly] = useState(false);
+  const [levelPreview, setLevelPreview] = useState<{ title: string; cards: CardData[] } | null>(null);
+
   // Hover inspect: the hovered card plus the anchor rect of the grid tile.
   const [inspect, setInspect] = useState<{ card: CardData; rect: DOMRect } | null>(null);
+
+  useEffect(() => {
+    if (!levelPreview) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLevelPreview(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [levelPreview]);
 
   const elements = useMemo(() => {
     const seen: ElementType[] = [];
@@ -154,7 +207,27 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     [deckCounts, cards]
   );
 
+  const deckLevelCounts = useMemo(() => {
+    const counts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
+    for (const id of deckIds) {
+      const c = cards.find((item) => item.id === id);
+      if (!c) continue;
+      const lvl = getCardLevelNumber(c);
+      counts[lvl] = (counts[lvl] ?? 0) + 1;
+    }
+    return counts;
+  }, [deckIds, cards]);
+
   const leadCard = cards.find((c) => c.id === leadHeroId);
+
+  const levelTotals = useMemo(() => {
+    const counts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
+    for (const c of cards) {
+      const lvl = getCardLevelNumber(c);
+      counts[lvl] = (counts[lvl] ?? 0) + 1;
+    }
+    return counts;
+  }, [cards]);
 
   const filteredCards = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -163,13 +236,16 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     const aMin = Number(attackMin) || 0;
     const aMax = attackMax === '' ? 1000 : Number(attackMax) || 1000;
     const list = cards.filter((c) => {
+      const lvl = getCardLevelNumber(c);
+      if (enabledLevels[lvl] === false) return false;
+      if (inDeckOnly && (deckCounts.get(c.id) ?? 0) === 0 && c.id !== leadHeroId) return false;
       if (elementFilter !== 'ALL' && c.element !== elementFilter) return false;
       if (rarityFilter !== 'ALL' && c.rarity !== rarityFilter) return false;
       if (c.power < pMin || c.power > pMax) return false;
       if (c.attack < aMin || c.attack > aMax) return false;
       if (
         q &&
-        !`${c.name} ${c.effectText} ${c.element} ${c.rarity}`.toLowerCase().includes(q)
+        !`${c.name} ${c.effectText} ${c.element} ${c.rarity} LVL ${lvl}`.toLowerCase().includes(q)
       ) {
         return false;
       }
@@ -184,8 +260,61 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     if (sortBy === 'health-desc') {
       return [...list].sort((a, b) => b.health - a.health || b.attack - a.attack);
     }
+    if (sortBy === 'level-asc') {
+      return [...list].sort(
+        (a, b) => getCardLevelNumber(a) - getCardLevelNumber(b) || a.name.localeCompare(b.name)
+      );
+    }
     return list;
-  }, [cards, search, elementFilter, rarityFilter, sortBy, powerMin, powerMax, attackMin, attackMax]);
+  }, [
+    cards,
+    enabledLevels,
+    inDeckOnly,
+    deckCounts,
+    leadHeroId,
+    search,
+    elementFilter,
+    rarityFilter,
+    sortBy,
+    powerMin,
+    powerMax,
+    attackMin,
+    attackMax,
+  ]);
+
+  const groupedFamilies = useMemo(() => {
+    const groups = new Map<
+      string,
+      { familyId: string; title: string; cards: CardData[]; fullPack: CardData[] }
+    >();
+    for (const card of filteredCards) {
+      const info = getCardEvolutionInfo(card);
+      const familyId = info?.familyId ?? card.id;
+      let existing = groups.get(familyId);
+      if (!existing) {
+        const pack = getEvolutionPackCards(card, cards);
+        const fullPack = pack.length > 0 ? pack : [card];
+        existing = {
+          familyId,
+          title: getCardFamilyTitle(fullPack),
+          cards: [],
+          fullPack,
+        };
+        groups.set(familyId, existing);
+      }
+      existing.cards.push(card);
+    }
+    return Array.from(groups.values()).map((g) => ({
+      ...g,
+      cards: [...g.cards].sort((a, b) => getCardLevelNumber(a) - getCardLevelNumber(b)),
+    }));
+  }, [filteredCards, cards]);
+
+  const allLevelsEnabled = ALL_LEVELS.every((lvl) => enabledLevels[lvl] !== false);
+  const onlyLvl1Enabled =
+    enabledLevels[1] !== false && ALL_LEVELS.slice(1).every((lvl) => enabledLevels[lvl] === false);
+  const onlyEvo26Enabled =
+    enabledLevels[1] === false && ALL_LEVELS.slice(1).every((lvl) => enabledLevels[lvl] !== false);
 
   const hasActiveFilters =
     search.trim() !== '' ||
@@ -195,7 +324,9 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     powerMin !== '0' ||
     powerMax !== '100' ||
     attackMin !== '0' ||
-    attackMax !== '1000';
+    attackMax !== '1000' ||
+    !allLevelsEnabled ||
+    inDeckOnly;
 
   const clearFilters = () => {
     soundEngine.playClick();
@@ -207,6 +338,24 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     setPowerMax('100');
     setAttackMin('0');
     setAttackMax('1000');
+    setEnabledLevels({ 1: true, 2: true, 3: true, 4: true, 5: true, 6: true });
+    setInDeckOnly(false);
+  };
+
+  const toggleLevel = (lvl: number) => {
+    soundEngine.playClick();
+    setEnabledLevels((prev) => ({ ...prev, [lvl]: prev[lvl] === false }));
+  };
+
+  const applyLevelPreset = (preset: 'all' | 'lvl1' | 'evo26') => {
+    soundEngine.playClick();
+    if (preset === 'all') {
+      setEnabledLevels({ 1: true, 2: true, 3: true, 4: true, 5: true, 6: true });
+    } else if (preset === 'lvl1') {
+      setEnabledLevels({ 1: true, 2: false, 3: false, 4: false, 5: false, 6: false });
+    } else {
+      setEnabledLevels({ 1: false, 2: true, 3: true, 4: true, 5: true, 6: true });
+    }
   };
 
   // Mana curve & element breakdown
@@ -261,6 +410,54 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     onPersist(nextState);
   };
 
+  const makeDeckEntry = (
+    name: string,
+    lead: string,
+    cardIds: string[],
+    isTest: boolean
+  ): BattleDeckEntry =>
+    isTest
+      ? { name, leadHeroId: lead, cardIds, testMode: true }
+      : { name, leadHeroId: lead, cardIds };
+
+  const handleToggleTestMode = () => {
+    soundEngine.playClick();
+    if (!testMode) {
+      setTestMode(true);
+      setNotice(
+        'Test Mode ENABLED — you can now add any LVL 1–6 card directly to your deck or set it as Lead Hero!'
+      );
+      return;
+    }
+
+    // Disabling Test Mode: strip locked LVL 2–6 cards and demote LVL 2–6 Lead Hero back to LVL 1.
+    const nextDeckIds = deckIds.filter((id) => {
+      const card = cards.find((c) => c.id === id);
+      return card ? !isEvolutionLockedTier(card) : false;
+    });
+    let nextLead = leadHeroId;
+    const currentLead = cards.find((c) => c.id === leadHeroId);
+    if (currentLead && isEvolutionLockedTier(currentLead)) {
+      const info = getCardEvolutionInfo(currentLead);
+      const lvl1 = info
+        ? cards.find((c) => {
+            const cInfo = getCardEvolutionInfo(c);
+            return cInfo && cInfo.familyId === info.familyId && cInfo.level === 1;
+          })
+        : undefined;
+      nextLead = lvl1?.id ?? cards.find((c) => !isEvolutionLockedTier(c))?.id ?? '';
+    }
+    const strippedCount = deckIds.length - nextDeckIds.length;
+    setTestMode(false);
+    setDeckIds(nextDeckIds);
+    setLeadHeroId(nextLead);
+    setNotice(
+      strippedCount > 0 || nextLead !== leadHeroId
+        ? `Test Mode disabled — removed ${strippedCount} LVL 2–6 card(s) and restored standard Evolution Pack rules.`
+        : 'Test Mode disabled — standard Evolution Pack rules active.'
+    );
+  };
+
   const handleSwitchTeamMode = (nextMode: 'player' | 'enemy') => {
     if (nextMode === teamMode) return;
     soundEngine.playClick();
@@ -269,7 +466,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
       draftName.trim().toUpperCase().slice(0, 24) ||
       (teamMode === 'player' ? `DECK ${activeIdx + 1}` : `ENEMY DECK ${activeIdx + 1}`);
     const updatedOutgoing = decks.map((d, i) =>
-      i === activeIdx ? { ...d, name: cleanName, leadHeroId, cardIds: deckIds } : d
+      i === activeIdx ? makeDeckEntry(cleanName, leadHeroId, deckIds, testMode) : d
     );
     const combined =
       teamMode === 'player'
@@ -287,6 +484,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     setDraftName(targetDeck?.name ?? (nextMode === 'player' ? 'DECK 1' : 'OBSIDIAN LEGION'));
     setLeadHeroId(targetDeck?.leadHeroId ?? cards[0]?.id ?? '');
     setDeckIds(targetDeck?.cardIds ?? []);
+    setTestMode(Boolean(targetDeck?.testMode));
     setNotice(
       nextMode === 'enemy'
         ? `Switched to Enemy Army Editor — customize the opponent's Lead Hero & Battle Deck.`
@@ -308,7 +506,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
       return null;
     }
     const nextSideDecks = decks.map((d, i) =>
-      i === activeIdx ? { ...d, name, leadHeroId, cardIds: deckIds } : d
+      i === activeIdx ? makeDeckEntry(name, leadHeroId, deckIds, testMode) : d
     );
     const nextEquipped = equip || enterBattle ? activeIdx : equippedIndex;
     const next: BattleDecksState =
@@ -332,11 +530,11 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     } else if (equip) {
       soundEngine.playVictory();
       setNotice(
-        `Saved & equipped ${teamMode === 'enemy' ? 'Enemy ' : ''}"${name}" (${deckIds.length} cards).`
+        `Saved & equipped ${teamMode === 'enemy' ? 'Enemy ' : ''}"${name}" (${deckIds.length} cards${testMode ? ' · TEST MODE' : ''}).`
       );
     } else {
       soundEngine.playClick();
-      setNotice(`Saved "${name}" (${deckIds.length} cards).`);
+      setNotice(`Saved "${name}" (${deckIds.length} cards${testMode ? ' · TEST MODE' : ''}).`);
     }
     return next;
   };
@@ -350,6 +548,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     setDraftName(deck.name);
     setLeadHeroId(deck.leadHeroId);
     setDeckIds(deck.cardIds);
+    setTestMode(Boolean(deck.testMode));
     setNotice(`Loaded ${teamMode === 'enemy' ? 'Enemy ' : ''}deck "${deck.name}".`);
   };
 
@@ -365,11 +564,12 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
           cards[0]?.id ??
           ''
         : cards.find((c) => c.id === 'card-terrabane-lvl1')?.id ?? cards[0]?.id ?? '';
-    const entry: BattleDeckEntry = {
-      name: `${teamMode === 'enemy' ? 'ENEMY LEGION' : 'NEW DECK'} ${decks.length + 1}`,
-      leadHeroId: fallbackLead,
-      cardIds: [],
-    };
+    const entry: BattleDeckEntry = makeDeckEntry(
+      `${teamMode === 'enemy' ? 'ENEMY LEGION' : 'NEW DECK'} ${decks.length + 1}`,
+      fallbackLead,
+      [],
+      testMode
+    );
     const nextSideDecks = [...decks, entry];
     const nextState =
       teamMode === 'player'
@@ -382,6 +582,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     setDraftName(entry.name);
     setLeadHeroId(entry.leadHeroId);
     setDeckIds([]);
+    setTestMode(Boolean(entry.testMode));
     setNotice(`New empty ${teamMode === 'enemy' ? 'enemy ' : ''}deck created — add cards, then Save Deck.`);
   };
 
@@ -392,11 +593,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     }
     soundEngine.playClick();
     const copyName = `${draftName.trim().toUpperCase().slice(0, 18) || 'DECK'} COPY`;
-    const entry: BattleDeckEntry = {
-      name: copyName,
-      leadHeroId,
-      cardIds: [...deckIds],
-    };
+    const entry = makeDeckEntry(copyName, leadHeroId, [...deckIds], testMode);
     const nextSideDecks = [...decks, entry];
     const nextState =
       teamMode === 'player'
@@ -407,6 +604,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     if (teamMode === 'player') setPlayerActiveIdx(newIdx);
     else setEnemyActiveIdx(newIdx);
     setDraftName(entry.name);
+    setTestMode(Boolean(entry.testMode));
     setNotice(`Duplicated "${copyName}".`);
   };
 
@@ -442,6 +640,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     setDraftName(loaded.name);
     setLeadHeroId(loaded.leadHeroId);
     setDeckIds(loaded.cardIds);
+    setTestMode(Boolean(loaded.testMode));
     setNotice(`Deleted "${removedName}".`);
   };
 
@@ -451,10 +650,18 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
       setNotice(`Deck is already at full capacity (${MAX_BATTLE_DECK_SIZE} cards).`);
       return;
     }
-    const candidatePool = (filteredCards.length > 0 ? filteredCards : cards).filter(
-      (c) => !isEvolutionLockedTier(c) && c.id !== leadHeroId
+    const basePool = filteredCards.length > 0 ? filteredCards : cards;
+    const candidatePool = basePool.filter(
+      (c) => (testMode || !isEvolutionLockedTier(c)) && c.id !== leadHeroId
     );
-    if (candidatePool.length === 0) return;
+    if (candidatePool.length === 0) {
+      setNotice(
+        testMode
+          ? 'No matching cards found for Auto-Fill.'
+          : 'Enable LVL 1 or turn on ENABLE TEST to Auto-Fill with higher-level cards.'
+      );
+      return;
+    }
 
     const nextIds = [...deckIds];
     const counts = new Map<string, number>();
@@ -475,16 +682,16 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     setDeckIds(nextIds);
     setNotice(
       added > 0
-        ? `Auto-filled +${added} balanced cards (${nextIds.length}/${MAX_BATTLE_DECK_SIZE}).`
+        ? `Auto-filled +${added} cards (${nextIds.length}/${MAX_BATTLE_DECK_SIZE}).`
         : 'All matching cards are already at max copies (4×).'
     );
   };
 
-  const addCopy = (card: CardData) => {
-    if (isEvolutionLockedTier(card)) {
+  const addCopy = (card: CardData, forceAllow = false) => {
+    if (!testMode && !forceAllow && isEvolutionLockedTier(card)) {
       soundEngine.playClick();
       setNotice(
-        `${card.name} is an Evolution Tier (LVL 2–6) and cannot be added standalone — add its LVL 1 card to include the full Evolution Pack!`
+        `${card.name} is an Evolution Tier (LVL 2–6). Add its LVL 1 card, or click ENABLE TEST to test any level directly!`
       );
       return;
     }
@@ -498,13 +705,42 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
       return;
     }
     soundEngine.playClick();
-    const pack = getEvolutionPackCards(card, cards);
-    setNotice(
-      pack.length > 1
-        ? `Added ${card.name} + linked Evolution Pack (LVL 1 → LVL ${pack.length}) to deck.`
-        : null
-    );
+    if (testMode && isEvolutionLockedTier(card)) {
+      setNotice(`Added ${card.name} directly to deck (Test Mode).`);
+    } else {
+      const pack = getEvolutionPackCards(card, cards);
+      setNotice(
+        pack.length > 1
+          ? `Added ${card.name} + linked Evolution Pack (LVL 1 → LVL ${pack.length}) to deck.`
+          : null
+      );
+    }
     setDeckIds((prev) => [...prev, card.id]);
+  };
+
+  const addMaxCopies = (card: CardData) => {
+    if (!testMode && isEvolutionLockedTier(card)) {
+      soundEngine.playClick();
+      setNotice(
+        `${card.name} is LVL 2–6. Click ENABLE TEST to add higher levels directly!`
+      );
+      return;
+    }
+    const current = deckCounts.get(card.id) ?? 0;
+    const roomInCopyLimit = MAX_BATTLE_DECK_COPIES - current;
+    const roomInDeck = MAX_BATTLE_DECK_SIZE - deckIds.length;
+    const toAdd = Math.max(0, Math.min(roomInCopyLimit, roomInDeck));
+    if (toAdd <= 0) {
+      setNotice(
+        roomInCopyLimit <= 0
+          ? `${card.name} is already at max copies (${MAX_BATTLE_DECK_COPIES}×).`
+          : `Deck is full (${MAX_BATTLE_DECK_SIZE} cards max).`
+      );
+      return;
+    }
+    soundEngine.playClick();
+    setDeckIds((prev) => [...prev, ...Array.from({ length: toAdd }, () => card.id)]);
+    setNotice(`Added ${toAdd}× ${card.name} (now ${current + toAdd}× in deck).`);
   };
 
   const removeCopy = (cardId: string) => {
@@ -518,19 +754,48 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     });
   };
 
-  const setLead = (card: CardData) => {
-    if (isEvolutionLockedTier(card)) {
+  const setLead = (card: CardData, forceAllow = false) => {
+    if (!testMode && !forceAllow && isEvolutionLockedTier(card)) {
       soundEngine.playClick();
       setNotice(
-        `${card.name} is an Evolution Tier (LVL 2–6) — choose its LVL 1 card or a base hero as Lead Hero.`
+        `${card.name} is LVL 2–6 — choose its LVL 1 card as Lead Hero, or click ENABLE TEST to test any level as Lead!`
       );
       return;
     }
     soundEngine.playClick();
     setLeadHeroId(card.id);
     setNotice(
-      `${card.name} set as ${teamMode === 'enemy' ? 'Enemy ' : ''}Lead Hero (center Slot 5).`
+      `${card.name} set as ${teamMode === 'enemy' ? 'Enemy ' : ''}Lead Hero (center Slot 5)${testMode && isEvolutionLockedTier(card) ? ' [TEST MODE]' : ''}.`
     );
+  };
+
+  const sortDeckCards = () => {
+    if (deckIds.length <= 1) return;
+    soundEngine.playClick();
+    const byId = new Map(cards.map((c) => [c.id, c]));
+    const sorted = [...deckIds].sort((idA, idB) => {
+      const a = byId.get(idA);
+      const b = byId.get(idB);
+      if (!a || !b) return idA.localeCompare(idB);
+      return (
+        a.power - b.power ||
+        getCardLevelNumber(a) - getCardLevelNumber(b) ||
+        a.name.localeCompare(b.name)
+      );
+    });
+    setDeckIds(sorted);
+    setNotice('Sorted deck cards by Power & Level.');
+  };
+
+  const openLevelPreview = (card: CardData) => {
+    soundEngine.playClick();
+    setInspect(null);
+    const pack = getEvolutionPackCards(card, cards);
+    const list = pack.length > 0 ? pack : [card];
+    setLevelPreview({
+      title: getCardFamilyTitle(list),
+      cards: list,
+    });
   };
 
   // Keep the inspect card fully on screen: prefer the tile's right side,
@@ -627,22 +892,37 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
             : 'BATTLE DECK BUILDER - FORGE YOUR ARMY'}
         </h1>
 
-        <div className="hidden xl:flex items-center gap-2 text-[10px] font-display tracking-wider">
-          <span className="px-2 py-1 rounded bg-[#110e0c] border border-emerald-500/40 text-emerald-200">
-            MAGNETIC SUMMON READY · LVL 1 PACKS LVL 2–6
-          </span>
-          <span className="px-2 py-1 rounded bg-[#110e0c] border border-amber-500/40 text-amber-200">
-            YOURS: {playerDecks[playerEquippedIdx]?.name ?? 'DEFAULT'}
-          </span>
-          <span className="px-2 py-1 rounded bg-[#180d10] border border-rose-500/40 text-rose-200">
-            ENEMY: {enemyDecks[enemyEquippedIdx]?.name ?? 'DEFAULT'}
-          </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            data-testid="deck-enable-test-btn"
+            aria-pressed={testMode}
+            onClick={handleToggleTestMode}
+            title="Unlock LVL 2–6 cards so you can put any evolution level directly into your deck or Lead Hero slot to test in Battle"
+            className={`px-3 py-1.5 rounded-lg font-display text-[11px] font-extrabold tracking-wider flex items-center gap-1.5 border cursor-pointer transition-all whitespace-nowrap shrink-0 ${
+              testMode
+                ? 'bg-gradient-to-r from-cyan-500 to-emerald-500 text-[#041418] border-cyan-200 shadow-[0_0_16px_rgba(34,211,238,0.65)]'
+                : 'bg-[#1a1512] border-cyan-500/45 text-cyan-200 hover:border-cyan-300 hover:bg-cyan-950/40'
+            }`}
+          >
+            <FlaskConical className="w-3.5 h-3.5" />
+            {testMode ? 'TEST MODE ON · ANY LVL' : 'ENABLE TEST'}
+          </button>
+
+          <div className="hidden xl:flex items-center gap-2 text-[10px] font-display tracking-wider">
+            <span className="px-2 py-1 rounded bg-[#110e0c] border border-amber-500/40 text-amber-200">
+              YOURS: {playerDecks[playerEquippedIdx]?.name ?? 'DEFAULT'}
+            </span>
+            <span className="px-2 py-1 rounded bg-[#180d10] border border-rose-500/40 text-rose-200">
+              ENEMY: {enemyDecks[enemyEquippedIdx]?.name ?? 'DEFAULT'}
+            </span>
+          </div>
         </div>
       </header>
 
-      {/* Toolbar: deck identity + saved decks + filters */}
+      {/* Toolbar: deck identity + saved decks + filters + level controls */}
       <section className="border-b border-[#403222] bg-[#141110] px-4 sm:px-6 py-3 space-y-2.5">
-        <div className="max-w-[1420px] mx-auto space-y-2.5">
+        <div className="max-w-[1440px] mx-auto space-y-2.5">
           {/* Row 1: active deck / saved decks / quick actions */}
           <div className="flex flex-col lg:flex-row lg:items-end gap-2.5 lg:justify-between">
             <div className="flex flex-wrap items-end gap-2 min-w-0">
@@ -669,12 +949,23 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
               <button
                 type="button"
                 onClick={autoFillDeck}
-                title="Fill deck using current filters up to 25+ cards"
+                title="Fill deck using current visible filters"
                 className="px-2.5 py-1.5 rounded border border-emerald-500/50 bg-emerald-950/40 hover:bg-emerald-900/50 font-display text-[10px] font-bold tracking-wider text-emerald-200 flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Sparkles className="w-3 h-3" />
                 AUTO-FILL
               </button>
+              {leadCard && (
+                <button
+                  type="button"
+                  onClick={() => openLevelPreview(leadCard)}
+                  title="Preview all evolution levels of your Lead Hero"
+                  className="px-2.5 py-1.5 rounded border border-amber-500/50 bg-amber-950/35 hover:bg-amber-900/45 font-display text-[10px] font-bold tracking-wider text-amber-200 flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Eye className="w-3 h-3" />
+                  PREVIEW LEAD LVLS
+                </button>
+              )}
             </div>
 
             <div className="flex flex-wrap items-end gap-2 lg:justify-end">
@@ -693,6 +984,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                   {decks.map((deck, i) => (
                     <option key={`${deck.name}-${i}`} value={i}>
                       {teamMode === 'enemy' ? 'FOE' : 'DECK'} {i + 1}: {deck.name}
+                      {deck.testMode ? ' [TEST]' : ''}
                       {i === equippedIndex ? '  ✓ EQUIPPED' : ''}
                     </option>
                   ))}
@@ -729,7 +1021,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
 
           {/* Row 2: filters & sorting */}
           <div className="flex flex-wrap items-end gap-x-3.5 gap-y-2.5">
-            <div className="min-w-[200px] flex-1 max-w-[280px]">
+            <div className="min-w-[190px] flex-1 max-w-[260px]">
               <label className={labelClass} htmlFor="battle-deck-search">ADVANCED FILTER &amp; SEARCH:</label>
               <div className="relative">
                 <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#8a7d6a] pointer-events-none" />
@@ -738,7 +1030,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   className={`${inputClass} w-full pl-7`}
-                  placeholder="Search Name, Effect, Stats..."
+                  placeholder="Search Name, Effect, LVL..."
                 />
               </div>
             </div>
@@ -818,6 +1110,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                 className={`${inputClass} w-32 cursor-pointer`}
               >
                 <option value="default">Collection Order</option>
+                <option value="level-asc">Level (1 → 6)</option>
                 <option value="power-asc">Power (Low→High)</option>
                 <option value="attack-desc">Attack (High→Low)</option>
                 <option value="health-desc">Health (High→Low)</option>
@@ -834,80 +1127,243 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                 RESET FILTERS
               </button>
             )}
+          </div>
 
-            <div className="flex items-end gap-2 ml-auto">
-              <span className="text-[8.5px] font-display font-bold tracking-[0.14em] text-[#b8aa93] pb-2 hidden xl:inline">
-                EFFECT TEXT:
+          {/* Row 3: Hide/Enable Levels + Layout Mode + Card Size + Deck Tools */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[#2d2318]">
+            {/* Level Toggles */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[8.5px] font-display font-bold tracking-[0.14em] text-[#b8aa93] mr-1">
+                SHOW / HIDE LEVELS:
               </span>
-              <div className="flex rounded-full overflow-hidden border border-[#5b472f] shrink-0">
+              {ALL_LEVELS.map((lvl) => {
+                const enabled = enabledLevels[lvl] !== false;
+                const total = levelTotals[lvl] ?? 0;
+                return (
+                  <button
+                    key={lvl}
+                    type="button"
+                    data-testid={`deck-level-toggle-${lvl}`}
+                    aria-pressed={enabled}
+                    onClick={() => toggleLevel(lvl)}
+                    title={enabled ? `Hide LVL ${lvl} cards` : `Show LVL ${lvl} cards`}
+                    className={`px-2 py-1 rounded-md border font-display text-[10px] font-extrabold tracking-wider inline-flex items-center gap-1 cursor-pointer transition-all ${
+                      enabled
+                        ? lvl === 1
+                          ? 'bg-amber-400/90 text-[#241a0c] border-amber-200 shadow-sm'
+                          : testMode
+                            ? 'bg-cyan-500/25 text-cyan-100 border-cyan-400/70'
+                            : 'bg-[#2a2117] text-amber-200 border-amber-500/50'
+                        : 'bg-[#110e0c] text-[#6d6253] border-[#382b1d] opacity-65 hover:opacity-100'
+                    }`}
+                  >
+                    <span>LVL {lvl}</span>
+                    <span className="text-[8.5px] opacity-80 tabular-nums">({total})</span>
+                  </button>
+                );
+              })}
+
+              <div className="inline-flex rounded-md overflow-hidden border border-[#4c3b27] ml-1">
                 <button
                   type="button"
-                  onClick={() => setShowEffectText(true)}
-                  aria-pressed={showEffectText}
-                  className={`px-2.5 py-1 text-[10px] font-bold tracking-wider cursor-pointer ${showEffectText ? 'bg-amber-400 text-[#241a0c]' : 'bg-[#1d1813] text-[#8a7d6a]'}`}
+                  onClick={() => applyLevelPreset('all')}
+                  className={`px-2 py-1 text-[9px] font-display font-bold tracking-wider cursor-pointer ${
+                    allLevelsEnabled ? 'bg-amber-500/80 text-[#1b1105]' : 'bg-[#191410] text-[#b8aa93] hover:text-amber-200'
+                  }`}
                 >
-                  ON
+                  ALL LVLS
                 </button>
                 <button
                   type="button"
-                  onClick={() => setShowEffectText(false)}
-                  aria-pressed={!showEffectText}
-                  className={`px-2.5 py-1 text-[10px] font-bold tracking-wider cursor-pointer ${!showEffectText ? 'bg-amber-400 text-[#241a0c]' : 'bg-[#1d1813] text-[#8a7d6a]'}`}
+                  onClick={() => applyLevelPreset('lvl1')}
+                  className={`px-2 py-1 text-[9px] font-display font-bold tracking-wider border-l border-[#4c3b27] cursor-pointer ${
+                    onlyLvl1Enabled ? 'bg-amber-500/80 text-[#1b1105]' : 'bg-[#191410] text-[#b8aa93] hover:text-amber-200'
+                  }`}
                 >
-                  OFF
+                  LVL 1 ONLY
                 </button>
+                <button
+                  type="button"
+                  onClick={() => applyLevelPreset('evo26')}
+                  className={`px-2 py-1 text-[9px] font-display font-bold tracking-wider border-l border-[#4c3b27] cursor-pointer ${
+                    onlyEvo26Enabled ? 'bg-cyan-500/80 text-[#05181d]' : 'bg-[#191410] text-[#b8aa93] hover:text-cyan-200'
+                  }`}
+                >
+                  EVO 2–6
+                </button>
+              </div>
+            </div>
+
+            {/* Layout Mode, Size & Quick Toggles */}
+            <div className="flex flex-wrap items-center gap-2 ml-auto">
+              {/* View Layout Switcher */}
+              <div className="inline-flex rounded-md overflow-hidden border border-[#5b472f] bg-[#0e0b0a]">
+                <button
+                  type="button"
+                  data-testid="deck-layout-grid"
+                  onClick={() => { soundEngine.playClick(); setViewMode('grid'); }}
+                  className={`px-2.5 py-1 text-[9.5px] font-display font-bold tracking-wider inline-flex items-center gap-1 cursor-pointer ${
+                    viewMode === 'grid'
+                      ? 'bg-amber-400 text-[#241a0c]'
+                      : 'text-[#b8aa93] hover:text-amber-200'
+                  }`}
+                >
+                  <LayoutGrid className="w-3 h-3" />
+                  GRID
+                </button>
+                <button
+                  type="button"
+                  data-testid="deck-layout-families"
+                  onClick={() => { soundEngine.playClick(); setViewMode('families'); }}
+                  className={`px-2.5 py-1 text-[9.5px] font-display font-bold tracking-wider inline-flex items-center gap-1 border-l border-[#5b472f] cursor-pointer ${
+                    viewMode === 'families'
+                      ? 'bg-amber-400 text-[#241a0c]'
+                      : 'text-[#b8aa93] hover:text-amber-200'
+                  }`}
+                >
+                  <Layers className="w-3 h-3" />
+                  FAMILIES (1–6)
+                </button>
+              </div>
+
+              {/* Card Size Density */}
+              <div className="inline-flex rounded-md overflow-hidden border border-[#5b472f] bg-[#0e0b0a]" title="Card preview size">
+                {(['S', 'M', 'L'] as const).map((size, idx) => (
+                  <button
+                    key={size}
+                    type="button"
+                    onClick={() => { soundEngine.playClick(); setCardDensity(size); }}
+                    className={`px-2 py-1 text-[9.5px] font-display font-bold tracking-wider cursor-pointer ${
+                      idx > 0 ? 'border-l border-[#5b472f]' : ''
+                    } ${
+                      cardDensity === size
+                        ? 'bg-[#e2b458] text-[#241a0c]'
+                        : 'text-[#b8aa93] hover:text-amber-200'
+                    }`}
+                  >
+                    {size}
+                  </button>
+                ))}
+              </div>
+
+              {/* In Deck Only filter */}
+              <button
+                type="button"
+                aria-pressed={inDeckOnly}
+                onClick={() => { soundEngine.playClick(); setInDeckOnly((v) => !v); }}
+                className={`px-2.5 py-1 rounded-md border text-[9.5px] font-display font-bold tracking-wider inline-flex items-center gap-1 cursor-pointer ${
+                  inDeckOnly
+                    ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
+                    : 'bg-[#1d1813] border-[#5b472f] text-[#b8aa93] hover:border-amber-400/60'
+                }`}
+              >
+                <Filter className="w-3 h-3" />
+                IN DECK ({deckCards.length})
+              </button>
+
+              {/* Effect Text ON/OFF */}
+              <div className="flex items-center gap-1.5">
+                <span className="text-[8.5px] font-display font-bold tracking-[0.14em] text-[#b8aa93] hidden xl:inline">
+                  EFFECTS:
+                </span>
+                <div className="flex rounded-full overflow-hidden border border-[#5b472f] shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowEffectText(true)}
+                    aria-pressed={showEffectText}
+                    className={`px-2 py-1 text-[9.5px] font-bold tracking-wider cursor-pointer ${showEffectText ? 'bg-amber-400 text-[#241a0c]' : 'bg-[#1d1813] text-[#8a7d6a]'}`}
+                  >
+                    ON
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowEffectText(false)}
+                    aria-pressed={!showEffectText}
+                    className={`px-2 py-1 text-[9.5px] font-bold tracking-wider cursor-pointer ${!showEffectText ? 'bg-amber-400 text-[#241a0c]' : 'bg-[#1d1813] text-[#8a7d6a]'}`}
+                  >
+                    OFF
+                  </button>
+                </div>
               </div>
             </div>
           </div>
 
           {notice && (
-            <p className="text-[11px] font-semibold text-emerald-300 max-w-[780px]">{notice}</p>
+            <p className={`text-[11px] font-semibold max-w-[920px] ${testMode ? 'text-cyan-300' : 'text-emerald-300'}`}>
+              {notice}
+            </p>
           )}
         </div>
       </section>
 
-      {/* Card vault grid — the same in-game battle cards */}
-      <main className="flex-1 w-full max-w-[1420px] mx-auto px-4 sm:px-6 py-4 relative isolate z-10">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="font-display text-xs font-bold tracking-[0.16em] text-[#f3cf88]">
-            CARD VAULT ({filteredCards.length} SHOWN)
-          </h2>
+      {/* Card vault grid / evolution families — the same in-game battle cards */}
+      <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-4 relative isolate z-10">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h2 className="font-display text-xs font-bold tracking-[0.16em] text-[#f3cf88]">
+              {viewMode === 'families'
+                ? `EVOLUTION FAMILIES (${groupedFamilies.length} CHARACTERS · ${filteredCards.length} CARDS)`
+                : `CARD VAULT (${filteredCards.length} SHOWN)`}
+            </h2>
+            {testMode ? (
+              <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/70 text-[9px] font-display font-extrabold tracking-wider text-cyan-200 inline-flex items-center gap-1">
+                <FlaskConical className="w-2.5 h-2.5" /> TEST MODE ACTIVE · ALL LEVELS DIRECTLY PLAYABLE
+              </span>
+            ) : (
+              <span className="px-2 py-0.5 rounded-full bg-[#1a1511] border border-[#4a3723] text-[9px] font-display font-bold tracking-wider text-[#b8aa93]">
+                STANDARD PACK RULES · LVL 2–6 LOCKED (USE ENABLE TEST TO OVERRIDE)
+              </span>
+            )}
+          </div>
           <span className="text-[10px] text-[#8a7d6a] hidden sm:inline">
-            Click a card to add a copy · crown sets Lead Hero · right-click removes a copy
+            Click card or + to add · -/right-click removes · LVLS compares LVL 1–6 · Crown sets Lead
           </span>
         </div>
 
-        {filteredCards.length === 0 ? (
-          <div className="fantasy-inset rounded-xl py-14 text-center text-sm text-[#b8aa93]">
-            No cards match those filters. Widen the Power / Attack ranges or clear the search.
-          </div>
-        ) : (
-          <div className="grid grid-cols-4 sm:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-8 justify-items-center items-center gap-x-2 gap-y-4">
-            {filteredCards.map((card) => {
-              const count = deckCounts.get(card.id) ?? 0;
-              const isLead = leadHeroId === card.id;
-              const evoLocked = isEvolutionLockedTier(card);
-              const evoPack = !evoLocked ? getEvolutionPackCards(card, cards) : [];
-              const hasEvoPack = evoPack.length > 1;
-              return (
+        {(() => {
+          const densityTileScale = cardDensity === 'S' ? 0.88 : cardDensity === 'L' ? 1.16 : 1.0;
+          const gridColsClass =
+            cardDensity === 'S'
+              ? 'grid-cols-4 sm:grid-cols-6 lg:grid-cols-7 xl:grid-cols-8 2xl:grid-cols-9'
+              : cardDensity === 'L'
+                ? 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6'
+                : 'grid-cols-3 sm:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-8';
+
+          const renderVaultCard = (card: CardData) => {
+            const count = deckCounts.get(card.id) ?? 0;
+            const isLead = leadHeroId === card.id;
+            const lvl = getCardLevelNumber(card);
+            const rawEvoLocked = isEvolutionLockedTier(card);
+            const evoLocked = rawEvoLocked && !testMode;
+            const evoPack = getEvolutionPackCards(card, cards);
+            const hasEvoPack = evoPack.length > 1;
+            const canAdd = !evoLocked && count < MAX_BATTLE_DECK_COPIES && deckIds.length < MAX_BATTLE_DECK_SIZE;
+
+            return (
+              <div
+                key={card.id}
+                className="flex flex-col items-center gap-1.5"
+              >
                 <div
-                  key={card.id}
                   className={`relative flex justify-center rounded-[11px] transition-all ${
                     isLead
                       ? 'ring-2 ring-amber-400 shadow-[0_0_16px_rgba(251,191,36,0.55)]'
                       : evoLocked
-                      ? 'opacity-65 saturate-[0.7]'
-                      : ''
+                        ? 'opacity-65 saturate-[0.75]'
+                        : testMode && rawEvoLocked
+                          ? 'ring-1 ring-cyan-400/70 shadow-[0_0_12px_rgba(34,211,238,0.28)]'
+                          : ''
                   }`}
                 >
                   <BattleCardTile
                     card={card}
                     cachedArtMap={cachedArtMap}
                     variant="hand"
+                    cardScale={densityTileScale}
                     isSelected={false}
                     ariaLabel={
                       evoLocked
-                        ? `${card.name} — Evolution Tier locked (add LVL 1 to unlock pack)`
+                        ? `${card.name} — Evolution Tier locked (enable Test Mode or add LVL 1)`
                         : `Add ${card.name} to battle deck (${card.power} power, ${card.attack} attack, ${card.health} health)`
                     }
                     onClick={() => addCopy(card)}
@@ -918,28 +1374,32 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                     onHoverStart={(el) => setInspect({ card, rect: el.getBoundingClientRect() })}
                     onHoverEnd={() => setInspect(null)}
                   />
-                  {/* Lead Hero indicator badge */}
-                  {isLead && (
-                    <span className="pointer-events-none absolute -top-1.5 -left-1.5 z-10 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-500 to-amber-300 text-[#241a0c] font-display text-[8.5px] font-black flex items-center gap-0.5 border border-amber-100 shadow-[0_2px_8px_rgba(0,0,0,0.8)] tracking-wider">
-                      <Crown className="w-2.5 h-2.5 fill-current" /> LEAD
+                  {/* Level or Lead indicator */}
+                  {isLead ? (
+                    <span className="pointer-events-none absolute -top-1.5 -left-1.5 z-10 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-500 to-amber-300 text-[#241a0c] font-display text-[8px] font-black flex items-center gap-0.5 border border-amber-100 shadow-[0_2px_8px_rgba(0,0,0,0.8)] tracking-wider">
+                      <Crown className="w-2.5 h-2.5 fill-current" /> LEAD {lvl > 1 ? `L${lvl}` : ''}
                     </span>
-                  )}
-                  {/* Evolution Pack / Evolution Lock badge */}
-                  {evoLocked ? (
+                  ) : evoLocked ? (
                     <span className="pointer-events-none absolute -top-1.5 -left-1.5 z-10 px-1.5 py-0.5 rounded-full bg-[#17131a]/95 border border-slate-400/70 text-slate-200 font-display text-[7.5px] font-extrabold flex items-center gap-0.5 shadow-md tracking-wider">
-                      <Lock className="w-2.5 h-2.5 text-amber-300" /> EVO TIER
+                      <Lock className="w-2.5 h-2.5 text-amber-300" /> LVL {lvl}
+                    </span>
+                  ) : rawEvoLocked && testMode ? (
+                    <span className="pointer-events-none absolute -top-1.5 -left-1.5 z-10 px-1.5 py-0.5 rounded-full bg-cyan-950/95 border border-cyan-400/80 text-cyan-200 font-display text-[7.5px] font-extrabold flex items-center gap-0.5 shadow-md tracking-wider">
+                      <FlaskConical className="w-2.5 h-2.5 text-cyan-300" /> LVL {lvl}
                     </span>
                   ) : hasEvoPack ? (
-                    <span className="pointer-events-none absolute -bottom-1.5 -left-1.5 z-10 px-1.5 py-0.5 rounded-full bg-[#102133]/95 border border-sky-400/80 text-sky-200 font-display text-[7.5px] font-extrabold flex items-center gap-0.5 shadow-md tracking-wider">
-                      <Layers className="w-2.5 h-2.5 text-sky-300" /> PACK 1→{evoPack.length}
+                    <span className="pointer-events-none absolute -top-1.5 -left-1.5 z-10 px-1.5 py-0.5 rounded-full bg-[#102133]/95 border border-sky-400/80 text-sky-200 font-display text-[7.5px] font-extrabold flex items-center gap-0.5 shadow-md tracking-wider">
+                      <Layers className="w-2.5 h-2.5 text-sky-300" /> L1→{evoPack.length}
                     </span>
                   ) : null}
+
                   {/* In-deck count badge */}
                   {count > 0 && (
                     <span className="pointer-events-none absolute -top-1.5 -right-1.5 z-10 min-w-5 h-5 px-1 rounded-full bg-amber-400 text-[#241a0c] font-display text-[10px] font-extrabold flex items-center justify-center border border-amber-200 shadow tabular-nums">
                       ×{count}
                     </span>
                   )}
+
                   {/* Set Lead Hero */}
                   <button
                     type="button"
@@ -948,27 +1408,368 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                     aria-label={`Set ${card.name} as Lead Hero`}
                     title={
                       evoLocked
-                        ? 'Evolution tiers (LVL 2–6) unlock via LVL 1 Transform'
+                        ? 'Evolution tiers (LVL 2–6) locked — click ENABLE TEST to test directly'
                         : isLead
-                        ? 'Current Lead Hero'
-                        : 'Set as Lead Hero'
+                          ? 'Current Lead Hero'
+                          : 'Set as Lead Hero'
                     }
                     className={`absolute -bottom-1.5 -right-1.5 z-10 w-6 h-6 rounded-full flex items-center justify-center border shadow transition-colors ${
                       evoLocked
                         ? 'bg-black/65 border-slate-600/60 text-slate-500 cursor-not-allowed'
                         : isLead
-                        ? 'bg-amber-400 border-amber-200 text-[#241a0c] ring-2 ring-amber-300/80 shadow-[0_0_12px_rgba(251,191,36,0.8)] cursor-pointer'
-                        : 'bg-black/75 border-amber-400/60 text-amber-300 hover:bg-amber-400 hover:text-[#241a0c] cursor-pointer'
+                          ? 'bg-amber-400 border-amber-200 text-[#241a0c] ring-2 ring-amber-300/80 shadow-[0_0_12px_rgba(251,191,36,0.8)] cursor-pointer'
+                          : 'bg-black/75 border-amber-400/60 text-amber-300 hover:bg-amber-400 hover:text-[#241a0c] cursor-pointer'
                     }`}
                   >
                     <Crown className="w-3.5 h-3.5" />
                   </button>
                 </div>
-              );
-            })}
-          </div>
-        )}
+
+                {/* Inline card quick tools */}
+                <div className="flex items-center gap-1 rounded-md border border-[#3a2d1f] bg-[#13100e]/95 px-1 py-0.5 shadow-sm">
+                  <button
+                    type="button"
+                    disabled={count === 0}
+                    onClick={() => removeCopy(card.id)}
+                    title="Remove 1 copy"
+                    aria-label={`Remove 1 copy of ${card.name}`}
+                    className="w-5 h-5 rounded flex items-center justify-center text-[#d2c4ab] hover:bg-rose-900/50 hover:text-rose-200 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <Minus className="w-2.5 h-2.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canAdd && evoLocked}
+                    onClick={() => addCopy(card)}
+                    title={evoLocked ? 'Enable Test Mode to add LVL 2–6' : 'Add 1 copy'}
+                    aria-label={`Add 1 copy of ${card.name}`}
+                    className={`px-1.5 h-5 rounded flex items-center justify-center font-display text-[9px] font-extrabold tabular-nums cursor-pointer ${
+                      evoLocked
+                        ? 'text-slate-500 hover:text-amber-200'
+                        : 'text-amber-200 hover:bg-amber-500/25'
+                    }`}
+                  >
+                    {count > 0 ? `×${count}` : <Plus className="w-2.5 h-2.5" />}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={evoLocked || count >= MAX_BATTLE_DECK_COPIES || deckIds.length >= MAX_BATTLE_DECK_SIZE}
+                    onClick={() => addMaxCopies(card)}
+                    title="Add max copies (up to 4×)"
+                    className="px-1 h-5 rounded text-[8px] font-display font-bold tracking-wider text-emerald-300 hover:bg-emerald-900/40 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    MAX
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openLevelPreview(card)}
+                    title="Preview all evolution levels (LVL 1–6)"
+                    aria-label={`Preview levels for ${card.name}`}
+                    className="px-1.5 h-5 rounded border border-sky-500/40 bg-sky-950/40 hover:bg-sky-800/50 text-[8px] font-display font-bold tracking-wider text-sky-200 inline-flex items-center gap-0.5 cursor-pointer"
+                  >
+                    <Eye className="w-2.5 h-2.5" />
+                    LVLS
+                  </button>
+                </div>
+              </div>
+            );
+          };
+
+          if (filteredCards.length === 0) {
+            return (
+              <div className="fantasy-inset rounded-xl py-14 text-center text-sm text-[#b8aa93]">
+                No cards match those filters. Try enabling more levels or resetting filters.
+              </div>
+            );
+          }
+
+          if (viewMode === 'families') {
+            return (
+              <div className="space-y-4">
+                {groupedFamilies.map((family) => {
+                  const familyCopies = family.fullPack.reduce(
+                    (sum, c) => sum + (deckCounts.get(c.id) ?? 0),
+                    0
+                  );
+                  const hasLeadInFamily = family.fullPack.some((c) => c.id === leadHeroId);
+                  return (
+                    <section
+                      key={family.familyId}
+                      className="rounded-xl border border-[#4a3925] bg-[#13100e]/90 p-3.5 shadow-lg"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-3 border-b border-[#2e2419]">
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                          <ElementEmblem element={family.cards[0].element} className="w-4 h-4" />
+                          <h3 className="font-display text-xs sm:text-sm font-extrabold tracking-[0.14em] text-[#f3cf88]">
+                            {family.title}
+                          </h3>
+                          <span className="text-[9.5px] font-display tracking-wider px-2 py-0.5 rounded-full bg-[#1d1712] border border-[#4c3b27] text-[#cfc1a8]">
+                            {family.fullPack.length} TIER{family.fullPack.length === 1 ? '' : 'S'}
+                          </span>
+                          {familyCopies > 0 && (
+                            <span className="text-[9.5px] font-display font-bold tracking-wider px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/60 text-amber-200">
+                              IN DECK: ×{familyCopies}
+                            </span>
+                          )}
+                          {hasLeadInFamily && (
+                            <span className="text-[9.5px] font-display font-bold tracking-wider px-2 py-0.5 rounded-full bg-amber-400 text-[#241a0c] inline-flex items-center gap-1">
+                              <Crown className="w-2.5 h-2.5 fill-current" /> LEAD FAMILY
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openLevelPreview(family.fullPack[0])}
+                          className="px-2.5 py-1 rounded-md border border-sky-400/60 bg-sky-950/45 hover:bg-sky-900/60 font-display text-[9.5px] font-bold tracking-wider text-sky-200 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Grid2x2 className="w-3 h-3" />
+                          PREVIEW ALL LVLS ({family.fullPack.length})
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 justify-items-center items-start gap-x-2.5 gap-y-4">
+                        {family.cards.map((card) => renderVaultCard(card))}
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
+            );
+          }
+
+          return (
+            <div className={`grid ${gridColsClass} justify-items-center items-start gap-x-2 gap-y-4`}>
+              {filteredCards.map((card) => renderVaultCard(card))}
+            </div>
+          );
+        })()}
       </main>
+
+      {/* Multi-Level Evolution Preview Comparison Modal */}
+      {levelPreview && (
+        <div
+          data-testid="deck-level-preview-modal"
+          onClick={() => setLevelPreview(null)}
+          className="fixed inset-0 z-[80] bg-black/82 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[1380px] max-h-[92dvh] rounded-2xl border border-[#72593a] bg-[#120f0d] shadow-[0_24px_80px_rgba(0,0,0,0.95)] flex flex-col overflow-hidden"
+          >
+            <header className="px-4 sm:px-6 py-3 border-b border-[#3f3122] bg-[#191411] flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <ElementEmblem element={levelPreview.cards[0].element} className="w-5 h-5" />
+                <div>
+                  <h2 className="font-display text-sm sm:text-base font-extrabold tracking-[0.14em] text-[#f3cf88]">
+                    {levelPreview.title} — EVOLUTION LEVEL PREVIEWS
+                  </h2>
+                  <p className="text-[10.5px] text-[#b8aa93]">
+                    Compare all {levelPreview.cards.length} level tier{levelPreview.cards.length === 1 ? '' : 's'}, stats &amp; wheel abilities side-by-side
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={handleToggleTestMode}
+                  className={`px-3 py-1.5 rounded-lg font-display text-[10px] font-extrabold tracking-wider flex items-center gap-1.5 border cursor-pointer ${
+                    testMode
+                      ? 'bg-gradient-to-r from-cyan-500 to-emerald-500 text-[#041418] border-cyan-200'
+                      : 'bg-[#1b1612] border-cyan-500/50 text-cyan-200 hover:border-cyan-300'
+                  }`}
+                >
+                  <FlaskConical className="w-3.5 h-3.5" />
+                  {testMode ? 'TEST MODE ON' : 'ENABLE TEST TO ADD ANY LVL'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowEffectText((v) => !v)}
+                  className="px-2.5 py-1.5 rounded-lg border border-[#5b472f] bg-[#1b1612] text-[10px] font-display font-bold tracking-wider text-[#e5d6bd] cursor-pointer"
+                >
+                  EFFECTS: {showEffectText ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLevelPreview(null)}
+                  aria-label="Close level preview"
+                  className="w-8 h-8 rounded-lg border border-[#5b472f] bg-[#1e1814] hover:border-amber-300 text-[#e5d6bd] flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </header>
+
+            <div className="flex-1 overflow-auto p-4 sm:p-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+                {levelPreview.cards.map((tierCard, idx) => {
+                  const lvl = getCardLevelNumber(tierCard);
+                  const prevCard = idx > 0 ? levelPreview.cards[idx - 1] : null;
+                  const atkDelta = prevCard ? tierCard.attack - prevCard.attack : 0;
+                  const hpDelta = prevCard ? tierCard.health - prevCard.health : 0;
+                  const pwrDelta = prevCard ? tierCard.power - prevCard.power : 0;
+                  const count = deckCounts.get(tierCard.id) ?? 0;
+                  const isLead = leadHeroId === tierCard.id;
+                  const locked = isEvolutionLockedTier(tierCard) && !testMode;
+                  const slots = getCardWheelSlots(tierCard).filter((s) => s.enabled && s.effectId);
+
+                  return (
+                    <div
+                      key={tierCard.id}
+                      className={`rounded-xl border p-3 flex flex-col items-center gap-2.5 ${
+                        isLead
+                          ? 'border-amber-400 bg-[#1e1710] shadow-[0_0_20px_rgba(251,191,36,0.22)]'
+                          : testMode && isEvolutionLockedTier(tierCard)
+                            ? 'border-cyan-500/45 bg-[#11191d]'
+                            : 'border-[#3f3122] bg-[#171310]'
+                      }`}
+                    >
+                      {/* Top badge row */}
+                      <div className="w-full flex items-center justify-between gap-1">
+                        <span
+                          className={`px-2 py-0.5 rounded-full font-display text-[10px] font-black tracking-wider ${
+                            lvl === 1
+                              ? 'bg-amber-400 text-[#241a0c]'
+                              : testMode
+                                ? 'bg-cyan-500/30 border border-cyan-400/70 text-cyan-100'
+                                : 'bg-[#2a2117] border border-amber-500/40 text-amber-200'
+                          }`}
+                        >
+                          LVL {lvl}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          {count > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-[#241a0c] font-display text-[9px] font-black">
+                              ×{count}
+                            </span>
+                          )}
+                          {isLead && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-amber-300 text-[#241a0c] font-display text-[8.5px] font-black inline-flex items-center gap-0.5">
+                              <Crown className="w-2.5 h-2.5 fill-current" /> LEAD
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Stat comparison strip */}
+                      <div className="w-full grid grid-cols-3 gap-1 text-center rounded-lg bg-[#0e0c0a] border border-[#2f251b] p-1.5">
+                        <div>
+                          <div className="text-[8px] font-display text-[#8a7d6a]">PWR</div>
+                          <div className="text-[11px] font-mono-nums font-bold text-sky-300">{tierCard.power}</div>
+                          {pwrDelta > 0 && <div className="text-[8px] text-emerald-400">+{pwrDelta}</div>}
+                        </div>
+                        <div>
+                          <div className="text-[8px] font-display text-[#8a7d6a]">ATK</div>
+                          <div className="text-[11px] font-mono-nums font-bold text-amber-300">{tierCard.attack}</div>
+                          {atkDelta > 0 && <div className="text-[8px] text-emerald-400">+{atkDelta}</div>}
+                        </div>
+                        <div>
+                          <div className="text-[8px] font-display text-[#8a7d6a]">HP</div>
+                          <div className="text-[11px] font-mono-nums font-bold text-emerald-300">{tierCard.health}</div>
+                          {hpDelta > 0 && <div className="text-[8px] text-emerald-400">+{hpDelta}</div>}
+                        </div>
+                      </div>
+
+                      {/* Full card preview */}
+                      <div className="flex justify-center">
+                        <GameCard
+                          card={tierCard}
+                          cachedArtMap={cachedArtMap}
+                          socketLayout="none"
+                          enableTilt={false}
+                          compact
+                          showPowerLabel={getCardStyleSpec(tierCard.cardStyle).layout === 'crest-bar'}
+                          effectOpen={showEffectText}
+                        />
+                      </div>
+
+                      {/* Wheel Abilities summary */}
+                      <div className="w-full flex flex-wrap gap-1 justify-center min-h-[24px]">
+                        {slots.map((slot) => {
+                          const eff = slot.effectId!;
+                          const meta = WHEEL_EFFECT_META[eff];
+                          const val = resolveSlotValue(slot, eff);
+                          const detail =
+                            eff === 'transform'
+                              ? `→ LVL ${slot.value ?? lvl + 1}`
+                              : meta?.formatShortDetail(val) ?? eff.toUpperCase();
+                          return (
+                            <span
+                              key={slot.slotNumber}
+                              className="px-1.5 py-0.5 rounded bg-[#0f0d0b] border border-[#3c2f20] text-[8.5px] font-display text-[#dfd2bc]"
+                              title={`Wheel Slot ${slot.slotNumber}: ${meta?.label ?? eff}`}
+                            >
+                              S{slot.slotNumber}: {detail}
+                            </span>
+                          );
+                        })}
+                      </div>
+
+                      {/* Direct Deck Actions */}
+                      <div className="w-full mt-auto pt-2 border-t border-[#2d2318] flex flex-col gap-1.5">
+                        {locked ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTestMode(true);
+                              addCopy(tierCard, true);
+                            }}
+                            className="w-full py-1.5 rounded-md border border-cyan-400/60 bg-cyan-950/45 hover:bg-cyan-900/60 font-display text-[9.5px] font-bold tracking-wider text-cyan-200 inline-flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            <FlaskConical className="w-3 h-3" />
+                            ENABLE TEST &amp; ADD LVL {lvl}
+                          </button>
+                        ) : (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={count === 0}
+                              onClick={() => removeCopy(tierCard.id)}
+                              className="px-2 py-1.5 rounded border border-[#4a3926] bg-[#1e1813] text-[10px] font-bold text-[#d5c7af] hover:border-rose-400/70 disabled:opacity-35 cursor-pointer"
+                            >
+                              -1
+                            </button>
+                            <button
+                              type="button"
+                              disabled={count >= MAX_BATTLE_DECK_COPIES || deckIds.length >= MAX_BATTLE_DECK_SIZE}
+                              onClick={() => addCopy(tierCard)}
+                              className="flex-1 py-1.5 rounded border border-emerald-500/60 bg-emerald-950/50 hover:bg-emerald-900/60 font-display text-[9.5px] font-bold tracking-wider text-emerald-200 disabled:opacity-40 cursor-pointer"
+                            >
+                              + ADD ({count}/4)
+                            </button>
+                            <button
+                              type="button"
+                              disabled={count >= MAX_BATTLE_DECK_COPIES || deckIds.length >= MAX_BATTLE_DECK_SIZE}
+                              onClick={() => addMaxCopies(tierCard)}
+                              className="px-2 py-1.5 rounded border border-amber-500/50 bg-amber-950/40 hover:bg-amber-900/50 font-display text-[9px] font-bold text-amber-200 disabled:opacity-40 cursor-pointer"
+                            >
+                              MAX
+                            </button>
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          disabled={locked}
+                          onClick={() => setLead(tierCard)}
+                          className={`w-full py-1 rounded font-display text-[9.5px] font-bold tracking-wider inline-flex items-center justify-center gap-1 border cursor-pointer ${
+                            locked
+                              ? 'border-[#33281d] bg-[#13100d] text-[#6d6253] cursor-not-allowed'
+                              : isLead
+                                ? 'bg-amber-400 border-amber-200 text-[#241a0c]'
+                                : 'border-amber-500/50 bg-[#1f1811] text-amber-200 hover:bg-amber-500/20'
+                          }`}
+                        >
+                          <Crown className="w-3 h-3" />
+                          {isLead ? 'CURRENT LEAD HERO' : `SET LVL ${lvl} AS LEAD`}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Hover inspect — the game's big card with effect text + Evolution Pack strip */}
       {inspect && (
@@ -994,7 +1795,9 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                 <div className="font-display text-[8px] font-bold tracking-widest text-sky-300 mb-1 flex items-center justify-between">
                   <span>EVOLUTION PACK (LVL 1→{pack.length})</span>
                   {isEvolutionLockedTier(inspect.card) && (
-                    <span className="text-amber-300">ADD LVL 1 TO UNLOCK</span>
+                    <span className={testMode ? 'text-cyan-300' : 'text-amber-300'}>
+                      {testMode ? 'TEST UNLOCKED' : 'ENABLE TEST OR ADD LVL 1'}
+                    </span>
                   )}
                 </div>
                 <div className="grid grid-cols-6 gap-1">
@@ -1064,19 +1867,31 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                     ATK {leadCard.attack} · HP {leadCard.health}
                   </div>
                   <div className="text-[8px] text-[#8a7d6a] truncate">{leadCard.element}</div>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setInspect(null);
-                      soundEngine.playClick();
-                      setLeadHeroId('');
-                      setNotice('Lead Hero cleared — click a crown on any card to set one.');
-                    }}
-                    className="text-[8.5px] font-bold tracking-wider text-[#8a7d6a] hover:text-rose-300 cursor-pointer"
-                  >
-                    REMOVE LEAD
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setInspect(null);
+                        soundEngine.playClick();
+                        setLeadHeroId('');
+                        setNotice('Lead Hero cleared — click a crown on any card to set one.');
+                      }}
+                      className="text-[8.5px] font-bold tracking-wider text-[#8a7d6a] hover:text-rose-300 cursor-pointer"
+                    >
+                      REMOVE LEAD
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openLevelPreview(leadCard);
+                      }}
+                      className="text-[8.5px] font-bold tracking-wider text-sky-300 hover:text-sky-200 cursor-pointer"
+                    >
+                      LVLS
+                    </button>
+                  </div>
                 </div>
               </div>
             ) : (
@@ -1090,7 +1905,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
           {/* Deck contents strip — card pictures at the bottom */}
           <section className="fantasy-panel rounded-lg px-3 py-2 flex-1 min-w-0">
             <div className="flex items-center justify-between gap-3 flex-wrap">
-              <div className="flex items-center gap-2.5 flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h3
                   className={`font-display text-[11px] font-extrabold tracking-[0.16em] tabular-nums ${
                     teamMode === 'enemy' ? 'text-rose-300' : 'text-[#f3cf88]'
@@ -1098,6 +1913,28 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                 >
                   {teamMode === 'enemy' ? 'ENEMY CARDS' : 'DECK CARDS'} ({deckIds.length} / {MAX_BATTLE_DECK_SIZE})
                 </h3>
+                {testMode && (
+                  <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/60 text-[8.5px] font-display font-extrabold tracking-wider text-cyan-200">
+                    TEST
+                  </span>
+                )}
+                {/* Level tier distribution */}
+                {deckIds.length > 0 && (
+                  <div className="hidden lg:flex items-center gap-1">
+                    {ALL_LEVELS.filter((lvl) => (deckLevelCounts[lvl] ?? 0) > 0).map((lvl) => (
+                      <span
+                        key={lvl}
+                        className={`px-1.5 py-0.5 rounded text-[8.5px] font-display font-bold border ${
+                          lvl > 1
+                            ? 'bg-cyan-950/60 border-cyan-500/50 text-cyan-200'
+                            : 'bg-[#181310] border-[#4a3723] text-[#d6c9b2]'
+                        }`}
+                      >
+                        L{lvl}:{deckLevelCounts[lvl]}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 {topElements.length > 0 && (
                   <div className="hidden md:flex items-center gap-1">
                     {topElements.map(([el, count]) => (
@@ -1123,6 +1960,16 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                   ))}
                 </div>
                 <span className="text-[9px] font-mono-nums text-[#b8aa93] whitespace-nowrap">AVG PWR {avgPower}</span>
+                {deckIds.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={sortDeckCards}
+                    title="Sort deck cards by Power and Level"
+                    className="inline-flex items-center gap-1 text-[9px] font-bold tracking-wider text-amber-300 hover:text-amber-200 cursor-pointer"
+                  >
+                    <ArrowUpDown className="w-3 h-3" /> SORT
+                  </button>
+                )}
                 {deckIds.length > 0 && (
                   <button
                     type="button"
@@ -1140,33 +1987,43 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                   No cards yet — click cards in the vault above to add copies.
                 </p>
               ) : (
-                deckCards.map(({ card, count }) => (
-                  <button
-                    key={card.id}
-                    type="button"
-                    onClick={() => {
-                      removeCopy(card.id);
-                      if (count <= 1) {
-                        setInspect(null);
-                      }
-                    }}
-                    onMouseEnter={(e) => setInspect({ card, rect: e.currentTarget.getBoundingClientRect() })}
-                    onMouseLeave={() => setInspect(null)}
-                    title={`${card.name} — click to remove one copy`}
-                    aria-label={`Remove one copy of ${card.name}`}
-                    className="relative shrink-0 w-[46px] h-[62px] rounded-[5px] overflow-hidden border border-[#8b8f96] hover:border-amber-300 hover:scale-105 bg-[#0b0d12] cursor-pointer transition-all shadow-[0_2px_8px_rgba(0,0,0,0.7)] group"
-                  >
-                    <FantasyArt artKey={card.artKey} customArtUrl={card.customArtUrl} cachedArtMap={cachedArtMap} alt={card.name} />
-                    <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/80 text-[7.5px] font-bold text-amber-200 text-center truncate px-0.5 py-px tabular-nums">
-                      {card.power}
-                    </span>
-                    {count > 1 && (
-                      <span className="pointer-events-none absolute top-0 right-0 px-1 rounded-bl bg-amber-400 text-[#241a0c] text-[8px] font-extrabold leading-3.5">
-                        ×{count}
+                deckCards.map(({ card, count }) => {
+                  const lvl = getCardLevelNumber(card);
+                  return (
+                    <button
+                      key={card.id}
+                      type="button"
+                      onClick={() => {
+                        removeCopy(card.id);
+                        if (count <= 1) {
+                          setInspect(null);
+                        }
+                      }}
+                      onMouseEnter={(e) => setInspect({ card, rect: e.currentTarget.getBoundingClientRect() })}
+                      onMouseLeave={() => setInspect(null)}
+                      title={`${card.name} — click to remove one copy`}
+                      aria-label={`Remove one copy of ${card.name}`}
+                      className={`relative shrink-0 w-[46px] h-[62px] rounded-[5px] overflow-hidden border bg-[#0b0d12] hover:scale-105 cursor-pointer transition-all shadow-[0_2px_8px_rgba(0,0,0,0.7)] group ${
+                        lvl > 1 ? 'border-cyan-400/80 hover:border-cyan-200' : 'border-[#8b8f96] hover:border-amber-300'
+                      }`}
+                    >
+                      <FantasyArt artKey={card.artKey} customArtUrl={card.customArtUrl} cachedArtMap={cachedArtMap} alt={card.name} />
+                      {lvl > 1 && (
+                        <span className="pointer-events-none absolute top-0 left-0 px-1 rounded-br bg-cyan-500 text-[#041418] text-[7.5px] font-extrabold leading-3.5">
+                          L{lvl}
+                        </span>
+                      )}
+                      <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/80 text-[7.5px] font-bold text-amber-200 text-center truncate px-0.5 py-px tabular-nums">
+                        {card.power}
                       </span>
-                    )}
-                  </button>
-                ))
+                      {count > 1 && (
+                        <span className="pointer-events-none absolute top-0 right-0 px-1 rounded-bl bg-amber-400 text-[#241a0c] text-[8px] font-extrabold leading-3.5">
+                          ×{count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })
               )}
             </div>
           </section>

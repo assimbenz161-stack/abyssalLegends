@@ -89,9 +89,11 @@ interface TacticalBattleViewProps {
   /** Equipped Battle Deck Builder deck (overrides the default reserve pool when present). */
   battleDeckCardIds?: string[];
   battleLeadHeroId?: string | null;
+  battleDeckTestMode?: boolean;
   /** Equipped Enemy Battle Deck (customizes opponent commander & draw deck). */
   enemyBattleDeckCardIds?: string[];
   enemyBattleLeadHeroId?: string | null;
+  enemyBattleDeckTestMode?: boolean;
   cachedArtMap: Record<string, string>;
   settings: GameSettings;
   targetImpacts?: TargetImpactsMap;
@@ -190,8 +192,10 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   chosenHeroIds,
   battleDeckCardIds,
   battleLeadHeroId,
+  battleDeckTestMode,
   enemyBattleDeckCardIds,
   enemyBattleLeadHeroId,
+  enemyBattleDeckTestMode,
   cachedArtMap,
   settings,
   targetImpacts: targetImpactsProp,
@@ -207,10 +211,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       {
         leadHeroId: battleLeadHeroId,
         cardIds: battleDeckCardIds,
+        testMode: battleDeckTestMode,
       },
       {
         leadHeroId: enemyBattleLeadHeroId,
         cardIds: enemyBattleDeckCardIds,
+        testMode: enemyBattleDeckTestMode,
       }
     )
   );
@@ -1874,10 +1880,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       {
         leadHeroId: battleLeadHeroId,
         cardIds: battleDeckCardIds,
+        testMode: battleDeckTestMode,
       },
       {
         leadHeroId: enemyBattleLeadHeroId,
         cardIds: enemyBattleDeckCardIds,
+        testMode: enemyBattleDeckTestMode,
       }
     );
     setGrid(nextGrid);

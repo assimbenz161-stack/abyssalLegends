@@ -136,3 +136,70 @@ export function savePersistedDeckBuilderTab(tab: 'player' | 'enemy'): void {
     localStorage.setItem(DECK_BUILDER_TAB_STORAGE_KEY, tab);
   } catch {}
 }
+
+export const TUTORIAL_SHOWCASE_STORAGE_KEY = 'abyssal_tutorial_showcase_v1';
+
+const TUTORIAL_SECTIONS = [
+  'extract-z-showcase',
+  'battlefield-vfx',
+  'attack-sequences',
+  'movie-studio',
+  'next-gen-upgrades',
+] as const;
+
+const TUTORIAL_DEMO_ACTIONS = [
+  'terrabane-attack',
+  'terrabane-z1',
+  'terrabane-z2',
+  'terrabane-summon',
+  'malakor-attack',
+  'malakor-summon',
+] as const;
+
+export interface PersistedTutorialShowcaseState {
+  activeSection: (typeof TUTORIAL_SECTIONS)[number];
+  demoAction: (typeof TUTORIAL_DEMO_ACTIONS)[number];
+  showLocation: boolean;
+}
+
+const TUTORIAL_SHOWCASE_DEFAULT: PersistedTutorialShowcaseState = {
+  activeSection: 'extract-z-showcase',
+  demoAction: 'terrabane-z2',
+  showLocation: true,
+};
+
+export function loadPersistedTutorialShowcaseState(): PersistedTutorialShowcaseState {
+  try {
+    if (typeof localStorage === 'undefined') return { ...TUTORIAL_SHOWCASE_DEFAULT };
+    const raw = localStorage.getItem(TUTORIAL_SHOWCASE_STORAGE_KEY);
+    if (!raw) return { ...TUTORIAL_SHOWCASE_DEFAULT };
+    const parsed = JSON.parse(raw) as Partial<PersistedTutorialShowcaseState>;
+    const activeSection = (TUTORIAL_SECTIONS as readonly string[]).includes(
+      String(parsed.activeSection)
+    )
+      ? (parsed.activeSection as PersistedTutorialShowcaseState['activeSection'])
+      : TUTORIAL_SHOWCASE_DEFAULT.activeSection;
+    const demoAction = (TUTORIAL_DEMO_ACTIONS as readonly string[]).includes(
+      String(parsed.demoAction)
+    )
+      ? (parsed.demoAction as PersistedTutorialShowcaseState['demoAction'])
+      : TUTORIAL_SHOWCASE_DEFAULT.demoAction;
+    const showLocation =
+      typeof parsed.showLocation === 'boolean'
+        ? parsed.showLocation
+        : TUTORIAL_SHOWCASE_DEFAULT.showLocation;
+    return { activeSection, demoAction, showLocation };
+  } catch {
+    return { ...TUTORIAL_SHOWCASE_DEFAULT };
+  }
+}
+
+export function savePersistedTutorialShowcaseState(
+  state: PersistedTutorialShowcaseState
+): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(TUTORIAL_SHOWCASE_STORAGE_KEY, JSON.stringify(state));
+  } catch {}
+}
+

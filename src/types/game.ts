@@ -2404,6 +2404,8 @@ export interface CardData {
   attackSpeed?: number;
   /** Per-card attack animation smoothness (0 to 100, default 70). */
   attackSmoothness?: number;
+  /** When true on Extract Z1/Z2, keeps the empty scene location backdrop visible inside the static card frame. */
+  attackBreakoutShowLocation?: boolean;
   /** Custom transparent animated GIF exported from Movie Studio for this card. */
   customAttackGifUrl?: string;
   /** Custom horizontal transparent RGBA sprite strip for smooth variable-speed playback. */
@@ -2469,6 +2471,8 @@ export interface CardData {
 export type CardAttackSequenceId =
   | 'none'
   | 'terrabane-hammer-strike'
+  | 'terrabane-extract-z1-strike'
+  | 'terrabane-extract-z2-strike'
   | 'terrabane-lvl1-xxv-breakout-strike'
   | 'terrabane-lvl2-monolith-quake'
   | 'terrabane-lvl2-basalt-cleave'
@@ -2527,6 +2531,7 @@ export interface CharacterAbilityPreset {
   attackSequence?: CardAttackSequenceId;
   attackSpeed?: number;
   attackSmoothness?: number;
+  attackBreakoutShowLocation?: boolean;
   updatedAt: number;
   isAutoSaved?: boolean;
   isBuiltIn?: boolean;
@@ -2985,6 +2990,8 @@ export interface BattleDeckEntry {
   leadHeroId: string;
   /** Expanded decklist — one entry per copy (duplicates allowed), Lead Hero excluded at battle start. */
   cardIds: string[];
+  /** When true (Test Mode), allows placing evolved LVL 2–6 cards directly in the deck & Lead Hero slot. */
+  testMode?: boolean;
 }
 
 export interface BattleDecksState {

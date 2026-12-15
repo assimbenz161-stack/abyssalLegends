@@ -35,6 +35,9 @@ export const STORAGE_KEYS = {
   TERRABANE_LVL2_ATK_SLOT3_V1: 'abyssal_legends_terrabane_lvl2_atk_slot3_v1',
   TERRABANE_POWERS_SYNC_V2: 'abyssal_legends_terrabane_powers_sync_v2',
   TERRABANE_LVL2_ATTACKS_V1: 'abyssal_legends_terrabane_lvl2_attacks_v1',
+  TERRABANE_LVL2_EXTRACT_Z_V1: 'abyssal_legends_terrabane_lvl2_extract_z_v1',
+  TERRABANE_LVL3_EXTRACT_Z1_V1: 'abyssal_legends_terrabane_lvl3_extract_z1_v1',
+  TERRABANE_LVL4_EXTRACT_Z2_V1: 'abyssal_legends_terrabane_lvl4_extract_z2_v1',
   LEGACY_VISUAL_ART_STRIP_V1: 'abyssal_legends_legacy_art_strip_v1',
   CORE_CARDS_AND_XXV_CLEANUP_V1: 'abyssal_legends_core_cleanup_xxv_v1',
   OPTIONS_SECTIONS_OPEN_V3: 'abyssal_legends_options_open_v3',
@@ -1144,6 +1147,9 @@ export function loadPersistedCards(): CardData[] {
       localStorage.setItem(STORAGE_KEYS.TERRABANE_LVL2_ATK_SLOT3_V1, '1');
       localStorage.setItem(STORAGE_KEYS.TERRABANE_POWERS_SYNC_V2, '1');
       localStorage.setItem(STORAGE_KEYS.TERRABANE_LVL2_ATTACKS_V1, '1');
+      localStorage.setItem(STORAGE_KEYS.TERRABANE_LVL2_EXTRACT_Z_V1, '1');
+      localStorage.setItem(STORAGE_KEYS.TERRABANE_LVL3_EXTRACT_Z1_V1, '1');
+      localStorage.setItem(STORAGE_KEYS.TERRABANE_LVL4_EXTRACT_Z2_V1, '1');
       localStorage.setItem(STORAGE_KEYS.LEGACY_VISUAL_ART_STRIP_V1, '1');
       const seededFresh = resetAllCharactersAndApplyCrimsonhornExample(SEED_CARDS).map((c) =>
         c.id.startsWith('card-terrabane-lvl') ? applyTerrabaneDrawAbilityExample(c) : c
@@ -1468,7 +1474,7 @@ export function loadPersistedCards(): CardData[] {
             abilitySequence: c.abilitySequence ?? 'terrabane-ability-draw',
             attackSequence:
               c.attackSequence ??
-              (isLvl1 ? 'terrabane-lvl1-xxv-breakout-strike' : 'terrabane-lvl2-monolith-quake'),
+              (isLvl1 ? 'terrabane-lvl1-xxv-breakout-strike' : 'terrabane-hammer-strike'),
             summonSequence: c.summonSequence ?? 'terrabane-summon-rise',
           };
         }
@@ -1477,24 +1483,70 @@ export function loadPersistedCards(): CardData[] {
       localStorage.setItem(STORAGE_KEYS.TERRABANE_POWERS_SYNC_V2, '1');
     }
 
-    // One-time migration: Terrabane LVL 2 gets two selectable Extract Y attacks
-    // (Monolith Quake / Basalt Cleave). Legacy Fury Strike & LVL 1 Hammer on LVL 2 map to Attack A;
-    // an explicitly equipped Attack B is preserved.
-    if (!localStorage.getItem(STORAGE_KEYS.TERRABANE_LVL2_ATTACKS_V1)) {
+    // One-time migration: remove legacy LVL 2 composite attacks and equip Extract Z Strike + Draw Card on Terrabane LVL 2-6.
+    if (!localStorage.getItem(STORAGE_KEYS.TERRABANE_LVL2_EXTRACT_Z_V1)) {
       merged = merged.map((c) => {
-        if (c.isCustom || !c.id.startsWith('card-terrabane-lvl')) return c;
-        const isLvl2 = c.id === 'card-terrabane-lvl2';
-        if (c.attackSequence === 'terrabane-lvl2-fury-strike') {
-          changed = true;
-          return { ...c, attackSequence: 'terrabane-lvl2-monolith-quake' as const };
+        if (c.isCustom || !c.id.startsWith('card-terrabane-lvl') || c.id === 'card-terrabane-lvl1') {
+          return c;
         }
-        if (isLvl2 && c.attackSequence === 'terrabane-hammer-strike') {
+        const needsStrikeUpgrade =
+          !c.attackSequence ||
+          c.attackSequence === 'terrabane-lvl2-fury-strike' ||
+          c.attackSequence === 'terrabane-lvl2-monolith-quake' ||
+          c.attackSequence === 'terrabane-lvl2-basalt-cleave';
+        const needsAbilityUpgrade = !c.abilitySequence || c.abilitySequence === 'none';
+        if (needsStrikeUpgrade || needsAbilityUpgrade) {
           changed = true;
-          return { ...c, attackSequence: 'terrabane-lvl2-monolith-quake' as const };
+          return {
+            ...c,
+            attackSequence: needsStrikeUpgrade ? ('terrabane-hammer-strike' as const) : c.attackSequence,
+            abilitySequence: needsAbilityUpgrade ? ('terrabane-ability-draw' as const) : c.abilitySequence,
+          };
         }
         return c;
       });
+      localStorage.setItem(STORAGE_KEYS.TERRABANE_LVL2_EXTRACT_Z_V1, '1');
       localStorage.setItem(STORAGE_KEYS.TERRABANE_LVL2_ATTACKS_V1, '1');
+    }
+
+    // One-time migration: equip Extract Z1 (static card, extended character-only breakout) on Terrabane LVL 3.
+    if (!localStorage.getItem(STORAGE_KEYS.TERRABANE_LVL3_EXTRACT_Z1_V1)) {
+      merged = merged.map((c) => {
+        if (c.isCustom || c.id !== 'card-terrabane-lvl3') {
+          return c;
+        }
+        if (!c.attackSequence || c.attackSequence === 'terrabane-hammer-strike') {
+          changed = true;
+          return {
+            ...c,
+            attackSequence: 'terrabane-extract-z1-strike' as const,
+          };
+        }
+        return c;
+      });
+      localStorage.setItem(STORAGE_KEYS.TERRABANE_LVL3_EXTRACT_Z1_V1, '1');
+    }
+
+    // One-time migration: equip Extract Z2 (static card, extended character breakout + toggleable Location ON) on Terrabane LVL 4.
+    if (!localStorage.getItem(STORAGE_KEYS.TERRABANE_LVL4_EXTRACT_Z2_V1)) {
+      merged = merged.map((c) => {
+        if (c.isCustom || c.id !== 'card-terrabane-lvl4') {
+          return c;
+        }
+        if (!c.attackSequence || c.attackSequence === 'terrabane-hammer-strike') {
+          changed = true;
+          return {
+            ...c,
+            attackSequence: 'terrabane-extract-z2-strike' as const,
+            attackBreakoutShowLocation:
+              typeof c.attackBreakoutShowLocation === 'boolean'
+                ? c.attackBreakoutShowLocation
+                : true,
+          };
+        }
+        return c;
+      });
+      localStorage.setItem(STORAGE_KEYS.TERRABANE_LVL4_EXTRACT_Z2_V1, '1');
     }
 
     // One-time migration: remove legacy standalone core cards, clear old effect fields, and make Sheet XXV default for Terrabane LVL 1.
@@ -1599,10 +1651,11 @@ export function sanitizeBattleDecksState(raw: unknown, allCards: CardData[]): Ba
   if (!Array.isArray(parsed.decks) || parsed.decks.length === 0) return null;
 
   const byId = new Map(allCards.map((c) => [c.id, c]));
-  const isPlayableDeckCardId = (id: unknown): id is string => {
+  const isPlayableDeckCardId = (id: unknown, allowAnyLevel: boolean): id is string => {
     if (typeof id !== 'string') return false;
     const card = byId.get(id);
-    return Boolean(card && !isEvolutionLockedTier(card));
+    if (!card) return false;
+    return allowAnyLevel || !isEvolutionLockedTier(card);
   };
   const fallbackPlayableLead =
     allCards.find((c) => !isEvolutionLockedTier(c))?.id ?? allCards[0]?.id ?? '';
@@ -1613,11 +1666,12 @@ export function sanitizeBattleDecksState(raw: unknown, allCards: CardData[]): Ba
   ): BattleDecksState['decks'] =>
     sourceDecks.slice(0, 12).map((deck, idx) => {
       const entry = (deck ?? {}) as Partial<BattleDecksState['decks'][number]>;
+      const testMode = entry.testMode === true;
       let leadHeroId = fallbackPlayableLead;
       if (typeof entry.leadHeroId === 'string') {
         const card = byId.get(entry.leadHeroId);
         if (card) {
-          if (!isEvolutionLockedTier(card)) {
+          if (testMode || !isEvolutionLockedTier(card)) {
             leadHeroId = card.id;
           } else {
             // Migrate standalone LVL 2-6 hero back to its LVL 1 base card if available
@@ -1633,13 +1687,15 @@ export function sanitizeBattleDecksState(raw: unknown, allCards: CardData[]): Ba
         }
       }
       const cardIds = Array.isArray(entry.cardIds)
-        ? entry.cardIds.filter(isPlayableDeckCardId).slice(0, MAX_BATTLE_DECK_SIZE)
+        ? entry.cardIds
+            .filter((id): id is string => isPlayableDeckCardId(id, testMode))
+            .slice(0, MAX_BATTLE_DECK_SIZE)
         : [];
       const name =
         typeof entry.name === 'string' && entry.name.trim()
           ? entry.name.trim().toUpperCase().slice(0, 24)
           : `${prefix} ${idx + 1}`;
-      return { name, leadHeroId, cardIds };
+      return testMode ? { name, leadHeroId, cardIds, testMode: true } : { name, leadHeroId, cardIds };
     });
 
   const decks = sanitizeDeckArray(parsed.decks, 'DECK');
@@ -2236,7 +2292,7 @@ export const BUILTIN_CHARACTER_ABILITY_PRESETS: CharacterAbilityPreset[] = [
   },
   {
     id: 'preset-builtin-terrabane-lvl2',
-    name: 'Terrabane LVL 2 · Draw & +20% ATK (Monolith Quake)',
+    name: 'Terrabane LVL 2 · Extract Z Strike & Draw',
     cardId: 'card-terrabane-lvl2',
     cardName: 'TERRABANE LVL 2',
     wheelShape: 'octagon',
@@ -2253,9 +2309,61 @@ export const BUILTIN_CHARACTER_ABILITY_PRESETS: CharacterAbilityPreset[] = [
     summonSequence: 'terrabane-summon-rise',
     summonSpeed: 1.0,
     summonSmoothness: 85,
-    attackSequence: 'terrabane-lvl2-monolith-quake',
+    attackSequence: 'terrabane-hammer-strike',
     attackSpeed: 1.0,
     attackSmoothness: 85,
+    updatedAt: 0,
+    isBuiltIn: true,
+  },
+  {
+    id: 'preset-builtin-terrabane-lvl3',
+    name: 'Terrabane LVL 3 · Extract Z1 Strike & Draw',
+    cardId: 'card-terrabane-lvl3',
+    cardName: 'TERRABANE LVL 3',
+    wheelShape: 'octagon',
+    effectSlots: [
+      { slotNumber: 1, effectId: 'strike', enabled: true, durationMs: 1500 },
+      { slotNumber: 2, effectId: 'draw', enabled: true, durationMs: 1600, value: 1 },
+      { slotNumber: 3, effectId: null, enabled: false, durationMs: 1500 },
+      { slotNumber: 4, effectId: null, enabled: false, durationMs: 1500 },
+      { slotNumber: 5, effectId: null, enabled: false, durationMs: 1500 },
+    ],
+    abilitySequence: 'terrabane-ability-draw',
+    abilitySpeed: 1.0,
+    abilitySmoothness: 85,
+    summonSequence: 'terrabane-summon-rise',
+    summonSpeed: 1.0,
+    summonSmoothness: 85,
+    attackSequence: 'terrabane-extract-z1-strike',
+    attackSpeed: 1.0,
+    attackSmoothness: 85,
+    attackBreakoutShowLocation: false,
+    updatedAt: 0,
+    isBuiltIn: true,
+  },
+  {
+    id: 'preset-builtin-terrabane-lvl4',
+    name: 'Terrabane LVL 4 · Extract Z2 Strike & Location',
+    cardId: 'card-terrabane-lvl4',
+    cardName: 'TERRABANE LVL 4',
+    wheelShape: 'octagon',
+    effectSlots: [
+      { slotNumber: 1, effectId: 'strike', enabled: true, durationMs: 1500 },
+      { slotNumber: 2, effectId: 'draw', enabled: true, durationMs: 1600, value: 1 },
+      { slotNumber: 3, effectId: null, enabled: false, durationMs: 1500 },
+      { slotNumber: 4, effectId: null, enabled: false, durationMs: 1500 },
+      { slotNumber: 5, effectId: null, enabled: false, durationMs: 1500 },
+    ],
+    abilitySequence: 'terrabane-ability-draw',
+    abilitySpeed: 1.0,
+    abilitySmoothness: 85,
+    summonSequence: 'terrabane-summon-rise',
+    summonSpeed: 1.0,
+    summonSmoothness: 85,
+    attackSequence: 'terrabane-extract-z2-strike',
+    attackSpeed: 1.0,
+    attackSmoothness: 85,
+    attackBreakoutShowLocation: true,
     updatedAt: 0,
     isBuiltIn: true,
   },
@@ -2335,6 +2443,7 @@ export function buildCharacterAbilityPresetFromCard(
     attackSequence: card.attackSequence,
     attackSpeed: card.attackSpeed,
     attackSmoothness: card.attackSmoothness,
+    attackBreakoutShowLocation: card.attackBreakoutShowLocation,
     updatedAt: Date.now(),
     isAutoSaved: isAuto,
     isBuiltIn: false,
@@ -2362,6 +2471,10 @@ export function applyCharacterAbilityPresetToCard(
     attackSequence: preset.attackSequence ?? card.attackSequence,
     attackSpeed: preset.attackSpeed ?? card.attackSpeed,
     attackSmoothness: preset.attackSmoothness ?? card.attackSmoothness,
+    attackBreakoutShowLocation:
+      typeof preset.attackBreakoutShowLocation === 'boolean'
+        ? preset.attackBreakoutShowLocation
+        : card.attackBreakoutShowLocation,
   };
 }
 

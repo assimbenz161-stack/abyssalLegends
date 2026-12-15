@@ -866,3 +866,42 @@ test('findMagneticOpenSlot handles exact hits, padded gap hits, magnetic row sna
   assert.equal(findMagneticOpenSlot(40, 120, slotRects, occupancy), null);
   assert.equal(findMagneticOpenSlot(600, 360, slotRects, occupancy), null);
 });
+
+test('createInitialBattleGridState preserves LVL 2-6 Lead Heroes and deck cards when testMode is enabled', () => {
+  const testCards = [
+    'card-terrabane-lvl3',
+    'card-terrabane-lvl4',
+    'card-malakor-lvl3',
+    'card-emberfang-lvl5',
+    'card-frostveil-lvl6',
+    'card-dawnblade-lvl2',
+  ];
+  const testState = createInitialBattleGridState(
+    SEED_CARDS,
+    ['card-terrabane-lvl1'],
+    { leadHeroId: 'card-terrabane-lvl2', cardIds: testCards, testMode: true },
+    { leadHeroId: 'card-malakor-lvl5', cardIds: testCards, testMode: true }
+  );
+
+  assert.equal(testState.playerBoard[CENTER_SLOT_INDEX]?.card.id, 'card-terrabane-lvl2');
+  assert.equal(testState.enemyBoard[CENTER_SLOT_INDEX]?.card.id, 'card-malakor-lvl5');
+  assert.deepEqual(
+    [...testState.playerHand, ...testState.playerDeck].slice(0, testCards.length).map((c) => c.id),
+    testCards
+  );
+  assert.deepEqual(
+    [...testState.enemyHand, ...testState.enemyDeck].slice(0, testCards.length).map((c) => c.id),
+    testCards
+  );
+
+  // Without testMode, LVL 2-6 deck cards are filtered out
+  const standardState = createInitialBattleGridState(
+    SEED_CARDS,
+    ['card-terrabane-lvl1'],
+    { leadHeroId: 'card-terrabane-lvl1', cardIds: testCards, testMode: false }
+  );
+  assert.equal(
+    [...standardState.playerHand, ...standardState.playerDeck].some((c) => testCards.includes(c.id)),
+    false
+  );
+});

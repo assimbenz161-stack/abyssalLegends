@@ -379,6 +379,10 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
                   cardScale={1.2}
                   currentHealth={card.health}
                   maxHealth={card.health}
+                  attackSequenceActive={resolvedEffectId === 'strike' && animTriggerToken > 0}
+                  attackSequenceReplayKey={animTriggerToken}
+                  abilitySequenceActive={resolvedEffectId !== 'strike' && animTriggerToken > 0}
+                  abilitySequenceReplayKey={animTriggerToken}
                   ariaLabel={`Preview card ${card.name}`}
                 />
               </div>

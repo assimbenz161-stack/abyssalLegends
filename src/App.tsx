@@ -1168,18 +1168,20 @@ export default function App() {
         <TacticalBattleView
           key={[
             equippedBattleDeck
-              ? `${equippedBattleDeck.leadHeroId}|${equippedBattleDeck.cardIds.join(',')}`
+              ? `${equippedBattleDeck.leadHeroId}|${equippedBattleDeck.testMode ? 'test' : 'evo'}|${equippedBattleDeck.cardIds.join(',')}`
               : 'default-battle-deck',
             equippedEnemyDeck
-              ? `${equippedEnemyDeck.leadHeroId}|${equippedEnemyDeck.cardIds.join(',')}`
+              ? `${equippedEnemyDeck.leadHeroId}|${equippedEnemyDeck.testMode ? 'test' : 'evo'}|${equippedEnemyDeck.cardIds.join(',')}`
               : 'default-enemy-deck',
           ].join('::')}
           allCards={cards}
           chosenHeroIds={chosenHeroIds}
           battleDeckCardIds={equippedBattleDeck?.cardIds}
           battleLeadHeroId={equippedBattleDeck?.leadHeroId}
+          battleDeckTestMode={equippedBattleDeck?.testMode}
           enemyBattleDeckCardIds={equippedEnemyDeck?.cardIds}
           enemyBattleLeadHeroId={equippedEnemyDeck?.leadHeroId}
+          enemyBattleDeckTestMode={equippedEnemyDeck?.testMode}
           cachedArtMap={cachedArtMap}
           settings={settings}
           targetImpacts={targetImpacts}

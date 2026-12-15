@@ -22,6 +22,21 @@ export const TERRABANE_XXV_BREAKOUT_GIF_URL = '/assets/aistudio/terrabane_xxv_br
 export const TERRABANE_XXV_BREAKOUT_RGBA_SHEET_URL = '/assets/aistudio/terrabane_xxv_breakout_rgba_sheet.webp';
 export const TERRABANE_XXV_BREAKOUT_SHEET_URL = '/assets/aistudio/terrabane_xxv_breakout_sheet.jpg';
 
+/** Extract Z1 breakout strike (Terrabane LVL 3): static card frame, character-only extended 3D leap & cleave. */
+export const TERRABANE_EXTRACT_Z1_ID = 'terrabane-extract-z1-strike' as const;
+export const TERRABANE_EXTRACT_Z1_GIF_URL = '/assets/aistudio/terrabane_extract_z1_clean.webp';
+export const TERRABANE_EXTRACT_Z1_RGBA_SHEET_URL = '/assets/aistudio/terrabane_extract_z1_rgba_sheet.webp';
+export const TERRABANE_EXTRACT_Z1_SHEET_URL = '/assets/aistudio/terrabane_extract_z1_sheet.jpg';
+
+/** Extract Z2 breakout strike (Terrabane LVL 4): static card + toggleable location scene & extended character breakout. */
+export const TERRABANE_EXTRACT_Z2_ID = 'terrabane-extract-z2-strike' as const;
+export const TERRABANE_EXTRACT_Z2_GIF_URL = '/assets/aistudio/terrabane_extract_z2_clean.webp';
+export const TERRABANE_EXTRACT_Z2_RGBA_SHEET_URL = '/assets/aistudio/terrabane_extract_z2_rgba_sheet.webp';
+export const TERRABANE_EXTRACT_Z2_SHEET_URL = '/assets/aistudio/terrabane_extract_z2_sheet.jpg';
+
+export const TERRABANE_LVL3_LOCATION_BG_URL = '/assets/aistudio/terrabane_lvl3_location_bg.jpg';
+export const TERRABANE_LVL4_LOCATION_BG_URL = '/assets/aistudio/terrabane_lvl4_location_bg.jpg';
+
 export const MALAKOR_ATTACK_GIF_URL =
   '/assets/aistudio/malakor_field_attack_clean.webp';
 
@@ -58,17 +73,13 @@ export const TERRABANE_ABILITY_DRAW_RGBA_SHEET_URL =
 export const TERRABANE_ABILITY_DRAW_SHEET_URL =
   '/assets/aistudio/terrabane_ability_draw_sheet.jpg';
 
-/** Terrabane LVL 2 Extract Y attacks — pick exactly one to equip (forge/tutorial select surface). */
+/** Legacy LVL 2 composite attack IDs (kept as deprecated constants; all resolve to Extract Z). */
 export const TERRABANE_LVL2_MONOLITH_QUAKE_ID = 'terrabane-lvl2-monolith-quake' as const;
 export const TERRABANE_LVL2_BASALT_CLEAVE_ID = 'terrabane-lvl2-basalt-cleave' as const;
-export const TERRABANE_LVL2_ATTACK_SEQUENCE_IDS: CardAttackSequenceId[] = [
-  TERRABANE_LVL2_MONOLITH_QUAKE_ID,
-  TERRABANE_LVL2_BASALT_CLEAVE_ID,
-];
 
 export function isTerrabaneLvl2AttackId(
   id: CardAttackSequenceId | undefined | null
-): id is typeof TERRABANE_LVL2_MONOLITH_QUAKE_ID | typeof TERRABANE_LVL2_BASALT_CLEAVE_ID {
+): boolean {
   return id === TERRABANE_LVL2_MONOLITH_QUAKE_ID || id === TERRABANE_LVL2_BASALT_CLEAVE_ID;
 }
 
@@ -386,6 +397,120 @@ export const MALAKOR_ATTACK_STAGES: CardAttackStageMeta[] = [
   },
 ];
 
+export const TERRABANE_EXTRACT_Z1_STAGES: CardAttackStageMeta[] = [
+  {
+    stageNumber: 1,
+    frameLabel: 'FRAME 1',
+    stageTitle: 'RUNIC STANCE',
+    description: 'Terrabane holds his runic greataxe poised inside the static card frame.',
+    bgSize: '200% 300%',
+    bgPosition: '0% 0%',
+    rgbaStripPosition: '0% 0%',
+  },
+  {
+    stageNumber: 2,
+    frameLabel: 'FRAME 2',
+    stageTitle: 'ASCENDING LEAP',
+    description: 'He springs far out of the static card as glowing amber runes orbit the blade.',
+    bgSize: '200% 300%',
+    bgPosition: '100% 0%',
+    rgbaStripPosition: '20% 0%',
+  },
+  {
+    stageNumber: 3,
+    frameLabel: 'FRAME 3',
+    stageTitle: 'EXTENDED CLEAVE',
+    description: 'Mid-air lunge projects a luminous golden crescent arc well beyond the card border.',
+    bgSize: '200% 300%',
+    bgPosition: '0% 50%',
+    rgbaStripPosition: '40% 0%',
+  },
+  {
+    stageNumber: 4,
+    frameLabel: 'FRAME 4',
+    stageTitle: 'OBSIDIAN SMASH',
+    description: 'Overhead downward strike detonates an intense golden shockwave in front of the static card.',
+    bgSize: '200% 300%',
+    bgPosition: '100% 50%',
+    rgbaStripPosition: '60% 0%',
+  },
+  {
+    stageNumber: 5,
+    frameLabel: 'FRAME 5',
+    stageTitle: 'SHATTER ERUPTION',
+    description: 'Basalt fragments and fiery amber energy burst outward while the card stays anchored.',
+    bgSize: '200% 300%',
+    bgPosition: '0% 100%',
+    rgbaStripPosition: '80% 0%',
+  },
+  {
+    stageNumber: 6,
+    frameLabel: 'FRAME 6',
+    stageTitle: 'GUARD RETURN',
+    description: 'Terrabane lands cleanly back into the unmoved static card frame.',
+    bgSize: '200% 300%',
+    bgPosition: '100% 100%',
+    rgbaStripPosition: '100% 0%',
+  },
+];
+
+export const TERRABANE_EXTRACT_Z2_STAGES: CardAttackStageMeta[] = [
+  {
+    stageNumber: 1,
+    frameLabel: 'FRAME 1',
+    stageTitle: 'CRAG STANCE',
+    description: 'Crag Titan Terrabane holds his molten greataxe ready inside the static card scene.',
+    bgSize: '200% 300%',
+    bgPosition: '0% 0%',
+    rgbaStripPosition: '0% 0%',
+  },
+  {
+    stageNumber: 2,
+    frameLabel: 'FRAME 2',
+    stageTitle: 'VOLCANIC LEAP',
+    description: 'He vaults clean out of the static card location while magma runes swirl around the blade.',
+    bgSize: '200% 300%',
+    bgPosition: '100% 0%',
+    rgbaStripPosition: '20% 0%',
+  },
+  {
+    stageNumber: 3,
+    frameLabel: 'FRAME 3',
+    stageTitle: 'MOLTEN GREATAXE ARC',
+    description: 'An overhead fiery crescent sweeps far past the card border in 3D space.',
+    bgSize: '200% 300%',
+    bgPosition: '0% 50%',
+    rgbaStripPosition: '40% 0%',
+  },
+  {
+    stageNumber: 4,
+    frameLabel: 'FRAME 4',
+    stageTitle: 'CALDERA SMASH',
+    description: 'Downward molten strike detonates a blazing impact in front of the static card frame.',
+    bgSize: '200% 300%',
+    bgPosition: '100% 50%',
+    rgbaStripPosition: '60% 0%',
+  },
+  {
+    stageNumber: 5,
+    frameLabel: 'FRAME 5',
+    stageTitle: 'MAGMA SHOCKWAVE',
+    description: 'Molten embers and volcanic basalt shards erupt outward while the background scene stays steady.',
+    bgSize: '200% 300%',
+    bgPosition: '0% 100%',
+    rgbaStripPosition: '80% 0%',
+  },
+  {
+    stageNumber: 6,
+    frameLabel: 'FRAME 6',
+    stageTitle: 'STILL GUARD RETURN',
+    description: 'Terrabane drops cleanly back into the unmoved static card frame and location.',
+    bgSize: '200% 300%',
+    bgPosition: '100% 100%',
+    rgbaStripPosition: '100% 0%',
+  },
+];
+
 export const CARD_ATTACK_SEQUENCE_OPTIONS: CardAttackSequenceMeta[] = [
   {
     id: 'none',
@@ -419,9 +544,37 @@ export const CARD_ATTACK_SEQUENCE_OPTIONS: CardAttackSequenceMeta[] = [
     stages: TERRABANE_ATTACK_STAGES,
   },
   {
+    id: TERRABANE_EXTRACT_Z1_ID,
+    label: 'EXTRACT Z1 · TERRABANE BREAKOUT STRIKE',
+    subtitle: 'Extract Z1: Static Card (No Card Animation) · Extended Character Breakout (LVL 3)',
+    gifUrl: TERRABANE_EXTRACT_Z1_GIF_URL,
+    rgbaStripUrl: TERRABANE_EXTRACT_Z1_RGBA_SHEET_URL,
+    sheetUrl: TERRABANE_EXTRACT_Z1_SHEET_URL,
+    durationMs: 1560,
+    boxWidthPct: 244,
+    boxHeightPct: 178,
+    centerLeftPct: '50%',
+    centerTopPct: '40%',
+    stages: TERRABANE_EXTRACT_Z1_STAGES,
+  },
+  {
+    id: TERRABANE_EXTRACT_Z2_ID,
+    label: 'EXTRACT Z2 · CHARACTER + LOCATION',
+    subtitle: 'Extract Z2: Static Card + Toggleable Location Scene & Extended Character Breakout (LVL 4)',
+    gifUrl: TERRABANE_EXTRACT_Z2_GIF_URL,
+    rgbaStripUrl: TERRABANE_EXTRACT_Z2_RGBA_SHEET_URL,
+    sheetUrl: TERRABANE_EXTRACT_Z2_SHEET_URL,
+    durationMs: 1560,
+    boxWidthPct: 246,
+    boxHeightPct: 180,
+    centerLeftPct: '50%',
+    centerTopPct: '40%',
+    stages: TERRABANE_EXTRACT_Z2_STAGES,
+  },
+  {
     id: 'terrabane-hammer-strike',
     label: 'EXTRACT Z TERRABANE HAMMER STRIKE',
-    subtitle: 'Extract Z: 6-Stage 3D Frame-Breakout Stone Hammer Slam (LVL 1)',
+    subtitle: 'Extract Z: 6-Stage 3D Frame-Breakout Stone Hammer Slam (LVL 1–6)',
     gifUrl: TERRABANE_ATTACK_GIF_URL,
     rgbaStripUrl: TERRABANE_ATTACK_RGBA_SHEET_URL,
     sheetUrl: TERRABANE_ATTACK_SHEET_URL,
@@ -431,36 +584,6 @@ export const CARD_ATTACK_SEQUENCE_OPTIONS: CardAttackSequenceMeta[] = [
     centerLeftPct: '48.5%',
     centerTopPct: '51.5%',
     stages: TERRABANE_ATTACK_STAGES,
-  },
-  {
-    // LVL 2 Attack A (default): composite of Extract Y panels 1+6 — floor shockwave ring + plasma slash + sparks.
-    id: 'terrabane-lvl2-monolith-quake',
-    label: 'TERRABANE LVL 2 MONOLITH QUAKE SLAM',
-    subtitle: 'Granite Sentinel War-Maul Quake & Amber Plasma Shockwave (Extract Y 1+6)',
-    gifUrl: null,
-    rgbaStripUrl: '/assets/vfx/extract_y/6_impact_plasma_slash.webp',
-    sheetUrl: null,
-    durationMs: 980,
-    boxWidthPct: 210,
-    boxHeightPct: 160,
-    centerLeftPct: '50%',
-    centerTopPct: '48%',
-    stages: [],
-  },
-  {
-    // LVL 2 Attack B: composite of Extract Y panels 1+2+6 — vortex pillar surge + lightning cleave + reverse sparks.
-    id: 'terrabane-lvl2-basalt-cleave',
-    label: 'TERRABANE LVL 2 BASALT CLEAVE SURGE',
-    subtitle: 'Obsidian Lightning Cleave & Vortex Pillar Surge (Extract Y 1+2+6)',
-    gifUrl: null,
-    rgbaStripUrl: '/assets/vfx/extract_y/2_ability_lightning_burst.webp',
-    sheetUrl: null,
-    durationMs: 1150,
-    boxWidthPct: 190,
-    boxHeightPct: 170,
-    centerLeftPct: '50%',
-    centerTopPct: '48%',
-    stages: [],
   },
   {
     id: 'malakor-caldera-strike',
@@ -497,13 +620,6 @@ export function defaultAttackSequenceForCard(
 ): CardAttackSequenceId {
   if (!card) return 'none';
   if (
-    card.id === 'card-terrabane-lvl2' ||
-    card.artKey === 'terrabane-lvl2' ||
-    card.name?.toUpperCase() === 'TERRABANE LVL 2'
-  ) {
-    return TERRABANE_LVL2_MONOLITH_QUAKE_ID;
-  }
-  if (
     card.id.startsWith('card-terrabane-') ||
     card.artKey?.startsWith('terrabane-') ||
     card.name?.toUpperCase().startsWith('TERRABANE')
@@ -511,7 +627,21 @@ export function defaultAttackSequenceForCard(
     if (card.id === 'card-terrabane-lvl1' || card.artKey === 'terrabane-lvl1') {
       return TERRABANE_XXV_BREAKOUT_ID;
     }
-    return TERRABANE_LVL2_MONOLITH_QUAKE_ID;
+    if (
+      card.id === 'card-terrabane-lvl3' ||
+      card.artKey === 'terrabane-lvl3' ||
+      card.name?.toUpperCase() === 'TERRABANE LVL 3'
+    ) {
+      return TERRABANE_EXTRACT_Z1_ID;
+    }
+    if (
+      card.id === 'card-terrabane-lvl4' ||
+      card.artKey === 'terrabane-lvl4' ||
+      card.name?.toUpperCase() === 'TERRABANE LVL 4'
+    ) {
+      return TERRABANE_EXTRACT_Z2_ID;
+    }
+    return 'terrabane-hammer-strike';
   }
   if (
     card.id === 'card-malakor-lvl1' ||
@@ -537,26 +667,21 @@ export function resolveCardAttackSequenceId(
     return 'custom-movie-gif';
   }
   if (
-    card.attackSequence === 'none' ||
-    card.attackSequence === 'terrabane-hammer-strike' ||
-    card.attackSequence === TERRABANE_XXV_BREAKOUT_ID ||
     card.attackSequence === TERRABANE_LVL2_MONOLITH_QUAKE_ID ||
     card.attackSequence === TERRABANE_LVL2_BASALT_CLEAVE_ID ||
-    card.attackSequence === 'terrabane-lvl2-fury-strike' ||
+    card.attackSequence === 'terrabane-lvl2-fury-strike'
+  ) {
+    // Legacy non-Extract-Z LVL 2 composites resolve cleanly to Extract Z Hammer Strike.
+    return 'terrabane-hammer-strike';
+  }
+  if (
+    card.attackSequence === 'none' ||
+    card.attackSequence === 'terrabane-hammer-strike' ||
+    card.attackSequence === TERRABANE_EXTRACT_Z1_ID ||
+    card.attackSequence === TERRABANE_EXTRACT_Z2_ID ||
+    card.attackSequence === TERRABANE_XXV_BREAKOUT_ID ||
     card.attackSequence === 'malakor-caldera-strike'
   ) {
-    // Legacy LVL 2 Fury Strike saved on any card maps to Attack A (Monolith Quake).
-    if (card.attackSequence === 'terrabane-lvl2-fury-strike') {
-      return TERRABANE_LVL2_MONOLITH_QUAKE_ID;
-    }
-    // If an evolved LVL 2 card was assigned LVL 1 hammer-strike, upgrade to LVL 2 Attack A.
-    // (Explicitly equipped Attack B on LVL 2 is respected as-is.)
-    if (
-      card.attackSequence === 'terrabane-hammer-strike' &&
-      (card.id === 'card-terrabane-lvl2' || card.artKey === 'terrabane-lvl2' || card.name?.toUpperCase() === 'TERRABANE LVL 2')
-    ) {
-      return TERRABANE_LVL2_MONOLITH_QUAKE_ID;
-    }
     return card.attackSequence;
   }
   if (card.customAttackGifUrl || card.customAttackStripUrl) {
@@ -602,17 +727,20 @@ function sequenceCardIs(card: NonNullable<SequenceCardLike>, base: string): bool
 }
 
 /**
- * Per-character Extract Y sequences: a card only offers its own character's strike
- * arts (Terrabane LVL 1 → Hammer; Terrabane LVL 2+ → Quake/Cleave; Malakor LVL 1 →
- * Caldera), plus 'none', its custom movie sequence when it has one, and whatever
- * sequence is currently equipped (so existing assignments stay visible/removable).
+ * Per-character Extract Z sequences: Terrabane LVL 1-6 get Extract Z Hammer Strike +
+ * Sheet XXV Breakout; Malakor LVL 1 gets Caldera Strike. Legacy non-Extract-Z IDs
+ * are excluded from the picker.
  */
 export function attackSequenceIdsForCard(card: SequenceCardLike): CardAttackSequenceId[] {
   if (!card) return ['none'];
   const ids: CardAttackSequenceId[] = ['none'];
   if (sequenceCardIs(card, 'terrabane')) {
-    if (sequenceCardLevel(card) <= 1) ids.push('terrabane-hammer-strike', TERRABANE_XXV_BREAKOUT_ID);
-    else ids.push(TERRABANE_LVL2_MONOLITH_QUAKE_ID, TERRABANE_LVL2_BASALT_CLEAVE_ID);
+    ids.push(
+      'terrabane-hammer-strike',
+      TERRABANE_EXTRACT_Z1_ID,
+      TERRABANE_EXTRACT_Z2_ID,
+      TERRABANE_XXV_BREAKOUT_ID
+    );
   }
   if (sequenceCardIs(card, 'malakor') && sequenceCardLevel(card) <= 1) {
     ids.push('malakor-caldera-strike');
@@ -623,7 +751,12 @@ export function attackSequenceIdsForCard(card: SequenceCardLike): CardAttackSequ
   ) {
     ids.push('custom-movie-gif');
   }
-  if (card.attackSequence && !ids.includes(card.attackSequence)) {
+  if (
+    card.attackSequence &&
+    !isTerrabaneLvl2AttackId(card.attackSequence) &&
+    card.attackSequence !== 'terrabane-lvl2-fury-strike' &&
+    !ids.includes(card.attackSequence)
+  ) {
     ids.push(card.attackSequence);
   }
   return ids;
@@ -676,9 +809,13 @@ export function abilitySequenceOptionsForCard(card: SequenceCardLike): CardAbili
 export function cardAttackSequenceSpec(
   sequenceId: CardAttackSequenceId | undefined
 ): CardAttackSequenceMeta {
-  // Legacy Fury Strike id aliases to LVL 2 Attack A so saved cards/presets keep rendering.
+  // Legacy non-Extract-Z LVL 2 attack IDs alias to Extract Z Hammer Strike so saved cards/presets keep rendering.
   const aliasedId =
-    sequenceId === 'terrabane-lvl2-fury-strike' ? TERRABANE_LVL2_MONOLITH_QUAKE_ID : sequenceId;
+    sequenceId === TERRABANE_LVL2_MONOLITH_QUAKE_ID ||
+    sequenceId === TERRABANE_LVL2_BASALT_CLEAVE_ID ||
+    sequenceId === 'terrabane-lvl2-fury-strike'
+      ? 'terrabane-hammer-strike'
+      : sequenceId;
   return (
     CARD_ATTACK_SEQUENCE_OPTIONS.find((opt) => opt.id === aliasedId) ??
     CARD_ATTACK_SEQUENCE_OPTIONS[0]
@@ -696,10 +833,47 @@ export interface CardAttackPlaybackSpec {
   frameCount: number;
   gifUrl: string | null;
   replacesStaticCard: boolean;
+  /** When true, the static card container stays completely still (no lunge/tilt/scale) while only the character animates out. */
+  keepCardStatic: boolean;
+  /** When true, hide only the inner static portrait inside the card frame so the character overlay exits cleanly without duplication. */
+  hideArtworkOnBreakout: boolean;
+  /** When true alongside hideArtworkOnBreakout, shows the character-removed empty location backdrop inside the static card frame. */
+  showBreakoutLocation: boolean;
+  /** Character-removed scene location backdrop URL for Extract Z1 / Z2. */
+  locationBgUrl: string | null;
   boxWidthPct: number;
   boxHeightPct: number;
   centerLeftPct: string;
   centerTopPct: string;
+}
+
+export function resolveBreakoutLocationBgUrl(
+  card:
+    | (Pick<CardData, 'id'> & Partial<Pick<CardData, 'artKey' | 'name'>>)
+    | null
+    | undefined,
+  sequenceId: CardAttackSequenceId
+): string | null {
+  if (sequenceId !== TERRABANE_EXTRACT_Z1_ID && sequenceId !== TERRABANE_EXTRACT_Z2_ID) {
+    return null;
+  }
+  if (
+    card?.artKey === 'terrabane-lvl4' ||
+    card?.id === 'card-terrabane-lvl4' ||
+    card?.name?.toUpperCase() === 'TERRABANE LVL 4'
+  ) {
+    return TERRABANE_LVL4_LOCATION_BG_URL;
+  }
+  if (
+    card?.artKey === 'terrabane-lvl3' ||
+    card?.id === 'card-terrabane-lvl3' ||
+    card?.name?.toUpperCase() === 'TERRABANE LVL 3'
+  ) {
+    return TERRABANE_LVL3_LOCATION_BG_URL;
+  }
+  return sequenceId === TERRABANE_EXTRACT_Z2_ID
+    ? TERRABANE_LVL4_LOCATION_BG_URL
+    : TERRABANE_LVL3_LOCATION_BG_URL;
 }
 
 export function resolveCardAttackPlayback(
@@ -713,6 +887,7 @@ export function resolveCardAttackPlayback(
             | 'attackSequence'
             | 'attackSpeed'
             | 'attackSmoothness'
+            | 'attackBreakoutShowLocation'
             | 'customAttackGifUrl'
             | 'customAttackStripUrl'
             | 'customAttackFrameCount'
@@ -740,42 +915,25 @@ export function resolveCardAttackPlayback(
 
   const lungeDurationMs = Math.max(120, Math.round(360 / speed));
 
-  const isEvolvedTier = Boolean(
-    card?.id && (card.id.includes('lvl2') || card.id.includes('lvl3') || card.id.includes('lvl4') || card.id.includes('lvl5') || card.id.includes('lvl6'))
-  ) || Boolean(card?.artKey && !card.artKey.endsWith('lvl1') && !card.artKey.endsWith('-1'));
-
-  if (
-    sequenceId === TERRABANE_LVL2_MONOLITH_QUAKE_ID ||
-    sequenceId === TERRABANE_LVL2_BASALT_CLEAVE_ID ||
-    sequenceId === 'terrabane-lvl2-fury-strike'
-  ) {
-    const seqSpec = cardAttackSequenceSpec(sequenceId);
-    const durationMs = Math.max(400, Math.round(seqSpec.durationMs / speed));
-    return {
-      sequenceId,
-      speed,
-      smoothness,
-      durationMs,
-      lungeDurationMs: durationMs,
-      lungeEasing: smoothness >= 60 ? 'cubic-bezier(0.2, 0.9, 0.35, 1)' : 'cubic-bezier(0.16, 1, 0.3, 1)',
-      stripUrl: seqSpec.rgbaStripUrl,
-      frameCount: 1,
-      gifUrl: null,
-      replacesStaticCard: false, // Critical: preserves Terrabane LVL 2 Granite Sentinel card!
-      boxWidthPct: seqSpec.boxWidthPct,
-      boxHeightPct: seqSpec.boxHeightPct,
-      centerLeftPct: seqSpec.centerLeftPct,
-      centerTopPct: seqSpec.centerTopPct,
-    };
-  }
-
   if (
     sequenceId === 'terrabane-hammer-strike' ||
+    sequenceId === TERRABANE_EXTRACT_Z1_ID ||
+    sequenceId === TERRABANE_EXTRACT_Z2_ID ||
     sequenceId === TERRABANE_XXV_BREAKOUT_ID ||
     sequenceId === 'malakor-caldera-strike'
   ) {
     const seqSpec = cardAttackSequenceSpec(sequenceId);
     const durationMs = Math.max(420, Math.round(seqSpec.durationMs / speed));
+    const isExtendedStaticBreakout =
+      sequenceId === TERRABANE_EXTRACT_Z1_ID || sequenceId === TERRABANE_EXTRACT_Z2_ID;
+    const isBreakoutOverlay =
+      sequenceId === TERRABANE_XXV_BREAKOUT_ID || isExtendedStaticBreakout;
+    const defaultShowLocation = sequenceId === TERRABANE_EXTRACT_Z2_ID;
+    const showBreakoutLocation = isExtendedStaticBreakout
+      ? typeof card?.attackBreakoutShowLocation === 'boolean'
+        ? card.attackBreakoutShowLocation
+        : defaultShowLocation
+      : false;
     return {
       sequenceId,
       speed,
@@ -786,8 +944,13 @@ export function resolveCardAttackPlayback(
       stripUrl: seqSpec.rgbaStripUrl,
       frameCount: Math.max(1, seqSpec.stages.length || 6),
       gifUrl: seqSpec.gifUrl,
-      // Sheet XXV breakout NEVER replaces the card: frame stays identical, character exits & returns.
-      replacesStaticCard: sequenceId === TERRABANE_XXV_BREAKOUT_ID ? false : !isEvolvedTier,
+      // Sheet XXV, Extract Z1, & Extract Z2 keep the live static card frame visible and animate only the character cutout.
+      replacesStaticCard: !isBreakoutOverlay,
+      // Extract Z1 & Z2 always keep the static card completely un-animated (no lunge/tilt) while the character leaps far out.
+      keepCardStatic: isExtendedStaticBreakout,
+      hideArtworkOnBreakout: isBreakoutOverlay,
+      showBreakoutLocation,
+      locationBgUrl: isExtendedStaticBreakout ? resolveBreakoutLocationBgUrl(card, sequenceId) : null,
       boxWidthPct: seqSpec.boxWidthPct,
       boxHeightPct: seqSpec.boxHeightPct,
       centerLeftPct: seqSpec.centerLeftPct,
@@ -810,6 +973,10 @@ export function resolveCardAttackPlayback(
       frameCount,
       gifUrl: card?.customAttackGifUrl ?? null,
       replacesStaticCard: Boolean(card?.customAttackReplacesCard),
+      keepCardStatic: false,
+      hideArtworkOnBreakout: false,
+      showBreakoutLocation: false,
+      locationBgUrl: null,
       boxWidthPct: Math.round(card?.customAttackBoxWidthPct ?? 145),
       boxHeightPct: Math.round(card?.customAttackBoxHeightPct ?? 145),
       centerLeftPct: `${card?.customAttackCenterLeftPct ?? 50}%`,
@@ -828,6 +995,10 @@ export function resolveCardAttackPlayback(
     frameCount: 0,
     gifUrl: null,
     replacesStaticCard: false,
+    keepCardStatic: false,
+    hideArtworkOnBreakout: false,
+    showBreakoutLocation: false,
+    locationBgUrl: null,
     boxWidthPct: 100,
     boxHeightPct: 100,
     centerLeftPct: '50%',
@@ -1403,8 +1574,8 @@ export const CARD_ABILITY_SEQUENCE_OPTIONS: CardAbilitySequenceMeta[] = [
   },
   {
     id: 'terrabane-ability-draw',
-    label: 'TERRABANE DRAW CARD',
-    subtitle: 'HD 60fps 6-Stage Extract Y Runic Draw Card Conjuration',
+    label: 'EXTRACT Z TERRABANE DRAW CARD',
+    subtitle: 'Extract Z: HD 60fps 6-Stage Runic Draw Card Conjuration (LVL 1–6)',
     gifUrl: TERRABANE_ABILITY_DRAW_GIF_URL,
     rgbaStripUrl: TERRABANE_ABILITY_DRAW_RGBA_SHEET_URL,
     sheetUrl: TERRABANE_ABILITY_DRAW_SHEET_URL,
@@ -1417,7 +1588,7 @@ export const CARD_ABILITY_SEQUENCE_OPTIONS: CardAbilitySequenceMeta[] = [
   },
   {
     id: 'custom-movie-ability',
-    label: 'CUSTOM EXTRACT Y ABILITY WEBP',
+    label: 'CUSTOM EXTRACT Z ABILITY WEBP',
     subtitle: 'Custom HD sheet-to-WebP ability built in Movie Studio',
     gifUrl: null,
     rgbaStripUrl: null,
@@ -1435,10 +1606,10 @@ export const ABILITY_EXTRACT_Y_PRESETS: ExtractYAbilityExamplePreset[] = [
   {
     id: 'terrabane-ability-draw',
     characterKey: 'terrabane',
-    title: 'TERRABANE DRAW 1 CARD',
+    title: 'EXTRACT Z · TERRABANE DRAW 1 CARD',
     subtitle:
-      'HD 60fps Extract Y ability conjuration: select Wheel Slot 2, click to channel amber runes, pull a floating card out of the frame & draw into hand.',
-    badge: 'HD ABILITY · WHEEL SLOT 2 · DRAW 1 CARD',
+      'Extract Z HD 60fps ability conjuration: select Wheel Slot 2, click to channel amber runes, pull a floating card out of the frame & draw into hand.',
+    badge: 'EXTRACT Z · WHEEL SLOT 2 · DRAW 1 CARD',
     gifUrl: TERRABANE_ABILITY_DRAW_GIF_URL,
     rgbaStripUrl: TERRABANE_ABILITY_DRAW_RGBA_SHEET_URL,
     sheetUrl: TERRABANE_ABILITY_DRAW_SHEET_URL,
@@ -1657,6 +1828,8 @@ export function buildMalakorDefaultExtractYCard(card: CardData): CardData {
 export function buildTerrabaneDefaultExtractYCard(card: CardData): CardData {
   const isLvl1 = card.id === 'card-terrabane-lvl1';
   const isLvl2 = card.id === 'card-terrabane-lvl2';
+  const isLvl3 = card.id === 'card-terrabane-lvl3' || card.artKey === 'terrabane-lvl3';
+  const isLvl4 = card.id === 'card-terrabane-lvl4' || card.artKey === 'terrabane-lvl4';
   return {
     ...card,
     effectText: isLvl1
@@ -1689,10 +1862,17 @@ export function buildTerrabaneDefaultExtractYCard(card: CardData): CardData {
       { slotNumber: 4, effectId: null, enabled: false, durationMs: 1500 },
       { slotNumber: 5, effectId: null, enabled: false, durationMs: 1500 },
     ],
-    // LVL 1 defaults to Sheet XXV Breakout; LVL 2+ defaults to Attack A (Monolith Quake).
-    attackSequence: isLvl1 ? TERRABANE_XXV_BREAKOUT_ID : TERRABANE_LVL2_MONOLITH_QUAKE_ID,
+    // LVL 1 defaults to Sheet XXV Breakout; LVL 3 defaults to Extract Z1 Breakout; LVL 4 defaults to Extract Z2 Breakout; LVL 2/5-6 default to Extract Z Stone Hammer Slam.
+    attackSequence: isLvl1
+      ? TERRABANE_XXV_BREAKOUT_ID
+      : isLvl3
+        ? TERRABANE_EXTRACT_Z1_ID
+        : isLvl4
+          ? TERRABANE_EXTRACT_Z2_ID
+          : 'terrabane-hammer-strike',
     attackSpeed: 1.0,
     attackSmoothness: 75,
+    attackBreakoutShowLocation: isLvl4 ? true : isLvl3 ? false : undefined,
     customAttackGifUrl: undefined,
     customAttackStripUrl: undefined,
     customAttackFrameCount: undefined,

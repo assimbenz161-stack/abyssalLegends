@@ -9,14 +9,32 @@ import {
   cardAbilitySequenceSpec,
   cardAttackSequenceSpec,
   cardSummonSequenceSpec,
+  clampAttackSmoothness,
   clampAttackSpeed,
+  DEFAULT_CARD_ABILITY_SMOOTHNESS,
+  DEFAULT_CARD_ATTACK_SMOOTHNESS,
+  DEFAULT_CARD_SUMMON_SMOOTHNESS,
   MALAKOR_ATTACK_GIF_URL,
+  MALAKOR_ATTACK_RGBA_SHEET_URL,
   MALAKOR_SUMMON_GIF_URL,
+  MALAKOR_SUMMON_RGBA_SHEET_URL,
   TERRABANE_ABILITY_DRAW_GIF_URL,
+  TERRABANE_ABILITY_DRAW_RGBA_SHEET_URL,
   TERRABANE_ATTACK_GIF_URL,
+  TERRABANE_ATTACK_RGBA_SHEET_URL,
+  TERRABANE_EXTRACT_Z1_GIF_URL,
+  TERRABANE_EXTRACT_Z1_ID,
+  TERRABANE_EXTRACT_Z1_RGBA_SHEET_URL,
+  TERRABANE_EXTRACT_Z2_GIF_URL,
+  TERRABANE_EXTRACT_Z2_ID,
+  TERRABANE_EXTRACT_Z2_RGBA_SHEET_URL,
+  TERRABANE_LVL3_LOCATION_BG_URL,
+  TERRABANE_LVL4_LOCATION_BG_URL,
   TERRABANE_SUMMON_GIF_URL,
+  TERRABANE_SUMMON_RGBA_SHEET_URL,
   TERRABANE_XXV_BREAKOUT_GIF_URL,
   TERRABANE_XXV_BREAKOUT_ID,
+  TERRABANE_XXV_BREAKOUT_RGBA_SHEET_URL,
 } from '../game/attackSequences';
 
 const WEBP_PRELOAD_CACHE = new Map<string, HTMLImageElement>();
@@ -34,11 +52,23 @@ export function preloadSequenceImage(url: string | null | undefined): HTMLImageE
 if (typeof window !== 'undefined') {
   [
     TERRABANE_XXV_BREAKOUT_GIF_URL,
+    TERRABANE_XXV_BREAKOUT_RGBA_SHEET_URL,
+    TERRABANE_EXTRACT_Z1_GIF_URL,
+    TERRABANE_EXTRACT_Z1_RGBA_SHEET_URL,
+    TERRABANE_EXTRACT_Z2_GIF_URL,
+    TERRABANE_EXTRACT_Z2_RGBA_SHEET_URL,
+    TERRABANE_LVL3_LOCATION_BG_URL,
+    TERRABANE_LVL4_LOCATION_BG_URL,
     TERRABANE_ATTACK_GIF_URL,
+    TERRABANE_ATTACK_RGBA_SHEET_URL,
     TERRABANE_SUMMON_GIF_URL,
+    TERRABANE_SUMMON_RGBA_SHEET_URL,
     TERRABANE_ABILITY_DRAW_GIF_URL,
+    TERRABANE_ABILITY_DRAW_RGBA_SHEET_URL,
     MALAKOR_ATTACK_GIF_URL,
+    MALAKOR_ATTACK_RGBA_SHEET_URL,
     MALAKOR_SUMMON_GIF_URL,
+    MALAKOR_SUMMON_RGBA_SHEET_URL,
   ].forEach((url) => {
     preloadSequenceImage(url);
   });
@@ -53,7 +83,7 @@ interface CardAttackSequenceOverlayProps {
   sequenceId: ExtractYSequenceId;
   /** 'attack' uses attack sequence catalog; 'summon' uses summon catalog; 'ability' uses ability catalog. */
   mode?: 'attack' | 'summon' | 'ability';
-  /** Optional stage 1-6 to freeze on (from the 6-frame sheet). When null/undefined, plays animated WebP. */
+  /** Optional stage 1-6 to freeze on (from the 6-frame sheet). When null/undefined, plays animated sequence. */
   stageNumber?: number | null;
   paused?: boolean;
   replayKey?: number | string;
@@ -62,13 +92,13 @@ interface CardAttackSequenceOverlayProps {
   scale?: number;
   /** Per-card playback speed multiplier (0.25x - 3.0x). */
   speed?: number;
-  /** Per-card frame-blending smoothness (0 - 100), kept for API compatibility. */
+  /** Per-card frame-blending smoothness (0 - 100). */
   smoothness?: number;
-  /** Custom horizontal RGBA/WebP sprite strip URL (used for frozen stage or legacy custom fallback). */
+  /** Custom horizontal RGBA/WebP sprite strip URL. */
   customStripUrl?: string | null;
   /** Frame count inside customStripUrl. */
   customFrameCount?: number;
-  /** Custom transparent Animated WebP URL (preferred over legacy GIF). */
+  /** Custom transparent Animated WebP URL (fallback when strip unavailable). */
   customWebpUrl?: string | null;
   /** Legacy fallback animated URL (accepts Animated WebP or GIF data URLs). */
   customGifUrl?: string | null;
@@ -84,7 +114,7 @@ interface CardAttackSequenceOverlayProps {
   loop?: boolean;
   /** Optional callback fired with current play phase (0..1) during one-shot animation. */
   onPhaseChange?: (phase: number) => void;
-  /** Notifies parent when the animated WebP image has loaded and is ready to display. */
+  /** Notifies parent when the animated sequence asset has loaded and is ready to display. */
   onReadyChange?: (ready: boolean) => void;
   /** Viewport bounding rect of the host card for portal alignment if requested. */
   anchorRect?: DOMRect | null;
@@ -105,6 +135,8 @@ function isBuiltInAttackId(
   id: ExtractYSequenceId
 ): id is
   | 'terrabane-hammer-strike'
+  | 'terrabane-extract-z1-strike'
+  | 'terrabane-extract-z2-strike'
   | 'terrabane-lvl1-xxv-breakout-strike'
   | 'terrabane-lvl2-monolith-quake'
   | 'terrabane-lvl2-basalt-cleave'
@@ -112,20 +144,13 @@ function isBuiltInAttackId(
   | 'malakor-caldera-strike' {
   return (
     id === 'terrabane-hammer-strike' ||
+    id === 'terrabane-extract-z1-strike' ||
+    id === 'terrabane-extract-z2-strike' ||
     id === 'terrabane-lvl1-xxv-breakout-strike' ||
     id === 'terrabane-lvl2-monolith-quake' ||
     id === 'terrabane-lvl2-basalt-cleave' ||
     id === 'terrabane-lvl2-fury-strike' ||
     id === 'malakor-caldera-strike'
-  );
-}
-
-/** Legacy LVL 2 composite attacks have no animated WebP picture. */
-function isLegacyCompositeAttackId(id: ExtractYSequenceId): boolean {
-  return (
-    id === 'terrabane-lvl2-monolith-quake' ||
-    id === 'terrabane-lvl2-basalt-cleave' ||
-    id === 'terrabane-lvl2-fury-strike'
   );
 }
 
@@ -139,6 +164,7 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
     showStageBadge = false,
     scale = 1,
     speed,
+    smoothness,
     customStripUrl,
     customFrameCount,
     customWebpUrl,
@@ -171,32 +197,36 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
   const activeSpec = isSummonMode ? summonSpec : isAbilityMode ? abilitySpec : attackSpec;
 
   const resolvedSpeed = clampAttackSpeed(speed);
+  const resolvedSmoothness = clampAttackSmoothness(
+    smoothness ??
+      (isSummonMode
+        ? DEFAULT_CARD_SUMMON_SMOOTHNESS
+        : isAbilityMode
+          ? DEFAULT_CARD_ABILITY_SMOOTHNESS
+          : DEFAULT_CARD_ATTACK_SMOOTHNESS)
+  );
   const isCustomSequence =
     sequenceId === 'custom-movie-gif' ||
     sequenceId === 'custom-movie-summon' ||
     sequenceId === 'custom-movie-ability';
-  const isLegacyComposite = isLegacyCompositeAttackId(sequenceId);
 
   const stripUrl = isCustomSequence
     ? customStripUrl ?? null
     : activeSpec.rgbaStripUrl ?? customStripUrl ?? null;
   const resolvedAnimatedFallback = customWebpUrl ?? customGifUrl ?? null;
-  const gifUrl = isLegacyComposite
-    ? null
-    : isCustomSequence
-      ? resolvedAnimatedFallback
-      : activeSpec.gifUrl ?? resolvedAnimatedFallback;
+  const gifUrl = isCustomSequence
+    ? resolvedAnimatedFallback
+    : activeSpec.gifUrl ?? resolvedAnimatedFallback;
   const frameCount = isCustomSequence
     ? Math.max(1, Math.min(32, customFrameCount ?? 6))
     : Math.max(1, activeSpec.stages.length || 6);
   const baseDurationMs = isCustomSequence
     ? Math.max(640, frameCount * (isSummonMode ? 245 : isAbilityMode ? 240 : 220))
     : activeSpec.durationMs;
-  const durationMs = Math.max(360, Math.round(baseDurationMs / resolvedSpeed));
+  const durationMs = Math.max(240, Math.round(baseDurationMs / resolvedSpeed));
 
   const activeStage =
     !isCustomSequence &&
-    !isLegacyComposite &&
     stageNumber &&
     stageNumber >= 1 &&
     stageNumber <= activeSpec.stages.length
@@ -204,31 +234,109 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
       : null;
 
   const frozenStage =
-    !isCustomSequence && !isLegacyComposite && paused
+    !isCustomSequence && paused
       ? activeStage ?? activeSpec.stages[3] ?? activeSpec.stages[0]
       : activeStage;
 
   const [playPhase, setPlayPhase] = useState(0);
+  const [stripImgError, setStripImgError] = useState(false);
+  const [stripLoadedUrl, setStripLoadedUrl] = useState<string | null>(() => {
+    if (!stripUrl) return null;
+    if (stripUrl.startsWith('data:')) return stripUrl;
+    const cached = WEBP_PRELOAD_CACHE.get(stripUrl);
+    return cached && cached.complete && cached.naturalWidth > 0 ? stripUrl : null;
+  });
   const [webpReady, setWebpReady] = useState(() => {
+    if (stripUrl) {
+      if (stripUrl.startsWith('data:')) return true;
+      const cached = WEBP_PRELOAD_CACHE.get(stripUrl);
+      if (cached && cached.complete && cached.naturalWidth > 0) return true;
+    }
     if (!gifUrl) return false;
     if (gifUrl.startsWith('data:')) return true;
     const cached = WEBP_PRELOAD_CACHE.get(gifUrl);
     return Boolean(cached && cached.complete && cached.naturalWidth > 0);
   });
+
   const containerRef = useRef<HTMLDivElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const stripImgRef = useRef<HTMLImageElement | null>(null);
   const onPhaseChangeRef = useRef(onPhaseChange);
   onPhaseChangeRef.current = onPhaseChange;
   const onReadyChangeRef = useRef(onReadyChange);
   onReadyChangeRef.current = onReadyChange;
 
-  const canRenderCustomStripFallback = Boolean(!gifUrl && isCustomSequence && stripUrl && !isLegacyComposite);
-  const hasPlayableVisual = Boolean(gifUrl || frozenStage || canRenderCustomStripFallback);
+  const useCanvasStrip = Boolean(!frozenStage && stripUrl && !stripImgError);
+  const canRenderCustomStripFallback = Boolean(!gifUrl && isCustomSequence && stripUrl);
+  const hasPlayableVisual = Boolean(gifUrl || stripUrl || frozenStage || canRenderCustomStripFallback);
 
+  // Load RGBA strip image so 60fps canvas playback tracks speed & smoothness accurately
   useEffect(() => {
+    setStripImgError(false);
+    if (!stripUrl) {
+      stripImgRef.current = null;
+      setStripLoadedUrl(null);
+      return;
+    }
+
+    let cancelled = false;
+    const img = stripUrl.startsWith('data:')
+      ? (() => {
+          const el = new Image();
+          el.src = stripUrl;
+          return el;
+        })()
+      : preloadSequenceImage(stripUrl);
+
+    if (!img) {
+      setStripImgError(true);
+      return;
+    }
+    stripImgRef.current = img;
+
+    const markReady = () => {
+      if (cancelled) return;
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        setStripLoadedUrl(stripUrl);
+        setWebpReady(true);
+        onReadyChangeRef.current?.(true);
+      } else {
+        setStripImgError(true);
+      }
+    };
+
+    if (img.complete) {
+      markReady();
+      return;
+    }
+
+    const onLoad = () => markReady();
+    const onError = () => {
+      if (cancelled) return;
+      setStripImgError(true);
+    };
+    img.addEventListener('load', onLoad);
+    img.addEventListener('error', onError);
+    return () => {
+      cancelled = true;
+      img.removeEventListener('load', onLoad);
+      img.removeEventListener('error', onError);
+    };
+  }, [stripUrl]);
+
+  // Fallback WebP readiness tracking when stripUrl is absent or errored
+  useEffect(() => {
+    if (useCanvasStrip && stripLoadedUrl === stripUrl) {
+      setWebpReady(true);
+      onReadyChangeRef.current?.(true);
+      return;
+    }
     if (!gifUrl) {
-      setWebpReady(false);
-      onReadyChangeRef.current?.(false);
+      if (!stripUrl) {
+        setWebpReady(false);
+        onReadyChangeRef.current?.(false);
+      }
       return;
     }
     if (gifUrl.startsWith('data:')) {
@@ -247,9 +355,11 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
       onReadyChangeRef.current?.(true);
       return;
     }
-    setWebpReady(false);
-    onReadyChangeRef.current?.(false);
-  }, [gifUrl, replayKey]);
+    if (!stripLoadedUrl) {
+      setWebpReady(false);
+      onReadyChangeRef.current?.(false);
+    }
+  }, [gifUrl, replayKey, useCanvasStrip, stripLoadedUrl, stripUrl]);
 
   useEffect(() => {
     if (sequenceId === 'none' || !hasPlayableVisual) {
@@ -264,6 +374,7 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
 
     let rafId = 0;
     const startTs = performance.now();
+    setPlayPhase(0);
     onPhaseChangeRef.current?.(0);
 
     const tick = (now: number) => {
@@ -287,6 +398,70 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
     return () => cancelAnimationFrame(rafId);
   }, [sequenceId, hasPlayableVisual, frozenStage, paused, durationMs, loop, replayKey]);
 
+  // Draw the active frame(s) from the RGBA strip onto the canvas at 60fps
+  useEffect(() => {
+    if (!useCanvasStrip || stripLoadedUrl !== stripUrl) return;
+    const canvas = canvasRef.current;
+    const img = stripImgRef.current;
+    if (!canvas || !img || !img.complete || img.naturalWidth <= 0 || img.naturalHeight <= 0) {
+      return;
+    }
+
+    let ctx: CanvasRenderingContext2D | null = null;
+    try {
+      ctx = canvas.getContext('2d');
+    } catch {
+      ctx = null;
+    }
+    if (!ctx) return;
+
+    const fw = Math.max(1, Math.round(img.naturalWidth / frameCount));
+    const fh = Math.max(1, img.naturalHeight);
+    if (canvas.width !== fw || canvas.height !== fh) {
+      canvas.width = fw;
+      canvas.height = fh;
+    }
+
+    ctx.clearRect(0, 0, fw, fh);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    if (frameCount <= 1) {
+      ctx.drawImage(img, 0, 0, fw, fh, 0, 0, fw, fh);
+      return;
+    }
+
+    const span = loop ? frameCount : Math.max(1, frameCount - 1);
+    const floatFrame = loop ? playPhase * frameCount : Math.min(span, playPhase * span);
+    const currIdx = loop ? Math.floor(floatFrame) % frameCount : Math.min(frameCount - 1, Math.floor(floatFrame));
+    const nextIdx = loop ? (currIdx + 1) % frameCount : Math.min(frameCount - 1, currIdx + 1);
+    const rawFrac = floatFrame - Math.floor(floatFrame);
+
+    let blend = 0;
+    if (resolvedSmoothness > 0 && currIdx !== nextIdx) {
+      const win = 0.25 + (resolvedSmoothness / 100) * 0.75;
+      const startT = 1 - win;
+      if (rawFrac > startT) {
+        const t = (rawFrac - startT) / Math.max(0.01, win);
+        blend = t * t * (3 - 2 * t);
+      }
+    }
+
+    if (blend > 0 && currIdx !== nextIdx) {
+      ctx.save();
+      ctx.globalAlpha = 1 - Math.pow(blend, 1.8);
+      ctx.drawImage(img, currIdx * fw, 0, fw, fh, 0, 0, fw, fh);
+      ctx.restore();
+
+      ctx.save();
+      ctx.globalAlpha = Math.pow(blend, 0.72);
+      ctx.drawImage(img, nextIdx * fw, 0, fw, fh, 0, 0, fw, fh);
+      ctx.restore();
+    } else {
+      ctx.drawImage(img, currIdx * fw, 0, fw, fh, 0, 0, fw, fh);
+    }
+  }, [useCanvasStrip, stripLoadedUrl, stripUrl, frameCount, loop, playPhase, resolvedSmoothness]);
+
   if (sequenceId === 'none' || !hasPlayableVisual) {
     return null;
   }
@@ -302,11 +477,37 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
     frameCount <= 1 ? '0% 0%' : `${(idx / (frameCount - 1)) * 100}% 0%`;
   const stripBgSize = `${frameCount * 100}% 100%`;
 
-  // On one-shot summon, softly crossfade the WebP out at 0.96 -> 1.0 as the static card reveals underneath
+  // On one-shot summon, softly crossfade out at 0.96 -> 1.0 as the static card reveals underneath
   const containerOpacity =
     isSummonMode && !loop && !frozenStage && !paused && playPhase > 0.96
       ? Math.max(0, 1 - (playPhase - 0.96) / 0.04)
       : 1;
+
+  // Extract Z1 & Z2 keep the card static while the character leaps noticeably further out of the card frame.
+  const isExtendedStaticBreakout =
+    (sequenceId === TERRABANE_EXTRACT_Z1_ID || sequenceId === TERRABANE_EXTRACT_Z2_ID) &&
+    !isSummonMode &&
+    !isAbilityMode;
+  let breakoutLiftPct = 0;
+  let breakoutScale = 1;
+  if (isExtendedStaticBreakout) {
+    if (frozenStage) {
+      const stageLift = [0, -18, -22, -14, -8, 0];
+      const stageScales = [1, 1.14, 1.18, 1.15, 1.12, 1];
+      const idx = Math.max(0, Math.min(5, frozenStage.stageNumber - 1));
+      breakoutLiftPct = stageLift[idx];
+      breakoutScale = stageScales[idx];
+    } else if (!paused) {
+      const arc = Math.pow(Math.max(0, Math.sin(Math.PI * playPhase)), 0.72);
+      breakoutLiftPct = -(arc * 22);
+      breakoutScale = 1 + arc * 0.18;
+    }
+  }
+
+  const overlayTransform =
+    breakoutLiftPct !== 0 || breakoutScale !== 1
+      ? `translate(-50%, calc(-50% + ${breakoutLiftPct.toFixed(2)}%)) scale(${breakoutScale.toFixed(3)})`
+      : 'translate(-50%, -50%)';
 
   const overlayContent = (
     <div
@@ -314,14 +515,16 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
       aria-hidden="true"
       data-testid="card-attack-sequence-overlay"
       data-sequence-mode={isSummonMode ? 'summon' : isAbilityMode ? 'ability' : 'attack'}
+      data-keep-card-static={isExtendedStaticBreakout ? 'true' : undefined}
       data-webp-ready={webpReady ? 'true' : 'false'}
+      data-playback-speed={resolvedSpeed}
       className="pointer-events-none absolute z-50 flex items-center justify-center"
       style={{
         left: centerLeftPct,
         top: centerTopPct,
         width: `${boxWidthPct}%`,
         height: `${boxHeightPct}%`,
-        transform: 'translate(-50%, -50%)',
+        transform: overlayTransform,
         opacity: containerOpacity,
       }}
     >
@@ -352,6 +555,11 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
               backgroundSize: frozenStage.bgSize,
               backgroundPosition: frozenStage.bgPosition,
             }}
+          />
+        ) : useCanvasStrip ? (
+          <canvas
+            ref={canvasRef}
+            className="w-full h-full object-contain select-none"
           />
         ) : gifUrl ? (
           <img

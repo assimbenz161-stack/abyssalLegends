@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -21,12 +21,19 @@ import {
   MALAKOR_SUMMON_STAGES,
   TERRABANE_ATTACK_GIF_URL,
   TERRABANE_ATTACK_STAGES,
-  TERRABANE_LVL2_ATTACK_SEQUENCE_IDS,
+  TERRABANE_EXTRACT_Z1_ID,
+  TERRABANE_EXTRACT_Z2_ID,
   TERRABANE_SUMMON_GIF_URL,
   TERRABANE_SUMMON_STAGES,
   TERRABANE_XXV_BREAKOUT_ID,
+  cardAbilitySequenceSpec,
   cardAttackSequenceSpec,
 } from '../game/attackSequences';
+import {
+  loadPersistedTutorialShowcaseState,
+  savePersistedTutorialShowcaseState,
+} from '../game/uiStatePersistence';
+import { BattleCardTile } from './BattleCardTile';
 import { GameCard } from './GameCard';
 import { soundEngine } from '../audio/soundEngine';
 
@@ -46,18 +53,37 @@ interface TutorialExtractYShowcaseProps {
 }
 
 /**
- * Read-only Extract Z Masterclass guide. Explains the revolutionary battlefield-frame
- * cinema WebP standard, 3D character breakouts, and live reference demos.
+ * Read-only Extract Z / Z1 / Z2 Masterclass guide. Explains battlefield-frame cinema WebP,
+ * Extract Z1 static-card extended breakouts, Extract Z2 toggleable location backdrops, and live demos.
  */
 export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> = ({
   cards,
   cachedArtMap,
   onNavigateToArtForge,
 }) => {
-  const [activeSection, setActiveSection] = useState<ExtractTutorialSection>('extract-z-showcase');
+  const [initialShowcaseState] = useState(() => loadPersistedTutorialShowcaseState());
+  const [activeSection, setActiveSection] = useState<ExtractTutorialSection>(
+    initialShowcaseState.activeSection
+  );
   const [demoAction, setDemoAction] = useState<
-    'terrabane-summon' | 'terrabane-attack' | 'malakor-summon' | 'malakor-attack'
-  >('terrabane-attack');
+    | 'terrabane-attack'
+    | 'terrabane-z1'
+    | 'terrabane-z2'
+    | 'terrabane-summon'
+    | 'malakor-attack'
+    | 'malakor-summon'
+  >(initialShowcaseState.demoAction);
+  const [tutorialShowLocation, setTutorialShowLocation] = useState(
+    initialShowcaseState.showLocation
+  );
+
+  useEffect(() => {
+    savePersistedTutorialShowcaseState({
+      activeSection,
+      demoAction,
+      showLocation: tutorialShowLocation,
+    });
+  }, [activeSection, demoAction, tutorialShowLocation]);
 
   const terrabaneCard = useMemo(
     () => cards.find((c) => c.id === 'card-terrabane-lvl1' || c.artKey === 'terrabane-lvl1') ?? cards[0],
@@ -68,6 +94,40 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
       cards.find((c) => c.id === 'card-terrabane-lvl2' || c.artKey === 'terrabane-lvl2') ??
       terrabaneCard,
     [cards, terrabaneCard]
+  );
+  const terrabaneLv3Card = useMemo(
+    () =>
+      cards.find((c) => c.id === 'card-terrabane-lvl3' || c.artKey === 'terrabane-lvl3') ??
+      terrabaneCard,
+    [cards, terrabaneCard]
+  );
+  const terrabaneLv4Card = useMemo(
+    () =>
+      cards.find((c) => c.id === 'card-terrabane-lvl4' || c.artKey === 'terrabane-lvl4') ??
+      terrabaneLv3Card,
+    [cards, terrabaneLv3Card]
+  );
+  const z1PreviewCard = useMemo<CardData | null>(
+    () =>
+      terrabaneLv3Card
+        ? {
+            ...terrabaneLv3Card,
+            attackSequence: TERRABANE_EXTRACT_Z1_ID,
+            attackBreakoutShowLocation: tutorialShowLocation,
+          }
+        : null,
+    [terrabaneLv3Card, tutorialShowLocation]
+  );
+  const z2PreviewCard = useMemo<CardData | null>(
+    () =>
+      terrabaneLv4Card
+        ? {
+            ...terrabaneLv4Card,
+            attackSequence: TERRABANE_EXTRACT_Z2_ID,
+            attackBreakoutShowLocation: tutorialShowLocation,
+          }
+        : null,
+    [terrabaneLv4Card, tutorialShowLocation]
   );
 
   const sectionTabs: { id: ExtractTutorialSection; label: string; icon: React.ReactNode }[] = [
@@ -107,11 +167,12 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
         </div>
 
         <p className="text-xs sm:text-sm text-[#d6c9b2] leading-relaxed">
-          <strong>The Extract Z Revolution:</strong> All summon arrivals and combat strikes now render
-          the <strong>exact compact battlefield card frame</strong> (matching the live field tile
-          with top-left emblem, top-right power seal, and bottom stat row — zero hand card header bars).
-          Weapons, magical arcs, and character momentum break out into <strong>3D perspective outside
-          the frame</strong> and settle cleanly back into place!
+          <strong>The Extract Z, Z1 &amp; Z2 Evolution:</strong> <strong>Extract Z</strong> matches the
+          compact battlefield card frame 1:1. <strong>Extract Z1</strong> (Terrabane LVL 3) locks the
+          card <strong>100% static (no card lunge, tilt, or hover motion)</strong> so only the character
+          leaps far outside the border. <strong>Extract Z2</strong> (Terrabane LVL 4) adds a{' '}
+          <strong>Location Backdrop toggle</strong> in Action Studio so you can choose{' '}
+          <strong>Character Only</strong> or <strong>Character + Location</strong> inside the static frame!
         </p>
 
         <div className="flex items-start gap-2.5 rounded-lg border border-sky-500/40 bg-sky-950/25 px-3.5 py-2.5">
@@ -178,75 +239,74 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
           <div className="lg:col-span-7 fantasy-panel rounded-xl p-5 space-y-4">
             <h3 className="font-display text-base font-bold tracking-wider text-[#f5cf87] flex items-center gap-2">
               <Sword className="w-4 h-4 text-amber-400" />
-              THE 4 GOLDEN RULES OF EXTRACT Z
+              EXTRACT Z, EXTRACT Z1 &amp; EXTRACT Z2 RULES
             </h3>
 
             <div className="space-y-3">
               <div className="p-3.5 rounded-lg bg-[#140f0b] border border-amber-500/40 space-y-1">
                 <div className="font-display text-xs font-bold text-amber-300 flex items-center gap-2">
-                  <span className="w-5 h-5 rounded-full bg-amber-500/20 text-amber-300 flex items-center justify-center text-[10px]">1</span>
-                  BATTLEFIELD FRAME ONLY (ELIMINATES HAND-CARD MISMATCHES)
+                  <span className="w-5 h-5 rounded-full bg-amber-500/20 text-amber-300 flex items-center justify-center text-[10px]">Z</span>
+                  BATTLEFIELD FRAME ONLY (EXTRACT Z STANDARD)
                 </div>
                 <p className="text-[11.5px] text-[#d6c9b2] leading-relaxed">
-                  Old sheets used the hand preview card frame (tall header bar, oversized top border),
-                  which caused borders to jump when played on the battlefield. <strong>Extract Z</strong>{' '}
-                  mandates generating sprite sheets directly from the compact <strong>BattleCardTile</strong>:
-                  top-left elemental emblem, top-right power seal, full-bleed artwork, and bottom stats.
+                  <strong>Extract Z</strong> generates sprite sheets directly from the compact{' '}
+                  <strong>BattleCardTile</strong> (top-left emblem, top-right power seal, full-bleed
+                  portrait, and bottom stat row) with edge-flood pure-black cutout and 60fps RGBA WebP playback.
                 </p>
               </div>
 
-              <div className="p-3.5 rounded-lg bg-[#140f0b] border border-orange-500/40 space-y-1">
-                <div className="font-display text-xs font-bold text-orange-300 flex items-center gap-2">
-                  <span className="w-5 h-5 rounded-full bg-orange-500/20 text-orange-300 flex items-center justify-center text-[10px]">2</span>
-                  3D BREAKOUT &amp; CLEAN RECOVERY
+              <div className="p-3.5 rounded-lg bg-[#140f0b] border border-cyan-500/45 space-y-1">
+                <div className="font-display text-xs font-bold text-cyan-300 flex items-center gap-2">
+                  <span className="w-5 h-5 rounded-full bg-cyan-500/20 text-cyan-300 flex items-center justify-center text-[10px]">Z1</span>
+                  STATIC CARD · EXTENDED CHARACTER-ONLY BREAKOUT (TERRABANE LVL 3)
                 </div>
                 <p className="text-[11.5px] text-[#d6c9b2] leading-relaxed">
-                  Stage 1 begins in guard inside the frame. In Stage 3, the character or weapon sweeps{' '}
-                  <strong>out in 3D past the card border</strong> (e.g. Terrabane’s hammer arc, Malakor’s
-                  leaping twin mauls). Stage 4 slams the ground, Stage 5 detonates the shockwave, and
-                  Stage 6 settles cleanly back into the unbroken field frame.
+                  <strong>Extract Z1 always keeps the card 100% static</strong> — zero card lunge, tilt,
+                  or hover scaling. Inside the stationary frame, the portrait hides so{' '}
+                  <strong>only the character leaps far out beyond the card border</strong> in 3D and drops
+                  cleanly back in.
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-lg bg-[#140f0b] border border-orange-500/45 space-y-1">
+                <div className="font-display text-xs font-bold text-orange-300 flex items-center gap-2">
+                  <span className="w-5 h-5 rounded-full bg-orange-500/20 text-orange-300 flex items-center justify-center text-[10px]">Z2</span>
+                  STATIC CARD + TOGGLEABLE LOCATION BACKDROP (TERRABANE LVL 4)
+                </div>
+                <p className="text-[11.5px] text-[#d6c9b2] leading-relaxed">
+                  <strong>Extract Z2</strong> keeps the exact Z1 static-card extended character breakout and
+                  adds a <strong>Location ON / OFF</strong> switch in <strong>Action Studio</strong> (Step 4 &amp;
+                  Step 5 → Combat Strike). Turn Location <strong>OFF</strong> for Character Only, or{' '}
+                  <strong>ON</strong> to keep the character-removed volcanic/temple location scene visible inside the card!
                 </p>
               </div>
 
               <div className="p-3.5 rounded-lg bg-[#140f0b] border border-emerald-500/40 space-y-1">
                 <div className="font-display text-xs font-bold text-emerald-300 flex items-center gap-2">
-                  <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-300 flex items-center justify-center text-[10px]">3</span>
-                  PURE SOLID BLACK (#000000) EDGE-FLOOD EXTRACTION
+                  <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-300 flex items-center justify-center text-[10px]">✓</span>
+                  SPEED SCALING, PURE BLACK (#000000) CUTOUT &amp; DECK ENABLE TEST
                 </div>
                 <p className="text-[11.5px] text-[#d6c9b2] leading-relaxed">
-                  Sheets are generated on pure pitch-black background. Our edge-flood flood-fill cuts
-                  connected background pixels to alpha = 0 with 55-feathering without eroding dark armor,
-                  dark hair, or glowing molten interiors.
-                </p>
-              </div>
-
-              <div className="p-3.5 rounded-lg bg-[#140f0b] border border-sky-500/40 space-y-1">
-                <div className="font-display text-xs font-bold text-sky-300 flex items-center gap-2">
-                  <span className="w-5 h-5 rounded-full bg-sky-500/20 text-sky-300 flex items-center justify-center text-[10px]">4</span>
-                  LOSSLESS 60FPS WEBP &amp; RGBA STRIP PIPELINE
-                </div>
-                <p className="text-[11.5px] text-[#d6c9b2] leading-relaxed">
-                  Outputs transparent 60fps animated WebP (no 256-color GIF dither) and a 6×1 RGBA WebP
-                  strip for instant hardware-accelerated canvas scrubbing in Action Studio.
+                  Every Z, Z1, and Z2 sheet uses pure solid black edge-flood extraction + lossless 6×1 RGBA WebP strips with real click-triggered speed scaling across Attack, Summon, and Ability channels. In <strong>Deck Edit</strong>, turn on <strong>Enable Test</strong> to equip any LVL 1–6 card directly and test Extract Z, Z1, or Z2 right in Battle Mode.
                 </p>
               </div>
             </div>
 
-            <div className="p-3 rounded-lg bg-[#110d0a] border border-[#503b27] flex items-center justify-between">
+            <div className="p-3 rounded-lg bg-[#110d0a] border border-[#503b27] flex items-center justify-between gap-2">
               <span className="text-xs text-[#a9987e]">
-                Ready to generate your own cards? Check the new lore codex:
+                Toggle Location ON/OFF for Extract Z1 or Z2 on any Terrabane tier:
               </span>
               <span className="px-2.5 py-1 rounded bg-[#241a12] border border-amber-500/40 text-[11px] font-display font-bold text-amber-200">
-                GENERAL ARCHIVES → STORY &amp; EXTRACT Z CODEX
+                ACTION STUDIO → STRIKE → CARD LOCATION
               </span>
             </div>
           </div>
 
-          {/* Interactive Live Extract Z Demo */}
+          {/* Interactive Live Extract Z / Z1 / Z2 Demo */}
           <div className="lg:col-span-5 flex flex-col items-center fantasy-panel rounded-xl p-6 space-y-4">
             <div className="w-full flex items-center justify-between">
               <span className="font-display font-bold tracking-wider text-amber-300 text-xs flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" /> LIVE EXTRACT Z REFERENCE PLAYER
+                <Sparkles className="w-3.5 h-3.5" /> LIVE EXTRACT Z / Z1 / Z2 PLAYER
               </span>
               <span className="text-[10px] font-display font-bold text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-500/40">
                 HD 60FPS
@@ -255,6 +315,36 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
 
             {/* Demo Mode Switcher */}
             <div className="grid grid-cols-2 gap-1.5 w-full">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playClick();
+                  setDemoAction('terrabane-z1');
+                  setTutorialShowLocation(false);
+                }}
+                className={`px-2.5 py-1.5 rounded font-display text-[10px] font-bold tracking-wider cursor-pointer border ${
+                  demoAction === 'terrabane-z1'
+                    ? 'btn-bronze-gold text-amber-100 border-amber-400'
+                    : 'bg-[#15110e] text-[#a9987e] border-[#443220]'
+                }`}
+              >
+                Terrabane LVL 3 (Z1)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playClick();
+                  setDemoAction('terrabane-z2');
+                  setTutorialShowLocation(true);
+                }}
+                className={`px-2.5 py-1.5 rounded font-display text-[10px] font-bold tracking-wider cursor-pointer border ${
+                  demoAction === 'terrabane-z2'
+                    ? 'btn-bronze-gold text-amber-100 border-amber-400'
+                    : 'bg-[#15110e] text-[#a9987e] border-[#443220]'
+                }`}
+              >
+                Terrabane LVL 4 (Z2)
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -313,9 +403,62 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
               </button>
             </div>
 
+            {(demoAction === 'terrabane-z1' || demoAction === 'terrabane-z2') && (
+              <div className="w-full rounded-lg border border-amber-400/40 bg-[#140f0b] px-3 py-2 flex items-center justify-between gap-2">
+                <div className="text-[10px] font-display font-bold tracking-wider text-amber-200">
+                  LOCATION: {tutorialShowLocation ? 'CHARACTER + LOCATION (ON)' : 'CHARACTER ONLY (OFF)'}
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={tutorialShowLocation}
+                  aria-label="Toggle tutorial demo location backdrop"
+                  onClick={() => {
+                    soundEngine.playClick();
+                    setTutorialShowLocation((v) => !v);
+                  }}
+                  className={`relative w-9 h-4.5 rounded-full transition-colors cursor-pointer border shrink-0 ${
+                    tutorialShowLocation
+                      ? 'bg-[#c58932] border-amber-200/80'
+                      : 'bg-[#2a231c] border-[#5a4733]'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${
+                      tutorialShowLocation ? 'left-[19px]' : 'left-0.5 opacity-70'
+                    }`}
+                  />
+                </button>
+              </div>
+            )}
+
             {/* Live Playback Viewport */}
             <div className="relative w-full aspect-[3/4] max-w-[280px] rounded-xl overflow-visible flex items-center justify-center bg-[#090b10] border-2 border-[#5a422a] shadow-[0_16px_36px_rgba(0,0,0,0.85)] p-4">
               <div className="relative z-10 w-[184px] h-[256px] flex items-center justify-center">
+                {demoAction === 'terrabane-z1' && z1PreviewCard && (
+                  <BattleCardTile
+                    card={z1PreviewCard}
+                    cachedArtMap={cachedArtMap}
+                    variant="board"
+                    cardScale={1.25}
+                    currentHealth={z1PreviewCard.health}
+                    maxHealth={z1PreviewCard.health}
+                    attackSequenceActive
+                    attackSequenceLoop
+                  />
+                )}
+                {demoAction === 'terrabane-z2' && z2PreviewCard && (
+                  <BattleCardTile
+                    card={z2PreviewCard}
+                    cachedArtMap={cachedArtMap}
+                    variant="board"
+                    cardScale={1.25}
+                    currentHealth={z2PreviewCard.health}
+                    maxHealth={z2PreviewCard.health}
+                    attackSequenceActive
+                    attackSequenceLoop
+                  />
+                )}
                 {demoAction === 'terrabane-attack' && (
                   <CardAttackSequenceOverlay
                     mode="attack"
@@ -356,10 +499,14 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
             </div>
 
             <p className="text-center text-[11px] text-[#b8aa93] leading-relaxed">
+              {demoAction === 'terrabane-z1' &&
+                'Terrabane LVL 3 Extract Z1: Card stays 100% static while the character leaps far out. Toggle Location ON/OFF above to compare.'}
+              {demoAction === 'terrabane-z2' &&
+                'Terrabane LVL 4 Extract Z2: Card stays 100% static with the empty lava cavern scene inside while Crag Titan Terrabane leaps forward.'}
               {demoAction === 'terrabane-attack' &&
-                'Terrabane LVL 1 Extract Z Field Strike: hammer sweeps outside the frame in 3D and slams the ground.'}
+                'Terrabane Extract Z Field Strike: hammer sweeps outside the frame in 3D and slams the ground.'}
               {demoAction === 'terrabane-summon' &&
-                'Terrabane LVL 1 Extract Z Field Summon: golden runic vortex fissures open on the field tile.'}
+                'Terrabane Extract Z Field Summon: golden runic vortex fissures open on the field tile.'}
               {demoAction === 'malakor-attack' &&
                 'Malakor LVL 1 Extract Z Field Strike: twin molten mauls surge outward in a blazing crescent cleave.'}
               {demoAction === 'malakor-summon' &&
@@ -403,7 +550,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
             <div className="rounded-lg border border-emerald-500/45 bg-[#0d1710] p-3.5 space-y-2">
               <div className="font-display text-xs font-bold text-emerald-300 flex items-center gap-1.5 uppercase tracking-wider">
                 <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
-                Terrabane LVL 1 — Sheet XXV Breakout Strike (Sheet XXV WebP)
+                Terrabane LVL 1 — Sheet XXV Breakout Strike
               </div>
               <p className="text-[11px] text-[#d6e8d8] leading-relaxed">
                 The card <strong>frame never changes</strong>: only the character moves. He raises
@@ -412,53 +559,93 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
               </p>
             </div>
 
+            <div className="rounded-lg border border-cyan-500/45 bg-[#0c151a] p-3.5 space-y-2">
+              <div className="font-display text-xs font-bold text-cyan-300 flex items-center gap-1.5 uppercase tracking-wider">
+                <Sword className="w-3.5 h-3.5 text-cyan-300" />
+                Terrabane LVL 3 &amp; LVL 4 — Extract Z1 (Character Only) &amp; Extract Z2 (Character + Location)
+              </div>
+              <p className="text-[11px] text-[#cde3ec] leading-relaxed">
+                Both <strong>Extract Z1</strong> (Terrabane LVL 3) and <strong>Extract Z2</strong> (Terrabane
+                LVL 4) permanently lock the card tile <strong>100% static</strong> while the character leaps
+                far outside the frame. Use the <strong>Location ON/OFF</strong> option in Action Studio to
+                show either <strong>Character Only</strong> (Z1 default) or <strong>Character + Location</strong>{' '}
+                (Z2 default).
+              </p>
+            </div>
+
             <div className="rounded-lg border border-amber-500/40 bg-[#171008] p-3.5 space-y-2">
               <div className="font-display text-xs font-bold text-amber-300 flex items-center gap-1.5 uppercase tracking-wider">
                 <Flame className="w-3.5 h-3.5 text-orange-400" />
-                Terrabane LVL 2 — two attacks, equip one
+                Terrabane Strike Progression (Z · Z1 · Z2) &amp; Draw Card
               </div>
-              <p className="text-[11px] text-[#d6c9b2] leading-relaxed">
-                LVL 2 has <strong>Attack 1</strong> and <strong>Attack 2</strong>. Choose one in the
-                Abilities tab (Step 4) — that equipped attack is what plays in battle.
-              </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {TERRABANE_LVL2_ATTACK_SEQUENCE_IDS.map((id, idx) => {
-                  const spec = cardAttackSequenceSpec(id);
-                  return (
-                    <div key={id} className="p-2.5 rounded-lg border border-[#4a3723] bg-[#100d0a]">
-                      <div className="text-[10px] font-display font-bold text-amber-400">
-                        ATTACK {idx + 1} / 2
-                      </div>
-                      <div className="font-display text-[11px] font-bold text-[#f5d28c] mt-0.5">
-                        {spec.label}
-                      </div>
-                      <p className="text-[10px] text-[#a9987e] leading-snug mt-0.5">
-                        {spec.subtitle} · {spec.durationMs}ms
-                      </p>
+                {[
+                  {
+                    badge: 'LVL 2 · EXTRACT Z',
+                    spec: cardAttackSequenceSpec('terrabane-hammer-strike'),
+                  },
+                  {
+                    badge: 'LVL 3 · EXTRACT Z1 (STATIC)',
+                    spec: cardAttackSequenceSpec(TERRABANE_EXTRACT_Z1_ID),
+                  },
+                  {
+                    badge: 'LVL 4 · EXTRACT Z2 (LOCATION)',
+                    spec: cardAttackSequenceSpec(TERRABANE_EXTRACT_Z2_ID),
+                  },
+                  {
+                    badge: 'DRAW CARD · EXTRACT Z',
+                    spec: cardAbilitySequenceSpec('terrabane-ability-draw'),
+                  },
+                ].map(({ badge, spec }) => (
+                  <div key={spec.id} className="p-2.5 rounded-lg border border-[#4a3723] bg-[#100d0a]">
+                    <div className="text-[10px] font-display font-bold text-amber-400">
+                      {badge}
                     </div>
-                  );
-                })}
+                    <div className="font-display text-[11px] font-bold text-[#f5d28c] mt-0.5">
+                      {spec.label}
+                    </div>
+                    <p className="text-[10px] text-[#a9987e] leading-snug mt-0.5">
+                      {spec.subtitle} · {spec.durationMs}ms
+                    </p>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
 
           <div className="lg:col-span-5 flex flex-col items-center fantasy-panel rounded-xl p-6">
             <span className="font-display font-bold tracking-wider text-amber-300 text-xs mb-3 flex items-center gap-1.5 self-start">
-              <Flame className="w-3.5 h-3.5 text-orange-400" /> REFERENCE DEMO
+              <Flame className="w-3.5 h-3.5 text-orange-400" /> REFERENCE DEMO · EXTRACT Z2 (LVL 4)
             </span>
             <div className="relative w-full aspect-[3/4] max-w-[280px] rounded-xl overflow-visible flex items-center justify-center bg-[#090b10] border-2 border-[#5a422a] shadow-[0_16px_36px_rgba(0,0,0,0.85)] p-4">
               <div className="relative z-10 w-[184px] h-[256px] flex items-center justify-center">
-                <CardAttackSequenceOverlay
-                  mode="attack"
-                  sequenceId="terrabane-hammer-strike"
-                  loop
-                  speed={1}
-                  smoothness={75}
-                />
+                {z2PreviewCard ? (
+                  <BattleCardTile
+                    card={{
+                      ...z2PreviewCard,
+                      attackBreakoutShowLocation: true,
+                    }}
+                    cachedArtMap={cachedArtMap}
+                    variant="board"
+                    cardScale={1.25}
+                    currentHealth={z2PreviewCard.health}
+                    maxHealth={z2PreviewCard.health}
+                    attackSequenceActive
+                    attackSequenceLoop
+                  />
+                ) : (
+                  <CardAttackSequenceOverlay
+                    mode="attack"
+                    sequenceId={TERRABANE_EXTRACT_Z2_ID}
+                    loop
+                    speed={1}
+                    smoothness={75}
+                  />
+                )}
               </div>
             </div>
             <p className="mt-2 text-center text-[11px] text-[#b8aa93]">
-              Terrabane LVL 1 · Extract Z Hammer Strike
+              Terrabane LVL 4 · Extract Z2 (Static Card + Volcanic Location &amp; Extended Breakout)
             </p>
           </div>
         </div>

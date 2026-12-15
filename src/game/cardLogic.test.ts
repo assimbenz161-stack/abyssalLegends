@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  BUILTIN_CHARACTER_ABILITY_PRESETS,
   DEFAULT_OPTIONS_SECTIONS_OPEN,
   DEFAULT_SETTINGS,
   STORAGE_KEYS,
@@ -3325,6 +3326,122 @@ test('CharacterAbilityPreset auto-save, named save, apply, sanitize, built-in pr
     assert.equal(getCardWheelSlots(syncedLv2)[2]?.effectId, 'fury');
     assert.equal(getCardWheelSlots(syncedLv2)[2]?.value, 20);
     assert.equal(mem.get(STORAGE_KEYS.TERRABANE_POWERS_SYNC_V2), '1');
+  } finally {
+    if (prevStorage === undefined) {
+      delete (globalThis as { localStorage?: unknown }).localStorage;
+    } else {
+      (globalThis as { localStorage: unknown }).localStorage = prevStorage;
+    }
+  }
+});
+
+test('sanitizeBattleDecksState preserves LVL 2-6 cards when testMode is enabled and loadPersistedCards migrates Terrabane LVL 2 to Extract Z', () => {
+  const sanitizedTestDeck = sanitizeBattleDecksState(
+    {
+      equippedIndex: 0,
+      decks: [
+        {
+          name: 'LVL TESTER',
+          leadHeroId: 'card-terrabane-lvl2',
+          cardIds: ['card-terrabane-lvl2', 'card-terrabane-lvl5', 'card-malakor-lvl3'],
+          testMode: true,
+        },
+        {
+          name: 'STANDARD DECK',
+          leadHeroId: 'card-terrabane-lvl2',
+          cardIds: ['card-terrabane-lvl1', 'card-terrabane-lvl5'],
+          testMode: false,
+        },
+      ],
+      enemyDecks: [
+        {
+          name: 'FOE TEST',
+          leadHeroId: 'card-malakor-lvl6',
+          cardIds: ['card-malakor-lvl4', 'card-terrabane-lvl2'],
+          testMode: true,
+        },
+      ],
+      enemyEquippedIndex: 0,
+    },
+    SEED_CARDS
+  );
+
+  assert.ok(sanitizedTestDeck);
+  assert.equal(sanitizedTestDeck.decks[0].testMode, true);
+  assert.equal(sanitizedTestDeck.decks[0].leadHeroId, 'card-terrabane-lvl2');
+  assert.deepEqual(sanitizedTestDeck.decks[0].cardIds, [
+    'card-terrabane-lvl2',
+    'card-terrabane-lvl5',
+    'card-malakor-lvl3',
+  ]);
+  assert.equal(sanitizedTestDeck.decks[1].testMode, undefined);
+  assert.equal(sanitizedTestDeck.decks[1].leadHeroId, 'card-terrabane-lvl1');
+  assert.deepEqual(sanitizedTestDeck.decks[1].cardIds, ['card-terrabane-lvl1']);
+  assert.equal(sanitizedTestDeck.enemyDecks?.[0].testMode, true);
+  assert.equal(sanitizedTestDeck.enemyDecks?.[0].leadHeroId, 'card-malakor-lvl6');
+  assert.deepEqual(sanitizedTestDeck.enemyDecks?.[0].cardIds, ['card-malakor-lvl4', 'card-terrabane-lvl2']);
+
+  const prevStorage = (globalThis as { localStorage?: unknown }).localStorage;
+  const mem = new Map<string, string>();
+  (globalThis as { localStorage: Storage }).localStorage = {
+    get length() {
+      return mem.size;
+    },
+    clear() {
+      mem.clear();
+    },
+    getItem(k: string) {
+      return mem.has(k) ? mem.get(k)! : null;
+    },
+    key(i: number) {
+      return Array.from(mem.keys())[i] ?? null;
+    },
+    removeItem(k: string) {
+      mem.delete(k);
+    },
+    setItem(k: string, v: string) {
+      mem.set(k, String(v));
+    },
+  };
+
+  try {
+    const staleLv2 = {
+      ...SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl2')!,
+      attackSequence: 'terrabane-lvl2-monolith-quake' as const,
+      abilitySequence: undefined,
+    };
+    const staleLv3 = {
+      ...SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl3')!,
+      attackSequence: 'terrabane-hammer-strike' as const,
+    };
+    const staleLv4 = {
+      ...SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl4')!,
+      attackSequence: 'terrabane-hammer-strike' as const,
+      attackBreakoutShowLocation: undefined,
+    };
+    savePersistedCards([staleLv2, staleLv3, staleLv4]);
+    const loaded = loadPersistedCards();
+    const migratedLv2 = loaded.find((c) => c.id === 'card-terrabane-lvl2')!;
+    const migratedLv3 = loaded.find((c) => c.id === 'card-terrabane-lvl3')!;
+    const migratedLv4 = loaded.find((c) => c.id === 'card-terrabane-lvl4')!;
+    assert.equal(migratedLv2.attackSequence, 'terrabane-hammer-strike');
+    assert.equal(migratedLv2.abilitySequence, 'terrabane-ability-draw');
+    assert.equal(migratedLv3.attackSequence, 'terrabane-extract-z1-strike');
+    assert.equal(migratedLv4.attackSequence, 'terrabane-extract-z2-strike');
+    assert.equal(migratedLv4.attackBreakoutShowLocation, true);
+    assert.equal(mem.get(STORAGE_KEYS.TERRABANE_LVL2_EXTRACT_Z_V1), '1');
+    assert.equal(mem.get(STORAGE_KEYS.TERRABANE_LVL3_EXTRACT_Z1_V1), '1');
+    assert.equal(mem.get(STORAGE_KEYS.TERRABANE_LVL4_EXTRACT_Z2_V1), '1');
+
+    const lvl4Preset = BUILTIN_CHARACTER_ABILITY_PRESETS.find((p) => p.cardId === 'card-terrabane-lvl4')!;
+    assert.ok(lvl4Preset);
+    assert.equal(lvl4Preset.attackSequence, 'terrabane-extract-z2-strike');
+    assert.equal(lvl4Preset.attackBreakoutShowLocation, true);
+    const applied = applyCharacterAbilityPresetToCard(
+      { ...migratedLv4, attackBreakoutShowLocation: false },
+      lvl4Preset
+    );
+    assert.equal(applied.attackBreakoutShowLocation, true);
   } finally {
     if (prevStorage === undefined) {
       delete (globalThis as { localStorage?: unknown }).localStorage;

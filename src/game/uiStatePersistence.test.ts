@@ -4,15 +4,18 @@ import {
   APP_SCREEN_STORAGE_KEY,
   FORGE_DRAFT_STORAGE_KEY,
   LIBRARIES_TABS_STORAGE_KEY,
+  TUTORIAL_SHOWCASE_STORAGE_KEY,
   clearForgeDraft,
   loadForgeDraft,
   loadPersistedAppScreen,
   loadPersistedDeckBuilderTab,
   loadPersistedLibrariesTabs,
+  loadPersistedTutorialShowcaseState,
   saveForgeDraft,
   savePersistedAppScreen,
   savePersistedDeckBuilderTab,
   savePersistedLibrariesTabs,
+  savePersistedTutorialShowcaseState,
 } from './uiStatePersistence.ts';
 
 function installMemoryStorage() {
@@ -97,3 +100,29 @@ test('deck builder tab persists player/enemy', () => {
   savePersistedDeckBuilderTab('player');
   assert.equal(loadPersistedDeckBuilderTab(), 'player');
 });
+
+test('tutorial showcase state persists active section, demo action, and location toggle safely', () => {
+  const mem = installMemoryStorage();
+  assert.deepEqual(loadPersistedTutorialShowcaseState(), {
+    activeSection: 'extract-z-showcase',
+    demoAction: 'terrabane-z2',
+    showLocation: true,
+  });
+  savePersistedTutorialShowcaseState({
+    activeSection: 'attack-sequences',
+    demoAction: 'terrabane-z1',
+    showLocation: false,
+  });
+  assert.deepEqual(loadPersistedTutorialShowcaseState(), {
+    activeSection: 'attack-sequences',
+    demoAction: 'terrabane-z1',
+    showLocation: false,
+  });
+  mem.set(TUTORIAL_SHOWCASE_STORAGE_KEY, '{corrupt');
+  assert.deepEqual(loadPersistedTutorialShowcaseState(), {
+    activeSection: 'extract-z-showcase',
+    demoAction: 'terrabane-z2',
+    showLocation: true,
+  });
+});
+

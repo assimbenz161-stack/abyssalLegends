@@ -184,6 +184,8 @@ export interface BattleDeckInput {
   leadHeroId?: string | null;
   /** Expanded decklist (duplicates allowed) from the Battle Deck Builder. */
   cardIds?: string[];
+  /** When true, evolved LVL 2–6 cards in cardIds are kept in the battle deck. */
+  testMode?: boolean;
 }
 
 export function createInitialBattleGridState(
@@ -228,9 +230,13 @@ export function createInitialBattleGridState(
   const otherPlayerPool = playableSource.filter((c) => c.id !== primaryHero.id);
   const battlePoolSource = otherPlayerPool.length > 0 ? otherPlayerPool : playableSource;
 
+  const allowAllPlayerLevels = Boolean(battleDeck?.testMode);
   const battleDeckCards = (battleDeck?.cardIds ?? [])
     .map((id) => allCards.find((c) => c.id === id))
-    .filter((c): c is CardData => Boolean(c && c.id !== primaryHero.id && !isEvolutionLockedTier(c)))
+    .filter(
+      (c): c is CardData =>
+        Boolean(c && c.id !== primaryHero.id && (allowAllPlayerLevels || !isEvolutionLockedTier(c)))
+    )
     .map((c) => ({ ...c, sockets: [...c.sockets] }));
 
   let fullPlayerPool: CardData[];
@@ -253,9 +259,13 @@ export function createInitialBattleGridState(
   // Build Enemy reserve deck -> draw 5 into hand -> rest in DECK (respects equipped custom Enemy Deck if >= 6 cards)
   const otherEnemyPool = playableSource.filter((c) => c.id !== enemyCommander.id);
   const enemyPoolSource = otherEnemyPool.length > 0 ? otherEnemyPool : playableSource;
+  const allowAllEnemyLevels = Boolean(enemyBattleDeck?.testMode);
   const customEnemyDeckCards = (enemyBattleDeck?.cardIds ?? [])
     .map((id) => allCards.find((c) => c.id === id))
-    .filter((c): c is CardData => Boolean(c && c.id !== enemyCommander.id && !isEvolutionLockedTier(c)))
+    .filter(
+      (c): c is CardData =>
+        Boolean(c && c.id !== enemyCommander.id && (allowAllEnemyLevels || !isEvolutionLockedTier(c)))
+    )
     .map((c) => ({ ...c, sockets: [...c.sockets] }));
 
   let fullEnemyPool: CardData[];

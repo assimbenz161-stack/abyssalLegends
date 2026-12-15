@@ -483,11 +483,9 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
 
   const attackPlayback = resolveCardAttackPlayback(card);
   const resolvedAttackSequenceId = attackPlayback.sequenceId;
+  const hasAttackAsset = Boolean(attackPlayback.gifUrl || attackPlayback.stripUrl);
   const hasAttackWebpOrFrozen = Boolean(
-    attackPlayback.gifUrl ||
-      (resolvedAttackSequenceId === 'custom-movie-gif' && attackPlayback.stripUrl) ||
-      attackSequenceStage ||
-      attackSequencePaused
+    hasAttackAsset || attackSequenceStage || attackSequencePaused
   );
   const attackSequencePlaying =
     resolvedAttackSequenceId !== 'none' &&
@@ -496,24 +494,28 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   const hideStaticCardForAttack =
     attackSequencePlaying &&
     attackPlayback.replacesStaticCard &&
-    Boolean(attackPlayback.gifUrl) &&
+    hasAttackAsset &&
     sequenceWebpReady &&
+    !attackSequencePaused;
+
+  const keepStaticCardStillForAttack =
+    attackSequencePlaying &&
+    attackPlayback.keepCardStatic &&
+    hasAttackAsset &&
     !attackSequencePaused;
 
   const hideArtworkForBreakout =
     attackSequencePlaying &&
-    resolvedAttackSequenceId === 'terrabane-lvl1-xxv-breakout-strike' &&
-    Boolean(attackPlayback.gifUrl) &&
+    attackPlayback.hideArtworkOnBreakout &&
+    hasAttackAsset &&
     sequenceWebpReady &&
     !attackSequencePaused;
 
   const summonPlayback = resolveCardSummonPlayback(card);
   const resolvedSummonSequenceId = summonPlayback.sequenceId;
+  const hasSummonAsset = Boolean(summonPlayback.gifUrl || summonPlayback.stripUrl);
   const hasSummonWebpOrFrozen = Boolean(
-    summonPlayback.gifUrl ||
-      (resolvedSummonSequenceId === 'custom-movie-summon' && summonPlayback.stripUrl) ||
-      summonSequenceStage ||
-      summonSequencePaused
+    hasSummonAsset || summonSequenceStage || summonSequencePaused
   );
   const summonSequencePlaying =
     !attackSequencePlaying &&
@@ -523,18 +525,16 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   const hideStaticCardForSummon =
     summonSequencePlaying &&
     summonPlayback.replacesStaticCard &&
-    Boolean(summonPlayback.gifUrl) &&
+    hasSummonAsset &&
     sequenceWebpReady &&
     !summonSequencePaused &&
     (summonSequenceLoop || summonPhase < 0.85);
 
   const abilityPlayback = resolveCardAbilityPlayback(card);
   const resolvedAbilitySequenceId = abilityPlayback.sequenceId;
+  const hasAbilityAsset = Boolean(abilityPlayback.gifUrl || abilityPlayback.stripUrl);
   const hasAbilityWebpOrFrozen = Boolean(
-    abilityPlayback.gifUrl ||
-      (resolvedAbilitySequenceId === 'custom-movie-ability' && abilityPlayback.stripUrl) ||
-      abilitySequenceStage ||
-      abilitySequencePaused
+    hasAbilityAsset || abilitySequenceStage || abilitySequencePaused
   );
   const abilitySequencePlaying =
     !attackSequencePlaying &&
@@ -545,7 +545,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   const hideStaticCardForAbility =
     abilitySequencePlaying &&
     abilityPlayback.replacesStaticCard &&
-    Boolean(abilityPlayback.gifUrl) &&
+    hasAbilityAsset &&
     sequenceWebpReady &&
     !abilitySequencePaused;
 
@@ -554,14 +554,16 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   const activeSequencePlaying =
     attackSequencePlaying || summonSequencePlaying || abilitySequencePlaying;
 
+  const suppressCardLunge = hideStaticCardForAttack || keepStaticCardStillForAttack;
+
   const animClass =
     animState === 'hit'
       ? 'animate-card-hit'
       : animState === 'transform'
       ? 'animate-card-transform-in-place'
-      : animState === 'lunge-up' && !hideStaticCardForAttack
+      : animState === 'lunge-up' && !suppressCardLunge
       ? 'animate-lunge-up'
-      : animState === 'lunge-down' && !hideStaticCardForAttack
+      : animState === 'lunge-down' && !suppressCardLunge
       ? 'animate-lunge-down'
       : animState === 'summon' && !hideStaticCardForSummon
       ? 'animate-summon-enlarge'
@@ -701,6 +703,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   // Any card on the field lifts slightly and zooms a little in place on hover or while scroll wheel is open.
   const fieldHoverZoom =
     !summonAnimationActive &&
+    !keepStaticCardStillForAttack &&
     (hovered || scrollWheelOpen) &&
     isOnField &&
     !fieldHoverScaleDisabled &&
@@ -773,9 +776,10 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
     ? '0ms'
     : `${smallHoverDurationMs}ms`;
   const clampTilt = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
-  const card3DTransform = summonAnimationActive
-    ? 'none'
-    : isDragOrigin
+  const card3DTransform =
+    summonAnimationActive || keepStaticCardStillForAttack
+      ? 'none'
+      : isDragOrigin
     ? 'translate3d(0, -4px, 0) scale(0.94)'
     : grabLift && grab
     ? `perspective(920px) rotateX(${clampTilt(tilt.rx * 0.4 + grab.rx, -30, 30)}deg) rotateY(${clampTilt(
@@ -1043,6 +1047,15 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
                 ...(styleSpec.artClipPath ? { clipPath: styleSpec.artClipPath } : {}),
               }}
             >
+              {hideArtworkForBreakout && attackPlayback.showBreakoutLocation && attackPlayback.locationBgUrl && (
+                <img
+                  src={attackPlayback.locationBgUrl}
+                  alt=""
+                  aria-hidden="true"
+                  data-testid="breakout-location-backdrop"
+                  className="pointer-events-none absolute inset-0 w-full h-full object-cover"
+                />
+              )}
               <div className={hideArtworkForBreakout ? 'w-full h-full opacity-0 transition-opacity duration-75' : 'w-full h-full'}>
                 <FantasyArt
                   artKey={card.artKey}
@@ -1569,6 +1582,15 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             ...(styleSpec.artClipPath ? { clipPath: styleSpec.artClipPath } : {}),
           }}
         >
+          {hideArtworkForBreakout && attackPlayback.showBreakoutLocation && attackPlayback.locationBgUrl && (
+            <img
+              src={attackPlayback.locationBgUrl}
+              alt=""
+              aria-hidden="true"
+              data-testid="breakout-location-backdrop"
+              className="pointer-events-none absolute inset-0 w-full h-full object-cover"
+            />
+          )}
           <div className={hideArtworkForBreakout ? 'w-full h-full opacity-0 transition-opacity duration-75' : 'w-full h-full'}>
             <FantasyArt
               artKey={card.artKey}
