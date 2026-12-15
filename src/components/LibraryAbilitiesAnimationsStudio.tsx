@@ -1421,32 +1421,28 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                 No character matches “{characterSearch.trim()}”.
               </p>
             ) : (
-            <div className="grid grid-cols-2 gap-1.5 max-h-[168px] overflow-y-auto forge-gallery-scroll pr-1">
-              {filteredCharacterGroups.map((group) => {
-                const active = selectedCharacterGroup?.base === group.base;
-                return (
-                  <button
-                    key={group.base}
-                    type="button"
-                    data-testid={`abilities-character-${group.base}`}
-                    aria-pressed={active}
-                    onClick={() => handleChooseCharacter(group.base)}
-                    className={`px-2 py-1.5 rounded-md border text-left cursor-pointer transition-all ${
-                      active
-                        ? 'border-amber-400 bg-[#362715] text-amber-100 shadow-[0_0_10px_rgba(251,191,36,0.28)]'
-                        : 'border-[#4a3a27] bg-[#16120f] text-[#b8a78f] hover:border-[#8a6a3e]'
-                    }`}
-                  >
-                    <span className="block font-display text-[10.5px] font-bold tracking-wider truncate">
-                      {group.label}
-                    </span>
-                    <span className="block text-[9px] opacity-75 mt-0.5">
-                      LV {group.cards.map((c) => cardLevelNumber(c)).join(' · ')}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+              <div className="space-y-1.5">
+                <select
+                  aria-label="Choose character in Abilities studio"
+                  data-testid="abilities-character-select"
+                  value={selectedCharacterGroup?.base ?? ''}
+                  onChange={(e) => {
+                    if (e.target.value) handleChooseCharacter(e.target.value);
+                  }}
+                  className={`${FILTER_INPUT_CLASS} w-full cursor-pointer`}
+                >
+                  {filteredCharacterGroups.map((group) => (
+                    <option key={group.base} value={group.base}>
+                      {group.label} (LV {group.cards.map((c) => cardLevelNumber(c)).join(' · ')})
+                    </option>
+                  ))}
+                </select>
+                {selectedCharacterGroup && (
+                  <p className="text-[9.5px] text-amber-200/80">
+                    {filteredCharacterGroups.length} characters · Active: {selectedCharacterGroup.label}
+                  </p>
+                )}
+              </div>
             )}
           </div>
 

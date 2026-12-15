@@ -16,6 +16,8 @@ import {
   TERRABANE_ABILITY_DRAW_RGBA_SHEET_URL,
   TERRABANE_ATTACK_RGBA_SHEET_URL,
   TERRABANE_SUMMON_RGBA_SHEET_URL,
+  TERRABANE_XXV_BREAKOUT_ID,
+  TERRABANE_XXV_BREAKOUT_RGBA_SHEET_URL,
 } from '../game/attackSequences';
 
 const SEQUENCE_IMAGE_CACHE = new Map<string, HTMLImageElement>();
@@ -33,6 +35,7 @@ export function preloadSequenceImage(url: string | null | undefined): HTMLImageE
 
 if (typeof window !== 'undefined') {
   [
+    TERRABANE_XXV_BREAKOUT_RGBA_SHEET_URL,
     TERRABANE_ATTACK_RGBA_SHEET_URL,
     TERRABANE_SUMMON_RGBA_SHEET_URL,
     TERRABANE_ABILITY_DRAW_RGBA_SHEET_URL,
@@ -210,8 +213,12 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
     return cached && cached.complete && cached.naturalWidth > 0 ? cached : null;
   });
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const onPhaseChangeRef = useRef(onPhaseChange);
   onPhaseChangeRef.current = onPhaseChange;
+
+  const isLvl2Composite = isLvl2CompositeAttackId(sequenceId);
+  const useCanvasVideo = Boolean(stripImg && stripImg.naturalWidth > 0) && !isLvl2Composite;
 
   // Preload RGBA sprite strip from shared cache for instant frame-0 60fps video compositing
   useEffect(() => {
@@ -243,8 +250,177 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
     };
   }, [stripUrl]);
 
+  // Direct zero-rerender 60fps <canvas> loop when RGBA sprite strip is decoded,
+  // falling back to React state only for LVL 2 CSS composite textures or unloaded CSS strips.
   useEffect(() => {
-    if (sequenceId === 'none' || frozenStage || paused || !stripUrl || frameCount <= 1) {
+    if (sequenceId === 'none') {
+      setPlayPhase(0);
+      return;
+    }
+
+    if (useCanvasVideo) {
+      const canvas = canvasRef.current;
+      const img = stripImg;
+      if (!canvas || !img || !img.naturalWidth || !img.naturalHeight) return;
+      let ctx: CanvasRenderingContext2D | null = null;
+      try {
+        ctx = canvas.getContext('2d');
+      } catch {
+        ctx = null;
+      }
+      if (!ctx) return;
+
+      const srcCellW = img.naturalWidth / frameCount;
+      const srcCellH = img.naturalHeight;
+      const dpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
+      const targetW = Math.max(1, Math.round(canvas.clientWidth * dpr) || Math.round(srcCellW));
+      const targetH = Math.max(1, Math.round(canvas.clientHeight * dpr) || Math.round(srcCellH));
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+
+      const drawStage = (frameIdx: number, alpha: number, extraScale = 1, offsetY = 0) => {
+        if (alpha <= 0.005 || !ctx) return;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+        const dw = targetW * extraScale;
+        const dh = targetH * extraScale;
+        const dx = (targetW - dw) * 0.5;
+        const dy = (targetH - dh) * 0.5 + offsetY * targetH;
+        ctx.drawImage(
+          img,
+          frameIdx * srcCellW,
+          0,
+          srcCellW,
+          srcCellH,
+          dx,
+          dy,
+          dw,
+          dh
+        );
+        ctx.restore();
+      };
+
+      const drawPhase = (phase: number) => {
+        if (!ctx) return;
+        ctx.clearRect(0, 0, targetW, targetH);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+
+        if (frozenStage) {
+          const idx = Math.max(0, Math.min(frameCount - 1, frozenStage.stageNumber - 1));
+          drawStage(idx, 1, 1, 0);
+          if (containerRef.current) containerRef.current.style.opacity = '1';
+          return;
+        }
+
+        const span = loop ? frameCount : Math.max(1, frameCount - 1);
+        const floatFrame = phase * span;
+        const currIdx = Math.min(frameCount - 1, Math.floor(floatFrame));
+        const nextIdx = loop
+          ? (currIdx + 1) % frameCount
+          : Math.min(frameCount - 1, currIdx + 1);
+        const rawFrac = floatFrame - currIdx;
+
+        let blendWeight = 0;
+        if (resolvedSmoothness > 0 && currIdx !== nextIdx) {
+          const windowRatio = 0.25 + (resolvedSmoothness / 100) * 0.75;
+          const startThreshold = 1 - windowRatio;
+          if (rawFrac > startThreshold) {
+            const t = (rawFrac - startThreshold) / Math.max(0.01, windowRatio);
+            blendWeight = t * t * (3 - 2 * t);
+          }
+        }
+
+        const activeImpactPulse =
+          floatFrame >= 1.5 && floatFrame <= 4.6
+            ? Math.sin(((floatFrame - 1.5) / 3.1) * Math.PI)
+            : 0;
+        const isBreakoutStrike = sequenceId === 'terrabane-lvl1-xxv-breakout-strike';
+        const kineticScale =
+          resolvedSmoothness >= 40
+            ? isSummonMode
+              ? 0.96 + Math.min(1, phase * 1.15) * 0.04 + activeImpactPulse * 0.025
+              : isBreakoutStrike
+                ? 1 + activeImpactPulse * 0.13
+                : 1 + activeImpactPulse * 0.028
+            : 1;
+        const kineticOffsetY =
+          resolvedSmoothness >= 40 && isSummonMode
+            ? (1 - Math.min(1, phase * 1.25)) * 0.022
+            : isBreakoutStrike && resolvedSmoothness >= 40
+              ? -activeImpactPulse * 0.045
+              : 0;
+
+        if (blendWeight > 0 && currIdx !== nextIdx) {
+          const incomingA = Math.pow(blendWeight, 0.72);
+          const outgoingA = 1 - Math.pow(blendWeight, 1.8);
+          drawStage(currIdx, outgoingA, kineticScale, kineticOffsetY);
+          drawStage(nextIdx, incomingA, kineticScale, kineticOffsetY);
+        } else {
+          drawStage(currIdx, 1, kineticScale, kineticOffsetY);
+        }
+
+        if (resolvedSmoothness >= 50 && activeImpactPulse > 0.15) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = activeImpactPulse * (isAbilityMode ? 0.2 : 0.14);
+          const glowFrame = blendWeight > 0.5 ? nextIdx : currIdx;
+          ctx.drawImage(
+            img,
+            glowFrame * srcCellW,
+            0,
+            srcCellW,
+            srcCellH,
+            0,
+            0,
+            targetW,
+            targetH
+          );
+          ctx.restore();
+        }
+
+        if (containerRef.current) {
+          const opacity =
+            isSummonMode && !loop && !frozenStage && !paused && phase > 0.96
+              ? Math.max(0, 1 - (phase - 0.96) / 0.04)
+              : 1;
+          containerRef.current.style.opacity = String(opacity);
+        }
+      };
+
+      if (frozenStage || paused || frameCount <= 1) {
+        drawPhase(0);
+        return;
+      }
+
+      let rafId = 0;
+      const startTs = performance.now();
+      let crossedRevealThreshold = false;
+      onPhaseChangeRef.current?.(0);
+      drawPhase(0);
+
+      const tick = (now: number) => {
+        const elapsed = now - startTs;
+        const phase = loop ? (elapsed % durationMs) / durationMs : Math.min(1, elapsed / durationMs);
+        drawPhase(phase);
+        if (!loop && !crossedRevealThreshold && phase >= 0.85) {
+          crossedRevealThreshold = true;
+          onPhaseChangeRef.current?.(phase);
+        }
+        if (loop || phase < 1) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          onPhaseChangeRef.current?.(1);
+        }
+      };
+
+      rafId = requestAnimationFrame(tick);
+      return () => cancelAnimationFrame(rafId);
+    }
+
+    if (frozenStage || paused || (!stripUrl && !isLvl2Composite) || (frameCount <= 1 && !isLvl2Composite)) {
       setPlayPhase(0);
       return;
     }
@@ -271,150 +447,18 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [sequenceId, frozenStage, paused, stripUrl, frameCount, durationMs, loop, replayKey]);
-
-  // Compute optical video-smooth frame indices, blend weight & micro-motion transforms
-  const easedPhase = isSummonMode
-    ? // Gently linger on Stage 1 rift & Stage 5 impact before settling into Stage 6 card
-      playPhase < 0.85
-        ? playPhase
-        : 0.85 + (playPhase - 0.85)
-    : playPhase;
-
-  const span = loop ? frameCount : Math.max(1, frameCount - 1);
-  const floatFrame = easedPhase * span;
-  const currIdx = Math.min(frameCount - 1, Math.floor(floatFrame));
-  const nextIdx = loop
-    ? (currIdx + 1) % frameCount
-    : Math.min(frameCount - 1, currIdx + 1);
-  const rawFrac = floatFrame - currIdx;
-
-  let blendWeight = 0;
-  if (resolvedSmoothness > 0 && currIdx !== nextIdx) {
-    const windowRatio = 0.25 + (resolvedSmoothness / 100) * 0.75;
-    const startThreshold = 1 - windowRatio;
-    if (rawFrac > startThreshold) {
-      const t = (rawFrac - startThreshold) / Math.max(0.01, windowRatio);
-      // Smoothstep easing for cinema-like frame dissolves
-      blendWeight = t * t * (3 - 2 * t);
-    }
-  }
-
-  // Draw HiDPI 60fps interpolated frame onto <canvas> when strip image is decoded
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || !stripImg || !stripImg.naturalWidth || !stripImg.naturalHeight) return;
-    let ctx: CanvasRenderingContext2D | null = null;
-    try {
-      ctx = canvas.getContext('2d');
-    } catch {
-      ctx = null;
-    }
-    if (!ctx) return;
-
-    const srcCellW = stripImg.naturalWidth / frameCount;
-    const srcCellH = stripImg.naturalHeight;
-    const dpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
-    const targetW = Math.max(1, Math.round(canvas.clientWidth * dpr) || Math.round(srcCellW));
-    const targetH = Math.max(1, Math.round(canvas.clientHeight * dpr) || Math.round(srcCellH));
-    if (canvas.width !== targetW || canvas.height !== targetH) {
-      canvas.width = targetW;
-      canvas.height = targetH;
-    }
-
-    ctx.clearRect(0, 0, targetW, targetH);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-
-    const drawStage = (frameIdx: number, alpha: number, extraScale = 1, offsetY = 0) => {
-      if (alpha <= 0.005) return;
-      ctx!.save();
-      ctx!.globalAlpha = Math.max(0, Math.min(1, alpha));
-      const dw = targetW * extraScale;
-      const dh = targetH * extraScale;
-      const dx = (targetW - dw) * 0.5;
-      const dy = (targetH - dh) * 0.5 + offsetY * targetH;
-      ctx!.drawImage(
-        stripImg,
-        frameIdx * srcCellW,
-        0,
-        srcCellW,
-        srcCellH,
-        dx,
-        dy,
-        dw,
-        dh
-      );
-      ctx!.restore();
-    };
-
-    if (frozenStage) {
-      const idx = Math.max(0, Math.min(frameCount - 1, frozenStage.stageNumber - 1));
-      drawStage(idx, 1, 1, 0);
-      return;
-    }
-
-    // Subtle 60fps kinetic video motion: slight heroic pop on Stage 4-5 peak impact
-    const activeImpactPulse =
-      floatFrame >= 1.5 && floatFrame <= 4.6
-        ? Math.sin(((floatFrame - 1.5) / 3.1) * Math.PI)
-        : 0;
-    // Sheet XXV breakout: stronger depth pop so the character feels like it exits
-    // the unchanged frame toward the viewer, peaks, then settles back inside.
-    const isBreakoutStrike = sequenceId === 'terrabane-lvl1-xxv-breakout-strike';
-    const kineticScale =
-      resolvedSmoothness >= 40
-        ? isSummonMode
-          ? 0.96 + Math.min(1, easedPhase * 1.15) * 0.04 + activeImpactPulse * 0.025
-          : isBreakoutStrike
-            ? 1 + activeImpactPulse * 0.13
-            : 1 + activeImpactPulse * 0.028
-        : 1;
-    const kineticOffsetY =
-      resolvedSmoothness >= 40 && isSummonMode
-        ? (1 - Math.min(1, easedPhase * 1.25)) * 0.022
-        : isBreakoutStrike && resolvedSmoothness >= 40
-          ? -activeImpactPulse * 0.045
-          : 0;
-
-    // Dual-layer optical smoothstep cross-dissolve (no opacity dip in middle)
-    if (blendWeight > 0 && currIdx !== nextIdx) {
-      const incomingA = Math.pow(blendWeight, 0.72);
-      const outgoingA = 1 - Math.pow(blendWeight, 1.8);
-      drawStage(currIdx, outgoingA, kineticScale, kineticOffsetY);
-      drawStage(nextIdx, incomingA, kineticScale, kineticOffsetY);
-    } else {
-      drawStage(currIdx, 1, kineticScale, kineticOffsetY);
-    }
-
-    // Soft additive luminance flash during peak conjuration/impact for cinematic video polish
-    if (resolvedSmoothness >= 50 && activeImpactPulse > 0.15) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = activeImpactPulse * (isAbilityMode ? 0.2 : 0.14);
-      const glowFrame = blendWeight > 0.5 ? nextIdx : currIdx;
-      ctx.drawImage(
-        stripImg,
-        glowFrame * srcCellW,
-        0,
-        srcCellW,
-        srcCellH,
-        0,
-        0,
-        targetW,
-        targetH
-      );
-      ctx.restore();
-    }
   }, [
-    stripImg,
-    frameCount,
+    sequenceId,
     frozenStage,
-    currIdx,
-    nextIdx,
-    blendWeight,
-    floatFrame,
-    easedPhase,
+    paused,
+    stripUrl,
+    stripImg,
+    useCanvasVideo,
+    isLvl2Composite,
+    frameCount,
+    durationMs,
+    loop,
+    replayKey,
     resolvedSmoothness,
     isSummonMode,
     isAbilityMode,
@@ -429,6 +473,23 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
   const centerLeftPct = propCenterLeftPct ?? activeSpec.centerLeftPct;
   const centerTopPct = propCenterTopPct ?? activeSpec.centerTopPct;
 
+  const span = loop ? frameCount : Math.max(1, frameCount - 1);
+  const floatFrame = playPhase * span;
+  const currIdx = Math.min(frameCount - 1, Math.floor(floatFrame));
+  const nextIdx = loop
+    ? (currIdx + 1) % frameCount
+    : Math.min(frameCount - 1, currIdx + 1);
+  const rawFrac = floatFrame - currIdx;
+  let blendWeight = 0;
+  if (!useCanvasVideo && resolvedSmoothness > 0 && currIdx !== nextIdx) {
+    const windowRatio = 0.25 + (resolvedSmoothness / 100) * 0.75;
+    const startThreshold = 1 - windowRatio;
+    if (rawFrac > startThreshold) {
+      const t = (rawFrac - startThreshold) / Math.max(0.01, windowRatio);
+      blendWeight = t * t * (3 - 2 * t);
+    }
+  }
+
   const posForIndex = (idx: number) =>
     frameCount <= 1 ? '0% 0%' : `${(idx / (frameCount - 1)) * 100}% 0%`;
   const stripBgSize = `${frameCount * 100}% 100%`;
@@ -438,18 +499,16 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
 
   // On one-shot summon, keep full opacity until BattleCardTile finishes revealing, then softly crossfade at 0.96 -> 1.0
   const containerOpacity =
-    isSummonMode && !loop && !frozenStage && !paused && playPhase > 0.96
+    !useCanvasVideo && isSummonMode && !loop && !frozenStage && !paused && playPhase > 0.96
       ? Math.max(0, 1 - (playPhase - 0.96) / 0.04)
       : 1;
 
   // Avoid ?play= cache-busting so browser never re-downloads or flickers cached GIF assets
   const gifSrc = gifUrl ?? null;
 
-  // LVL 2 composite attacks must render their layered texture animation, not a sliced canvas strip.
-  const useCanvasVideo = Boolean(stripImg && stripImg.naturalWidth > 0) && !isLvl2CompositeAttackId(sequenceId);
-
   const overlayContent = (
     <div
+      ref={containerRef}
       aria-hidden="true"
       data-testid="card-attack-sequence-overlay"
       data-sequence-mode={isSummonMode ? 'summon' : isAbilityMode ? 'ability' : 'attack'}
@@ -461,7 +520,6 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
         height: `${boxHeightPct}%`,
         transform: 'translate(-50%, -50%)',
         opacity: containerOpacity,
-        filter: 'drop-shadow(0 8px 18px rgba(0, 0, 0, 0.72))',
       }}
     >
       <div className="relative w-full h-full">
@@ -662,7 +720,7 @@ interface AttackSequenceFrameThumbProps {
 
 export const AttackSequenceFrameThumb: React.FC<AttackSequenceFrameThumbProps> = ({
   stageNumber,
-  sequenceId = 'terrabane-hammer-strike',
+  sequenceId = TERRABANE_XXV_BREAKOUT_ID,
   className = '',
 }) => {
   const isSummon = isBuiltInSummonId(sequenceId);
@@ -676,7 +734,7 @@ export const AttackSequenceFrameThumb: React.FC<AttackSequenceFrameThumbProps> =
             sequenceId === 'custom-movie-gif' ||
             sequenceId === 'custom-movie-summon' ||
             sequenceId === 'custom-movie-ability'
-            ? 'terrabane-hammer-strike'
+            ? TERRABANE_XXV_BREAKOUT_ID
             : sequenceId
         );
   const stage = spec.stages[stageNumber - 1] ?? spec.stages[0];

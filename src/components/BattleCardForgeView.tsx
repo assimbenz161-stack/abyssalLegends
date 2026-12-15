@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -7,6 +7,7 @@ import {
   Layers,
   Loader2,
   PlusCircle,
+  Search,
   Sparkles,
   Swords,
   Upload,
@@ -19,8 +20,11 @@ import type {
   RarityTier,
 } from '../types/game';
 import { ART_PRESET_OPTIONS, FantasyArt } from './FantasyArt';
+import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import { POWER_SOCKETS } from '../data/powerSockets';
 import { GameCard } from './GameCard';
+import { BattleCardTile } from './BattleCardTile';
+import { TERRABANE_XXV_BREAKOUT_ID } from '../game/attackSequences';
 import {
   MAX_BATTLE_DECK_COPIES,
   MAX_BATTLE_DECK_SIZE,
@@ -118,22 +122,24 @@ export const BattleCardForgeView: React.FC<BattleCardForgeViewProps> = ({
   // Concept description driving every AI button
   const [description, setDescription] = useState('');
 
-  // Draft fields
-  const [name, setName] = useState('CRIMSON HARBINGER');
-  const [element, setElement] = useState<ElementType>('FIRE');
-  const [power, setPower] = useState(72);
-  const [attack, setAttack] = useState(640);
-  const [health, setHealth] = useState(580);
-  const [rarity, setRarity] = useState<RarityTier>('EPIC');
+  // Draft fields (defaulting to Terrabane LVL 1 + Sheet XXV)
+  const [name, setName] = useState('TERRABANE SENTINEL');
+  const [element, setElement] = useState<ElementType>('EARTH');
+  const [power, setPower] = useState(12);
+  const [attack, setAttack] = useState(13);
+  const [health, setHealth] = useState(86);
+  const [rarity, setRarity] = useState<RarityTier>('COMMON');
   const [effectText, setEffectText] = useState(
-    'On summon, unleashes a firestorm that scorches all adjacent enemies with Burn and fuels Flame Slash.'
+    'Draw : 1 Card\nTransform : LVL 2 (Survive 2 Turns)'
   );
   const [artPrompt, setArtPrompt] = useState(
-    'Crimson armored harbinger wreathed in living flame, holding a burning halberd, obsidian battlefield backdrop'
+    'Terrabane earthen stone warden wielding an obsidian warhammer, dark fantasy portrait, runes carved into basalt armor'
   );
-  const [artKey, setArtKey] = useState<ArtPresetKey>('ember-drake');
+  const [artKey, setArtKey] = useState<ArtPresetKey>('terrabane-lvl1');
   const [customArtUrl, setCustomArtUrl] = useState<string>('');
-  const [sockets, setSockets] = useState<PowerSocketId[]>(['burn', 'armor', 'haste', 'drain', 'crit']);
+  const [artSearch, setArtSearch] = useState<string>('');
+  const [forgePreviewView, setForgePreviewView] = useState<'normal' | 'hand' | 'field'>('normal');
+  const [sockets, setSockets] = useState<PowerSocketId[]>(['armor', 'drain', 'burn', 'fury', 'crit']);
 
   // Flow state
   const [stage, setStage] = useState<'forge' | 'complete'>('forge');
@@ -147,6 +153,14 @@ export const BattleCardForgeView: React.FC<BattleCardForgeViewProps> = ({
   const [busy, setBusy] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const filteredArtOptions = useMemo(() => {
+    const q = artSearch.trim().toLowerCase();
+    if (!q) return ART_PRESET_OPTIONS;
+    return ART_PRESET_OPTIONS.filter(
+      (opt) => opt.label.toLowerCase().includes(q) || opt.key.toLowerCase().includes(q)
+    );
+  }, [artSearch]);
 
   const busyAny = busy !== null;
 
@@ -299,6 +313,7 @@ export const BattleCardForgeView: React.FC<BattleCardForgeViewProps> = ({
     effectText: effectText.trim() || 'Describe this card ability...',
     artKey,
     customArtUrl: customArtUrl || undefined,
+    attackSequence: TERRABANE_XXV_BREAKOUT_ID,
     sockets: sockets.length > 0 ? sockets : ['burn'],
     isCustom: true,
   };
@@ -315,6 +330,7 @@ export const BattleCardForgeView: React.FC<BattleCardForgeViewProps> = ({
       effectText,
       artKey,
       customArtUrl: customArtUrl || undefined,
+      attackSequence: TERRABANE_XXV_BREAKOUT_ID,
       sockets,
     });
     if (!res.valid || !res.sanitized) {
@@ -825,48 +841,65 @@ export const BattleCardForgeView: React.FC<BattleCardForgeViewProps> = ({
                 </div>
               </div>
 
-              {/* Scrollable Photo Gallery */}
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-xs font-display font-bold text-amber-200">
+              {/* Portrait Gallery Selector (select input + active preview) */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="forge-art-select"
+                    className="text-xs font-display font-bold text-amber-200"
+                  >
                     CHOOSE FROM PHOTO GALLERY
-                  </span>
+                  </label>
                   <span className="text-[10px] font-mono-nums text-[#b4a68f]">
-                    {ART_PRESET_OPTIONS.length} PORTRAITS
+                    {filteredArtOptions.length} / {ART_PRESET_OPTIONS.length} PORTRAITS
                   </span>
                 </div>
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 h-[190px] overflow-y-scroll forge-gallery-scroll rounded-lg border border-[#594429] bg-[#120f0d] p-2 pr-1.5 content-start">
-                  {ART_PRESET_OPTIONS.map((opt) => {
-                    const selected = !customArtUrl && artKey === opt.key;
-                    return (
-                      <button
-                        key={opt.key}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => {
-                          soundEngine.playClick();
-                          setCustomArtUrl('');
-                          setArtKey(opt.key);
-                        }}
-                        className={`rounded-md overflow-hidden border text-left cursor-pointer transition-all ${
-                          selected
-                            ? 'border-2 border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.35)] bg-[#281f15]'
-                            : 'border-[#4a3a27] bg-[#16120f] hover:border-amber-400/70'
-                        }`}
-                      >
-                        <div className="aspect-square w-full overflow-hidden bg-[#0b0d12]">
-                          <FantasyArt
-                            artKey={opt.key}
-                            cachedArtMap={cachedArtMap}
-                            alt={opt.label}
-                          />
-                        </div>
-                        <div className="px-1.5 py-1 text-[9.5px] font-semibold text-[#e6d7bd] truncate">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[#9b8c76] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={artSearch}
+                    onChange={(e) => setArtSearch(e.target.value)}
+                    placeholder="Filter portraits..."
+                    aria-label="Filter portraits"
+                    className="w-full fantasy-inset rounded-lg pl-8 pr-3 py-1.5 text-xs text-[#f3ead8] focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  />
+                </div>
+                <div className="flex items-center gap-3 rounded-lg border border-[#594429] bg-[#120f0d] p-2.5">
+                  <div className="w-16 h-16 shrink-0 rounded-md overflow-hidden border border-amber-400/50 bg-[#0b0d12]">
+                    <FantasyArt
+                      artKey={artKey}
+                      customArtUrl={customArtUrl || undefined}
+                      cachedArtMap={cachedArtMap}
+                      alt={name}
+                    />
+                  </div>
+                  <select
+                    id="forge-art-select"
+                    data-testid="forge-art-select"
+                    value={!customArtUrl ? artKey : ''}
+                    onChange={(e) => {
+                      const nextKey = e.target.value as ArtPresetKey;
+                      if (!nextKey) return;
+                      soundEngine.playClick();
+                      setCustomArtUrl('');
+                      setArtKey(nextKey);
+                    }}
+                    className="flex-1 min-w-0 fantasy-inset rounded-lg px-3 py-2 text-xs text-[#f3ead8] focus:outline-none focus:ring-2 focus:ring-amber-400 cursor-pointer"
+                  >
+                    {customArtUrl && <option value="">Custom Uploaded Art (active)</option>}
+                    {filteredArtOptions.length === 0 ? (
+                      <option value="" disabled>
+                        No matching portraits
+                      </option>
+                    ) : (
+                      filteredArtOptions.map((opt) => (
+                        <option key={opt.key} value={opt.key}>
                           {opt.label}
-                        </div>
-                      </button>
-                    );
-                  })}
+                        </option>
+                      ))
+                    )}
+                  </select>
                 </div>
               </div>
 
@@ -916,12 +949,85 @@ export const BattleCardForgeView: React.FC<BattleCardForgeViewProps> = ({
               </div>
             </div>
 
-            {/* Live Preview */}
+            {/* Live Preview: Normal / Hand / Field */}
             <div className="lg:col-span-5 fantasy-panel rounded-xl p-6 flex flex-col items-center">
-              <h2 className="font-display text-sm font-bold tracking-widest text-amber-200 mb-4">
-                LIVE CARD PREVIEW
-              </h2>
-              <GameCard card={previewCard} cachedArtMap={cachedArtMap} socketLayout="none" />
+              <div className="w-full flex flex-wrap items-center justify-between gap-2 mb-4">
+                <h2 className="font-display text-sm font-bold tracking-widest text-amber-200">
+                  LIVE CARD PREVIEW
+                </h2>
+                <div className="flex items-center gap-1" role="group" aria-label="Battle forge preview view">
+                  {(
+                    [
+                      ['normal', 'NORMAL'],
+                      ['hand', 'HAND'],
+                      ['field', 'FIELD'],
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      data-testid={`battle-forge-preview-${mode}`}
+                      aria-pressed={forgePreviewView === mode}
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setForgePreviewView(mode);
+                      }}
+                      className={`px-2.5 py-1 rounded-md border font-display text-[10px] font-bold tracking-wider cursor-pointer transition-all ${
+                        forgePreviewView === mode
+                          ? 'border-amber-400 bg-[#362715] text-amber-100 shadow-[0_0_10px_rgba(251,191,36,0.28)]'
+                          : 'border-[#4a3a27] bg-[#16120f] text-[#b8a78f] hover:border-[#8a6a3e]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex-1 w-full flex items-center justify-center py-2 min-h-[340px]">
+                {forgePreviewView === 'normal' && (
+                  <GameCard card={previewCard} cachedArtMap={cachedArtMap} socketLayout="none" />
+                )}
+                {forgePreviewView === 'hand' && (
+                  <BattleCardTile
+                    card={previewCard}
+                    cachedArtMap={cachedArtMap}
+                    variant="hand"
+                    namePlateWrap
+                    clearPortraitPreview
+                    cardScale={1.65}
+                    ariaLabel={`Hand preview of ${previewCard.name}`}
+                  />
+                )}
+                {forgePreviewView === 'field' && (
+                  <div className="relative flex items-center justify-center rounded-xl border border-[#6a5233] bg-[#090b10] px-8 py-6 overflow-visible">
+                    <img
+                      src={cachedArtMap['bg-arena'] || BUNDLED_ART_URLS.arenaBg}
+                      alt=""
+                      aria-hidden="true"
+                      className="absolute inset-0 w-full h-full object-cover opacity-70 rounded-xl"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-black/75 rounded-xl"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-3 left-1/2 -translate-x-1/2 w-48 h-9 rounded-[50%] bg-amber-400/15 border border-amber-300/40 shadow-[0_0_18px_rgba(251,191,36,0.25)]"
+                    />
+                    <div className="relative z-10">
+                      <BattleCardTile
+                        card={previewCard}
+                        cachedArtMap={cachedArtMap}
+                        variant="board"
+                        clearPortraitPreview
+                        cardScale={1.65}
+                        ariaLabel={`Field preview of ${previewCard.name}`}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         ) : (

@@ -132,7 +132,7 @@ test('resolveCardAttackSequenceId enables Terrabane Lv1-Lv6 and Malakor v1 by de
     const terrabane = SEED_CARDS.find((c) => c.id === `card-terrabane-lvl${lvl}`)!;
     assert.ok(terrabane, `SEED_CARDS should include card-terrabane-lvl${lvl}`);
     const expectedSeq =
-      lvl === 1 ? 'terrabane-hammer-strike' : TERRABANE_LVL2_MONOLITH_QUAKE_ID;
+      lvl === 1 ? TERRABANE_XXV_BREAKOUT_ID : TERRABANE_LVL2_MONOLITH_QUAKE_ID;
     assert.equal(terrabane.attackSequence, expectedSeq);
     assert.equal(defaultAttackSequenceForCard(terrabane), expectedSeq);
     assert.equal(resolveCardAttackSequenceId(terrabane), expectedSeq);
@@ -148,8 +148,8 @@ test('resolveCardAttackSequenceId enables Terrabane Lv1-Lv6 and Malakor v1 by de
   assert.equal(resolveCardAttackSequenceId({ id: 'custom-m', artKey: 'malakor-lvl1' }), 'malakor-caldera-strike');
   assert.equal(resolveCardAttackSequenceId({ id: 'card-malakor-lvl2' }), 'none');
 
-  // Legacy saved Terrabane without attackSequence property or custom Terrabane still defaults to the hammer strike
-  assert.equal(resolveCardAttackSequenceId({ id: 'card-terrabane-lvl1' }), 'terrabane-hammer-strike');
+  // Legacy saved Terrabane without attackSequence property or custom Terrabane defaults to Sheet XXV Breakout
+  assert.equal(resolveCardAttackSequenceId({ id: 'card-terrabane-lvl1' }), TERRABANE_XXV_BREAKOUT_ID);
   assert.equal(resolveCardAttackSequenceId({ id: 'card-terrabane-lvl4' }), TERRABANE_LVL2_MONOLITH_QUAKE_ID);
   assert.equal(resolveCardAttackSequenceId({ id: 'custom-1', artKey: 'terrabane-lvl2' }), TERRABANE_LVL2_MONOLITH_QUAKE_ID);
 
@@ -164,13 +164,13 @@ test('resolveCardAttackSequenceId enables Terrabane Lv1-Lv6 and Malakor v1 by de
   );
 
   // Other cards default to 'none' unless assigned
-  assert.equal(resolveCardAttackSequenceId({ id: 'card-frost-wraith' }), 'none');
+  assert.equal(resolveCardAttackSequenceId({ id: 'card-frostveil-lvl1' }), 'none');
   assert.equal(
     resolveCardAttackSequenceId({
-      id: 'card-frost-wraith',
-      attackSequence: 'terrabane-hammer-strike',
+      id: 'card-frostveil-lvl1',
+      attackSequence: TERRABANE_XXV_BREAKOUT_ID,
     }),
-    'terrabane-hammer-strike'
+    TERRABANE_XXV_BREAKOUT_ID
   );
   assert.equal(
     resolveCardAttackSequenceId({
@@ -202,21 +202,21 @@ test('per-character sequence option helpers scope strike arts to the chosen char
   assert.ok(!attackSequenceOptionsForCard(malakor1).some((o) => o.id === 'terrabane-hammer-strike'));
 
   // Generic cards get none/custom only; an already-equipped cross sequence stays visible.
-  assert.deepEqual(attackSequenceIdsForCard({ id: 'card-frost-wraith' }), ['none']);
+  assert.deepEqual(attackSequenceIdsForCard({ id: 'card-frostveil-lvl1' }), ['none']);
   assert.deepEqual(
-    attackSequenceIdsForCard({ id: 'card-frost-wraith', attackSequence: 'terrabane-hammer-strike' }),
+    attackSequenceIdsForCard({ id: 'card-frostveil-lvl1', attackSequence: 'terrabane-hammer-strike' }),
     ['none', 'terrabane-hammer-strike']
   );
 
   // Summon/ability channels are likewise character-scoped.
   assert.deepEqual(summonSequenceIdsForCard(terrabane1), ['none', 'terrabane-summon-rise']);
   assert.deepEqual(summonSequenceIdsForCard(malakor1), ['none', 'malakor-summon-erupt']);
-  assert.deepEqual(summonSequenceIdsForCard({ id: 'card-frost-wraith' }), ['none']);
+  assert.deepEqual(summonSequenceIdsForCard({ id: 'card-frostveil-lvl1' }), ['none']);
   assert.deepEqual(abilitySequenceIdsForCard(terrabane2), ['none', 'terrabane-ability-draw']);
   assert.deepEqual(abilitySequenceIdsForCard(malakor1), ['none']);
 });
 
-test('Terrabane LVL 1 Sheet XXV breakout strike is added (not replacing Hammer) with frame-preserved playback and best-WebP assets', () => {
+test('Terrabane LVL 1 Sheet XXV breakout strike is default with frame-preserved playback and best-WebP assets', () => {
   const spec = cardAttackSequenceSpec(TERRABANE_XXV_BREAKOUT_ID);
   assert.equal(spec.id, TERRABANE_XXV_BREAKOUT_ID);
   assert.equal(spec.gifUrl, TERRABANE_XXV_BREAKOUT_GIF_URL);
@@ -232,13 +232,10 @@ test('Terrabane LVL 1 Sheet XXV breakout strike is added (not replacing Hammer) 
   }
 
   const lvl1 = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl1')!;
-  // Default stays Hammer Strike (add, not replace).
-  assert.equal(lvl1.attackSequence, 'terrabane-hammer-strike');
-  assert.equal(resolveCardAttackSequenceId(lvl1), 'terrabane-hammer-strike');
-  // Explicitly equipped breakout is respected and never replaces the static card frame.
-  const breakoutCard = { ...lvl1, attackSequence: TERRABANE_XXV_BREAKOUT_ID };
-  assert.equal(resolveCardAttackSequenceId(breakoutCard), TERRABANE_XXV_BREAKOUT_ID);
-  const playback = resolveCardAttackPlayback(breakoutCard);
+  // Default is Sheet XXV Breakout, keeping the static card frame intact while artwork animates.
+  assert.equal(lvl1.attackSequence, TERRABANE_XXV_BREAKOUT_ID);
+  assert.equal(resolveCardAttackSequenceId(lvl1), TERRABANE_XXV_BREAKOUT_ID);
+  const playback = resolveCardAttackPlayback(lvl1);
   assert.equal(playback.sequenceId, TERRABANE_XXV_BREAKOUT_ID);
   assert.equal(playback.replacesStaticCard, false);
   assert.equal(playback.frameCount, 6);
@@ -261,9 +258,9 @@ test('clampAttackSpeed and clampAttackSmoothness clamp values within safe bounds
 test('resolveCardAttackPlayback computes durations, Extract Y replacement, and custom framing for sequences and lunge', () => {
   const terrabane = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl1')!;
   const standardPlayback = resolveCardAttackPlayback(terrabane);
-  assert.equal(standardPlayback.sequenceId, 'terrabane-hammer-strike');
-  assert.equal(standardPlayback.durationMs, 1520);
-  assert.equal(standardPlayback.replacesStaticCard, true);
+  assert.equal(standardPlayback.sequenceId, TERRABANE_XXV_BREAKOUT_ID);
+  assert.equal(standardPlayback.durationMs, 1560);
+  assert.equal(standardPlayback.replacesStaticCard, false);
 
   const malakor1 = SEED_CARDS.find((c) => c.id === 'card-malakor-lvl1')!;
   const malakorPlayback = resolveCardAttackPlayback(malakor1);
@@ -275,13 +272,13 @@ test('resolveCardAttackPlayback computes durations, Extract Y replacement, and c
   assert.equal(malakorPlayback.gifUrl, MALAKOR_ATTACK_GIF_URL);
   assert.equal(malakorPlayback.stripUrl, MALAKOR_ATTACK_RGBA_SHEET_URL);
 
-  // Scaled speed at 2.0x -> half duration (760ms)
+  // Scaled speed at 2.0x -> half duration (780ms)
   const fastPlayback = resolveCardAttackPlayback({
     ...terrabane,
     attackSpeed: 2.0,
     attackSmoothness: 80,
   });
-  assert.equal(fastPlayback.durationMs, 760);
+  assert.equal(fastPlayback.durationMs, 780);
   assert.equal(fastPlayback.smoothness, 80);
 
   // Standard lunge card without sequence
@@ -502,7 +499,7 @@ test('buildMalakorDefaultExtractYCard and buildTerrabaneDefaultExtractYCard rest
     summonSequence: 'none',
     summonSpeed: 2.5,
   });
-  assert.equal(resetTerrabane.attackSequence, 'terrabane-hammer-strike');
+  assert.equal(resetTerrabane.attackSequence, TERRABANE_XXV_BREAKOUT_ID);
   assert.equal(resetTerrabane.summonSequence, 'terrabane-summon-rise');
   assert.equal(resetTerrabane.summonSpeed, 1.0);
   assert.equal(resetTerrabane.summonSmoothness, DEFAULT_CARD_SUMMON_SMOOTHNESS);

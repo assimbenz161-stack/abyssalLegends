@@ -311,21 +311,17 @@ export function resolveBattleModeActionVisual(
   >,
   modeOverride?: EffectModeId | null
 ): ResolvedAttackVisual {
-  const mode = modeOverride ?? card.attackMode ?? card.effectTrigger?.mode ?? 'strike';
+  const mode = modeOverride ?? card.attackMode ?? 'strike';
   const explicitForMode = card.attackArtByMode?.[mode];
   if (explicitForMode && explicitForMode !== 'element') {
     return attackArtSpec(explicitForMode, card.element);
   }
 
-  const effectArt =
-    card.effectArtByMode?.[mode] ??
-    (card.effectTrigger?.mode === mode ? card.effectTrigger.visualArt : undefined);
-
   switch (mode) {
     case 'heal':
       return {
         id: 'element',
-        label: effectArt === 'life-fountain' ? 'LIFE FOUNTAIN' : 'HEALING MODE',
+        label: 'HEALING MODE',
         beamColor: '#38bdf8',
         beamSecondary: '#86efac',
         vfxType: 'shield',
@@ -335,7 +331,7 @@ export function resolveBattleModeActionVisual(
     case 'shield':
       return {
         id: 'aegis-ward',
-        label: effectArt === 'aegis-dome' ? 'AEGIS DOME' : 'SHIELD MODE',
+        label: 'SHIELD MODE',
         beamColor: '#60a5fa',
         beamSecondary: '#fef9c3',
         vfxType: 'shield',
@@ -345,7 +341,7 @@ export function resolveBattleModeActionVisual(
     case 'lightning':
       return {
         id: 'storm-lightning',
-        label: effectArt === 'storm-bolt' ? 'STORM BOLT' : 'CHAIN LIGHTNING',
+        label: 'CHAIN LIGHTNING',
         beamColor: '#facc15',
         beamSecondary: '#e0f2fe',
         vfxType: 'lightning',
@@ -355,7 +351,7 @@ export function resolveBattleModeActionVisual(
     case 'curse':
       return {
         id: 'skull-curse',
-        label: effectArt === 'hex-bloom' ? 'HEX BLOOM' : 'CURSE MODE',
+        label: 'CURSE MODE',
         beamColor: '#c084fc',
         beamSecondary: '#f3e8ff',
         vfxType: 'skull',
@@ -363,14 +359,8 @@ export function resolveBattleModeActionVisual(
         isCrit: false,
       };
     case 'strike':
-    default: {
-      if (!card.attackArt || card.attackArt === 'element') {
-        if (effectArt === 'ember-strike') {
-          return attackArtSpec('flame-slash', card.element);
-        }
-      }
+    default:
       return cardAttackVisualSpec(card, 'strike');
-    }
   }
 }
 
@@ -385,8 +375,7 @@ export function computePreviewHitDamage(
 }
 
 /**
- * Resolves the attack / cast beam visual for a specific wheel ability on a card,
- * honoring per-ability attackArtByWheel and custom visual aura tints (such as Life Fountain on Draw).
+ * Resolves the attack / cast beam visual for a specific wheel ability on a card.
  */
 export function cardWheelAttackSpec(
   card: Pick<
@@ -405,30 +394,6 @@ export function cardWheelAttackSpec(
   const explicitWheelArt = card.attackArtByWheel?.[effectId];
   if (explicitWheelArt && explicitWheelArt !== 'element') {
     return attackArtSpec(explicitWheelArt, card.element);
-  }
-  const wheelVisualArt = card.effectArtByWheel?.[effectId];
-  if (wheelVisualArt === 'life-fountain') {
-    return {
-      id: 'frost-beam',
-      label: 'LIFE FOUNTAIN',
-      beamColor: '#38bdf8',
-      beamSecondary: '#e0f2fe',
-      vfxType: 'shield',
-      spawnSkulls: false,
-      isCrit: false,
-    };
-  }
-  if (wheelVisualArt === 'ember-strike') {
-    return attackArtSpec('flame-slash', card.element);
-  }
-  if (wheelVisualArt === 'aegis-dome') {
-    return attackArtSpec('aegis-ward', card.element);
-  }
-  if (wheelVisualArt === 'storm-bolt') {
-    return attackArtSpec('storm-lightning', card.element);
-  }
-  if (wheelVisualArt === 'hex-bloom') {
-    return attackArtSpec('skull-curse', card.element);
   }
   switch (effectId) {
     case 'burn':

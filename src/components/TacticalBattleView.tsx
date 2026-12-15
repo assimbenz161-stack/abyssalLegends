@@ -46,9 +46,7 @@ import {
 import { getCardStyleSpec } from '../game/cardForgeStyles';
 import {
   WHEEL_EFFECT_META,
-  cardWheelAura,
   cardWheelDurationMs,
-  effectAuraForMode,
   effectDurationForMode,
   findFirstActiveWheelSlot,
   getCardWheelSlots,
@@ -1064,10 +1062,21 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     const portraitMs = Math.max(1000, settings.heroPortraitShowMs ?? 3000);
     const transformMs = Math.max(300, settings.heroCardTransformMs ?? 700);
     const summonMs = Math.max(300, settings.heroSummonTransitionMs ?? 1200);
-    // Intro turned off: skip the hero summon and go straight to the first draw.
+    const pHeroUnit = grid.playerBoard[4];
+    const eHeroUnit = grid.enemyBoard[4];
+    const pHeroPlayback = pHeroUnit ? resolveCardSummonPlayback(cardFromLibrary(pHeroUnit.card)) : null;
+    const eHeroPlayback = eHeroUnit ? resolveCardSummonPlayback(cardFromLibrary(eHeroUnit.card)) : null;
+    const heroRevealDurationMs = Math.max(
+      summonGrowLifetimeMs,
+      pHeroPlayback && pHeroPlayback.sequenceId !== 'none' ? pHeroPlayback.durationMs + 80 : 0,
+      eHeroPlayback && eHeroPlayback.sequenceId !== 'none' ? eHeroPlayback.durationMs + 80 : 0
+    );
+    // Intro turned off: skip the portrait cinematic, still run hero Extract Y summon & deal hand.
     if (settings.playBattleIntro === false) {
       setIntroActive(false);
       setIsPaused(false);
+      setHeroRevealActive(true);
+      scheduleTimeout(() => setHeroRevealActive(false), heroRevealDurationMs);
       prevHandRef.current = [];
       setGrid((prev) => ({ ...prev, playerHand: [...prev.playerHand] }));
       return;
@@ -1090,7 +1099,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       setIntroActive(false);
       setIsPaused(false);
       setHeroRevealActive(true);
-      scheduleTimeout(() => setHeroRevealActive(false), summonGrowLifetimeMs);
+      scheduleTimeout(() => setHeroRevealActive(false), heroRevealDurationMs);
       // Trigger the initial draw animation for the first hand.
       prevHandRef.current = [];
       setGrid((prev) => ({ ...prev, playerHand: [...prev.playerHand] }));
@@ -1401,7 +1410,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     if (firstActiveIdx >= 0 && slots[firstActiveIdx]?.effectId) {
       return wheelEffectToModeId(slots[firstActiveIdx].effectId);
     }
-    return libCard.attackMode ?? libCard.effectTrigger?.mode ?? 'strike';
+    return libCard.attackMode ?? 'strike';
   };
 
   const getUnitActiveWheelEffect = (cardKey: string, card: CardData): WheelEffectId | null => {
@@ -1419,17 +1428,6 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       clearTimeout(previousTimer);
       delete fieldEffectTimersRef.current[cardKey];
     }
-
-    if (!effectAuraForMode(card, mode)) {
-      setActiveFieldEffectModes((current) => {
-        if (current[cardKey] === undefined) return current;
-        const next = { ...current };
-        delete next[cardKey];
-        return next;
-      });
-      return;
-    }
-
     setActiveFieldEffectModes((current) => ({ ...current, [cardKey]: mode }));
     const durationMs = effectDurationForMode(card, mode);
     if (durationMs === null) return;
@@ -1460,23 +1458,6 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     }
 
     const mappedMode = wheelEffectToModeId(effectId);
-    const customAura = cardWheelAura(card, effectId);
-    if (!customAura) {
-      setActiveFieldWheelEffects((current) => {
-        if (current[cardKey] === undefined) return current;
-        const next = { ...current };
-        delete next[cardKey];
-        return next;
-      });
-      setActiveFieldEffectModes((current) => {
-        if (current[cardKey] === undefined) return current;
-        const next = { ...current };
-        delete next[cardKey];
-        return next;
-      });
-      return;
-    }
-
     setActiveFieldWheelEffects((current) => ({ ...current, [cardKey]: effectId }));
     setActiveFieldEffectModes((current) => ({ ...current, [cardKey]: mappedMode }));
 
@@ -1532,7 +1513,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     const resolvedAmount = slotValue ?? resolveSlotValue(matchedSlot, effectId);
     const meta = WHEEL_EFFECT_META[effectId];
     const customBeam = cardWheelAttackSpec(libCard, effectId);
-    const customAura = cardWheelAura(libCard, effectId);
+    const customAura = null;
     const pos = getSlotCenter('player', slotIndex);
 
     if (effectId === 'strike') {
@@ -1947,20 +1928,19 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     setHoverCardExplain(null);
     clearBannerNotice();
     closeHoverImmediately();
-    setGrid(
-      createInitialBattleGridState(
-        allCards,
-        chosenHeroIds,
-        {
-          leadHeroId: battleLeadHeroId,
-          cardIds: battleDeckCardIds,
-        },
-        {
-          leadHeroId: enemyBattleLeadHeroId,
-          cardIds: enemyBattleDeckCardIds,
-        }
-      )
+    const nextGrid = createInitialBattleGridState(
+      allCards,
+      chosenHeroIds,
+      {
+        leadHeroId: battleLeadHeroId,
+        cardIds: battleDeckCardIds,
+      },
+      {
+        leadHeroId: enemyBattleLeadHeroId,
+        cardIds: enemyBattleDeckCardIds,
+      }
     );
+    setGrid(nextGrid);
     setPhase('player');
     setIsPaused(false);
     setResultSnapshot(null);
@@ -1970,6 +1950,19 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     setEnemySummonFlight(null);
     enemySummonPendingRef.current = null;
     setIntroActive(false);
+    const pResetPlayback = nextGrid.playerBoard[4]
+      ? resolveCardSummonPlayback(cardFromLibrary(nextGrid.playerBoard[4].card))
+      : null;
+    const eResetPlayback = nextGrid.enemyBoard[4]
+      ? resolveCardSummonPlayback(cardFromLibrary(nextGrid.enemyBoard[4].card))
+      : null;
+    const resetHeroRevealMs = Math.max(
+      summonGrowLifetimeMs,
+      pResetPlayback && pResetPlayback.sequenceId !== 'none' ? pResetPlayback.durationMs + 80 : 0,
+      eResetPlayback && eResetPlayback.sequenceId !== 'none' ? eResetPlayback.durationMs + 80 : 0
+    );
+    setHeroRevealActive(true);
+    scheduleTimeout(() => setHeroRevealActive(false), resetHeroRevealMs);
     setSelectedHandIdx(null);
     setDragSource(null);
     setSelectedAttackerSlot(null);

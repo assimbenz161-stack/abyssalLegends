@@ -359,10 +359,10 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     soundEngine.playClick();
     const fallbackLead =
       teamMode === 'enemy'
-        ? cards.find((c) => c.id === 'card-abyssal-titan' || c.id === 'card-malakor-lvl1')?.id ??
+        ? cards.find((c) => c.id === 'card-malakor-lvl1' || c.id === 'card-crimsonhorn-lvl1')?.id ??
           cards[0]?.id ??
           ''
-        : cards[0]?.id ?? '';
+        : cards.find((c) => c.id === 'card-terrabane-lvl1')?.id ?? cards[0]?.id ?? '';
     const entry: BattleDeckEntry = {
       name: `${teamMode === 'enemy' ? 'ENEMY LEGION' : 'NEW DECK'} ${decks.length + 1}`,
       leadHeroId: fallbackLead,

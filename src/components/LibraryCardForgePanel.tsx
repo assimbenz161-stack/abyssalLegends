@@ -59,6 +59,7 @@ import {
 import {
   DEFAULT_CARD_ATTACK_SMOOTHNESS,
   DEFAULT_CARD_ATTACK_SPEED,
+  TERRABANE_XXV_BREAKOUT_ID,
   clampAttackSmoothness,
   clampAttackSpeed,
   resolveCardAttackSequenceId,
@@ -1056,44 +1057,44 @@ const STAT_COLOR_SWATCHES = [
 ];
 
 const DEFAULT_FORGE_STATE = {
-  name: 'HELLFIRE RAVAGER',
-  subtitle: 'Harbinger of the Ashes',
+  name: 'TERRABANE LVL 1',
+  subtitle: 'Level 1: Stonebound Initiate',
   subtitleEnabled: false,
-  rarity: 'LEGENDARY' as RarityTier,
-  elements: ['FIRE', 'DARK'] as ElementType[],
-  classification: 'DEMON / FIEND',
+  rarity: 'COMMON' as RarityTier,
+  elements: ['EARTH'] as ElementType[],
+  classification: 'STONE WARDEN',
   nameColor: undefined as string | undefined,
   classificationColor: undefined as string | undefined,
-  effectText: 'Unleashes molten hellfire across enemy lines on arrival.',
+  effectText: 'Draw : 1 Card\nTransform : LVL 2 (Survive 2 Turns)',
   effectTextEnabled: false,
-  power: 38,
+  power: 12,
   attackRange: 'melee' as CardAttackRange,
-  attack: 63,
-  health: 314,
-  attackIcon: 'sword' as AttackIconId,
+  attack: 13,
+  health: 86,
+  attackIcon: 'axe' as AttackIconId,
   attackColor: undefined as string | undefined,
   attackIconColor: undefined as string | undefined,
   attackSize: 100,
   attackOffsetX: 0,
   attackOffsetY: 0,
-  healthIcon: 'heart' as HealthIconId,
+  healthIcon: 'shield' as HealthIconId,
   healthColor: undefined as string | undefined,
   healthIconColor: undefined as string | undefined,
   healthSize: 100,
   healthOffsetX: 0,
   healthOffsetY: 0,
-  cardFrame: 'flame-x' as CardFrameId,
-  cardStyle: 'unclassic-basic' as CardStyleId,
-  crestButton: 'default' as CrestButtonId,
-  powerStyle: 'default' as PowerStyleId,
-  typeShape: 'default' as TypeShapeId,
+  cardFrame: 'terra-l1-slate' as CardFrameId,
+  cardStyle: 'terrabane-monolith' as CardStyleId,
+  crestButton: 'tb-l1-stone-tablet' as CrestButtonId,
+  powerStyle: 'terra-l1-boulder' as PowerStyleId,
+  typeShape: 'earth-monolith' as TypeShapeId,
   typeWidth: 100,
   typeHeight: 100,
   typeOffsetX: 0,
   typeOffsetY: 0,
   cardWidth: 100,
   cardHeight: 100,
-  artKey: 'shadow-fiend' as ArtPresetKey,
+  artKey: 'terrabane-lvl1' as ArtPresetKey,
   customArtUrl: '',
   artScale: 100,
   artPanX: 0,
@@ -1242,7 +1243,9 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
     } catch {}
   }, [forgePreviewView]);
   const [deckNotice, setDeckNotice] = useState<string | null>(null);
-  const [attackSequence, setAttackSequence] = useState<CardAttackSequenceId>('none');
+  const [attackSequence, setAttackSequence] = useState<CardAttackSequenceId>(
+    TERRABANE_XXV_BREAKOUT_ID
+  );
   const [attackSpeed, setAttackSpeed] = useState<number>(DEFAULT_CARD_ATTACK_SPEED);
   const [attackSmoothness, setAttackSmoothness] = useState<number>(DEFAULT_CARD_ATTACK_SMOOTHNESS);
   // --- Forge draft persistence: restore the last character + every edit after reload ---
@@ -1258,9 +1261,6 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
   }, []);
   // Kits (Extract X kit parts) stay hidden by default — user opens them on demand.
   const [kitsOpen, setKitsOpen] = useState(false);
-  // Gallery keyboard focus (roving index into filteredGalleryOptions) for Panel 3.
-  const [galleryFocusIndex, setGalleryFocusIndex] = useState(0);
-  const galleryItemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const colorPopoverRef = useRef<HTMLDivElement | null>(null);
 
@@ -1784,9 +1784,6 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
         attackSpeed,
         attackSmoothness,
         ...(editingCard.effectSlots ? { effectSlots: editingCard.effectSlots } : {}),
-        ...(editingCard.effectArtByWheel
-          ? { effectArtByWheel: editingCard.effectArtByWheel }
-          : {}),
         ...(editingCard.effectDurationByWheel
           ? { effectDurationByWheel: editingCard.effectDurationByWheel }
           : {}),
@@ -1796,8 +1793,6 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
         ...(editingCard.summonArt ? { summonArt: editingCard.summonArt } : {}),
         ...(editingCard.attackMode ? { attackMode: editingCard.attackMode } : {}),
         ...(editingCard.attackArt ? { attackArt: editingCard.attackArt } : {}),
-        ...(editingCard.effectTrigger ? { effectTrigger: editingCard.effectTrigger } : {}),
-        ...(editingCard.effectArtByMode ? { effectArtByMode: editingCard.effectArtByMode } : {}),
         ...(editingCard.effectDurationByMode
           ? { effectDurationByMode: editingCard.effectDurationByMode }
           : {}),
@@ -3129,11 +3124,6 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
     [createdCardPresets]
   );
 
-  const coreRosterCards = useMemo(
-    () => createdCardPresets.filter((c) => !c.isCustom),
-    [createdCardPresets]
-  );
-
   const filteredGalleryOptions = useMemo(() => {
     const q = gallerySearch.trim().toLowerCase();
     if (!q) return ART_PRESET_OPTIONS;
@@ -3146,54 +3136,6 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
       );
     });
   }, [gallerySearch]);
-
-  // Keep the roving gallery focus index valid as the filter changes.
-  useEffect(() => {
-    setGalleryFocusIndex((prev) =>
-      filteredGalleryOptions.length === 0
-        ? 0
-        : Math.min(prev, filteredGalleryOptions.length - 1)
-    );
-  }, [filteredGalleryOptions.length]);
-
-  // Keyboard navigation for the Panel 3 photo gallery (small thumbnails).
-  const handleGalleryKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const count = filteredGalleryOptions.length;
-    if (count === 0) return;
-    const cols = 4; // matches grid-cols-4 below
-    let next: number | null = null;
-    switch (e.key) {
-      case 'ArrowRight':
-        next = (galleryFocusIndex + 1) % count;
-        break;
-      case 'ArrowLeft':
-        next = (galleryFocusIndex - 1 + count) % count;
-        break;
-      case 'ArrowDown':
-        next = Math.min(galleryFocusIndex + cols, count - 1);
-        break;
-      case 'ArrowUp':
-        next = Math.max(galleryFocusIndex - cols, 0);
-        break;
-      case 'Home':
-        next = 0;
-        break;
-      case 'End':
-        next = count - 1;
-        break;
-      case 'PageDown':
-        next = Math.min(galleryFocusIndex + cols * 4, count - 1);
-        break;
-      case 'PageUp':
-        next = Math.max(galleryFocusIndex - cols * 4, 0);
-        break;
-      default:
-        return;
-    }
-    e.preventDefault();
-    setGalleryFocusIndex(next);
-    galleryItemRefs.current[next]?.focus();
-  };
 
   const applyCardToForge = (card: CardData, noticeLabel?: string) => {
     setName(card.name);
@@ -3542,12 +3484,11 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
     setArtScale(DEFAULT_FORGE_STATE.artScale);
     setArtPanX(DEFAULT_FORGE_STATE.artPanX);
     setArtPanY(DEFAULT_FORGE_STATE.artPanY);
-    setAttackSequence('none');
+    setAttackSequence(TERRABANE_XXV_BREAKOUT_ID);
     setAttackSpeed(DEFAULT_CARD_ATTACK_SPEED);
     setAttackSmoothness(DEFAULT_CARD_ATTACK_SMOOTHNESS);
     setKitsOpen(false);
     setGallerySearch('');
-    setGalleryFocusIndex(0);
     setErrors([]);
     setSavedCard(null);
     setDeckNotice(null);
@@ -6923,26 +6864,27 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
             </div>
           </div>
 
-          {/* Gallery Grid with Always-Visible Scrollbar */}
-          <div className="flex-1 flex flex-col min-h-0">
-            <div className="flex items-center justify-between gap-2 mb-1.5">
-              <span className="font-display text-[10px] font-bold tracking-[0.14em] text-[#cbb89a]">
+          {/* Gallery Selector Input (optimized — mounts only the active portrait preview) */}
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="forge-photo-gallery-select"
+                className="font-display text-[10px] font-bold tracking-[0.14em] text-[#cbb89a]"
+              >
                 OR CHOOSE FROM GALLERY
-              </span>
+              </label>
               <span className="font-mono-nums text-[9.5px] text-amber-300/90">
-                {filteredGalleryOptions.length > 0
-                  ? `${Math.min(galleryFocusIndex + 1, filteredGalleryOptions.length)} / ${filteredGalleryOptions.length} · ${ART_PRESET_OPTIONS.length}`
-                  : `0 / ${ART_PRESET_OPTIONS.length}`}
+                {filteredGalleryOptions.length} / {ART_PRESET_OPTIONS.length}
               </span>
             </div>
 
-            <div className="relative mb-2">
+            <div className="relative">
               <Search className="w-3 h-3 text-[#9b8c76] absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={gallerySearch}
                 onChange={(e) => setGallerySearch(e.target.value)}
-                placeholder="Filter photos (←→↑↓ navigate, Enter select)..."
+                placeholder="Filter portraits by name or level..."
                 aria-label="Filter gallery photos"
                 className="w-full rounded-md border border-[#4a3a27] bg-[#0e0c0b] pl-7 pr-7 py-1 text-[11px] text-[#f5ebd6] placeholder:text-[#6e614e] focus:outline-none focus:border-amber-400"
               />
@@ -6958,76 +6900,51 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
               )}
             </div>
 
-            <div
-              data-testid="forge-photo-gallery-scroll"
-              role="listbox"
-              aria-label="Portrait photo gallery — use arrow keys to browse, Enter to select"
-              tabIndex={-1}
-              onKeyDown={handleGalleryKeyDown}
-              className="grid grid-cols-4 gap-1.5 h-[300px] overflow-y-scroll forge-gallery-scroll rounded-lg border border-[#3f3122] bg-[#0d0a08]/80 p-1.5 content-start focus:outline-none focus:border-amber-400/70"
-            >
-              {filteredGalleryOptions.length === 0 ? (
-                <div className="col-span-4 py-12 text-center text-[11px] text-[#9b8c76]">
-                  No portraits match &ldquo;{gallerySearch}&rdquo;.
-                </div>
-              ) : (
-                filteredGalleryOptions.map((opt, idx) => {
-                  const isSelected = !customArtUrl && artKey === opt.key;
-                  const isFocused = idx === galleryFocusIndex;
-                  const displayTitle = GALLERY_PORTRAIT_META[opt.key] ?? opt.label;
-                  return (
-                    <button
-                      key={opt.key}
-                      ref={(el) => {
-                        galleryItemRefs.current[idx] = el;
-                      }}
-                      type="button"
-                      role="option"
-                      aria-selected={isSelected}
-                      aria-label={displayTitle}
-                      title={`${displayTitle} — Enter to select`}
-                      tabIndex={isFocused ? 0 : -1}
-                      onFocus={() => setGalleryFocusIndex(idx)}
-                      onClick={() => {
-                        soundEngine.playClick();
-                        setCustomArtUrl('');
-                        setArtKey(opt.key);
-                        setSavedCard(null);
-                      }}
-                      className={`relative rounded-md overflow-hidden border text-left cursor-pointer transition-all focus:outline-none ${
-                        isSelected
-                          ? 'border-2 border-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.35)] bg-[#281f15]'
-                          : isFocused
-                            ? 'border-amber-300 ring-1 ring-amber-300/70 bg-[#1d1710]'
-                            : 'border-[#4a3a27] bg-[#14110f] hover:border-amber-400/70'
-                      }`}
-                    >
-                      <div className="aspect-[4/3] w-full overflow-hidden bg-[#0b0d12]">
-                        <FantasyArt
-                          artKey={opt.key}
-                          cachedArtMap={cachedArtMap}
-                          alt={displayTitle}
-                        />
-                      </div>
-                      <div className="px-1 py-0.5 bg-[#14110e] border-t border-[#3b2f21] text-[8.5px] font-semibold text-[#e6d7bd] truncate">
-                        {displayTitle}
-                      </div>
-                      {isSelected && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute top-1 right-1 w-3.5 h-3.5 rounded-full bg-amber-400 text-[#1d1509] flex items-center justify-center shadow"
-                        >
-                          <Check className="w-2 h-2" strokeWidth={4} />
-                        </span>
-                      )}
-                    </button>
-                  );
-                })
-              )}
+            <div className="flex items-center gap-2.5 rounded-lg border border-[#3f3122] bg-[#0d0a08]/90 p-2">
+              <div className="w-16 h-16 shrink-0 rounded-md overflow-hidden border border-amber-400/50 bg-[#0b0d12]">
+                <FantasyArt
+                  artKey={artKey}
+                  customArtUrl={customArtUrl || undefined}
+                  cachedArtMap={cachedArtMap}
+                  alt={GALLERY_PORTRAIT_META[artKey] ?? artKey}
+                />
+              </div>
+              <div className="flex-1 min-w-0 space-y-1">
+                <select
+                  id="forge-photo-gallery-select"
+                  data-testid="forge-photo-gallery-select"
+                  aria-label="Select character portrait from gallery"
+                  value={!customArtUrl ? artKey : ''}
+                  onChange={(e) => {
+                    const nextKey = e.target.value as ArtPresetKey;
+                    if (!nextKey) return;
+                    soundEngine.playClick();
+                    setCustomArtUrl('');
+                    setArtKey(nextKey);
+                    setSavedCard(null);
+                  }}
+                  className="w-full rounded-md border border-[#594429] bg-[#16120e] px-2.5 py-2 text-xs text-[#f5ebd6] focus:outline-none focus:border-amber-400 cursor-pointer"
+                >
+                  {customArtUrl && (
+                    <option value="">Custom Uploaded Portrait (active)</option>
+                  )}
+                  {filteredGalleryOptions.length === 0 ? (
+                    <option value="" disabled>
+                      No portraits match filter
+                    </option>
+                  ) : (
+                    filteredGalleryOptions.map((opt) => (
+                      <option key={opt.key} value={opt.key}>
+                        {GALLERY_PORTRAIT_META[opt.key] ?? opt.label}
+                      </option>
+                    ))
+                  )}
+                </select>
+                <p className="text-[9.5px] text-[#8f7f69] truncate">
+                  Active: {customArtUrl ? 'Custom Upload' : (GALLERY_PORTRAIT_META[artKey] ?? artKey)}
+                </p>
+              </div>
             </div>
-            <p className="mt-1 text-[9px] text-[#8f7f69]">
-              Keyboard: ← → ↑ ↓ move · Home/End · PgUp/PgDn · Enter/Space select
-            </p>
           </div>
 
           {/* Portrait Scale & Pan */}
@@ -8144,7 +8061,6 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
         cachedArtMap={cachedArtMap}
         evolutionFamilies={evolutionFamilies}
         customForgedCards={customForgedCards}
-        coreRosterCards={coreRosterCards}
         savedPresets={presets}
         selectedPresetId={selectedPresetId}
         onSelectPreset={handleApplyPreset}

@@ -209,7 +209,8 @@ export function createInitialBattleGridState(
     : undefined;
   const enemyCommander =
     enemyLeadCard ||
-    allCards.find((c) => c.id === 'card-abyssal-titan' && c.id !== primaryHero.id) ||
+    allCards.find((c) => c.id === 'card-malakor-lvl1' && c.id !== primaryHero.id) ||
+    allCards.find((c) => c.id === 'card-crimsonhorn-lvl1' && c.id !== primaryHero.id) ||
     allCards.find((c) => c.id !== primaryHero.id) ||
     fallbackCard;
 
@@ -577,7 +578,7 @@ export function resolveBoardUnitAttack(
   const attackerProtected = isUnitProtectedByHeroesNeverDie(attacker, attackerSlot, attackerSide, options);
 
   const mode: EffectModeId =
-    modeOverride ?? attacker.card.attackMode ?? attacker.card.effectTrigger?.mode ?? 'strike';
+    modeOverride ?? attacker.card.attackMode ?? 'strike';
   const elemMult = getElementalMultiplier(attacker.card.element, defender.card.element);
   const rawBase = Math.round(attacker.attack * 0.62 * elemMult);
   const modeFactor =

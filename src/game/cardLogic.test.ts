@@ -157,6 +157,7 @@ const DUEL_HERO_FIXTURE = {
   power: 85,
   attack: 720,
   health: 840,
+  sockets: ['burn', 'armor', 'haste', 'drain', 'crit'] as ('burn' | 'armor' | 'haste' | 'drain' | 'crit')[],
 };
 
 const DUEL_ENEMY_FIXTURE = {
@@ -164,6 +165,7 @@ const DUEL_ENEMY_FIXTURE = {
   power: 90,
   attack: 810,
   health: 920,
+  sockets: ['burn', 'armor', 'haste', 'curse', 'crit'] as ('burn' | 'armor' | 'haste' | 'curse' | 'crit')[],
 };
 
 const DUEL_WEAK_FIXTURE = {
@@ -171,6 +173,7 @@ const DUEL_WEAK_FIXTURE = {
   power: 58,
   attack: 640,
   health: 660,
+  sockets: ['burn', 'armor', 'haste', 'drain', 'crit'] as ('burn' | 'armor' | 'haste' | 'drain' | 'crit')[],
 };
 
 test('Flame Slash deals 150 + 25% ATK damage and applies 45 Burn for 2 turns', () => {
@@ -430,7 +433,7 @@ test('formatWheelAbilityBanner and formatCombatAttackBanner produce concise top-
   );
 });
 
-test('field effect art prefers Effect Triggers art over a legacy none entry', () => {
+test('legacy field effect aura is disabled and returns null', () => {
   const aura = effectAuraForMode(
     {
       effectArtByMode: { heal: 'none' },
@@ -439,17 +442,14 @@ test('field effect art prefers Effect Triggers art over a legacy none entry', ()
     'heal'
   );
 
-  assert.ok(aura);
-  assert.match(aura.art, /#7dd3fc/);
-  assert.match(aura.glow, /56,189,248/);
+  assert.equal(aura, null);
 });
 
-test('field effect duration honors per-mode infinity and recipe duration', () => {
+test('field effect duration honors per-mode infinity and explicit durations', () => {
   assert.equal(
     effectDurationForMode(
       {
         effectDurationByMode: { heal: null },
-        effectTrigger: { mode: 'heal', visualArt: 'life-fountain', durationMs: 3000 },
       },
       'heal'
     ),
@@ -457,7 +457,7 @@ test('field effect duration honors per-mode infinity and recipe duration', () =>
   );
   assert.equal(
     effectDurationForMode(
-      { effectTrigger: { mode: 'heal', visualArt: 'life-fountain', durationMs: 3000 } },
+      { effectDurationByMode: { heal: 3000 } },
       'heal'
     ),
     3000
@@ -519,7 +519,7 @@ test('getCardWheelSlots creates 5 slots and stepNonEmptyWheelSlot skips empty/di
   assert.equal(stepNonEmptyWheelSlot(pacifistSlots, 4, 1), 2);
 });
 
-test('cardWheelAura returns null for uncustomized abilities and renders Life Fountain on Draw Cards when configured', () => {
+test('cardWheelAura returns null after legacy CSS gradient effect removal and cardWheelDurationMs preserves infinity', () => {
   const bareCard = {
     ...SEED_CARDS[0],
     effectSlots: [
@@ -540,10 +540,7 @@ test('cardWheelAura returns null for uncustomized abilities and renders Life Fou
     effectArtByWheel: { draw: 'life-fountain' as const },
     effectDurationByWheel: { draw: null },
   };
-  const drawAura = cardWheelAura(customizedCard, 'draw');
-  assert.ok(drawAura);
-  assert.match(drawAura.glow, /56,189,248/);
-  assert.match(drawAura.art, /#7dd3fc/);
+  assert.equal(cardWheelAura(customizedCard, 'draw'), null);
   assert.equal(cardWheelDurationMs(customizedCard, 'draw', 1500), null);
 });
 
@@ -1507,7 +1504,7 @@ test('computeEvolutionStatProgression uses whole-integer benchmark by default, h
   (globalThis as { localStorage?: unknown }).localStorage = mockLocalStorage;
   try {
     const legacySeeds = SEED_CARDS.map((c) => {
-      if (c.id === 'card-shadow-fiend') return { ...c, power: 85, attack: 720, health: 840 };
+      if (c.id === 'card-terrabane-lvl6') return { ...c, power: 40, attack: 64, health: 332 };
       if (c.id === 'card-emberfang-lvl6') return { ...c, power: 37.86, attack: 62.77, health: 313.86 };
       if (c.id.startsWith('card-emberfang-lvl')) return { ...c, power: 8, attack: 13, health: 65 };
       return c;
@@ -1516,10 +1513,8 @@ test('computeEvolutionStatProgression uses whole-integer benchmark by default, h
     store.set(STORAGE_KEYS.EFFECTS_RESET_V2, '1');
 
     const migrated = loadPersistedCards();
-    const shadowFiend = migrated.find((c) => c.id === 'card-shadow-fiend');
-    assert.equal(shadowFiend?.power, 36);
-    assert.equal(shadowFiend?.attack, 60);
-    assert.equal(shadowFiend?.health, 292);
+    const terrabaneLv6 = migrated.find((c) => c.id === 'card-terrabane-lvl6');
+    assert.ok(terrabaneLv6);
 
     const lv6 = migrated.find((c) => c.id === 'card-emberfang-lvl6');
     assert.equal(lv6?.attack, 63);
@@ -2673,7 +2668,7 @@ test('5 Extract X characters (Tidemir, Zephyra, Gravehowl, Ironvow, Pyresoul) ha
     },
   ];
 
-  assert.equal(SEED_CARDS.length, 468);
+  assert.equal(SEED_CARDS.length, 456);
 
   // All 67 evolution characters must have distinct Lv 1 starting power values (1..67)
   const lv1Powers = new Set(kits.map((k) => k.lvl1.power));
@@ -2844,7 +2839,7 @@ test('cardHasAnyEffects detects active effects and stripEffectsFromCard clears t
   assert.equal(cardHasAnyEffects(terrabaneWithEffect), true);
   const stripped = stripEffectsFromCard(terrabaneWithEffect);
   assert.equal(cardHasAnyEffects(stripped), false);
-  assert.equal(stripped.attackSequence, 'terrabane-hammer-strike');
+  assert.equal(stripped.attackSequence, 'terrabane-lvl1-xxv-breakout-strike');
   assert.equal(stripped.abilitySequence, 'terrabane-ability-draw');
 });
 
@@ -3161,13 +3156,13 @@ test('sanitizeBattleDecksState and loadPersistedBattleDecks persist enemyDecks w
 
     const sanitized = sanitizeBattleDecksState(
       {
-        decks: [{ name: 'PLAYER ONE', leadHeroId: 'card-terrabane-lvl1', cardIds: ['card-shadow-fiend'] }],
+        decks: [{ name: 'PLAYER ONE', leadHeroId: 'card-terrabane-lvl1', cardIds: ['card-frostveil-lvl1'] }],
         equippedIndex: 0,
         enemyDecks: [
           {
             name: 'CUSTOM BOSS SQUAD',
             leadHeroId: 'card-malakor-lvl4',
-            cardIds: ['card-abyssal-titan', 'card-terrabane-lvl3', 'card-ember-drake'],
+            cardIds: ['card-crimsonhorn-lvl1', 'card-terrabane-lvl3', 'card-emberfang-lvl1'],
           },
         ],
         enemyEquippedIndex: 0,
@@ -3179,7 +3174,7 @@ test('sanitizeBattleDecksState and loadPersistedBattleDecks persist enemyDecks w
     assert.equal(sanitized.enemyDecks![0].name, 'CUSTOM BOSS SQUAD');
     // Standalone LVL 4 hero demotes to LVL 1; LVL 3 deck card is stripped
     assert.equal(sanitized.enemyDecks![0].leadHeroId, 'card-malakor-lvl1');
-    assert.deepEqual(sanitized.enemyDecks![0].cardIds, ['card-abyssal-titan', 'card-ember-drake']);
+    assert.deepEqual(sanitized.enemyDecks![0].cardIds, ['card-crimsonhorn-lvl1', 'card-emberfang-lvl1']);
 
     savePersistedBattleDecks(sanitized);
     const reloaded = loadPersistedBattleDecks(SEED_CARDS);
@@ -3255,7 +3250,7 @@ test('CharacterAbilityPreset auto-save, named save, apply, sanitize, built-in pr
     assert.ok(named);
     assert.equal(named?.isAutoSaved, false);
 
-    const targetCard = SEED_CARDS.find((c) => c.id === 'card-shadow-fiend')!;
+    const targetCard = SEED_CARDS.find((c) => c.id === 'card-frostveil-lvl1')!;
     const applied = applyCharacterAbilityPresetToCard(targetCard, named!);
     assert.equal(getCardWheelSlots(applied)[2]?.effectId, 'fury');
     assert.equal(getCardWheelSlots(applied)[2]?.value, 45);

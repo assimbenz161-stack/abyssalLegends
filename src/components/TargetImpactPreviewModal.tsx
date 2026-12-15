@@ -31,13 +31,13 @@ export const TargetImpactPreviewModal: React.FC<TargetImpactPreviewModalProps> =
   onClose,
 }) => {
   const attackerCard = useMemo(
-    () => cards.find((c) => c.id === 'card-shadow-fiend') || cards[0],
+    () => cards.find((c) => c.id === 'card-terrabane-lvl1') || cards[0],
     [cards]
   );
 
   const targetCard = useMemo(
     () =>
-      cards.find((c) => c.id === 'card-abyssal-titan' && c.id !== attackerCard?.id) ||
+      cards.find((c) => c.id === 'card-malakor-lvl1' && c.id !== attackerCard?.id) ||
       cards.find((c) => c.id !== attackerCard?.id) ||
       attackerCard,
     [cards, attackerCard]

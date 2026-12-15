@@ -13,7 +13,6 @@ import { BattleVfxCanvas, type BattleVfxHandle } from './BattleVfxCanvas';
 import { CardScrollWheel } from './CardScrollWheel';
 import {
   WHEEL_EFFECT_META,
-  cardWheelAura,
   clampSlotDurationMs,
   getCardWheelSlots,
   modeIdToWheelEffect,
@@ -102,7 +101,7 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
   const resolvedEffectId: WheelEffectId =
     activeSlotObj?.enabled && activeSlotObj.effectId
       ? activeSlotObj.effectId
-      : effectId ?? modeIdToWheelEffect(modeId ?? card.effectTrigger?.mode);
+      : effectId ?? modeIdToWheelEffect(modeId);
 
   const effectMeta = WHEEL_EFFECT_META[resolvedEffectId];
   const resolvedWheelIndex = previewSlotIdx;
@@ -131,7 +130,7 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
     ? chosenArtOption?.aura
       ? { ...chosenArtOption.aura, art: chosenArtOption.gradient }
       : null
-    : cardWheelAura(card, resolvedEffectId);
+    : null;
 
   const attackSpec =
     attackArtId && attackArtId !== 'element'

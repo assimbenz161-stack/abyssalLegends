@@ -30,7 +30,7 @@ export interface EvolutionFamilyGroup {
   cards: CardData[];
 }
 
-type CategoryFilter = 'all' | 'evolution' | 'custom' | 'core' | 'saved';
+type CategoryFilter = 'all' | 'evolution' | 'custom' | 'saved';
 
 interface FullCharactersPresetsModalProps {
   open: boolean;
@@ -38,7 +38,6 @@ interface FullCharactersPresetsModalProps {
   cachedArtMap: Record<string, string>;
   evolutionFamilies: EvolutionFamilyGroup[];
   customForgedCards: CardData[];
-  coreRosterCards: CardData[];
   savedPresets: ForgePreset[];
   selectedPresetId: string;
   onSelectPreset: (presetId: string) => void;
@@ -74,7 +73,7 @@ function forgePresetToPreviewCard(preset: ForgePreset): CardData {
     healthOffsetY: preset.healthOffsetY,
     rarity: preset.rarity ?? 'LEGENDARY',
     effectText: preset.effectTextEnabled === false ? '' : preset.effectText ?? '',
-    artKey: preset.artKey ?? 'shadow-fiend',
+    artKey: preset.artKey ?? 'terrabane-lvl1',
     customArtUrl: preset.customArtUrl,
     artScale: preset.artScale,
     artPanX: preset.artPanX,
@@ -105,7 +104,6 @@ export const FullCharactersPresetsModal: React.FC<FullCharactersPresetsModalProp
   cachedArtMap,
   evolutionFamilies,
   customForgedCards,
-  coreRosterCards,
   savedPresets,
   selectedPresetId,
   onSelectPreset,
@@ -119,7 +117,6 @@ export const FullCharactersPresetsModal: React.FC<FullCharactersPresetsModalProp
   const [sectionOpen, setSectionOpen] = useState({
     evolution: true,
     custom: true,
-    core: true,
     saved: true,
   });
   const [previewTargetId, setPreviewTargetId] = useState<string>('');
@@ -134,12 +131,10 @@ export const FullCharactersPresetsModal: React.FC<FullCharactersPresetsModalProp
       setPreviewTargetId(`card:${customForgedCards[0].id}`);
     } else if (evolutionFamilies[0]?.cards[0]) {
       setPreviewTargetId(`card:${evolutionFamilies[0].cards[0].id}`);
-    } else if (coreRosterCards[0]) {
-      setPreviewTargetId(`card:${coreRosterCards[0].id}`);
     } else if (savedPresets[0]) {
       setPreviewTargetId(savedPresets[0].id);
     }
-  }, [open, selectedPresetId, customForgedCards, evolutionFamilies, coreRosterCards, savedPresets]);
+  }, [open, selectedPresetId, customForgedCards, evolutionFamilies, savedPresets]);
 
   useEffect(() => {
     if (!open) return;
@@ -200,11 +195,6 @@ export const FullCharactersPresetsModal: React.FC<FullCharactersPresetsModalProp
     return customForgedCards.filter((c) => matchesCardQuery(c, 'custom forged'));
   }, [customForgedCards, category, elementFilter, query]);
 
-  const filteredCore = useMemo(() => {
-    if (category !== 'all' && category !== 'core') return [];
-    return coreRosterCards.filter((c) => matchesCardQuery(c, 'core roster'));
-  }, [coreRosterCards, category, elementFilter, query]);
-
   const filteredSaved = useMemo(() => {
     if (category !== 'all' && category !== 'saved') return [];
     return savedPresets.filter((p) => {
@@ -230,7 +220,6 @@ export const FullCharactersPresetsModal: React.FC<FullCharactersPresetsModalProp
       const allCardPool = [
         ...evolutionFamilies.flatMap((f) => f.cards),
         ...customForgedCards,
-        ...coreRosterCards,
       ];
       const found = allCardPool.find((c) => c.id === cid);
       if (found) {
@@ -252,14 +241,13 @@ export const FullCharactersPresetsModal: React.FC<FullCharactersPresetsModalProp
       };
     }
     return null;
-  }, [previewTargetId, evolutionFamilies, customForgedCards, coreRosterCards, savedPresets]);
+  }, [previewTargetId, evolutionFamilies, customForgedCards, savedPresets]);
 
   if (!open) return null;
 
   const totalCharactersCount =
     evolutionFamilies.reduce((sum, f) => sum + f.cards.length, 0) +
     customForgedCards.length +
-    coreRosterCards.length +
     savedPresets.length;
 
   const toggleFamily = (familyId: string) => {
@@ -391,7 +379,6 @@ export const FullCharactersPresetsModal: React.FC<FullCharactersPresetsModalProp
                 { id: 'all', label: 'ALL' },
                 { id: 'evolution', label: `LV 1–6 SETS (${evolutionFamilies.length})` },
                 { id: 'custom', label: `CUSTOM (${customForgedCards.length})` },
-                { id: 'core', label: `CORE (${coreRosterCards.length})` },
                 { id: 'saved', label: `SAVED (${savedPresets.length})` },
               ] as const
             ).map((tab) => (
@@ -486,7 +473,7 @@ export const FullCharactersPresetsModal: React.FC<FullCharactersPresetsModalProp
                         >
                           <div className="w-11 h-14 rounded overflow-hidden border border-emerald-500/40 bg-[#080a09] shrink-0">
                             <FantasyArt
-                              artKey={preset.artKey ?? 'shadow-fiend'}
+                              artKey={preset.artKey ?? 'terrabane-lvl1'}
                               customArtUrl={preset.customArtUrl}
                               cachedArtMap={cachedArtMap}
                               alt={preset.name}
@@ -851,92 +838,8 @@ export const FullCharactersPresetsModal: React.FC<FullCharactersPresetsModalProp
               </section>
             )}
 
-            {/* 4. Core Roster Characters */}
-            {filteredCore.length > 0 && (
-              <section className="rounded-xl border border-[#4a3a27] bg-[#120f0c]/95 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.playClick();
-                    setSectionOpen((s) => ({ ...s, core: !s.core }));
-                  }}
-                  className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 bg-[#17130f] border-b border-[#3a2d1f] text-left cursor-pointer"
-                >
-                  <div className="flex items-center gap-2">
-                    {sectionOpen.core ? (
-                      <ChevronDown className="w-4 h-4 text-[#f3cf88]" />
-                    ) : (
-                      <ChevronRight className="w-4 h-4 text-[#f3cf88]" />
-                    )}
-                    <span className="font-display text-xs font-extrabold tracking-wider text-[#f3cf88]">
-                      CORE ROSTER CHARACTERS ({filteredCore.length})
-                    </span>
-                  </div>
-                  <span className="text-[10px] text-[#9b8c76]">
-                    {sectionOpen.core ? 'Click to collapse' : 'Click to expand'}
-                  </span>
-                </button>
-
-                {sectionOpen.core && (
-                  <div className="p-2.5 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
-                    {filteredCore.map((card) => {
-                      const cid = `card:${card.id}`;
-                      const isActive = selectedPresetId === cid;
-                      const isPreviewed = previewTargetId === cid;
-                      return (
-                        <div
-                          key={card.id}
-                          onClick={() => {
-                            soundEngine.playClick();
-                            setPreviewTargetId(cid);
-                          }}
-                          onDoubleClick={() => handleLoadAndClose(cid)}
-                          className={`rounded-lg border p-2 flex items-center gap-2.5 cursor-pointer transition-all ${
-                            isActive || isPreviewed
-                              ? 'border-amber-400 bg-[#261d12]'
-                              : 'border-[#3b2f21] bg-[#0e0c0a] hover:border-amber-400/60'
-                          }`}
-                        >
-                          <div className="w-11 h-14 rounded overflow-hidden border border-white/15 bg-[#080a0d] shrink-0">
-                            <FantasyArt
-                              artKey={card.artKey}
-                              customArtUrl={card.customArtUrl}
-                              cachedArtMap={cachedArtMap}
-                              alt={card.name}
-                            />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="font-display text-[11px] font-bold text-[#f5ebd6] truncate">
-                              {card.name}
-                            </div>
-                            <div className="text-[9.5px] font-mono-nums text-[#b8a78f]">
-                              PWR {formatStatDisplay(card.power)} · ATK {formatStatDisplay(card.attack)} · HP {formatStatDisplay(card.health)}
-                            </div>
-                            <div className="text-[9px] text-[#8d7d67] truncate">
-                              {card.element} · {card.rarity}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleLoadAndClose(cid);
-                            }}
-                            className="px-2 py-1 rounded border border-amber-500/60 bg-gradient-to-b from-[#453118] to-[#261a0c] hover:border-amber-300 text-[9.5px] font-display font-bold tracking-wider text-amber-100 cursor-pointer shrink-0"
-                          >
-                            LOAD
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-            )}
-
             {filteredFamilies.length === 0 &&
               filteredCustom.length === 0 &&
-              filteredCore.length === 0 &&
               filteredSaved.length === 0 && (
                 <div className="rounded-xl border border-[#433322] bg-[#110e0b] py-14 text-center text-sm text-[#a89882]">
                   No forged characters or presets match your filter. Clear search or switch category.

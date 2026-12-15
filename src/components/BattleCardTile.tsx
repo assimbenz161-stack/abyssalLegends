@@ -21,13 +21,10 @@ import {
   WheelEffectBadge,
 } from './CardScrollWheel';
 import {
-  cardWheelAura,
-  effectAuraForMode,
   getCardWheelSlots,
   isWheelSlotActive,
   isWheelSlotUnlocked,
 } from '../game/effectVisuals';
-import { EffectAuraOverlay } from './EffectAuraOverlay';
 import { TargetImpactOverlay } from './TargetImpactOverlay';
 import {
   ExtractYPrepareIdleOverlay,
@@ -490,6 +487,11 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   const hideStaticCardForAttack =
     attackSequencePlaying && attackPlayback.replacesStaticCard && !attackSequencePaused;
 
+  const hideArtworkForBreakout =
+    attackSequencePlaying &&
+    resolvedAttackSequenceId === 'terrabane-lvl1-xxv-breakout-strike' &&
+    !attackSequencePaused;
+
   const summonPlayback = resolveCardSummonPlayback(card);
   const resolvedSummonSequenceId = summonPlayback.sequenceId;
   const summonSequencePlaying =
@@ -675,9 +677,6 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   const transformReady = transformSlot
     ? isWheelSlotUnlocked(transformSlot, turnsSurvived)
     : false;
-  const fieldEffectAura = activeWheelEffect
-    ? cardWheelAura(card, activeWheelEffect)
-    : effectAuraForMode(card, activeEffectMode);
 
   // The wheel is drawn in a portal over the page, so no card or row can cover it.
   // Each card opens it on the side that has room, so it never runs off the screen.
@@ -733,7 +732,18 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
     let rafId = 0;
     const syncRect = () => {
       const next = el.getBoundingClientRect();
-      setAttackPortalRect(next);
+      setAttackPortalRect((prev) => {
+        if (
+          prev &&
+          Math.abs(prev.left - next.left) < 0.5 &&
+          Math.abs(prev.top - next.top) < 0.5 &&
+          Math.abs(prev.width - next.width) < 0.5 &&
+          Math.abs(prev.height - next.height) < 0.5
+        ) {
+          return prev;
+        }
+        return next;
+      });
       rafId = requestAnimationFrame(syncRect);
     };
     syncRect();
@@ -1050,20 +1060,22 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
                 ...(styleSpec.artClipPath ? { clipPath: styleSpec.artClipPath } : {}),
               }}
             >
-              <FantasyArt
-                artKey={card.artKey}
-                customArtUrl={card.customArtUrl}
-                cachedArtMap={cachedArtMap}
-                alt={card.name}
-                className={
-                  !isSpent && !clearPortraitPreview && !fieldHoverZoom && !activeSequencePlaying
-                    ? 'animate-card-breathe'
-                    : ''
-                }
-                artScale={card.artScale}
-                artPanX={card.artPanX}
-                artPanY={card.artPanY}
-              />
+              <div className={hideArtworkForBreakout ? 'w-full h-full opacity-0 transition-opacity duration-75' : 'w-full h-full'}>
+                <FantasyArt
+                  artKey={card.artKey}
+                  customArtUrl={card.customArtUrl}
+                  cachedArtMap={cachedArtMap}
+                  alt={card.name}
+                  className={
+                    !isSpent && !clearPortraitPreview && !fieldHoverZoom && !activeSequencePlaying
+                      ? 'animate-card-breathe'
+                      : ''
+                  }
+                  artScale={card.artScale}
+                  artPanX={card.artPanX}
+                  artPanY={card.artPanY}
+                />
+              </div>
               <div
                 className={`pointer-events-none absolute inset-0 ${
                   clearPortraitPreview
@@ -1359,118 +1371,6 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             </span>
           </div>
 
-          {fieldEffectAura && (
-            <EffectAuraOverlay
-              key={activeWheelEffect ?? activeEffectMode ?? 'none'}
-              aura={fieldEffectAura}
-              variant="board"
-            />
-          )}
-
-          {animState === 'transform' && (
-            <InPlaceEvolutionVfxOverlay
-              primaryColor={
-                card.element === 'FROST' || card.element === 'LIGHTNING'
-                  ? '#38bdf8'
-                  : card.element === 'POISON / DARK'
-                  ? '#22c55e'
-                  : card.element === 'DARK'
-                  ? '#a855f7'
-                  : '#f59e0b'
-              }
-              secondaryColor={card.element === 'DARK' ? '#f472b6' : '#38bdf8'}
-              durationMs={1050}
-            />
-          )}
-
-          {prepareThinkingVfx && !hideStaticCardForSequence && !activeSequencePlaying && (
-            <ExtractYPrepareIdleOverlay
-              primaryColor={transformReady ? '#cbd5e1' : '#94a3b8'}
-              secondaryColor="#d97706"
-              showPrepareSprite={card.id.startsWith('card-terrabane-')}
-            />
-          )}
-
-          {activeImpacts?.map((impact) => (
-            <TargetImpactOverlay
-              key={`${impact.effectId}-${impact.artworkId}`}
-              artworkId={impact.artworkId}
-              speed={impact.speed}
-              transparency={impact.transparency}
-              variant={impactVariant ?? 'board'}
-            />
-          ))}
-
-          {attackSequencePlaying && (
-            <CardAttackSequenceOverlay
-              mode="attack"
-              sequenceId={resolvedAttackSequenceId}
-              stageNumber={attackSequenceStage}
-              paused={attackSequencePaused}
-              replayKey={attackSequenceReplayKey}
-              showStageBadge={showAttackSequenceStageBadge}
-              speed={attackPlayback.speed}
-              smoothness={attackPlayback.smoothness}
-              customStripUrl={attackPlayback.stripUrl}
-              customFrameCount={attackPlayback.frameCount}
-              customGifUrl={attackPlayback.gifUrl}
-              boxWidthPct={attackPlayback.boxWidthPct}
-              boxHeightPct={attackPlayback.boxHeightPct}
-              centerLeftPct={attackPlayback.centerLeftPct}
-              centerTopPct={attackPlayback.centerTopPct}
-              loop={attackSequenceLoop}
-              anchorRect={attackPortalRect}
-              usePortal={isOnField && Boolean(attackPortalRect)}
-            />
-          )}
-
-          {summonSequencePlaying && (
-            <CardAttackSequenceOverlay
-              mode="summon"
-              sequenceId={resolvedSummonSequenceId}
-              stageNumber={summonSequenceStage}
-              paused={summonSequencePaused}
-              replayKey={summonSequenceReplayKey}
-              showStageBadge={showSummonSequenceStageBadge}
-              speed={summonPlayback.speed}
-              smoothness={summonPlayback.smoothness}
-              customStripUrl={summonPlayback.stripUrl}
-              customFrameCount={summonPlayback.frameCount}
-              customGifUrl={summonPlayback.gifUrl}
-              boxWidthPct={summonPlayback.boxWidthPct}
-              boxHeightPct={summonPlayback.boxHeightPct}
-              centerLeftPct={summonPlayback.centerLeftPct}
-              centerTopPct={summonPlayback.centerTopPct}
-              loop={summonSequenceLoop}
-              onPhaseChange={setSummonPhase}
-              anchorRect={attackPortalRect}
-              usePortal={isOnField && Boolean(attackPortalRect)}
-            />
-          )}
-
-          {abilitySequencePlaying && (
-            <CardAttackSequenceOverlay
-              mode="ability"
-              sequenceId={resolvedAbilitySequenceId}
-              stageNumber={abilitySequenceStage}
-              paused={abilitySequencePaused}
-              replayKey={abilitySequenceReplayKey}
-              showStageBadge={showAbilitySequenceStageBadge}
-              speed={abilityPlayback.speed}
-              smoothness={abilityPlayback.smoothness}
-              customStripUrl={abilityPlayback.stripUrl}
-              customFrameCount={abilityPlayback.frameCount}
-              customGifUrl={abilityPlayback.gifUrl}
-              boxWidthPct={abilityPlayback.boxWidthPct}
-              boxHeightPct={abilityPlayback.boxHeightPct}
-              centerLeftPct={abilityPlayback.centerLeftPct}
-              centerTopPct={abilityPlayback.centerTopPct}
-              loop={abilitySequenceLoop}
-              anchorRect={attackPortalRect}
-              usePortal={isOnField && Boolean(attackPortalRect)}
-            />
-          )}
-
           {(() => {
             const badgeEffect =
               activeWheelEffect && activeWheelEffect !== 'strike'
@@ -1489,6 +1389,110 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             );
           })()}
         </div>
+
+        {animState === 'transform' && (
+          <InPlaceEvolutionVfxOverlay
+            primaryColor={
+              card.element === 'FROST' || card.element === 'LIGHTNING'
+                ? '#38bdf8'
+                : card.element === 'POISON / DARK'
+                ? '#22c55e'
+                : card.element === 'DARK'
+                ? '#a855f7'
+                : '#f59e0b'
+            }
+            secondaryColor={card.element === 'DARK' ? '#f472b6' : '#38bdf8'}
+            durationMs={1050}
+          />
+        )}
+
+        {prepareThinkingVfx && !hideStaticCardForSequence && !activeSequencePlaying && (
+          <ExtractYPrepareIdleOverlay
+            primaryColor={transformReady ? '#cbd5e1' : '#94a3b8'}
+            secondaryColor="#d97706"
+            showPrepareSprite={card.id.startsWith('card-terrabane-')}
+          />
+        )}
+
+        {activeImpacts?.map((impact) => (
+          <TargetImpactOverlay
+            key={`${impact.effectId}-${impact.artworkId}`}
+            artworkId={impact.artworkId}
+            speed={impact.speed}
+            transparency={impact.transparency}
+            variant={impactVariant ?? 'board'}
+          />
+        ))}
+
+        {attackSequencePlaying && (
+          <CardAttackSequenceOverlay
+            mode="attack"
+            sequenceId={resolvedAttackSequenceId}
+            stageNumber={attackSequenceStage}
+            paused={attackSequencePaused}
+            replayKey={attackSequenceReplayKey}
+            showStageBadge={showAttackSequenceStageBadge}
+            speed={attackPlayback.speed}
+            smoothness={attackPlayback.smoothness}
+            customStripUrl={attackPlayback.stripUrl}
+            customFrameCount={attackPlayback.frameCount}
+            customGifUrl={attackPlayback.gifUrl}
+            boxWidthPct={attackPlayback.boxWidthPct}
+            boxHeightPct={attackPlayback.boxHeightPct}
+            centerLeftPct={attackPlayback.centerLeftPct}
+            centerTopPct={attackPlayback.centerTopPct}
+            loop={attackSequenceLoop}
+            anchorRect={attackPortalRect}
+            usePortal={isOnField && Boolean(attackPortalRect)}
+          />
+        )}
+
+        {summonSequencePlaying && (
+          <CardAttackSequenceOverlay
+            mode="summon"
+            sequenceId={resolvedSummonSequenceId}
+            stageNumber={summonSequenceStage}
+            paused={summonSequencePaused}
+            replayKey={summonSequenceReplayKey}
+            showStageBadge={showSummonSequenceStageBadge}
+            speed={summonPlayback.speed}
+            smoothness={summonPlayback.smoothness}
+            customStripUrl={summonPlayback.stripUrl}
+            customFrameCount={summonPlayback.frameCount}
+            customGifUrl={summonPlayback.gifUrl}
+            boxWidthPct={summonPlayback.boxWidthPct}
+            boxHeightPct={summonPlayback.boxHeightPct}
+            centerLeftPct={summonPlayback.centerLeftPct}
+            centerTopPct={summonPlayback.centerTopPct}
+            loop={summonSequenceLoop}
+            onPhaseChange={setSummonPhase}
+            anchorRect={attackPortalRect}
+            usePortal={isOnField && Boolean(attackPortalRect)}
+          />
+        )}
+
+        {abilitySequencePlaying && (
+          <CardAttackSequenceOverlay
+            mode="ability"
+            sequenceId={resolvedAbilitySequenceId}
+            stageNumber={abilitySequenceStage}
+            paused={abilitySequencePaused}
+            replayKey={abilitySequenceReplayKey}
+            showStageBadge={showAbilitySequenceStageBadge}
+            speed={abilityPlayback.speed}
+            smoothness={abilityPlayback.smoothness}
+            customStripUrl={abilityPlayback.stripUrl}
+            customFrameCount={abilityPlayback.frameCount}
+            customGifUrl={abilityPlayback.gifUrl}
+            boxWidthPct={abilityPlayback.boxWidthPct}
+            boxHeightPct={abilityPlayback.boxHeightPct}
+            centerLeftPct={abilityPlayback.centerLeftPct}
+            centerTopPct={abilityPlayback.centerTopPct}
+            loop={abilitySequenceLoop}
+            anchorRect={attackPortalRect}
+            usePortal={isOnField && Boolean(attackPortalRect)}
+          />
+        )}
 
         {wheelLayer}
       </div>
@@ -1631,20 +1635,22 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             ...(styleSpec.artClipPath ? { clipPath: styleSpec.artClipPath } : {}),
           }}
         >
-          <FantasyArt
-            artKey={card.artKey}
-            customArtUrl={card.customArtUrl}
-            cachedArtMap={cachedArtMap}
-            alt={card.name}
-            className={
-              isHero && !isSpent && !clearPortraitPreview && !fieldHoverZoom && !activeSequencePlaying
-                ? 'animate-card-breathe'
-                : ''
-            }
-            artScale={card.artScale}
-            artPanX={card.artPanX}
-            artPanY={card.artPanY}
-          />
+          <div className={hideArtworkForBreakout ? 'w-full h-full opacity-0 transition-opacity duration-75' : 'w-full h-full'}>
+            <FantasyArt
+              artKey={card.artKey}
+              customArtUrl={card.customArtUrl}
+              cachedArtMap={cachedArtMap}
+              alt={card.name}
+              className={
+                isHero && !isSpent && !clearPortraitPreview && !fieldHoverZoom && !activeSequencePlaying
+                  ? 'animate-card-breathe'
+                  : ''
+              }
+              artScale={card.artScale}
+              artPanX={card.artPanX}
+              artPanY={card.artPanY}
+            />
+          </div>
           <div
             className={`pointer-events-none absolute inset-0 ${
               clearPortraitPreview
@@ -1987,13 +1993,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
 
 
 
-      {fieldEffectAura && (
-        <EffectAuraOverlay
-          key={activeWheelEffect ?? activeEffectMode ?? 'none'}
-          aura={fieldEffectAura}
-          variant="hero"
-        />
-      )}
+      {/* legacy gradient aura overlay removed */}
 
       {animState === 'transform' && (
         <InPlaceEvolutionVfxOverlay

@@ -25,12 +25,12 @@ import { roundStat } from './cardLogic';
 import { SEED_CARDS } from '../data/seedCards';
 
 test('createInitialBattleGridState places initial hero and enemy commander in Center Slot 5 (index 4)', () => {
-  const state = createInitialBattleGridState(SEED_CARDS, ['card-shadow-fiend', 'card-solar-valkyrie']);
+  const state = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1', 'card-dawnblade-lvl1']);
   assert.equal(state.playerBoard.length, GRID_SLOT_COUNT);
   assert.equal(state.enemyBoard.length, GRID_SLOT_COUNT);
-  assert.equal(state.playerBoard[CENTER_SLOT_INDEX]?.card.id, 'card-shadow-fiend');
+  assert.equal(state.playerBoard[CENTER_SLOT_INDEX]?.card.id, 'card-terrabane-lvl1');
   assert.equal(state.playerBoard[CENTER_SLOT_INDEX]?.isCommander, true);
-  assert.equal(state.enemyBoard[CENTER_SLOT_INDEX]?.card.id, 'card-abyssal-titan');
+  assert.equal(state.enemyBoard[CENTER_SLOT_INDEX]?.card.id, 'card-malakor-lvl1');
   assert.equal(state.enemyBoard[CENTER_SLOT_INDEX]?.isCommander, true);
   assert.equal(state.playerHand.length, 5);
   assert.equal(state.playerDeck.length, 20);
@@ -39,24 +39,24 @@ test('createInitialBattleGridState places initial hero and enemy commander in Ce
 });
 
 test('summonCardToSlot summons bare cards with zero hidden effects, and triggers wheel-assigned summon-burst / summon-bless', () => {
-  const state = createInitialBattleGridState(SEED_CARDS, ['card-shadow-fiend']);
-  // Bare Shadow Fiend & bare Abyssal Oracle summon cleanly with zero events and zero draws
-  const oracle = SEED_CARDS.find((c) => c.id === 'card-abyssal-oracle')!;
+  const state = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1']);
+  // Bare Frostveil LVL 1 summons cleanly with zero events and zero draws
+  const frostveil = SEED_CARDS.find((c) => c.id === 'card-frostveil-lvl1')!;
   const bareHandState = {
     ...state,
-    playerHand: [oracle, ...state.playerHand.slice(1)],
+    playerHand: [frostveil, ...state.playerHand.slice(1)],
   };
 
   const bareRes = summonCardToSlot(bareHandState, 'player', 0, 3, 'p-unit-bare', false, {
     allCardsCostOnePower: true,
   });
   assert.equal(bareRes.summoned, true);
-  assert.equal(bareRes.nextState.playerBoard[3]?.card.id, 'card-abyssal-oracle');
+  assert.equal(bareRes.nextState.playerBoard[3]?.card.id, 'card-frostveil-lvl1');
   assert.equal(bareRes.nextState.playerHand.length, 4);
   assert.equal(bareRes.drawn, 0);
   assert.equal(bareRes.intendedDraw, 0);
   assert.equal(bareRes.events.length, 0);
-  assert.equal(bareRes.nextState.enemyBoard[4]?.currentHealth, 265);
+  assert.equal(bareRes.nextState.enemyBoard[4]?.currentHealth, 92);
 
   // When a card has summon-burst assigned in its wheel slots, summoning triggers it
   const burstCard = {
@@ -64,7 +64,7 @@ test('summonCardToSlot summons bare cards with zero hidden effects, and triggers
     power: 2,
     effectSlots: [
       { slotNumber: 1 as const, effectId: 'strike' as const, enabled: true, durationMs: 1500 },
-      { slotNumber: 2 as const, effectId: 'summon-burst' as const, enabled: true, durationMs: 1500, value: 150 },
+      { slotNumber: 2 as const, effectId: 'summon-burst' as const, enabled: true, durationMs: 1500, value: 50 },
       { slotNumber: 3 as const, effectId: null, enabled: false, durationMs: 1500 },
       { slotNumber: 4 as const, effectId: null, enabled: false, durationMs: 1500 },
       { slotNumber: 5 as const, effectId: null, enabled: false, durationMs: 1500 },
@@ -77,16 +77,16 @@ test('summonCardToSlot summons bare cards with zero hidden effects, and triggers
   const burstRes = summonCardToSlot(burstHandState, 'player', 0, 3, 'p-unit-burst');
   assert.equal(burstRes.summoned, true);
   assert.equal(burstRes.nextState.playerPower, 0);
-  assert.equal(burstRes.nextState.enemyBoard[4]?.currentHealth, 265 - 150);
-  assert.equal(burstRes.events[0]?.damage, 150);
+  assert.equal(burstRes.nextState.enemyBoard[4]?.currentHealth, 92 - 50);
+  assert.equal(burstRes.events[0]?.damage, 50);
 });
 
 test('resolveBoardUnitAttack deals damage, marks attacker spent, moves KO card to Graveyard, and detects Victory', () => {
-  const state = createInitialBattleGridState(SEED_CARDS, ['card-shadow-fiend']);
-  // Drop enemy commander HP low so one Shadow Fiend strike finishes it
+  const state = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1']);
+  // Drop enemy commander HP low so one Terrabane strike finishes it
   state.enemyBoard[CENTER_SLOT_INDEX] = {
     ...state.enemyBoard[CENTER_SLOT_INDEX]!,
-    currentHealth: 20,
+    currentHealth: 5,
   };
 
   const atk = resolveBoardUnitAttack(state, 'player', CENTER_SLOT_INDEX, CENTER_SLOT_INDEX);
@@ -102,7 +102,7 @@ test('resolveBoardUnitAttack deals damage, marks attacker spent, moves KO card t
 });
 
 test('AI picks strategic summon slot, targets player units, and beginNextPlayerTurn draws and refreshes', () => {
-  let state = createInitialBattleGridState(SEED_CARDS, ['card-shadow-fiend']);
+  let state = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1']);
   // Summon player unit in slot 2
   state = summonCardToSlot(state, 'player', 0, 2, 'p-1', false, {
     allCardsCostOnePower: true,
@@ -125,7 +125,7 @@ test('AI picks strategic summon slot, targets player units, and beginNextPlayerT
 });
 
 test('moveOrSwapBoardUnit moves units to empty slots and swaps occupied slots across all 9 fields', () => {
-  let state = createInitialBattleGridState(SEED_CARDS, ['card-shadow-fiend']);
+  let state = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1']);
   // Summon a monster to slot 2 (index 2)
   state = summonCardToSlot(state, 'player', 0, 2, 'p-unit-a', false, {
     allCardsCostOnePower: true,
@@ -144,7 +144,7 @@ test('moveOrSwapBoardUnit moves units to empty slots and swaps occupied slots ac
   assert.equal(swapRes.moved, true);
   assert.equal(swapRes.action, 'swap');
   assert.equal(swapRes.nextState.playerBoard[4]?.card.id, summonedCardId);
-  assert.equal(swapRes.nextState.playerBoard[7]?.card.id, 'card-shadow-fiend');
+  assert.equal(swapRes.nextState.playerBoard[7]?.card.id, 'card-terrabane-lvl1');
   assert.equal(swapRes.nextState.playerBoard[7]?.isCommander, true);
 
   // Reject no-op or out-of-range
@@ -154,18 +154,18 @@ test('moveOrSwapBoardUnit moves units to empty slots and swaps occupied slots ac
 });
 
 test('resolveBoardUnitAttack applies distinct wheel mode effects (heal, curse, lightning) and colors', () => {
-  const baseState = createInitialBattleGridState(SEED_CARDS, ['card-shadow-fiend']);
-  // Injure player commander slightly so heal mode can restore HP
+  const baseState = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1']);
+  // Injure player commander below maxHealth (86) so heal mode can restore HP
   baseState.playerBoard[CENTER_SLOT_INDEX] = {
     ...baseState.playerBoard[CENTER_SLOT_INDEX]!,
-    currentHealth: 150,
+    currentHealth: 30,
   };
 
   const healAtk = resolveBoardUnitAttack(baseState, 'player', CENTER_SLOT_INDEX, CENTER_SLOT_INDEX, 'heal');
   assert.equal(healAtk.event?.mode, 'heal');
   assert.equal(healAtk.event?.color, '#38bdf8');
   assert.ok((healAtk.event?.selfHeal ?? 0) > 0);
-  assert.ok((healAtk.nextState.playerBoard[CENTER_SLOT_INDEX]?.currentHealth ?? 0) > 150);
+  assert.ok((healAtk.nextState.playerBoard[CENTER_SLOT_INDEX]?.currentHealth ?? 0) > 30);
 
   const curseAtk = resolveBoardUnitAttack(baseState, 'player', CENTER_SLOT_INDEX, CENTER_SLOT_INDEX, 'curse');
   assert.equal(curseAtk.event?.mode, 'curse');
@@ -181,7 +181,7 @@ test('resolveBoardUnitAttack applies distinct wheel mode effects (heal, curse, l
 });
 
 test('resolveBoardUnitSupportAction heals or shields injured friendly allies on the field', () => {
-  let state = createInitialBattleGridState(SEED_CARDS, ['card-shadow-fiend']);
+  let state = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1']);
   state = summonCardToSlot(state, 'player', 0, 2, 'p-ally-1', false, {
     allCardsCostOnePower: true,
   }).nextState;
@@ -200,13 +200,13 @@ test('resolveBoardUnitSupportAction heals or shields injured friendly allies on 
 });
 
 test('resolveBoardWheelEffectTrigger executes tweaked draw (5 cards), heal, shield, burn, curse, overcharge, and new gallery effects', () => {
-  const base = createInitialBattleGridState(SEED_CARDS, ['card-shadow-fiend']);
+  const base = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1']);
 
   // DRAW tweaked to 5 cards on a 4-card hand (under MAX_HAND_SIZE = 10)
-  const oracleUnit = {
+  const frostveilUnit = {
     ...base.playerBoard[CENTER_SLOT_INDEX]!,
     card: {
-      ...SEED_CARDS.find((c) => c.id === 'card-abyssal-oracle')!,
+      ...SEED_CARDS.find((c) => c.id === 'card-frostveil-lvl1')!,
       effectSlots: [
         { slotNumber: 1 as const, effectId: 'strike' as const, enabled: true, durationMs: 1500 },
         { slotNumber: 2 as const, effectId: 'draw' as const, enabled: true, durationMs: 1500, value: 5 },
@@ -219,7 +219,7 @@ test('resolveBoardWheelEffectTrigger executes tweaked draw (5 cards), heal, shie
   const fourCardHandState = {
     ...base,
     playerHand: base.playerHand.slice(0, 4),
-    playerBoard: base.playerBoard.map((u, idx) => (idx === CENTER_SLOT_INDEX ? oracleUnit : u)),
+    playerBoard: base.playerBoard.map((u, idx) => (idx === CENTER_SLOT_INDEX ? frostveilUnit : u)),
   };
   const drawRes = resolveBoardWheelEffectTrigger(fourCardHandState, 'player', CENTER_SLOT_INDEX, 'draw', false);
   assert.equal(drawRes.triggered, true);
@@ -227,11 +227,11 @@ test('resolveBoardWheelEffectTrigger executes tweaked draw (5 cards), heal, shie
   assert.equal(drawRes.nextState.playerHand.length, 9);
   assert.equal(drawRes.nextState.playerBoard[CENTER_SLOT_INDEX]?.hasAttacked, true);
 
-  // HEAL (+200 HP to wounded caster)
+  // HEAL (+200 HP to wounded caster, capped or raised cleanly)
   const wounded = {
     ...base,
     playerBoard: base.playerBoard.map((u, idx) =>
-      idx === CENTER_SLOT_INDEX && u ? { ...u, currentHealth: 50 } : u
+      idx === CENTER_SLOT_INDEX && u ? { ...u, maxHealth: 300, currentHealth: 50 } : u
     ),
   };
   const healRes = resolveBoardWheelEffectTrigger(wounded, 'player', CENTER_SLOT_INDEX, 'heal');
@@ -298,7 +298,13 @@ test('resolveBoardWheelEffectTrigger executes tweaked draw (5 cards), heal, shie
 });
 
 test('Target Impacts attach on burn hit and tick at configured turn boundary until expiry or KO', () => {
-  const base = createInitialBattleGridState(SEED_CARDS, ['card-shadow-fiend']);
+  const initial = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1']);
+  const base = {
+    ...initial,
+    enemyBoard: initial.enemyBoard.map((u, idx) =>
+      idx === CENTER_SLOT_INDEX && u ? { ...u, maxHealth: 250, currentHealth: 250 } : u
+    ),
+  };
   const burnHit = resolveBoardWheelEffectTrigger(
     base,
     'player',
@@ -346,7 +352,7 @@ test('Power scales by +2 each turn (Turn 1 = 2 Power, Turn 10 = 20 Power) and ga
   assert.equal(getTurnMaxPower(2), 4);
   assert.equal(getTurnMaxPower(10), 20);
 
-  let state = createInitialBattleGridState(SEED_CARDS, ['card-shadow-fiend']);
+  let state = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1']);
   assert.equal(state.turnNumber, 1);
   assert.equal(state.playerPower, 2);
   assert.equal(state.playerMaxPower, 2);
@@ -404,7 +410,7 @@ test('Power scales by +2 each turn (Turn 1 = 2 Power, Turn 10 = 20 Power) and ga
 });
 
 test('summoning is no longer capped at 2 per turn when Power and empty board slots allow', () => {
-  let state = createInitialBattleGridState(SEED_CARDS, ['card-shadow-fiend']);
+  let state = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1']);
   const cheapCards = [0, 1, 2].map((i) => ({
     ...SEED_CARDS[0],
     id: `cheap-unit-${i}`,
@@ -456,8 +462,8 @@ test('benchmark Emberfang Lv 4 stats use clean integers in summon cost and comba
   assert.equal(roundStat(169.31 - 24.75, 2), 144.56);
 });
 
-test('heroesNeverDie testing option protects player hero at 1 HP from lethal direct attacks and suppresses defeat', () => {
-  const baseState = createInitialBattleGridState(SEED_CARDS, ['card-shadow-fiend']);
+test('heroesNeverDie testing option protects player hero from lethal direct attacks and suppresses defeat', () => {
+  const baseState = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1']);
   // Set player hero in slot 4 to 10 HP
   const woundedState = {
     ...baseState,
@@ -546,7 +552,7 @@ test('heroesNeverDie testing option protects player hero at 1 HP from lethal dir
 });
 
 test('heroesNeverDie protects hero from lethal DoT ticks in processBoardTargetImpactTicks', () => {
-  const baseState = createInitialBattleGridState(SEED_CARDS, ['card-shadow-fiend']);
+  const baseState = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1']);
   const heroWithBurn = {
     ...baseState.playerBoard[CENTER_SLOT_INDEX]!,
     currentHealth: 5,
@@ -585,7 +591,7 @@ test('heroesNeverDie protects hero from lethal DoT ticks in processBoardTargetIm
 test('Terrabane LVL 1 Slot 3 Transformation locks until Start of Turn 3 (2 turns survived) then evolves to LVL 2', () => {
   const terrabaneLv1 = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl1')!;
   const terrabaneLv2 = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl2')!;
-  const baseState = createInitialBattleGridState(SEED_CARDS, ['card-shadow-fiend']);
+  const baseState = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1']);
 
   const withTerrabaneHand = {
     ...baseState,
@@ -676,7 +682,7 @@ test('custom Transform turn counts (1 turn and 3 turns) unlock at Turn 2 and Tur
     ),
   };
 
-  const baseState = createInitialBattleGridState(SEED_CARDS, ['card-shadow-fiend']);
+  const baseState = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1']);
   const seeded = {
     ...baseState,
     playerBoard: baseState.playerBoard.map((u, idx) => {
@@ -732,16 +738,16 @@ test('custom Transform turn counts (1 turn and 3 turns) unlock at Turn 2 and Tur
 
 test('createInitialBattleGridState honors custom enemyBattleDeck leadHeroId and deck cards', () => {
   const customEnemyIds = [
-    'card-solar-valkyrie',
-    'card-ember-drake',
-    'card-shadow-fiend',
-    'card-terrabane-lvl1',
-    'card-abyssal-oracle',
+    'card-dawnblade-lvl1',
     'card-emberfang-lvl1',
+    'card-crimsonhorn-lvl1',
+    'card-terrabane-lvl1',
+    'card-frostveil-lvl1',
+    'card-duskweaver-lvl1',
   ];
   const state = createInitialBattleGridState(
     SEED_CARDS,
-    ['card-terrabane-lvl1', 'card-shadow-fiend'],
+    ['card-terrabane-lvl1', 'card-malakor-lvl1'],
     { leadHeroId: 'card-terrabane-lvl1', cardIds: customEnemyIds },
     {
       leadHeroId: 'card-malakor-lvl1',
@@ -771,7 +777,7 @@ test('Terrabane LVL 2 Slot 3 Fury boosts ATK by default +20% and obeys adjustabl
     effectSlots: lv2Slots.map((s) => (s.slotNumber === 3 ? { ...s, value: 35 } : s)),
   };
 
-  const baseState = createInitialBattleGridState(SEED_CARDS, ['card-shadow-fiend']);
+  const baseState = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1']);
   const seeded = {
     ...baseState,
     playerBoard: baseState.playerBoard.map((u, idx) => {

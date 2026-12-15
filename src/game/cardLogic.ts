@@ -36,8 +36,24 @@ export const STORAGE_KEYS = {
   TERRABANE_POWERS_SYNC_V2: 'abyssal_legends_terrabane_powers_sync_v2',
   TERRABANE_LVL2_ATTACKS_V1: 'abyssal_legends_terrabane_lvl2_attacks_v1',
   LEGACY_VISUAL_ART_STRIP_V1: 'abyssal_legends_legacy_art_strip_v1',
+  CORE_CARDS_AND_XXV_CLEANUP_V1: 'abyssal_legends_core_cleanup_xxv_v1',
   OPTIONS_SECTIONS_OPEN_V2: 'abyssal_legends_options_open_v2',
 };
+
+export const LEGACY_CORE_CARD_IDS = new Set<string>([
+  'card-shadow-fiend',
+  'card-abyssal-titan',
+  'card-ember-drake',
+  'card-solar-valkyrie',
+  'card-venom-hydra',
+  'card-storm-archon',
+  'card-void-reaper',
+  'card-iron-colossus',
+  'card-frost-wraith',
+  'card-blood-knight',
+  'card-oracle-wyrm',
+  'card-abyssal-oracle',
+]);
 
 /** Battle Deck Builder limits (see BattleDeckBuilderView). */
 export const MAX_BATTLE_DECK_SIZE = 50;
@@ -912,10 +928,12 @@ export function buildEnemyEncounterSquad(
 ): CardData[] {
   const nonPlayer = allCards.filter((c) => !playerHeroIds.includes(c.id));
   const pool = nonPlayer.length >= 2 ? nonPlayer : allCards;
-  const titan = pool.find((c) => c.id === 'card-abyssal-titan');
-  const others = pool.filter((c) => c.id !== 'card-abyssal-titan');
+  const commander =
+    pool.find((c) => c.id === 'card-malakor-lvl1') ??
+    pool.find((c) => c.id === 'card-crimsonhorn-lvl1');
+  const others = pool.filter((c) => c.id !== commander?.id);
   const squad: CardData[] = [];
-  if (titan) squad.push(titan);
+  if (commander) squad.push(commander);
   for (const c of others) {
     if (squad.length >= 3) break;
     squad.push(c);
@@ -1447,7 +1465,9 @@ export function loadPersistedCards(): CardData[] {
             effectSlots: repairedSlots,
             effectText: buildEffectTextFromSlots(repairedSlots),
             abilitySequence: c.abilitySequence ?? 'terrabane-ability-draw',
-            attackSequence: c.attackSequence ?? 'terrabane-hammer-strike',
+            attackSequence:
+              c.attackSequence ??
+              (isLvl1 ? 'terrabane-lvl1-xxv-breakout-strike' : 'terrabane-lvl2-monolith-quake'),
             summonSequence: c.summonSequence ?? 'terrabane-summon-rise',
           };
         }
@@ -1474,6 +1494,29 @@ export function loadPersistedCards(): CardData[] {
         return c;
       });
       localStorage.setItem(STORAGE_KEYS.TERRABANE_LVL2_ATTACKS_V1, '1');
+    }
+
+    // One-time migration: remove legacy standalone core cards, clear old effect fields, and make Sheet XXV default for Terrabane LVL 1.
+    if (!localStorage.getItem(STORAGE_KEYS.CORE_CARDS_AND_XXV_CLEANUP_V1)) {
+      merged = merged
+        .filter((c) => !LEGACY_CORE_CARD_IDS.has(c.id))
+        .map((c) => {
+          const cleaned: CardData = {
+            ...c,
+            effectTrigger: undefined,
+            effectArtByMode: undefined,
+            effectArtByWheel: undefined,
+          };
+          if (
+            cleaned.id === 'card-terrabane-lvl1' &&
+            (!cleaned.attackSequence || cleaned.attackSequence === 'terrabane-hammer-strike')
+          ) {
+            cleaned.attackSequence = 'terrabane-lvl1-xxv-breakout-strike';
+          }
+          return cleaned;
+        });
+      changed = true;
+      localStorage.setItem(STORAGE_KEYS.CORE_CARDS_AND_XXV_CLEANUP_V1, '1');
     }
 
     if (changed) {
@@ -1521,8 +1564,8 @@ export function createDefaultEnemyBattleDecks(
   const playablePool = allCards.filter((c) => !isEvolutionLockedTier(c));
   const poolToUse = playablePool.length > 0 ? playablePool : allCards;
   const preferredEnemyLead =
-    poolToUse.find((c) => c.id === 'card-abyssal-titan' && c.id !== excludeLeadHeroId) ??
     poolToUse.find((c) => c.id === 'card-malakor-lvl1' && c.id !== excludeLeadHeroId) ??
+    poolToUse.find((c) => c.id === 'card-crimsonhorn-lvl1' && c.id !== excludeLeadHeroId) ??
     poolToUse.find((c) => c.id !== excludeLeadHeroId) ??
     poolToUse[0];
 
@@ -2147,7 +2190,7 @@ export const BUILTIN_CHARACTER_ABILITY_PRESETS: CharacterAbilityPreset[] = [
     summonSequence: 'terrabane-summon-rise',
     summonSpeed: 1.0,
     summonSmoothness: 85,
-    attackSequence: 'terrabane-hammer-strike',
+    attackSequence: 'terrabane-lvl1-xxv-breakout-strike',
     attackSpeed: 1.0,
     attackSmoothness: 85,
     updatedAt: 0,

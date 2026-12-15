@@ -35,9 +35,9 @@ test('attackArtSpec follows card element when artId is element or omitted', () =
 });
 
 test('cardAttackVisualSpec prefers per-mode art, then card attackArt, then element', () => {
-  const frostWraith = SEED_CARDS.find((c) => c.id === 'card-frost-wraith')!;
+  const frostveil = SEED_CARDS.find((c) => c.id === 'card-frostveil-lvl1')!;
   const customCard = {
-    ...frostWraith,
+    ...frostveil,
     attackMode: 'curse' as const,
     attackArt: 'crimson-slash' as const,
     attackArtByMode: {
@@ -55,59 +55,48 @@ test('cardAttackVisualSpec prefers per-mode art, then card attackArt, then eleme
   assert.equal(strikeSpec.isCrit, true);
 });
 
-test('resolveBattleModeActionVisual produces distinct visuals per wheel mode and aligns with Effect Triggers', () => {
-  const shadowFiend = {
-    ...SEED_CARDS[0],
-    effectArtByMode: {
-      strike: 'ember-strike' as const,
-      heal: 'life-fountain' as const,
-      shield: 'aegis-dome' as const,
-      lightning: 'storm-bolt' as const,
-      curse: 'hex-bloom' as const,
-    },
-  };
+test('resolveBattleModeActionVisual produces distinct visuals per wheel mode', () => {
+  const card = SEED_CARDS[0];
 
-  const strikeSpec = resolveBattleModeActionVisual(shadowFiend, 'strike');
-  const healSpec = resolveBattleModeActionVisual(shadowFiend, 'heal');
-  const shieldSpec = resolveBattleModeActionVisual(shadowFiend, 'shield');
-  const lightningSpec = resolveBattleModeActionVisual(shadowFiend, 'lightning');
-  const curseSpec = resolveBattleModeActionVisual(shadowFiend, 'curse');
+  const strikeSpec = resolveBattleModeActionVisual(card, 'strike');
+  const healSpec = resolveBattleModeActionVisual(card, 'heal');
+  const shieldSpec = resolveBattleModeActionVisual(card, 'shield');
+  const lightningSpec = resolveBattleModeActionVisual(card, 'lightning');
+  const curseSpec = resolveBattleModeActionVisual(card, 'curse');
 
-  assert.equal(strikeSpec.id, 'flame-slash');
-  assert.equal(healSpec.label, 'LIFE FOUNTAIN');
+  assert.equal(strikeSpec.vfxType, 'shield');
+  assert.equal(healSpec.label, 'HEALING MODE');
   assert.equal(healSpec.beamColor, '#38bdf8');
-  assert.equal(shieldSpec.label, 'AEGIS DOME');
+  assert.equal(shieldSpec.label, 'SHIELD MODE');
   assert.equal(shieldSpec.beamColor, '#60a5fa');
-  assert.equal(lightningSpec.label, 'STORM BOLT');
+  assert.equal(lightningSpec.label, 'CHAIN LIGHTNING');
   assert.equal(lightningSpec.isCrit, true);
-  assert.equal(curseSpec.label, 'HEX BLOOM');
+  assert.equal(curseSpec.label, 'CURSE MODE');
   assert.equal(curseSpec.spawnSkulls, true);
   assert.notEqual(strikeSpec.beamColor, healSpec.beamColor);
   assert.notEqual(healSpec.beamColor, curseSpec.beamColor);
 });
 
 test('computePreviewHitDamage calculates bounded tactical preview damage', () => {
-  const shadowFiend = SEED_CARDS[0];
-  const abyssalTitan = SEED_CARDS[1];
-  const normal = computePreviewHitDamage(shadowFiend, abyssalTitan, false);
-  const crit = computePreviewHitDamage(shadowFiend, abyssalTitan, true);
+  const terrabane = SEED_CARDS[0];
+  const malakor = SEED_CARDS.find((c) => c.id === 'card-malakor-lvl1') ?? SEED_CARDS[1];
+  const normal = computePreviewHitDamage(terrabane, malakor, false);
+  const crit = computePreviewHitDamage(terrabane, malakor, true);
   assert.ok(normal >= 45 && normal <= 520);
   assert.ok(crit > normal);
 });
 
-test('cardWheelAttackSpec applies custom aura tint and explicit beam art for any configured ability such as Draw Cards', () => {
-  const shadowFiend = SEED_CARDS[0];
-  const drawWithFountain = {
-    ...shadowFiend,
-    effectArtByWheel: { draw: 'life-fountain' as const },
+test('cardWheelAttackSpec applies explicit beam art for configured wheel abilities such as Draw Cards', () => {
+  const terrabane = SEED_CARDS[0];
+  const drawElement = {
+    ...terrabane,
     attackArtByWheel: { draw: 'element' as const },
   };
-  const fountainBeam = cardWheelAttackSpec(drawWithFountain, 'draw');
-  assert.equal(fountainBeam.label, 'LIFE FOUNTAIN');
-  assert.equal(fountainBeam.beamColor, '#38bdf8');
+  const elementBeam = cardWheelAttackSpec(drawElement, 'draw');
+  assert.equal(elementBeam.beamColor, '#facc15');
 
   const drawWithStorm = {
-    ...drawWithFountain,
+    ...drawElement,
     attackArtByWheel: { draw: 'storm-lightning' as const },
   };
   const stormBeam = cardWheelAttackSpec(drawWithStorm, 'draw');

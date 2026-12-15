@@ -3,7 +3,6 @@ import {
   Check,
   Download,
   Film,
-  Flame,
   Grid,
   Layers,
   Pause,
@@ -23,7 +22,6 @@ import type {
   CardSummonSequenceId,
 } from '../types/game';
 import { BattleCardTile } from './BattleCardTile';
-import { CardAttackSequenceOverlay } from './CardAttackSequenceOverlay';
 import { FantasyArt } from './FantasyArt';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import {
@@ -38,9 +36,8 @@ import {
   MALAKOR_ATTACK_EXAMPLES,
   SUMMON_EXTRACT_Y_PRESETS,
   TERRABANE_ATTACK_SHEET_URL,
-  type ExtractYAbilityExamplePreset,
-  type ExtractYSummonExamplePreset,
-  type MalakorAttackExamplePreset,
+  TERRABANE_XXV_BREAKOUT_ID,
+  TERRABANE_XXV_BREAKOUT_SHEET_URL,
   abilitySequenceIdsForCard,
   attackSequenceIdsForCard,
   buildMalakorDefaultExtractYCard,
@@ -83,62 +80,228 @@ const HD_RESOLUTION_OPTIONS: { label: string; dim: number }[] = [
   { label: '512px ULTRA', dim: 512 },
 ];
 
+interface GameSheetPreset {
+  id: string;
+  label: string;
+  sheetUrl: string;
+  installRole: 'summon' | 'attack' | 'ability';
+  cols: number;
+  rows: number;
+  maxFrameDim: number;
+  sheetTopPct: number;
+  sheetBottomPct: number;
+  topTrimPct: number;
+  bottomTrimPct: number;
+  sideTrimPct: number;
+  autoCropBounds: boolean;
+  cutout: CutoutOptions;
+  recommendedSpeed: number;
+  recommendedSmoothness: number;
+  replacesCard: boolean;
+  boxWidthPct: number;
+  boxHeightPct: number;
+  centerLeftPct: number;
+  centerTopPct: number;
+}
+
+const TERRABANE_SUMMON_PRESET =
+  SUMMON_EXTRACT_Y_PRESETS.find((p) => p.characterKey === 'terrabane') ?? SUMMON_EXTRACT_Y_PRESETS[0];
+const MALAKOR_SUMMON_PRESET =
+  SUMMON_EXTRACT_Y_PRESETS.find((p) => p.characterKey === 'malakor') ?? SUMMON_EXTRACT_Y_PRESETS[0];
+const TERRABANE_ABILITY_PRESET = ABILITY_EXTRACT_Y_PRESETS[0];
+
+const GAME_SHEET_PRESETS: GameSheetPreset[] = [
+  {
+    id: TERRABANE_XXV_BREAKOUT_ID,
+    label: 'Terrabane LVL 1 — Sheet XXV Breakout (Default · 2×3)',
+    sheetUrl: TERRABANE_XXV_BREAKOUT_SHEET_URL,
+    installRole: 'attack',
+    cols: 2,
+    rows: 3,
+    maxFrameDim: 440,
+    sheetTopPct: 0,
+    sheetBottomPct: 0,
+    topTrimPct: 0,
+    bottomTrimPct: 0,
+    sideTrimPct: 0,
+    autoCropBounds: true,
+    cutout: { cutBlack: true, cutWhite: false, tolerance: 24, feather: 60, cleanupSpeckles: true },
+    recommendedSpeed: 1.0,
+    recommendedSmoothness: 88,
+    replacesCard: false,
+    boxWidthPct: 215,
+    boxHeightPct: 150,
+    centerLeftPct: 50,
+    centerTopPct: 47,
+  },
+  ...(TERRABANE_SUMMON_PRESET
+    ? [
+        {
+          id: TERRABANE_SUMMON_PRESET.id,
+          label: `Terrabane LVL 1 — ${TERRABANE_SUMMON_PRESET.title} (Summon)`,
+          sheetUrl: TERRABANE_SUMMON_PRESET.sheetUrl,
+          installRole: 'summon' as const,
+          cols: TERRABANE_SUMMON_PRESET.slicerPreset.cols,
+          rows: TERRABANE_SUMMON_PRESET.slicerPreset.rows,
+          maxFrameDim: TERRABANE_SUMMON_PRESET.slicerPreset.maxFrameDim ?? 440,
+          sheetTopPct: TERRABANE_SUMMON_PRESET.slicerPreset.sheetTopPct ?? 1.5,
+          sheetBottomPct: TERRABANE_SUMMON_PRESET.slicerPreset.sheetBottomPct ?? 3.5,
+          topTrimPct: TERRABANE_SUMMON_PRESET.slicerPreset.topTrimPct ?? 1,
+          bottomTrimPct: TERRABANE_SUMMON_PRESET.slicerPreset.bottomTrimPct ?? 0,
+          sideTrimPct: TERRABANE_SUMMON_PRESET.slicerPreset.sideTrimPct ?? 2,
+          autoCropBounds: Boolean(TERRABANE_SUMMON_PRESET.slicerPreset.autoCropBounds),
+          cutout: { ...TERRABANE_SUMMON_PRESET.slicerPreset.cutout },
+          recommendedSpeed: TERRABANE_SUMMON_PRESET.recommendedSpeed,
+          recommendedSmoothness: TERRABANE_SUMMON_PRESET.recommendedSmoothness,
+          replacesCard: true,
+          boxWidthPct: TERRABANE_SUMMON_PRESET.boxWidthPct,
+          boxHeightPct: TERRABANE_SUMMON_PRESET.boxHeightPct,
+          centerLeftPct: TERRABANE_SUMMON_PRESET.centerLeftPct,
+          centerTopPct: TERRABANE_SUMMON_PRESET.centerTopPct,
+        },
+      ]
+    : []),
+  ...(TERRABANE_ABILITY_PRESET
+    ? [
+        {
+          id: TERRABANE_ABILITY_PRESET.id,
+          label: `Terrabane LVL 1 — ${TERRABANE_ABILITY_PRESET.title} (Ability)`,
+          sheetUrl: TERRABANE_ABILITY_PRESET.sheetUrl,
+          installRole: 'ability' as const,
+          cols: TERRABANE_ABILITY_PRESET.slicerPreset.cols,
+          rows: TERRABANE_ABILITY_PRESET.slicerPreset.rows,
+          maxFrameDim: TERRABANE_ABILITY_PRESET.slicerPreset.maxFrameDim ?? 448,
+          sheetTopPct: TERRABANE_ABILITY_PRESET.slicerPreset.sheetTopPct ?? 0,
+          sheetBottomPct: TERRABANE_ABILITY_PRESET.slicerPreset.sheetBottomPct ?? 0,
+          topTrimPct: TERRABANE_ABILITY_PRESET.slicerPreset.topTrimPct ?? 0,
+          bottomTrimPct: TERRABANE_ABILITY_PRESET.slicerPreset.bottomTrimPct ?? 0,
+          sideTrimPct: TERRABANE_ABILITY_PRESET.slicerPreset.sideTrimPct ?? 0,
+          autoCropBounds: Boolean(TERRABANE_ABILITY_PRESET.slicerPreset.autoCropBounds),
+          cutout: { ...TERRABANE_ABILITY_PRESET.slicerPreset.cutout },
+          recommendedSpeed: TERRABANE_ABILITY_PRESET.recommendedSpeed,
+          recommendedSmoothness: TERRABANE_ABILITY_PRESET.recommendedSmoothness,
+          replacesCard: true,
+          boxWidthPct: TERRABANE_ABILITY_PRESET.boxWidthPct,
+          boxHeightPct: TERRABANE_ABILITY_PRESET.boxHeightPct,
+          centerLeftPct: TERRABANE_ABILITY_PRESET.centerLeftPct,
+          centerTopPct: TERRABANE_ABILITY_PRESET.centerTopPct,
+        },
+      ]
+    : []),
+  {
+    id: 'terrabane-hammer-strike',
+    label: 'Terrabane LVL 1 — Hammer Strike (2×3)',
+    sheetUrl: TERRABANE_ATTACK_SHEET_URL,
+    installRole: 'attack',
+    cols: 2,
+    rows: 3,
+    maxFrameDim: 440,
+    sheetTopPct: 0,
+    sheetBottomPct: 0,
+    topTrimPct: 8,
+    bottomTrimPct: 4,
+    sideTrimPct: 2,
+    autoCropBounds: false,
+    cutout: DEFAULT_CUTOUT_OPTIONS,
+    recommendedSpeed: 1.0,
+    recommendedSmoothness: 75,
+    replacesCard: true,
+    boxWidthPct: 231,
+    boxHeightPct: 116,
+    centerLeftPct: 50.1,
+    centerTopPct: 47.8,
+  },
+  ...(MALAKOR_SUMMON_PRESET
+    ? [
+        {
+          id: MALAKOR_SUMMON_PRESET.id,
+          label: `Malakor LVL 1 — ${MALAKOR_SUMMON_PRESET.title} (Summon)`,
+          sheetUrl: MALAKOR_SUMMON_PRESET.sheetUrl,
+          installRole: 'summon' as const,
+          cols: MALAKOR_SUMMON_PRESET.slicerPreset.cols,
+          rows: MALAKOR_SUMMON_PRESET.slicerPreset.rows,
+          maxFrameDim: MALAKOR_SUMMON_PRESET.slicerPreset.maxFrameDim ?? 440,
+          sheetTopPct: MALAKOR_SUMMON_PRESET.slicerPreset.sheetTopPct ?? 1.5,
+          sheetBottomPct: MALAKOR_SUMMON_PRESET.slicerPreset.sheetBottomPct ?? 3.5,
+          topTrimPct: MALAKOR_SUMMON_PRESET.slicerPreset.topTrimPct ?? 2,
+          bottomTrimPct: MALAKOR_SUMMON_PRESET.slicerPreset.bottomTrimPct ?? 0,
+          sideTrimPct: MALAKOR_SUMMON_PRESET.slicerPreset.sideTrimPct ?? 2,
+          autoCropBounds: Boolean(MALAKOR_SUMMON_PRESET.slicerPreset.autoCropBounds),
+          cutout: { ...MALAKOR_SUMMON_PRESET.slicerPreset.cutout },
+          recommendedSpeed: MALAKOR_SUMMON_PRESET.recommendedSpeed,
+          recommendedSmoothness: MALAKOR_SUMMON_PRESET.recommendedSmoothness,
+          replacesCard: true,
+          boxWidthPct: MALAKOR_SUMMON_PRESET.boxWidthPct,
+          boxHeightPct: MALAKOR_SUMMON_PRESET.boxHeightPct,
+          centerLeftPct: MALAKOR_SUMMON_PRESET.centerLeftPct,
+          centerTopPct: MALAKOR_SUMMON_PRESET.centerTopPct,
+        },
+      ]
+    : []),
+  ...MALAKOR_ATTACK_EXAMPLES.map((ex) => ({
+    id: ex.id,
+    label: `Malakor LVL 1 — Strike #${ex.exampleNumber}: ${ex.title}`,
+    sheetUrl: ex.sheetUrl,
+    installRole: 'attack' as const,
+    cols: ex.slicerPreset.cols,
+    rows: ex.slicerPreset.rows,
+    maxFrameDim: 440,
+    sheetTopPct: ex.slicerPreset.sheetTopPct ?? 0,
+    sheetBottomPct: ex.slicerPreset.sheetBottomPct ?? 0,
+    topTrimPct: ex.slicerPreset.topTrimPct ?? 0,
+    bottomTrimPct: ex.slicerPreset.bottomTrimPct ?? 0,
+    sideTrimPct: ex.slicerPreset.sideTrimPct ?? 2,
+    autoCropBounds: Boolean(ex.slicerPreset.autoCropBounds),
+    cutout: { ...ex.slicerPreset.cutout },
+    recommendedSpeed: ex.recommendedSpeed,
+    recommendedSmoothness: ex.recommendedSmoothness,
+    replacesCard: true,
+    boxWidthPct: ex.boxWidthPct,
+    boxHeightPct: ex.boxHeightPct,
+    centerLeftPct: ex.centerLeftPct,
+    centerTopPct: ex.centerTopPct,
+  })),
+];
+
+const DEFAULT_SHEET_PRESET = GAME_SHEET_PRESETS[0];
+
 export const LibraryMovieStudio: React.FC<LibraryMovieStudioProps> = ({
   cards,
   cachedArtMap,
   onUpdateCard,
 }) => {
-  // ---------------- Part A: HD Sprite Sheet Slicer, 60fps Video Preview & GIF Converter ----------------
-  const [sheetSrc, setSheetSrc] = useState<string>(SUMMON_EXTRACT_Y_PRESETS[0].sheetUrl);
-  const [sheetName, setSheetName] = useState<string>('Malakor v1 — Caldera Portal Summon (HD)');
-  const [cols, setCols] = useState<number>(SUMMON_EXTRACT_Y_PRESETS[0].slicerPreset.cols);
-  const [rows, setRows] = useState<number>(SUMMON_EXTRACT_Y_PRESETS[0].slicerPreset.rows);
-  const [maxFrameDim, setMaxFrameDim] = useState<number>(440);
-  const [sheetTopPct, setSheetTopPct] = useState<number>(
-    SUMMON_EXTRACT_Y_PRESETS[0].slicerPreset.sheetTopPct ?? 1.5
-  );
-  const [sheetBottomPct, setSheetBottomPct] = useState<number>(
-    SUMMON_EXTRACT_Y_PRESETS[0].slicerPreset.sheetBottomPct ?? 3.5
-  );
-  const [topTrimPct, setTopTrimPct] = useState<number>(
-    SUMMON_EXTRACT_Y_PRESETS[0].slicerPreset.topTrimPct ?? 2
-  );
-  const [bottomTrimPct, setBottomTrimPct] = useState<number>(
-    SUMMON_EXTRACT_Y_PRESETS[0].slicerPreset.bottomTrimPct ?? 0
-  );
-  const [sideTrimPct, setSideTrimPct] = useState<number>(
-    SUMMON_EXTRACT_Y_PRESETS[0].slicerPreset.sideTrimPct ?? 2
-  );
-  const [autoCropBounds, setAutoCropBounds] = useState<boolean>(true);
-  const [cutout, setCutout] = useState<CutoutOptions>(
-    SUMMON_EXTRACT_Y_PRESETS[0].slicerPreset.cutout
-  );
+  // ---------------- Part A: HD Sprite Sheet Slicer, 60fps Video Preview & WebP Converter ----------------
+  const [selectedSheetPresetId, setSelectedSheetPresetId] = useState<string>(DEFAULT_SHEET_PRESET.id);
+  const [sheetSrc, setSheetSrc] = useState<string>(DEFAULT_SHEET_PRESET.sheetUrl);
+  const [sheetName, setSheetName] = useState<string>(DEFAULT_SHEET_PRESET.label);
+  const [cols, setCols] = useState<number>(DEFAULT_SHEET_PRESET.cols);
+  const [rows, setRows] = useState<number>(DEFAULT_SHEET_PRESET.rows);
+  const [maxFrameDim, setMaxFrameDim] = useState<number>(DEFAULT_SHEET_PRESET.maxFrameDim);
+  const [sheetTopPct, setSheetTopPct] = useState<number>(DEFAULT_SHEET_PRESET.sheetTopPct);
+  const [sheetBottomPct, setSheetBottomPct] = useState<number>(DEFAULT_SHEET_PRESET.sheetBottomPct);
+  const [topTrimPct, setTopTrimPct] = useState<number>(DEFAULT_SHEET_PRESET.topTrimPct);
+  const [bottomTrimPct, setBottomTrimPct] = useState<number>(DEFAULT_SHEET_PRESET.bottomTrimPct);
+  const [sideTrimPct, setSideTrimPct] = useState<number>(DEFAULT_SHEET_PRESET.sideTrimPct);
+  const [autoCropBounds, setAutoCropBounds] = useState<boolean>(DEFAULT_SHEET_PRESET.autoCropBounds);
+  const [cutout, setCutout] = useState<CutoutOptions>(DEFAULT_SHEET_PRESET.cutout);
   const [showSliceGridOverlay, setShowSliceGridOverlay] = useState<boolean>(false);
 
   const [slicedFrames, setSlicedFrames] = useState<SlicedSheetFrame[]>([]);
   const [enabledIndices, setEnabledIndices] = useState<number[]>([]);
   const [slicingBusy, setSlicingBusy] = useState(false);
 
-  const [gifSpeed, setGifSpeed] = useState<number>(1.0);
-  const [gifSmoothness, setGifSmoothness] = useState<number>(DEFAULT_CARD_SUMMON_SMOOTHNESS);
+  const [gifSpeed, setGifSpeed] = useState<number>(DEFAULT_SHEET_PRESET.recommendedSpeed);
+  const [gifSmoothness, setGifSmoothness] = useState<number>(DEFAULT_SHEET_PRESET.recommendedSmoothness);
   const [gifPlaying, setGifPlaying] = useState<boolean>(true);
   const [previewRenderMode, setPreviewRenderMode] = useState<'video' | 'webp'>('video');
 
   // Extract Y card-replacement & alignment options
-  const [installRole, setInstallRole] = useState<'summon' | 'attack' | 'ability'>('summon');
-  const [customReplacesCard, setCustomReplacesCard] = useState<boolean>(true);
-  const [customBoxWidthPct, setCustomBoxWidthPct] = useState<number>(
-    SUMMON_EXTRACT_Y_PRESETS[0].boxWidthPct
-  );
-  const [customBoxHeightPct, setCustomBoxHeightPct] = useState<number>(
-    SUMMON_EXTRACT_Y_PRESETS[0].boxHeightPct
-  );
-  const [customCenterLeftPct, setCustomCenterLeftPct] = useState<number>(
-    SUMMON_EXTRACT_Y_PRESETS[0].centerLeftPct
-  );
-  const [customCenterTopPct, setCustomCenterTopPct] = useState<number>(
-    SUMMON_EXTRACT_Y_PRESETS[0].centerTopPct
-  );
+  const [installRole, setInstallRole] = useState<'summon' | 'attack' | 'ability'>(DEFAULT_SHEET_PRESET.installRole);
+  const [customReplacesCard, setCustomReplacesCard] = useState<boolean>(DEFAULT_SHEET_PRESET.replacesCard);
+  const [customBoxWidthPct, setCustomBoxWidthPct] = useState<number>(DEFAULT_SHEET_PRESET.boxWidthPct);
+  const [customBoxHeightPct, setCustomBoxHeightPct] = useState<number>(DEFAULT_SHEET_PRESET.boxHeightPct);
+  const [customCenterLeftPct, setCustomCenterLeftPct] = useState<number>(DEFAULT_SHEET_PRESET.centerLeftPct);
+  const [customCenterTopPct, setCustomCenterTopPct] = useState<number>(DEFAULT_SHEET_PRESET.centerTopPct);
 
   const [convertedWebpUrl, setConvertedWebpUrl] = useState<string | null>(null);
   const [convertedStripUrl, setConvertedStripUrl] = useState<string | null>(null);
@@ -149,14 +312,6 @@ export const LibraryMovieStudio: React.FC<LibraryMovieStudioProps> = ({
   const [recordingWebmBusy, setRecordingWebmBusy] = useState<boolean>(false);
   const [movieNotice, setMovieNotice] = useState<string | null>(null);
   const [movieError, setMovieError] = useState<string | null>(null);
-
-  const [exampleStageBg, setExampleStageBg] = useState<'arena' | 'checker'>('arena');
-  const [exampleRenderMode, setExampleRenderMode] = useState<'video' | 'webp'>('video');
-  const [showcaseTab, setShowcaseTab] = useState<'summon' | 'ability' | 'strike'>('summon');
-  // Laptop-first layout: builder is primary; built-in examples stay collapsed until needed.
-  const [showExamples, setShowExamples] = useState<boolean>(false);
-  const [transformDemoKey, setTransformDemoKey] = useState<number>(1);
-  const [transformDemoPhase, setTransformDemoPhase] = useState<'lv1' | 'evolving' | 'lv2'>('lv2');
 
   const loadedImgRef = useRef<HTMLImageElement | null>(null);
   const videoPreviewCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -393,6 +548,7 @@ export const LibraryMovieStudio: React.FC<LibraryMovieStudioProps> = ({
     reader.onload = () => {
       if (typeof reader.result === 'string') {
         soundEngine.playCardOverlay();
+        setSelectedSheetPresetId('custom-upload');
         setSheetName(file.name.replace(/\.[^.]+$/, '') || 'Custom Sheet');
         setSheetSrc(reader.result);
         setMovieNotice(`Loaded "${file.name}" into HD sheet slicer.`);
@@ -401,105 +557,32 @@ export const LibraryMovieStudio: React.FC<LibraryMovieStudioProps> = ({
     reader.readAsDataURL(file);
   };
 
-  const handleLoadMalakorSheet = (example: MalakorAttackExamplePreset) => {
+  const handleSelectSheetPreset = (presetId: string) => {
+    const preset = GAME_SHEET_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
     soundEngine.playClick();
-    const p = example.slicerPreset;
-    setSheetName(`Malakor v1 #${example.exampleNumber} — ${example.title}`);
-    setInstallRole('attack');
-    setCols(p.cols);
-    setRows(p.rows);
-    setMaxFrameDim(440);
-    setSheetTopPct(p.sheetTopPct ?? 0);
-    setSheetBottomPct(p.sheetBottomPct ?? 0);
-    setTopTrimPct(p.topTrimPct ?? 0);
-    setBottomTrimPct(p.bottomTrimPct ?? 0);
-    setSideTrimPct(p.sideTrimPct ?? 2);
-    setAutoCropBounds(Boolean(p.autoCropBounds));
-    setCutout({ ...p.cutout });
-    setGifSpeed(example.recommendedSpeed);
-    setGifSmoothness(example.recommendedSmoothness);
-    setCustomReplacesCard(true);
-    setCustomBoxWidthPct(example.boxWidthPct);
-    setCustomBoxHeightPct(example.boxHeightPct);
-    setCustomCenterLeftPct(example.centerLeftPct);
-    setCustomCenterTopPct(example.centerTopPct);
-    setSheetSrc(example.sheetUrl);
-    setMovieNotice(`Loaded Malakor Strike #${example.exampleNumber} into 440px HD slicer.`);
-  };
-
-  const handleLoadSummonSheet = (preset: ExtractYSummonExamplePreset) => {
-    soundEngine.playClick();
-    const p = preset.slicerPreset;
-    setSheetName(`${preset.title} (HD Video)`);
-    setInstallRole('summon');
-    setCols(p.cols);
-    setRows(p.rows);
-    setMaxFrameDim(p.maxFrameDim ?? 440);
-    setSheetTopPct(p.sheetTopPct ?? 1.5);
-    setSheetBottomPct(p.sheetBottomPct ?? 3.5);
-    setTopTrimPct(p.topTrimPct ?? 1);
-    setBottomTrimPct(p.bottomTrimPct ?? 0);
-    setSideTrimPct(p.sideTrimPct ?? 2);
-    setAutoCropBounds(Boolean(p.autoCropBounds));
-    setCutout({ ...p.cutout });
+    setSelectedSheetPresetId(preset.id);
+    setSheetName(preset.label);
+    setInstallRole(preset.installRole);
+    setCols(preset.cols);
+    setRows(preset.rows);
+    setMaxFrameDim(preset.maxFrameDim);
+    setSheetTopPct(preset.sheetTopPct);
+    setSheetBottomPct(preset.sheetBottomPct);
+    setTopTrimPct(preset.topTrimPct);
+    setBottomTrimPct(preset.bottomTrimPct);
+    setSideTrimPct(preset.sideTrimPct);
+    setAutoCropBounds(preset.autoCropBounds);
+    setCutout({ ...preset.cutout });
     setGifSpeed(preset.recommendedSpeed);
     setGifSmoothness(preset.recommendedSmoothness);
-    setCustomReplacesCard(true);
+    setCustomReplacesCard(preset.replacesCard);
     setCustomBoxWidthPct(preset.boxWidthPct);
     setCustomBoxHeightPct(preset.boxHeightPct);
     setCustomCenterLeftPct(preset.centerLeftPct);
     setCustomCenterTopPct(preset.centerTopPct);
     setSheetSrc(preset.sheetUrl);
-    setMovieNotice(`Loaded "${preset.title}" into 440px HD slicer.`);
-  };
-
-  const handleLoadAbilitySheet = (preset: ExtractYAbilityExamplePreset) => {
-    soundEngine.playClick();
-    const p = preset.slicerPreset;
-    setSheetName(`${preset.title} (Prepare & Draw HD)`);
-    setInstallRole('ability');
-    setCols(p.cols);
-    setRows(p.rows);
-    setMaxFrameDim(p.maxFrameDim ?? 448);
-    setSheetTopPct(p.sheetTopPct ?? 0);
-    setSheetBottomPct(p.sheetBottomPct ?? 0);
-    setTopTrimPct(p.topTrimPct ?? 0);
-    setBottomTrimPct(p.bottomTrimPct ?? 0);
-    setSideTrimPct(p.sideTrimPct ?? 0);
-    setAutoCropBounds(Boolean(p.autoCropBounds));
-    setCutout({ ...p.cutout });
-    setGifSpeed(preset.recommendedSpeed);
-    setGifSmoothness(preset.recommendedSmoothness);
-    setCustomReplacesCard(true);
-    setCustomBoxWidthPct(preset.boxWidthPct);
-    setCustomBoxHeightPct(preset.boxHeightPct);
-    setCustomCenterLeftPct(preset.centerLeftPct);
-    setCustomCenterTopPct(preset.centerTopPct);
-    setSheetSrc(preset.sheetUrl);
-    setMovieNotice(`Loaded "${preset.title}" into 440px HD slicer.`);
-  };
-
-  const handleLoadTerrabaneSheet = () => {
-    soundEngine.playClick();
-    setSheetName('Terrabane 6-Stage Strike Sheet');
-    setInstallRole('attack');
-    setCols(2);
-    setRows(3);
-    setMaxFrameDim(440);
-    setSheetTopPct(0);
-    setSheetBottomPct(0);
-    setTopTrimPct(8);
-    setBottomTrimPct(4);
-    setSideTrimPct(2);
-    setAutoCropBounds(false);
-    setCutout(DEFAULT_CUTOUT_OPTIONS);
-    setCustomReplacesCard(true);
-    setCustomBoxWidthPct(231);
-    setCustomBoxHeightPct(116);
-    setCustomCenterLeftPct(50.1);
-    setCustomCenterTopPct(47.8);
-    setSheetSrc(TERRABANE_ATTACK_SHEET_URL);
-    setMovieNotice('Loaded Terrabane Strike Sheet into 440px HD slicer.');
+    setMovieNotice(`Loaded "${preset.label}" into HD sheet slicer.`);
   };
 
   const handleToggleFrame = (frameIndex: number) => {
@@ -606,26 +689,15 @@ export const LibraryMovieStudio: React.FC<LibraryMovieStudioProps> = ({
   };
 
   // ---------------- Part B: Per-Card Strike & Summon Timing / Smoothness ----------------
-  const malakorV1Card = useMemo(
-    () =>
-      cards.find((c) => c.id === 'card-malakor-lvl1' || c.artKey === 'malakor-lvl1') ?? null,
-    [cards]
-  );
-  const terrabaneV1Card = useMemo(
-    () =>
-      cards.find((c) => c.id === 'card-terrabane-lvl1' || c.artKey === 'terrabane-lvl1') ?? null,
-    [cards]
-  );
-
   const [cardSearch, setCardSearch] = useState('');
-  // Movie tab remembers its own last chosen card (independent of Abilities/Forge).
+  // Movie tab remembers its own last chosen card (defaults to Terrabane LVL 1 Hero).
   const [selectedCardId, setSelectedCardId] = useState<string>(() => {
     try {
       const saved = localStorage.getItem('abyssal_movie_last_card_v1');
       if (saved && cards.some((c) => c.id === saved)) return saved;
     } catch {}
     return (
-      cards.find((c) => c.id === 'card-malakor-lvl1' || c.artKey === 'malakor-lvl1')?.id ??
+      cards.find((c) => c.id === 'card-terrabane-lvl1' || c.artKey === 'terrabane-lvl1')?.id ??
       cards.find((c) => c.id.startsWith('card-terrabane-'))?.id ??
       cards[0]?.id ??
       ''
@@ -659,25 +731,17 @@ export const LibraryMovieStudio: React.FC<LibraryMovieStudioProps> = ({
     return CARD_ATTACK_SEQUENCE_OPTIONS.filter((o) => allowed.has(o.id));
   }, [selectedCard, convertedWebpUrl, convertedStripUrl]);
 
-  const [cardTuneRole, setCardTuneRole] = useState<'summon' | 'ability' | 'attack'>('summon');
+  const [cardTuneRole, setCardTuneRole] = useState<'summon' | 'ability' | 'attack'>('attack');
   const [cardSeqId, setCardSeqId] = useState<CardAttackSequenceId>('none');
   const [cardSummonSeqId, setCardSummonSeqId] = useState<CardSummonSequenceId>('none');
   const [cardAbilitySeqId, setCardAbilitySeqId] = useState<CardAbilitySequenceId>('none');
   const [cardSpeed, setCardSpeed] = useState<number>(DEFAULT_CARD_ATTACK_SPEED);
-  const [cardSmoothness, setCardSmoothness] = useState<number>(
-    DEFAULT_CARD_SUMMON_SMOOTHNESS
-  );
+  const [cardSmoothness, setCardSmoothness] = useState<number>(DEFAULT_CARD_ATTACK_SMOOTHNESS);
   const [cardStagePlaying, setCardStagePlaying] = useState<boolean>(true);
   const [cardStageLoop, setCardStageLoop] = useState<boolean>(true);
   const [cardReplayKey, setCardReplayKey] = useState<number>(1);
   const [cardBgMode, setCardBgMode] = useState<'arena' | 'checker'>('arena');
   const [cardSaveNotice, setCardSaveNotice] = useState<string | null>(null);
-
-  const terrabaneV2Card = useMemo(
-    () =>
-      cards.find((c) => c.id === 'card-terrabane-lvl2' || c.artKey === 'terrabane-lvl2') ?? null,
-    [cards]
-  );
 
   useEffect(() => {
     if (!selectedCard) return;
@@ -722,131 +786,7 @@ export const LibraryMovieStudio: React.FC<LibraryMovieStudioProps> = ({
     setCardSaveNotice(null);
   }, [selectedCard, cardTuneRole]);
 
-  const activeMalakorExampleId = useMemo(() => {
-    if (!malakorV1Card) return null;
-    const seqId = resolveCardAttackSequenceId(malakorV1Card);
-    if (seqId === 'malakor-caldera-strike') {
-      return 'malakor-twin-maul';
-    }
-    if (seqId === 'custom-movie-gif') {
-      const matched = MALAKOR_ATTACK_EXAMPLES.find(
-        (ex) =>
-          malakorV1Card.customAttackGifUrl === ex.gifUrl ||
-          malakorV1Card.customAttackStripUrl === ex.rgbaStripUrl
-      );
-      return matched?.id ?? null;
-    }
-    return null;
-  }, [malakorV1Card]);
-
-  const handleApplyMalakorExample = (example: MalakorAttackExamplePreset) => {
-    const targetCard = malakorV1Card ?? selectedCard;
-    if (!targetCard) return;
-    soundEngine.playCardOverlay();
-
-    const useBuiltInTwinMaul = example.exampleNumber === 1;
-    const nextSeq: CardAttackSequenceId = useBuiltInTwinMaul
-      ? 'malakor-caldera-strike'
-      : 'custom-movie-gif';
-
-    const updated: CardData = {
-      ...targetCard,
-      attackSequence: nextSeq,
-      attackSpeed: clampAttackSpeed(example.recommendedSpeed),
-      attackSmoothness: clampAttackSmoothness(example.recommendedSmoothness),
-      customAttackGifUrl: useBuiltInTwinMaul ? undefined : example.gifUrl,
-      customAttackStripUrl: useBuiltInTwinMaul ? undefined : example.rgbaStripUrl,
-      customAttackFrameCount: useBuiltInTwinMaul ? undefined : 6,
-      customAttackReplacesCard: useBuiltInTwinMaul ? undefined : true,
-      customAttackBoxWidthPct: useBuiltInTwinMaul ? undefined : example.boxWidthPct,
-      customAttackBoxHeightPct: useBuiltInTwinMaul ? undefined : example.boxHeightPct,
-      customAttackCenterLeftPct: useBuiltInTwinMaul ? undefined : example.centerLeftPct,
-      customAttackCenterTopPct: useBuiltInTwinMaul ? undefined : example.centerTopPct,
-    };
-
-    onUpdateCard?.(updated);
-    setSelectedCardId(targetCard.id);
-    setCardTuneRole('attack');
-    setCardSeqId(nextSeq);
-    setCardSpeed(updated.attackSpeed ?? 1.0);
-    setCardSmoothness(updated.attackSmoothness ?? 75);
-    setCustomReplacesCard(true);
-    setCustomBoxWidthPct(example.boxWidthPct);
-    setCustomBoxHeightPct(example.boxHeightPct);
-    setCustomCenterLeftPct(example.centerLeftPct);
-    setCustomCenterTopPct(example.centerTopPct);
-    setCardStagePlaying(true);
-    setCardReplayKey((k) => k + 1);
-    setCardSaveNotice(
-      `Applied Malakor Strike #${example.exampleNumber} ("${example.title}") to ${targetCard.name}!`
-    );
-    setMovieNotice(
-      `Set Strike #${example.exampleNumber} (${example.title}) onto ${targetCard.name}.`
-    );
-  };
-
-  const handleEquipSummonPreset = (preset: ExtractYSummonExamplePreset) => {
-    const targetCard =
-      preset.characterKey === 'malakor'
-        ? malakorV1Card ?? selectedCard
-        : terrabaneV1Card ?? selectedCard;
-    if (!targetCard) return;
-    soundEngine.playCardOverlay();
-    const updated: CardData = {
-      ...targetCard,
-      summonSequence: preset.id,
-      summonSpeed: clampAttackSpeed(preset.recommendedSpeed),
-      summonSmoothness: clampAttackSmoothness(preset.recommendedSmoothness),
-      customSummonGifUrl: undefined,
-      customSummonStripUrl: undefined,
-      customSummonFrameCount: undefined,
-      customSummonReplacesCard: undefined,
-      customSummonBoxWidthPct: undefined,
-      customSummonBoxHeightPct: undefined,
-      customSummonCenterLeftPct: undefined,
-      customSummonCenterTopPct: undefined,
-    };
-    onUpdateCard?.(updated);
-    setSelectedCardId(targetCard.id);
-    setCardTuneRole('summon');
-    setCardSummonSeqId(preset.id);
-    setCardSpeed(updated.summonSpeed ?? 1.0);
-    setCardSmoothness(updated.summonSmoothness ?? DEFAULT_CARD_SUMMON_SMOOTHNESS);
-    setCardStagePlaying(true);
-    setCardReplayKey((k) => k + 1);
-    setCardSaveNotice(`Equipped HD Summon "${preset.title}" onto ${targetCard.name}!`);
-    setMovieNotice(`Equipped "${preset.title}" onto ${targetCard.name}'s battlefield summoning!`);
-  };
-
-  const handleEquipAbilityPreset = (preset: ExtractYAbilityExamplePreset) => {
-    const targetCard = terrabaneV1Card ?? selectedCard;
-    if (!targetCard) return;
-    soundEngine.playCardOverlay();
-    const updated: CardData = {
-      ...targetCard,
-      abilitySequence: preset.id,
-      abilitySpeed: clampAttackSpeed(preset.recommendedSpeed),
-      abilitySmoothness: clampAttackSmoothness(preset.recommendedSmoothness),
-      customAbilityGifUrl: undefined,
-      customAbilityStripUrl: undefined,
-      customAbilityFrameCount: undefined,
-      customAbilityReplacesCard: undefined,
-      customAbilityBoxWidthPct: undefined,
-      customAbilityBoxHeightPct: undefined,
-      customAbilityCenterLeftPct: undefined,
-      customAbilityCenterTopPct: undefined,
-    };
-    onUpdateCard?.(updated);
-    setSelectedCardId(targetCard.id);
-    setCardTuneRole('ability');
-    setCardAbilitySeqId(preset.id);
-    setCardSpeed(updated.abilitySpeed ?? 1.0);
-    setCardSmoothness(updated.abilitySmoothness ?? DEFAULT_CARD_ABILITY_SMOOTHNESS);
-    setCardStagePlaying(true);
-    setCardReplayKey((k) => k + 1);
-    setCardSaveNotice(`Equipped HD Ability "${preset.title}" onto ${targetCard.name}!`);
-    setMovieNotice(`Equipped "${preset.title}" onto ${targetCard.name}'s Ability slot!`);
-  };
+  // Preset sheets are loaded directly via the unified Sheet Selector dropdown in Column 1.
 
   const filteredCards = useMemo(() => {
     const q = cardSearch.trim().toLowerCase();
@@ -1163,10 +1103,10 @@ export const LibraryMovieStudio: React.FC<LibraryMovieStudioProps> = ({
           <Video className="w-6 h-6 text-amber-300 shrink-0" />
           <div>
             <h2 className="font-display text-lg sm:text-xl font-bold tracking-wider text-[#f5d28c]">
-              MOVIE STUDIO · EXTRACT Y WEBP, 60FPS CANVAS &amp; WEBGL2
+              MOVIE STUDIO · SHEET XXV &amp; WEBP SLICER
             </h2>
             <p className="text-xs sm:text-sm text-[#c8b99f]">
-              Slice sheets up to 512px HD, preview silky 60fps Canvas smoothstep + WebGL2 transformation, export Animated WebP / WebM / WebP Strip, and equip onto any card.
+              Choose any game sprite sheet or upload your own, slice crisp RGBA frames, preview at 60fps, and equip onto any card.
             </p>
           </div>
         </div>
@@ -1178,17 +1118,17 @@ export const LibraryMovieStudio: React.FC<LibraryMovieStudioProps> = ({
         )}
       </div>
 
-      {/* Laptop quick nav: jump straight to a builder step (examples are collapsed below) */}
+      {/* Quick workflow steps */}
       <nav
         aria-label="Movie Studio builder steps"
         className="sticky top-2 z-30 fantasy-panel rounded-xl px-3 py-2 border border-[#7c5d36] flex flex-wrap items-center gap-1.5"
       >
         <span className="font-display text-[10px] font-bold tracking-widest text-amber-200 mr-1">
-          WEBP BUILDER:
+          WORKFLOW:
         </span>
         {(
           [
-            ['#movie-slicer', '1 · SLICE SHEET'],
+            ['#movie-slicer', '1 · CHOOSE / SLICE SHEET'],
             ['#movie-preview', '2 · PREVIEW & EXPORT'],
             ['#movie-install', '3 · INSTALL ON CARD'],
           ] as const
@@ -1201,21 +1141,6 @@ export const LibraryMovieStudio: React.FC<LibraryMovieStudioProps> = ({
             {label}
           </a>
         ))}
-        <button
-          type="button"
-          aria-expanded={showExamples}
-          onClick={() => {
-            soundEngine.playClick();
-            setShowExamples((v) => !v);
-          }}
-          className="ml-auto px-2.5 py-1 rounded-md border border-[#5a4630] bg-[#1a1510] font-display text-[10px] font-bold tracking-wider text-[#e8dcc2] hover:border-amber-400 cursor-pointer"
-        >
-          {showExamples ? 'HIDE EXAMPLES' : 'BUILT-IN EXAMPLES'}
-        </button>
-        <span className="w-full text-[10px] text-[#a9987e]">
-          Best on a laptop/computer screen. Workflow: slice a sheet (or pick a preset) → play &
-          export WebP → install on the chosen card. Examples are reference only.
-        </span>
       </nav>
 
       {movieError && (
@@ -1224,566 +1149,7 @@ export const LibraryMovieStudio: React.FC<LibraryMovieStudioProps> = ({
         </div>
       )}
 
-      {/* ============ EXTRACT Y SHOWCASE (collapsed by default on laptop: builder first) ============ */}
-      {showExamples && (
-      <section
-        data-testid="malakor-examples-showcase"
-        className="fantasy-panel rounded-xl p-4 sm:p-5 border border-amber-500/40 space-y-4"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#443523] pb-3">
-          <div className="flex items-center gap-2.5">
-            <Flame className="w-5 h-5 text-orange-400 shrink-0" />
-            <div>
-              <h3 className="font-display text-sm sm:text-base font-bold tracking-wider text-[#f5cf87]">
-                EXTRACT Y WEBP SHOWCASE · SUMMON, HOLLOW WEBGL2 &amp; STRIKES
-              </h3>
-              <p className="text-[11px] sm:text-xs text-[#c8b99f]">
-                All built-in assets now run in native <strong className="text-emerald-300">24-bit Lossless WebP Strips &amp; Animated WebP</strong> alongside our <strong className="text-amber-300">Hollow-Center WebGL2 Transform</strong>—equip directly or slice custom sheets below.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.playClick();
-                setShowcaseTab('summon');
-              }}
-              className={`px-3 py-1.5 rounded font-display text-[11px] font-bold tracking-wider border cursor-pointer ${
-                showcaseTab === 'summon'
-                  ? 'border-emerald-400 bg-[#172e24] text-emerald-100'
-                  : 'border-[#4a3a27] bg-[#14100d] text-[#bba88e]'
-              }`}
-            >
-              SUMMON INTO FIELD (2 HD)
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.playClick();
-                setShowcaseTab('ability');
-                setTransformDemoKey((k) => k + 1);
-              }}
-              className={`px-3 py-1.5 rounded font-display text-[11px] font-bold tracking-wider border cursor-pointer ${
-                showcaseTab === 'ability'
-                  ? 'border-sky-400 bg-[#122638] text-sky-100'
-                  : 'border-[#4a3a27] bg-[#14100d] text-[#bba88e]'
-              }`}
-            >
-              TERRABANE PREPARE &amp; TRANSFORM
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.playClick();
-                setShowcaseTab('strike');
-              }}
-              className={`px-3 py-1.5 rounded font-display text-[11px] font-bold tracking-wider border cursor-pointer ${
-                showcaseTab === 'strike'
-                  ? 'border-orange-400 bg-[#361e12] text-orange-100'
-                  : 'border-[#4a3a27] bg-[#14100d] text-[#bba88e]'
-              }`}
-            >
-              MALAKOR STRIKE (3 EXAMPLES)
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.playClick();
-                setExampleRenderMode((m) => (m === 'video' ? 'webp' : 'video'));
-              }}
-              className={`px-3 py-1.5 rounded font-display text-[11px] font-bold tracking-wider border cursor-pointer ${
-                exampleRenderMode === 'video'
-                  ? 'border-sky-400 bg-sky-950/60 text-sky-100'
-                  : 'border-emerald-400 bg-emerald-950/60 text-emerald-100'
-              }`}
-            >
-              {exampleRenderMode === 'video' ? '60FPS HD CANVAS' : 'WEBP STRIP VIEW'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.playClick();
-                setExampleStageBg((m) => (m === 'arena' ? 'checker' : 'arena'));
-              }}
-              className="btn-bronze-stone px-3 py-1.5 rounded font-display text-[11px] font-bold tracking-wider cursor-pointer whitespace-nowrap"
-            >
-              {exampleStageBg === 'arena' ? 'ARENA BG' : 'ALPHA GRID'}
-            </button>
-          </div>
-        </div>
-
-        {/* HD SUMMONING INTO THE FIELD GALLERY (MALAKOR & TERRABANE) */}
-        {showcaseTab === 'summon' && (
-          <div data-testid="summon-examples-showcase" className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {SUMMON_EXTRACT_Y_PRESETS.map((ex) => {
-              const targetCard =
-                ex.characterKey === 'malakor' ? malakorV1Card : terrabaneV1Card;
-              const isEquipped =
-                targetCard && resolveCardSummonSequenceId(targetCard) === ex.id;
-              return (
-                <div
-                  key={ex.id}
-                  data-testid={`summon-example-${ex.characterKey}`}
-                  className={`rounded-xl border p-3.5 flex flex-col gap-3 transition-all ${
-                    isEquipped
-                      ? 'border-emerald-400 bg-gradient-to-b from-[#16271f] to-[#110e0b] shadow-[0_0_20px_rgba(16,185,129,0.2)]'
-                      : 'border-[#5a442e] bg-[#120e0b]/90 hover:border-[#8a6a44]'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="font-display text-[10px] font-bold tracking-widest text-emerald-300">
-                        {ex.badge}
-                      </div>
-                      <h4 className="font-display text-xs sm:text-sm font-bold tracking-wider text-[#f7ebd3] mt-0.5">
-                        {ex.title}
-                      </h4>
-                    </div>
-                    {isEquipped && (
-                      <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/60 font-display text-[9px] font-bold tracking-wider text-emerald-200 shrink-0">
-                        EQUIPPED ON FIELD
-                      </span>
-                    )}
-                  </div>
-
-                  {/* HD 60fps Video or GIF Stage */}
-                  <div
-                    className="relative h-[220px] rounded-lg border border-[#4a3926] overflow-hidden flex items-center justify-center p-2"
-                    style={
-                      exampleStageBg === 'checker'
-                        ? {
-                            backgroundImage:
-                              'repeating-conic-gradient(#24201b 0% 25%, #161310 0% 50%)',
-                            backgroundSize: '16px 16px',
-                          }
-                        : undefined
-                    }
-                  >
-                    {exampleStageBg === 'arena' && (
-                      <>
-                        <img
-                          src={arenaBg}
-                          alt=""
-                          aria-hidden="true"
-                          className="absolute inset-0 w-full h-full object-cover opacity-80"
-                        />
-                        <div
-                          aria-hidden="true"
-                          className="absolute inset-0 bg-gradient-to-b from-black/45 via-transparent to-black/70"
-                        />
-                      </>
-                    )}
-
-                    {exampleRenderMode === 'video' ? (
-                      <div className="relative z-10 w-[108px] h-[146px]">
-                        <CardAttackSequenceOverlay
-                          mode="summon"
-                          sequenceId={ex.id}
-                          speed={ex.recommendedSpeed}
-                          smoothness={ex.recommendedSmoothness}
-                          loop
-                        />
-                      </div>
-                    ) : (
-                      <img
-                        src={ex.rgbaStripUrl}
-                        alt={ex.title}
-                        draggable={false}
-                        className="relative z-10 max-h-full max-w-full object-contain select-none"
-                      />
-                    )}
-
-                    <span className="absolute bottom-1.5 right-2 z-20 px-1.5 py-0.5 rounded bg-black/80 border border-[#5a442e] font-mono-nums text-[9px] text-emerald-200">
-                      {exampleRenderMode === 'video' ? '60FPS HD CANVAS' : '6-STAGE RGBA STRIP'}
-                    </span>
-                  </div>
-
-                  {/* 6-Frame Clean HD Strip */}
-                  <div className="rounded border border-[#3e3020] bg-[#0c0907] p-1">
-                    <img
-                      src={ex.rgbaStripUrl}
-                      alt={`${ex.title} 6-frame HD RGBA strip`}
-                      draggable={false}
-                      className="w-full h-10 object-contain"
-                    />
-                  </div>
-
-                  <p className="text-[11px] text-[#baa78b] leading-snug flex-1">{ex.subtitle}</p>
-
-                  <div className="grid grid-cols-2 gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => handleLoadSummonSheet(ex)}
-                      className="btn-bronze-stone py-2 px-2 rounded-lg font-display text-[10px] font-bold tracking-wider flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
-                    >
-                      <Scissors className="w-3 h-3 text-amber-300" />
-                      LOAD IN SLICER
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleEquipSummonPreset(ex)}
-                      className={`py-2 px-2 rounded-lg font-display text-[10px] font-bold tracking-wider flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
-                        isEquipped ? 'btn-bronze-purple' : 'btn-bronze-gold'
-                      }`}
-                    >
-                      <Video className="w-3 h-3 text-amber-200" />
-                      {isEquipped ? 'TEST SUMMON' : 'EQUIP SUMMON'}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* TERRABANE PREPARE/DRAW & DUAL-CARD EXTRACT Y TRANSFORMATION */}
-        {showcaseTab === 'ability' && (
-          <div data-testid="ability-transform-showcase" className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {ABILITY_EXTRACT_Y_PRESETS.map((ex) => {
-              const isEquipped =
-                terrabaneV1Card && resolveCardAbilitySequenceId(terrabaneV1Card) === ex.id;
-              return (
-                <div
-                  key={ex.id}
-                  data-testid={`ability-example-${ex.id}`}
-                  className={`rounded-xl border p-3.5 flex flex-col gap-3 transition-all ${
-                    isEquipped
-                      ? 'border-sky-400 bg-gradient-to-b from-[#132231] to-[#0f0e13] shadow-[0_0_20px_rgba(56,189,248,0.22)]'
-                      : 'border-[#5a442e] bg-[#120e0b]/90 hover:border-[#8a6a44]'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="font-display text-[10px] font-bold tracking-widest text-sky-300">
-                        {ex.badge}
-                      </div>
-                      <h4 className="font-display text-xs sm:text-sm font-bold tracking-wider text-[#f7ebd3] mt-0.5">
-                        {ex.title}
-                      </h4>
-                    </div>
-                    {isEquipped && (
-                      <span className="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400/60 font-display text-[9px] font-bold tracking-wider text-sky-200 shrink-0">
-                        EQUIPPED ON TERRABANE
-                      </span>
-                    )}
-                  </div>
-
-                  <div
-                    className="relative h-[220px] rounded-lg border border-[#4a3926] overflow-hidden flex items-center justify-center p-2"
-                    style={
-                      exampleStageBg === 'checker'
-                        ? {
-                            backgroundImage:
-                              'repeating-conic-gradient(#24201b 0% 25%, #161310 0% 50%)',
-                            backgroundSize: '16px 16px',
-                          }
-                        : undefined
-                    }
-                  >
-                    {exampleStageBg === 'arena' && (
-                      <>
-                        <img
-                          src={arenaBg}
-                          alt=""
-                          aria-hidden="true"
-                          className="absolute inset-0 w-full h-full object-cover opacity-80"
-                        />
-                        <div
-                          aria-hidden="true"
-                          className="absolute inset-0 bg-gradient-to-b from-black/45 via-transparent to-black/70"
-                        />
-                      </>
-                    )}
-
-                    {exampleRenderMode === 'video' ? (
-                      <div className="relative z-10 w-[114px] h-[152px]">
-                        <CardAttackSequenceOverlay
-                          mode="ability"
-                          sequenceId={ex.id}
-                          speed={ex.recommendedSpeed}
-                          smoothness={ex.recommendedSmoothness}
-                          loop
-                        />
-                      </div>
-                    ) : (
-                      <img
-                        src={ex.rgbaStripUrl}
-                        alt={ex.title}
-                        draggable={false}
-                        className="relative z-10 max-h-full max-w-full object-contain select-none"
-                      />
-                    )}
-
-                    <span className="absolute bottom-1.5 right-2 z-20 px-1.5 py-0.5 rounded bg-black/80 border border-[#5a442e] font-mono-nums text-[9px] text-sky-200">
-                      {exampleRenderMode === 'video' ? '60FPS HD CANVAS' : '6-STAGE RGBA STRIP'}
-                    </span>
-                  </div>
-
-                  <div className="rounded border border-[#3e3020] bg-[#0c0907] p-1">
-                    <img
-                      src={ex.rgbaStripUrl}
-                      alt={`${ex.title} 6-frame HD RGBA strip`}
-                      draggable={false}
-                      className="w-full h-10 object-contain"
-                    />
-                  </div>
-
-                  <p className="text-[11px] text-[#baa78b] leading-snug flex-1">{ex.subtitle}</p>
-
-                  <div className="grid grid-cols-2 gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => handleLoadAbilitySheet(ex)}
-                      className="btn-bronze-stone py-2 px-2 rounded-lg font-display text-[10px] font-bold tracking-wider flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
-                    >
-                      <Scissors className="w-3 h-3 text-amber-300" />
-                      LOAD IN SLICER
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleEquipAbilityPreset(ex)}
-                      className={`py-2 px-2 rounded-lg font-display text-[10px] font-bold tracking-wider flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
-                        isEquipped ? 'btn-bronze-purple' : 'btn-bronze-gold'
-                      }`}
-                    >
-                      <Sparkles className="w-3 h-3 text-sky-200" />
-                      {isEquipped ? 'REPLAY ABILITY' : 'EQUIP ABILITY'}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-
-            {/* Single-Slot In-Place Transformation Showcase (Terrabane LVL 1 -> LVL 2) */}
-            {terrabaneV1Card && terrabaneV2Card && (
-              <div
-                data-testid="terrabane-transform-showcase"
-                className="rounded-xl border border-amber-400/60 bg-gradient-to-b from-[#1e1811] to-[#0f0c0a] p-3.5 flex flex-col gap-3 shadow-[0_0_22px_rgba(251,191,36,0.18)]"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="font-display text-[10px] font-bold tracking-widest text-amber-300">
-                      WEBGL2 + CANVAS EVOLUTION · SURVIVE 2 TURNS → TURN 3
-                    </div>
-                    <h4 className="font-display text-xs sm:text-sm font-bold tracking-wider text-[#f7ebd3] mt-0.5">
-                      In-Place WebGL2 Evolution (LVL 1 → LVL 2 +20% ATK)
-                    </h4>
-                  </div>
-                  <span className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/60 font-display text-[9px] font-bold tracking-wider text-amber-200 shrink-0">
-                    WEBGL2 SHADER
-                  </span>
-                </div>
-
-                <div
-                  className="relative h-[220px] rounded-lg border border-[#4a3926] overflow-hidden flex items-center justify-center p-2"
-                  style={
-                    exampleStageBg === 'checker'
-                      ? {
-                          backgroundImage:
-                            'repeating-conic-gradient(#24201b 0% 25%, #161310 0% 50%)',
-                          backgroundSize: '16px 16px',
-                        }
-                      : undefined
-                  }
-                >
-                  {exampleStageBg === 'arena' && (
-                    <>
-                      <img
-                        src={arenaBg}
-                        alt=""
-                        aria-hidden="true"
-                        className="absolute inset-0 w-full h-full object-cover opacity-80"
-                      />
-                      <div
-                        aria-hidden="true"
-                        className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/25 to-black/75"
-                      />
-                    </>
-                  )}
-                  <div key={transformDemoKey} className="relative z-10">
-                    <BattleCardTile
-                      card={transformDemoPhase === 'lv1' ? terrabaneV1Card : terrabaneV2Card}
-                      cachedArtMap={cachedArtMap}
-                      variant="board"
-                      cardScale={1.06}
-                      currentHealth={
-                        transformDemoPhase === 'lv1'
-                          ? terrabaneV1Card.health
-                          : terrabaneV2Card.health
-                      }
-                      maxHealth={
-                        transformDemoPhase === 'lv1'
-                          ? terrabaneV1Card.health
-                          : terrabaneV2Card.health
-                      }
-                      animState={transformDemoPhase === 'evolving' ? 'transform' : 'idle'}
-                      ariaLabel="Terrabane in-place transformation demo"
-                    />
-                  </div>
-                </div>
-
-                <p className="text-[11px] text-[#baa78b] leading-snug flex-1">
-                  Uses the rebuilt WebGL2 runic shader + 2D Canvas radial shockwave (alpha-faded edges, zero red box artifacts) and unlocks Terrabane LVL 2&apos;s adjustable <strong className="text-amber-300">+20% Fury ATK</strong> slot.
-                </p>
-
-                <div className="flex justify-end pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundEngine.playCardOverlay();
-                      setTransformDemoPhase('lv1');
-                      setTransformDemoKey((k) => k + 1);
-                      window.setTimeout(() => {
-                        setTransformDemoPhase('evolving');
-                      }, 320);
-                      window.setTimeout(() => {
-                        setTransformDemoPhase('lv2');
-                      }, 1500);
-                    }}
-                    className="btn-bronze-gold py-2 px-4 rounded-lg font-display text-[10px] font-bold tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    REPLAY WEBGL2 MORPH
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* MALAKOR LVL 1 — 3 EXTRACT Y ATTACK EXAMPLES */}
-        {showcaseTab === 'strike' && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {MALAKOR_ATTACK_EXAMPLES.map((ex) => {
-              const isEquipped = activeMalakorExampleId === ex.id;
-              return (
-                <div
-                  key={ex.id}
-                  data-testid={`malakor-example-${ex.exampleNumber}`}
-                  className={`rounded-xl border p-3.5 flex flex-col gap-3 transition-all ${
-                    isEquipped
-                      ? 'border-amber-400 bg-gradient-to-b from-[#2b1f13] to-[#140f0b] shadow-[0_0_20px_rgba(251,191,36,0.22)]'
-                      : 'border-[#5a442e] bg-[#120e0b]/90 hover:border-[#8a6a44]'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="font-display text-[10px] font-bold tracking-widest text-orange-300">
-                        EXAMPLE {ex.exampleNumber} · {ex.badge}
-                      </div>
-                      <h4 className="font-display text-xs sm:text-sm font-bold tracking-wider text-[#f7ebd3] mt-0.5">
-                        {ex.title}
-                      </h4>
-                    </div>
-                    {isEquipped && (
-                      <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/60 font-display text-[9px] font-bold tracking-wider text-emerald-200 shrink-0">
-                        EQUIPPED
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Live Stage */}
-                  <div
-                    className="relative h-[196px] rounded-lg border border-[#4a3926] overflow-hidden flex items-center justify-center p-2"
-                    style={
-                      exampleStageBg === 'checker'
-                        ? {
-                            backgroundImage:
-                              'repeating-conic-gradient(#24201b 0% 25%, #161310 0% 50%)',
-                            backgroundSize: '16px 16px',
-                          }
-                        : undefined
-                    }
-                  >
-                    {exampleStageBg === 'arena' && (
-                      <>
-                        <img
-                          src={arenaBg}
-                          alt=""
-                          aria-hidden="true"
-                          className="absolute inset-0 w-full h-full object-cover opacity-80"
-                        />
-                        <div
-                          aria-hidden="true"
-                          className="absolute inset-0 bg-gradient-to-b from-black/45 via-transparent to-black/70"
-                        />
-                      </>
-                    )}
-                    {exampleRenderMode === 'video' ? (
-                      <div className="relative z-10 w-[100px] h-[136px]">
-                        <CardAttackSequenceOverlay
-                          mode="attack"
-                          sequenceId={
-                            ex.exampleNumber === 1 ? 'malakor-caldera-strike' : 'custom-movie-gif'
-                          }
-                          customStripUrl={ex.rgbaStripUrl}
-                          customWebpUrl={ex.gifUrl}
-                          customFrameCount={6}
-                          boxWidthPct={ex.boxWidthPct}
-                          boxHeightPct={ex.boxHeightPct}
-                          centerLeftPct={`${ex.centerLeftPct}%`}
-                          centerTopPct={`${ex.centerTopPct}%`}
-                          speed={ex.recommendedSpeed}
-                          smoothness={ex.recommendedSmoothness}
-                          loop
-                        />
-                      </div>
-                    ) : (
-                      <img
-                        src={ex.rgbaStripUrl}
-                        alt={`Malakor LVL 1 Extract Y Example ${ex.exampleNumber}: ${ex.title}`}
-                        draggable={false}
-                        className="relative z-10 max-h-full max-w-full object-contain select-none drop-shadow-[0_8px_18px_rgba(0,0,0,0.75)]"
-                      />
-                    )}
-                    <span className="absolute bottom-1.5 right-2 z-20 px-1.5 py-0.5 rounded bg-black/80 border border-[#5a442e] font-mono-nums text-[9px] text-amber-200">
-                      {exampleRenderMode === 'video' ? '60FPS HD CANVAS' : '6 FRAMES · RGBA STRIP'}
-                    </span>
-                  </div>
-
-                  {/* 6-Frame Clean RGBA Strip */}
-                  <div className="rounded border border-[#3e3020] bg-[#0c0907] p-1">
-                    <img
-                      src={ex.rgbaStripUrl}
-                      alt={`${ex.title} 6-frame transparent RGBA strip`}
-                      draggable={false}
-                      className="w-full h-9 object-contain"
-                    />
-                  </div>
-
-                  <p className="text-[11px] text-[#baa78b] leading-snug flex-1">{ex.subtitle}</p>
-
-                  <div className="grid grid-cols-2 gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => handleLoadMalakorSheet(ex)}
-                      className="btn-bronze-stone py-2 px-2 rounded-lg font-display text-[10px] font-bold tracking-wider flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
-                    >
-                      <Scissors className="w-3 h-3 text-amber-300" />
-                      LOAD IN SLICER
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleApplyMalakorExample(ex)}
-                      className={`py-2 px-2 rounded-lg font-display text-[10px] font-bold tracking-wider flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
-                        isEquipped ? 'btn-bronze-purple' : 'btn-bronze-gold'
-                      }`}
-                    >
-                      <Sword className="w-3 h-3 text-amber-200" />
-                      {isEquipped ? 'REPLAY STRIKE' : 'USE FOR MALAKOR'}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-      )}
-
-      {/* WebP Builder workbench — primary surface (stacks on smaller laptop widths, preview sticks) */}
+      {/* WebP Builder workbench */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         {/* ============ COL 1: HD SHEET SLICER & BACKGROUND CUTOUT ============ */}
         <section id="movie-slicer" className="xl:col-span-4 xl:sticky xl:top-24 xl:max-h-[calc(100vh-7rem)] xl:overflow-y-auto scroll-mt-24 fantasy-panel rounded-xl p-4 space-y-4">
@@ -1797,8 +1163,30 @@ export const LibraryMovieStudio: React.FC<LibraryMovieStudioProps> = ({
             </span>
           </div>
 
-          {/* Import / Preset Sheet Controls */}
+          {/* Unified Single Sheet Selector + Upload */}
           <div className="space-y-2">
+            <label className="block space-y-1">
+              <span className="font-display text-[10px] font-bold tracking-wider text-amber-200">
+                SELECT GAME SHEET
+              </span>
+              <select
+                data-testid="movie-sheet-preset-select"
+                aria-label="Select sprite sheet preset"
+                value={selectedSheetPresetId}
+                onChange={(e) => handleSelectSheetPreset(e.target.value)}
+                className="w-full fantasy-inset rounded-lg px-2.5 py-2 text-xs font-semibold text-[#f3ead8] bg-[#120e0b] border border-[#5a442e] focus:outline-none focus:ring-1 focus:ring-amber-400 cursor-pointer"
+              >
+                {GAME_SHEET_PRESETS.map((preset) => (
+                  <option key={preset.id} value={preset.id}>
+                    {preset.label}
+                  </option>
+                ))}
+                {selectedSheetPresetId === 'custom-upload' && (
+                  <option value="custom-upload">Custom Upload — {sheetName}</option>
+                )}
+              </select>
+            </label>
+
             <div className="flex flex-wrap items-center gap-1.5">
               <label className="btn-bronze-gold px-2.5 py-1.5 rounded font-display text-[11px] font-bold tracking-wider inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
                 <Upload className="w-3.5 h-3.5" />
@@ -1811,22 +1199,6 @@ export const LibraryMovieStudio: React.FC<LibraryMovieStudioProps> = ({
                   className="sr-only"
                 />
               </label>
-              <button
-                type="button"
-                onClick={handleLoadTerrabaneSheet}
-                className="btn-bronze-stone px-2.5 py-1.5 rounded font-display text-[11px] font-bold tracking-wider cursor-pointer whitespace-nowrap"
-              >
-                TERRABANE STRIKE
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (ABILITY_EXTRACT_Y_PRESETS[0]) handleLoadAbilitySheet(ABILITY_EXTRACT_Y_PRESETS[0]);
-                }}
-                className="btn-bronze-stone px-2.5 py-1.5 rounded font-display text-[11px] font-bold tracking-wider cursor-pointer whitespace-nowrap text-sky-200"
-              >
-                TERRABANE PREPARE
-              </button>
               <button
                 type="button"
                 aria-pressed={showSliceGridOverlay}
@@ -1843,41 +1215,6 @@ export const LibraryMovieStudio: React.FC<LibraryMovieStudioProps> = ({
                 <Grid className="w-3 h-3" />
                 GRID
               </button>
-            </div>
-
-            {/* Summon Presets Quick Row */}
-            <div className="grid grid-cols-2 gap-1.5">
-              {SUMMON_EXTRACT_Y_PRESETS.map((sp) => (
-                <button
-                  key={sp.id}
-                  type="button"
-                  onClick={() => handleLoadSummonSheet(sp)}
-                  className={`px-2 py-1 rounded border font-display text-[10px] font-bold tracking-wider cursor-pointer transition-colors truncate ${
-                    sheetSrc === sp.sheetUrl
-                      ? 'border-emerald-400 bg-[#172b22] text-emerald-100'
-                      : 'border-[#4a3a27] bg-[#14100d] text-[#cbb89a] hover:border-emerald-400/60'
-                  }`}
-                >
-                  {sp.characterKey === 'malakor' ? 'MALAKOR SUMMON' : 'TERRABANE SUMMON'}
-                </button>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-3 gap-1.5">
-              {MALAKOR_ATTACK_EXAMPLES.map((ex) => (
-                <button
-                  key={ex.id}
-                  type="button"
-                  onClick={() => handleLoadMalakorSheet(ex)}
-                  className={`px-2 py-1 rounded border font-display text-[10px] font-bold tracking-wider cursor-pointer transition-colors truncate ${
-                    sheetSrc === ex.sheetUrl
-                      ? 'border-orange-400 bg-[#3a2212] text-orange-100'
-                      : 'border-[#4a3a27] bg-[#14100d] text-[#cbb89a] hover:border-orange-400/60'
-                  }`}
-                >
-                  MALAKOR #{ex.exampleNumber}
-                </button>
-              ))}
             </div>
           </div>
 
@@ -2578,7 +1915,7 @@ export const LibraryMovieStudio: React.FC<LibraryMovieStudioProps> = ({
             )}
           </div>
 
-          {/* Search & Card Picker */}
+          {/* Search & Card Picker (<select> for speed) */}
           <div className="space-y-2">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-[#a9987e] absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -2586,61 +1923,67 @@ export const LibraryMovieStudio: React.FC<LibraryMovieStudioProps> = ({
                 type="text"
                 value={cardSearch}
                 onChange={(e) => setCardSearch(e.target.value)}
-                placeholder="Search any card to customize..."
+                placeholder="Filter cards by name or element..."
                 aria-label="Search card for attack tuning"
                 className="w-full fantasy-inset rounded-lg pl-8 pr-3 py-1.5 text-xs text-[#f3ead8] placeholder-[#827460] focus:outline-none focus:ring-1 focus:ring-amber-400"
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5 max-h-[136px] overflow-y-auto forge-gallery-scroll pr-1">
-              {filteredCards.map((card) => {
-                const isSel = selectedCard?.id === card.id;
-                const spd =
-                  cardTuneRole === 'summon'
-                    ? clampAttackSpeed(card.summonSpeed)
-                    : cardTuneRole === 'ability'
-                      ? clampAttackSpeed(card.abilitySpeed)
-                      : clampAttackSpeed(card.attackSpeed);
-                const sm =
-                  cardTuneRole === 'summon'
-                    ? clampAttackSmoothness(card.summonSmoothness ?? DEFAULT_CARD_SUMMON_SMOOTHNESS)
-                    : cardTuneRole === 'ability'
-                      ? clampAttackSmoothness(card.abilitySmoothness ?? DEFAULT_CARD_ABILITY_SMOOTHNESS)
-                      : clampAttackSmoothness(card.attackSmoothness);
-                return (
-                  <button
-                    key={card.id}
-                    type="button"
-                    onClick={() => {
-                      soundEngine.playClick();
-                      setSelectedCardId(card.id);
-                    }}
-                    className={`flex items-center gap-2 p-1.5 rounded-lg border text-left cursor-pointer transition-all ${
-                      isSel
-                        ? 'border-amber-400 bg-[#352616]'
-                        : 'border-[#3d3020] bg-[#120e0b] hover:border-[#7a603e]'
-                    }`}
-                  >
-                    <div className="w-8 h-10 rounded overflow-hidden shrink-0 border border-[#5a442e]">
-                      <FantasyArt
-                        artKey={card.artKey}
-                        customArtUrl={card.customArtUrl}
-                        cachedArtMap={cachedArtMap}
-                        alt={card.name}
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="font-display text-[10px] font-bold text-[#f3ead8] truncate">
-                        {card.name}
-                      </div>
-                      <div className="font-mono-nums text-[9.5px] text-[#baa78b]">
-                        {spd.toFixed(2)}x · {sm}%
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+            <select
+              data-testid="movie-card-select"
+              aria-label="Choose card to customize animation"
+              value={selectedCard?.id ?? ''}
+              onChange={(e) => {
+                soundEngine.playClick();
+                setSelectedCardId(e.target.value);
+              }}
+              className="w-full fantasy-inset rounded-lg px-2.5 py-2 text-xs font-semibold text-[#f3ead8] bg-[#120e0b] border border-[#5a442e] focus:outline-none focus:ring-1 focus:ring-amber-400 cursor-pointer"
+            >
+              {filteredCards.length === 0 ? (
+                <option value="">No cards match filter</option>
+              ) : (
+                filteredCards.map((card) => {
+                  const spd =
+                    cardTuneRole === 'summon'
+                      ? clampAttackSpeed(card.summonSpeed)
+                      : cardTuneRole === 'ability'
+                        ? clampAttackSpeed(card.abilitySpeed)
+                        : clampAttackSpeed(card.attackSpeed);
+                  const sm =
+                    cardTuneRole === 'summon'
+                      ? clampAttackSmoothness(card.summonSmoothness ?? DEFAULT_CARD_SUMMON_SMOOTHNESS)
+                      : cardTuneRole === 'ability'
+                        ? clampAttackSmoothness(card.abilitySmoothness ?? DEFAULT_CARD_ABILITY_SMOOTHNESS)
+                        : clampAttackSmoothness(card.attackSmoothness);
+                  return (
+                    <option key={card.id} value={card.id}>
+                      {card.name} ({card.element}) · {spd.toFixed(2)}x · {sm}%
+                    </option>
+                  );
+                })
+              )}
+            </select>
+
+            {selectedCard && (
+              <div className="flex items-center gap-2.5 p-2 rounded-lg border border-[#4a3a27] bg-[#120e0b]">
+                <div className="w-9 h-11 rounded overflow-hidden shrink-0 border border-[#5a442e]">
+                  <FantasyArt
+                    artKey={selectedCard.artKey}
+                    customArtUrl={selectedCard.customArtUrl}
+                    cachedArtMap={cachedArtMap}
+                    alt={selectedCard.name}
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="font-display text-[11px] font-bold text-[#f3ead8] truncate">
+                    {selectedCard.name}
+                  </div>
+                  <div className="font-mono-nums text-[9.5px] text-[#baa78b]">
+                    {selectedCard.element} · {selectedCard.rarity}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {selectedCard && previewCardModel && (

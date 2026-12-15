@@ -27,7 +27,8 @@ export const AttackPreviewModal: React.FC<AttackPreviewModalProps> = ({
 }) => {
   const defaultEnemy = useMemo(() => {
     return (
-      enemyCards.find((c) => c.id === 'card-abyssal-titan' && c.id !== attackerCard.id) ||
+      enemyCards.find((c) => c.id === 'card-malakor-lvl1' && c.id !== attackerCard.id) ||
+      enemyCards.find((c) => c.id === 'card-crimsonhorn-lvl1' && c.id !== attackerCard.id) ||
       enemyCards.find((c) => c.id !== attackerCard.id) ||
       attackerCard
     );

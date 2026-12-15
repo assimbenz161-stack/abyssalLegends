@@ -401,6 +401,23 @@ export const CARD_ATTACK_SEQUENCE_OPTIONS: CardAttackSequenceMeta[] = [
     stages: [],
   },
   {
+    // LVL 1 Sheet XXV breakout (default for Terrabane LVL 1): character cutouts over the live card —
+    // the frame never changes, the character exits in 3D and returns. Pure-black sheet +
+    // transparent-trick extraction, lossless RGBA strip (60fps canvas) + animated WebP.
+    id: TERRABANE_XXV_BREAKOUT_ID,
+    label: 'TERRABANE LVL 1 · SHEET XXV BREAKOUT',
+    subtitle: 'Default Sheet — Frame-Preserving 3D Character Exit & Return (Sheet XXV WebP)',
+    gifUrl: TERRABANE_XXV_BREAKOUT_GIF_URL,
+    rgbaStripUrl: TERRABANE_XXV_BREAKOUT_RGBA_SHEET_URL,
+    sheetUrl: TERRABANE_XXV_BREAKOUT_SHEET_URL,
+    durationMs: 1560,
+    boxWidthPct: 215,
+    boxHeightPct: 150,
+    centerLeftPct: '50%',
+    centerTopPct: '47%',
+    stages: TERRABANE_ATTACK_STAGES,
+  },
+  {
     id: 'terrabane-hammer-strike',
     label: 'TERRABANE HAMMER STRIKE',
     subtitle: '6-Stage Transparent Card-Breaking Stone Shockwave (LVL 1)',
@@ -412,23 +429,6 @@ export const CARD_ATTACK_SEQUENCE_OPTIONS: CardAttackSequenceMeta[] = [
     boxHeightPct: 116,
     centerLeftPct: '50.1%',
     centerTopPct: '47.8%',
-    stages: TERRABANE_ATTACK_STAGES,
-  },
-  {
-    // LVL 1 Sheet XXV breakout (ADD, not replace): character cutouts over the live card —
-    // the frame never changes, the character exits in 3D and returns. Pure-black sheet +
-    // transparent-trick extraction, lossless RGBA strip (60fps canvas) + animated WebP.
-    id: TERRABANE_XXV_BREAKOUT_ID,
-    label: 'TERRABANE LVL 1 SHEET XXV BREAKOUT STRIKE',
-    subtitle: 'Frame-Preserving 3D Breakout — Character Exits & Returns (Sheet XXV Best WebP)',
-    gifUrl: TERRABANE_XXV_BREAKOUT_GIF_URL,
-    rgbaStripUrl: TERRABANE_XXV_BREAKOUT_RGBA_SHEET_URL,
-    sheetUrl: TERRABANE_XXV_BREAKOUT_SHEET_URL,
-    durationMs: 1560,
-    boxWidthPct: 215,
-    boxHeightPct: 150,
-    centerLeftPct: '50%',
-    centerTopPct: '47%',
     stages: TERRABANE_ATTACK_STAGES,
   },
   {
@@ -508,7 +508,7 @@ export function defaultAttackSequenceForCard(
     card.name?.toUpperCase().startsWith('TERRABANE')
   ) {
     if (card.id === 'card-terrabane-lvl1' || card.artKey === 'terrabane-lvl1') {
-      return 'terrabane-hammer-strike';
+      return TERRABANE_XXV_BREAKOUT_ID;
     }
     return TERRABANE_LVL2_MONOLITH_QUAKE_ID;
   }
@@ -1688,8 +1688,8 @@ export function buildTerrabaneDefaultExtractYCard(card: CardData): CardData {
       { slotNumber: 4, effectId: null, enabled: false, durationMs: 1500 },
       { slotNumber: 5, effectId: null, enabled: false, durationMs: 1500 },
     ],
-    // LVL 1 keeps Hammer Strike; LVL 2+ defaults to Attack A (Monolith Quake) — Attack B is selectable in forge/tutorial.
-    attackSequence: isLvl1 ? 'terrabane-hammer-strike' : TERRABANE_LVL2_MONOLITH_QUAKE_ID,
+    // LVL 1 defaults to Sheet XXV Breakout; LVL 2+ defaults to Attack A (Monolith Quake).
+    attackSequence: isLvl1 ? TERRABANE_XXV_BREAKOUT_ID : TERRABANE_LVL2_MONOLITH_QUAKE_ID,
     attackSpeed: 1.0,
     attackSmoothness: 75,
     customAttackGifUrl: undefined,
@@ -1755,7 +1755,7 @@ export const BUILTIN_EXTRACT_Y_PRESETS: ExtractYPreset[] = [
     vfxIntensity: 1.0,
     vfxSpeed: 1.0,
     vfxColorPreset: 'magma',
-    attackSequence: 'terrabane-hammer-strike',
+    attackSequence: TERRABANE_XXV_BREAKOUT_ID,
     attackSpeed: 1.0,
     attackSmoothness: 75,
     summonSequence: 'terrabane-summon-rise',
@@ -1776,7 +1776,7 @@ export const BUILTIN_EXTRACT_Y_PRESETS: ExtractYPreset[] = [
     vfxIntensity: 1.0,
     vfxSpeed: 1.0,
     vfxColorPreset: 'magma',
-    attackSequence: 'terrabane-hammer-strike',
+    attackSequence: TERRABANE_XXV_BREAKOUT_ID,
     attackSpeed: 1.0,
     attackSmoothness: 75,
     summonSequence: 'terrabane-summon-rise',
