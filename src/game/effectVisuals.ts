@@ -110,6 +110,34 @@ export const WHEEL_EFFECT_META: Record<WheelEffectId, WheelEffectMeta> = {
     formatBannerText: (v) => `+${v} ${v === 1 ? 'CARD' : 'CARDS'}`,
     formatEffectTextLine: (v) => `Draw : ${v} ${v === 1 ? 'Card' : 'Cards'}`,
   },
+  drag: {
+    id: 'drag',
+    label: 'FIELD DRAG',
+    modeTitle: 'FIELD DRAG MODE',
+    shortDetail: '1 Drag / Turn',
+    bannerText: 'FIELD DRAG ×1',
+    color: '#0d9488',
+    secondary: '#5eead4',
+    glow: 'rgba(45, 212, 191, 0.95)',
+    aura: {
+      art: 'radial-gradient(circle at 50% 34%, #ccfbf1 0%, #14b8a6 40%, #115e59 74%, #042f2e 100%)',
+      ring: 'rgba(94,234,212,0.92)',
+      glow: '0 0 28px rgba(20,184,166,0.95), 0 0 64px rgba(45,212,191,0.52)',
+      wash: 'radial-gradient(ellipse at 50% 114%, rgba(45,212,191,0.6) 0%, rgba(20,184,166,0.25) 48%, rgba(20,184,166,0) 76%)',
+    },
+    tweak: {
+      label: 'DRAGS PER TURN',
+      unit: 'Drags',
+      min: 1,
+      max: 9,
+      step: 1,
+      defaultValue: 1,
+      presets: [1, 2, 3, 4, 5],
+    },
+    formatShortDetail: (v) => `${v} ${v === 1 ? 'Drag' : 'Drags'} / Turn`,
+    formatBannerText: (v) => `FIELD DRAG ×${v}`,
+    formatEffectTextLine: (v) => `Field Drag : ${v} ${v === 1 ? 'Drag' : 'Drags'} / Turn`,
+  },
   heal: {
     id: 'heal',
     label: 'HEAL UNIT',
@@ -508,6 +536,7 @@ export const WHEEL_EFFECT_META: Record<WheelEffectId, WheelEffectMeta> = {
 /** All non-strike effects in the game, collected in the Effect Gallery. */
 export const EFFECT_GALLERY_IDS: WheelEffectId[] = [
   'draw',
+  'drag',
   'heal',
   'shield',
   'burn',
@@ -630,10 +659,29 @@ export function wheelEffectToModeId(effectId: WheelEffectId | null | undefined):
     case 'burn':
     case 'fury':
     case 'crit':
+    case 'drag':
     case 'strike':
     default:
       return 'strike';
   }
+}
+
+/** Total battlefield drags allowed per turn for a card from enabled 'drag' wheel slots. */
+export function getCardDragsPerTurn(
+  card?: Pick<
+    CardData,
+    'effectSlots' | 'effectTrigger' | 'attackMode' | 'drawOnSummon'
+  > | null
+): number {
+  if (!card) return 0;
+  const slots = getCardWheelSlots(card);
+  let total = 0;
+  for (const slot of slots) {
+    if (slot.enabled && slot.effectId === 'drag') {
+      total += resolveSlotValue(slot, 'drag');
+    }
+  }
+  return total;
 }
 
 /** Build the default 5 wheel slots for a card (Slot 1 = Strike enabled, Slots 2..5 empty or migrated). */

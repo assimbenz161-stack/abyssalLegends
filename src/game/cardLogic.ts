@@ -40,6 +40,7 @@ export const STORAGE_KEYS = {
   TERRABANE_LVL4_EXTRACT_Z2_V1: 'abyssal_legends_terrabane_lvl4_extract_z2_v1',
   LEGACY_VISUAL_ART_STRIP_V1: 'abyssal_legends_legacy_art_strip_v1',
   CORE_CARDS_AND_XXV_CLEANUP_V1: 'abyssal_legends_core_cleanup_xxv_v1',
+  MALAKOR_DRAG_ABILITY_V1: 'abyssal_legends_malakor_drag_ability_v1',
   OPTIONS_SECTIONS_OPEN_V3: 'abyssal_legends_options_open_v3',
   GLOBAL_DEFAULT_SETTINGS: 'abyssal_legends_global_default_settings_v1',
 };
@@ -1131,6 +1132,40 @@ export function applyTerrabaneDrawAbilityExample(card: CardData): CardData {
   };
 }
 
+/** Configure Malakor LVL 1, LVL 2, and LVL 3 with adjustable Slot 2 Field Drag (1, 2, 3 drags/turn). */
+export function applyMalakorDragAbilityExample(card: CardData): CardData {
+  const dragCount =
+    card.id === 'card-malakor-lvl3'
+      ? 3
+      : card.id === 'card-malakor-lvl2'
+        ? 2
+        : card.id === 'card-malakor-lvl1'
+          ? 1
+          : 0;
+  if (dragCount <= 0) return card;
+  const baseSlots = getCardWheelSlots(card);
+  const alreadyHasDrag = baseSlots.some((s) => s.enabled && s.effectId === 'drag');
+  if (alreadyHasDrag) return card;
+  const targetIdx = baseSlots.findIndex((s, i) => i > 0 && !s.effectId);
+  const slotIdx = targetIdx >= 0 ? targetIdx : 1;
+  const nextSlots = baseSlots.map((slot, idx) =>
+    idx === slotIdx
+      ? {
+          slotNumber: slot.slotNumber,
+          effectId: 'drag' as const,
+          enabled: true,
+          durationMs: 1500,
+          value: dragCount,
+        }
+      : slot
+  );
+  return {
+    ...card,
+    effectSlots: nextSlots,
+    effectText: buildEffectTextFromSlots(nextSlots),
+  };
+}
+
 export function loadPersistedCards(): CardData[] {
   try {
     if (typeof localStorage === 'undefined') return SEED_CARDS;
@@ -1151,9 +1186,18 @@ export function loadPersistedCards(): CardData[] {
       localStorage.setItem(STORAGE_KEYS.TERRABANE_LVL3_EXTRACT_Z1_V1, '1');
       localStorage.setItem(STORAGE_KEYS.TERRABANE_LVL4_EXTRACT_Z2_V1, '1');
       localStorage.setItem(STORAGE_KEYS.LEGACY_VISUAL_ART_STRIP_V1, '1');
-      const seededFresh = resetAllCharactersAndApplyCrimsonhornExample(SEED_CARDS).map((c) =>
-        c.id.startsWith('card-terrabane-lvl') ? applyTerrabaneDrawAbilityExample(c) : c
-      );
+      localStorage.setItem(STORAGE_KEYS.MALAKOR_DRAG_ABILITY_V1, '1');
+      const seededFresh = resetAllCharactersAndApplyCrimsonhornExample(SEED_CARDS).map((c) => {
+        if (c.id.startsWith('card-terrabane-lvl')) return applyTerrabaneDrawAbilityExample(c);
+        if (
+          c.id === 'card-malakor-lvl1' ||
+          c.id === 'card-malakor-lvl2' ||
+          c.id === 'card-malakor-lvl3'
+        ) {
+          return applyMalakorDragAbilityExample(c);
+        }
+        return c;
+      });
       localStorage.setItem(STORAGE_KEYS.CARDS, JSON.stringify(seededFresh));
       return seededFresh;
     }
@@ -1572,6 +1616,24 @@ export function loadPersistedCards(): CardData[] {
       localStorage.setItem(STORAGE_KEYS.CORE_CARDS_AND_XXV_CLEANUP_V1, '1');
     }
 
+    // One-time migration: equip Malakor LVL 1, LVL 2, and LVL 3 with adjustable Field Drag ability.
+    if (!localStorage.getItem(STORAGE_KEYS.MALAKOR_DRAG_ABILITY_V1)) {
+      merged = merged.map((c) => {
+        if (
+          c.isCustom ||
+          (c.id !== 'card-malakor-lvl1' &&
+            c.id !== 'card-malakor-lvl2' &&
+            c.id !== 'card-malakor-lvl3')
+        ) {
+          return c;
+        }
+        const updated = applyMalakorDragAbilityExample(c);
+        if (updated !== c) changed = true;
+        return updated;
+      });
+      localStorage.setItem(STORAGE_KEYS.MALAKOR_DRAG_ABILITY_V1, '1');
+    }
+
     if (changed) {
       localStorage.setItem(STORAGE_KEYS.CARDS, JSON.stringify(merged));
     }
@@ -1874,6 +1936,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   disableNameInHand: false,
   disableSubtitleInField: false,
   disableFieldCardHoverScale: false,
+  disableRarityEffectInField: true,
   disableRarityEffectButton: false,
   optionsSectionsOpen: { ...DEFAULT_OPTIONS_SECTIONS_OPEN },
 };
@@ -2050,6 +2113,10 @@ export function sanitizeSettings(input: unknown): GameSettings {
       disableNameInHand: Boolean(parsed.disableNameInHand),
       disableSubtitleInField: Boolean(parsed.disableSubtitleInField),
       disableFieldCardHoverScale: Boolean(parsed.disableFieldCardHoverScale),
+      disableRarityEffectInField:
+        typeof parsed.disableRarityEffectInField === 'boolean'
+          ? parsed.disableRarityEffectInField
+          : true,
       disableRarityEffectButton: Boolean(parsed.disableRarityEffectButton),
       optionsSectionsOpen: loadOptionsSectionsOpen(parsed.optionsSectionsOpen),
   };
@@ -2109,6 +2176,11 @@ export function formatWheelAbilityBanner(params: {
             ? `DRAW: ${intendedDraw} ${intendedDraw === 1 ? 'CARD' : 'CARDS'}`
             : 'DRAW: HAND FULL',
         tone: 'draw',
+      };
+    case 'drag':
+      return {
+        text: `FIELD DRAG · ${amount} ${amount === 1 ? 'DRAG' : 'DRAGS'} / TURN`,
+        tone: 'buff',
       };
     case 'heal':
       return { text: `HEAL: +${heal || amount} HP`, tone: 'heal' };
@@ -2375,7 +2447,7 @@ export const BUILTIN_CHARACTER_ABILITY_PRESETS: CharacterAbilityPreset[] = [
     wheelShape: 'octagon',
     effectSlots: [
       { slotNumber: 1, effectId: 'strike', enabled: true, durationMs: 1500 },
-      { slotNumber: 2, effectId: null, enabled: false, durationMs: 1500 },
+      { slotNumber: 2, effectId: 'drag', enabled: true, durationMs: 1500, value: 1 },
       { slotNumber: 3, effectId: null, enabled: false, durationMs: 1500 },
       { slotNumber: 4, effectId: null, enabled: false, durationMs: 1500 },
       { slotNumber: 5, effectId: null, enabled: false, durationMs: 1500 },

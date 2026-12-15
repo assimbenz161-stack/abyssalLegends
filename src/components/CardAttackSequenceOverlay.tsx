@@ -238,7 +238,7 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
       ? activeStage ?? activeSpec.stages[3] ?? activeSpec.stages[0]
       : activeStage;
 
-  const [playPhase, setPlayPhase] = useState(0);
+  const [fallbackFrameIdx, setFallbackFrameIdx] = useState(0);
   const [stripImgError, setStripImgError] = useState(false);
   const [stripLoadedUrl, setStripLoadedUrl] = useState<string | null>(() => {
     if (!stripUrl) return null;
@@ -262,6 +262,8 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
   const imgRef = useRef<HTMLImageElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stripImgRef = useRef<HTMLImageElement | null>(null);
+  const playPhaseRef = useRef(0);
+  const lastFallbackIdxRef = useRef(0);
   const onPhaseChangeRef = useRef(onPhaseChange);
   onPhaseChangeRef.current = onPhaseChange;
   const onReadyChangeRef = useRef(onReadyChange);
@@ -270,6 +272,11 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
   const useCanvasStrip = Boolean(!frozenStage && stripUrl && !stripImgError);
   const canRenderCustomStripFallback = Boolean(!gifUrl && isCustomSequence && stripUrl);
   const hasPlayableVisual = Boolean(gifUrl || stripUrl || frozenStage || canRenderCustomStripFallback);
+
+  const isExtendedStaticBreakout =
+    (sequenceId === TERRABANE_EXTRACT_Z1_ID || sequenceId === TERRABANE_EXTRACT_Z2_ID) &&
+    !isSummonMode &&
+    !isAbilityMode;
 
   // Load RGBA strip image so 60fps canvas playback tracks speed & smoothness accurately
   useEffect(() => {
@@ -362,105 +369,175 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
   }, [gifUrl, replayKey, useCanvasStrip, stripLoadedUrl, stripUrl]);
 
   useEffect(() => {
+    const drawStripAtPhase = (
+      ctx: CanvasRenderingContext2D | null,
+      img: HTMLImageElement | null,
+      fw: number,
+      fh: number,
+      phase: number
+    ) => {
+      if (!ctx || !img || fw <= 0 || fh <= 0) return;
+      ctx.clearRect(0, 0, fw, fh);
+      if (frameCount <= 1) {
+        ctx.drawImage(img, 0, 0, fw, fh, 0, 0, fw, fh);
+        return;
+      }
+
+      const span = loop ? frameCount : Math.max(1, frameCount - 1);
+      const floatFrame = loop ? phase * frameCount : Math.min(span, phase * span);
+      const currIdx = loop
+        ? Math.floor(floatFrame) % frameCount
+        : Math.min(frameCount - 1, Math.floor(floatFrame));
+      const nextIdx = loop ? (currIdx + 1) % frameCount : Math.min(frameCount - 1, currIdx + 1);
+      const rawFrac = floatFrame - Math.floor(floatFrame);
+
+      let blend = 0;
+      if (resolvedSmoothness > 0 && currIdx !== nextIdx) {
+        const win = 0.25 + (resolvedSmoothness / 100) * 0.75;
+        const startT = 1 - win;
+        if (rawFrac > startT) {
+          const t = (rawFrac - startT) / Math.max(0.01, win);
+          blend = t * t * (3 - 2 * t);
+        }
+      }
+
+      if (blend > 0 && currIdx !== nextIdx) {
+        ctx.save();
+        ctx.globalAlpha = 1 - Math.pow(blend, 1.8);
+        ctx.drawImage(img, currIdx * fw, 0, fw, fh, 0, 0, fw, fh);
+        ctx.restore();
+
+        ctx.save();
+        ctx.globalAlpha = Math.pow(blend, 0.72);
+        ctx.drawImage(img, nextIdx * fw, 0, fw, fh, 0, 0, fw, fh);
+        ctx.restore();
+      } else {
+        ctx.drawImage(img, currIdx * fw, 0, fw, fh, 0, 0, fw, fh);
+      }
+    };
+
+    const applyContainerVisuals = (phase: number) => {
+      const container = containerRef.current;
+      if (!container) return;
+
+      const opacity =
+        isSummonMode && !loop && !frozenStage && !paused && phase > 0.96
+          ? Math.max(0, 1 - (phase - 0.96) / 0.04)
+          : 1;
+      container.style.opacity = String(opacity);
+
+      if (isExtendedStaticBreakout && !frozenStage && !paused) {
+        const arc = Math.pow(Math.max(0, Math.sin(Math.PI * phase)), 0.72);
+        const liftPct = -(arc * 22);
+        const sc = 1 + arc * 0.18;
+        container.style.transform = `translate(-50%, calc(-50% + ${liftPct.toFixed(2)}%)) scale(${sc.toFixed(3)})`;
+      }
+    };
+
     if (sequenceId === 'none' || !hasPlayableVisual) {
-      setPlayPhase(0);
+      playPhaseRef.current = 0;
       return;
     }
 
+    let canvasCtx: CanvasRenderingContext2D | null = null;
+    let stripImg: HTMLImageElement | null = null;
+    let fw = 0;
+    let fh = 0;
+
+    if (useCanvasStrip && stripLoadedUrl === stripUrl) {
+      const canvas = canvasRef.current;
+      const img = stripImgRef.current;
+      if (canvas && img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
+        try {
+          canvasCtx = canvas.getContext('2d');
+        } catch {
+          canvasCtx = null;
+        }
+        if (canvasCtx) {
+          stripImg = img;
+          fw = Math.max(1, Math.round(img.naturalWidth / frameCount));
+          fh = Math.max(1, img.naturalHeight);
+          if (canvas.width !== fw || canvas.height !== fh) {
+            canvas.width = fw;
+            canvas.height = fh;
+          }
+          canvasCtx.imageSmoothingEnabled = true;
+          canvasCtx.imageSmoothingQuality = 'high';
+        }
+      }
+    }
+
     if (frozenStage || paused) {
-      setPlayPhase(0);
+      playPhaseRef.current = 0;
+      drawStripAtPhase(canvasCtx, stripImg, fw, fh, 0);
+      applyContainerVisuals(0);
+      if (canRenderCustomStripFallback && lastFallbackIdxRef.current !== 0) {
+        lastFallbackIdxRef.current = 0;
+        setFallbackFrameIdx(0);
+      }
       return;
     }
 
     let rafId = 0;
     const startTs = performance.now();
-    setPlayPhase(0);
+    playPhaseRef.current = 0;
+    let revealedNotified = false;
     onPhaseChangeRef.current?.(0);
+    drawStripAtPhase(canvasCtx, stripImg, fw, fh, 0);
+    applyContainerVisuals(0);
 
     const tick = (now: number) => {
       const elapsed = now - startTs;
-      if (loop) {
-        const cyc = (elapsed % durationMs) / durationMs;
-        setPlayPhase(cyc);
-        onPhaseChangeRef.current?.(cyc);
-        rafId = requestAnimationFrame(tick);
-      } else {
-        const clamped = Math.min(1, elapsed / durationMs);
-        setPlayPhase(clamped);
-        onPhaseChangeRef.current?.(clamped);
-        if (clamped < 1) {
-          rafId = requestAnimationFrame(tick);
+      const nextPhase = loop
+        ? (elapsed % durationMs) / durationMs
+        : Math.min(1, elapsed / durationMs);
+      playPhaseRef.current = nextPhase;
+
+      drawStripAtPhase(canvasCtx, stripImg, fw, fh, nextPhase);
+      applyContainerVisuals(nextPhase);
+
+      if (canRenderCustomStripFallback) {
+        const span = loop ? frameCount : Math.max(1, frameCount - 1);
+        const nextIdx = Math.min(frameCount - 1, Math.floor(nextPhase * span));
+        if (nextIdx !== lastFallbackIdxRef.current) {
+          lastFallbackIdxRef.current = nextIdx;
+          setFallbackFrameIdx(nextIdx);
         }
       }
+
+      if (!loop) {
+        if (!revealedNotified && nextPhase >= 0.85) {
+          revealedNotified = true;
+          onPhaseChangeRef.current?.(nextPhase);
+        }
+        if (nextPhase >= 1) {
+          onPhaseChangeRef.current?.(1);
+          return;
+        }
+      }
+
+      rafId = requestAnimationFrame(tick);
     };
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [sequenceId, hasPlayableVisual, frozenStage, paused, durationMs, loop, replayKey]);
-
-  // Draw the active frame(s) from the RGBA strip onto the canvas at 60fps
-  useEffect(() => {
-    if (!useCanvasStrip || stripLoadedUrl !== stripUrl) return;
-    const canvas = canvasRef.current;
-    const img = stripImgRef.current;
-    if (!canvas || !img || !img.complete || img.naturalWidth <= 0 || img.naturalHeight <= 0) {
-      return;
-    }
-
-    let ctx: CanvasRenderingContext2D | null = null;
-    try {
-      ctx = canvas.getContext('2d');
-    } catch {
-      ctx = null;
-    }
-    if (!ctx) return;
-
-    const fw = Math.max(1, Math.round(img.naturalWidth / frameCount));
-    const fh = Math.max(1, img.naturalHeight);
-    if (canvas.width !== fw || canvas.height !== fh) {
-      canvas.width = fw;
-      canvas.height = fh;
-    }
-
-    ctx.clearRect(0, 0, fw, fh);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-
-    if (frameCount <= 1) {
-      ctx.drawImage(img, 0, 0, fw, fh, 0, 0, fw, fh);
-      return;
-    }
-
-    const span = loop ? frameCount : Math.max(1, frameCount - 1);
-    const floatFrame = loop ? playPhase * frameCount : Math.min(span, playPhase * span);
-    const currIdx = loop ? Math.floor(floatFrame) % frameCount : Math.min(frameCount - 1, Math.floor(floatFrame));
-    const nextIdx = loop ? (currIdx + 1) % frameCount : Math.min(frameCount - 1, currIdx + 1);
-    const rawFrac = floatFrame - Math.floor(floatFrame);
-
-    let blend = 0;
-    if (resolvedSmoothness > 0 && currIdx !== nextIdx) {
-      const win = 0.25 + (resolvedSmoothness / 100) * 0.75;
-      const startT = 1 - win;
-      if (rawFrac > startT) {
-        const t = (rawFrac - startT) / Math.max(0.01, win);
-        blend = t * t * (3 - 2 * t);
-      }
-    }
-
-    if (blend > 0 && currIdx !== nextIdx) {
-      ctx.save();
-      ctx.globalAlpha = 1 - Math.pow(blend, 1.8);
-      ctx.drawImage(img, currIdx * fw, 0, fw, fh, 0, 0, fw, fh);
-      ctx.restore();
-
-      ctx.save();
-      ctx.globalAlpha = Math.pow(blend, 0.72);
-      ctx.drawImage(img, nextIdx * fw, 0, fw, fh, 0, 0, fw, fh);
-      ctx.restore();
-    } else {
-      ctx.drawImage(img, currIdx * fw, 0, fw, fh, 0, 0, fw, fh);
-    }
-  }, [useCanvasStrip, stripLoadedUrl, stripUrl, frameCount, loop, playPhase, resolvedSmoothness]);
+  }, [
+    sequenceId,
+    hasPlayableVisual,
+    frozenStage,
+    paused,
+    durationMs,
+    loop,
+    replayKey,
+    useCanvasStrip,
+    stripLoadedUrl,
+    stripUrl,
+    frameCount,
+    resolvedSmoothness,
+    isSummonMode,
+    isExtendedStaticBreakout,
+    canRenderCustomStripFallback,
+  ]);
 
   if (sequenceId === 'none' || !hasPlayableVisual) {
     return null;
@@ -471,37 +548,18 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
   const centerLeftPct = propCenterLeftPct ?? activeSpec.centerLeftPct;
   const centerTopPct = propCenterTopPct ?? activeSpec.centerTopPct;
 
-  const span = loop ? frameCount : Math.max(1, frameCount - 1);
-  const currIdx = Math.min(frameCount - 1, Math.floor(playPhase * span));
   const posForIndex = (idx: number) =>
     frameCount <= 1 ? '0% 0%' : `${(idx / (frameCount - 1)) * 100}% 0%`;
   const stripBgSize = `${frameCount * 100}% 100%`;
 
-  // On one-shot summon, softly crossfade out at 0.96 -> 1.0 as the static card reveals underneath
-  const containerOpacity =
-    isSummonMode && !loop && !frozenStage && !paused && playPhase > 0.96
-      ? Math.max(0, 1 - (playPhase - 0.96) / 0.04)
-      : 1;
-
-  // Extract Z1 & Z2 keep the card static while the character leaps noticeably further out of the card frame.
-  const isExtendedStaticBreakout =
-    (sequenceId === TERRABANE_EXTRACT_Z1_ID || sequenceId === TERRABANE_EXTRACT_Z2_ID) &&
-    !isSummonMode &&
-    !isAbilityMode;
   let breakoutLiftPct = 0;
   let breakoutScale = 1;
-  if (isExtendedStaticBreakout) {
-    if (frozenStage) {
-      const stageLift = [0, -18, -22, -14, -8, 0];
-      const stageScales = [1, 1.14, 1.18, 1.15, 1.12, 1];
-      const idx = Math.max(0, Math.min(5, frozenStage.stageNumber - 1));
-      breakoutLiftPct = stageLift[idx];
-      breakoutScale = stageScales[idx];
-    } else if (!paused) {
-      const arc = Math.pow(Math.max(0, Math.sin(Math.PI * playPhase)), 0.72);
-      breakoutLiftPct = -(arc * 22);
-      breakoutScale = 1 + arc * 0.18;
-    }
+  if (isExtendedStaticBreakout && frozenStage) {
+    const stageLift = [0, -18, -22, -14, -8, 0];
+    const stageScales = [1, 1.14, 1.18, 1.15, 1.12, 1];
+    const idx = Math.max(0, Math.min(5, frozenStage.stageNumber - 1));
+    breakoutLiftPct = stageLift[idx];
+    breakoutScale = stageScales[idx];
   }
 
   const overlayTransform =
@@ -525,7 +583,8 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
         width: `${boxWidthPct}%`,
         height: `${boxHeightPct}%`,
         transform: overlayTransform,
-        opacity: containerOpacity,
+        opacity: 1,
+        willChange: 'transform, opacity',
       }}
     >
       <div className="relative w-full h-full">
@@ -584,7 +643,7 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
             style={{
               backgroundImage: `url(${stripUrl})`,
               backgroundSize: stripBgSize,
-              backgroundPosition: posForIndex(currIdx),
+              backgroundPosition: posForIndex(fallbackFrameIdx),
             }}
           />
         ) : null}

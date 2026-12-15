@@ -1001,7 +1001,12 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
       selectedCard.id.startsWith('card-terrabane-') ||
       selectedCard.name.toUpperCase().startsWith('TERRABANE');
     const isMalakor =
-      selectedCard.id === 'card-malakor-lvl1' || selectedCard.name.toUpperCase() === 'MALAKOR LVL 1';
+      selectedCard.id === 'card-malakor-lvl1' ||
+      selectedCard.id === 'card-malakor-lvl2' ||
+      selectedCard.id === 'card-malakor-lvl3' ||
+      selectedCard.name.toUpperCase() === 'MALAKOR LVL 1' ||
+      selectedCard.name.toUpperCase() === 'MALAKOR LVL 2' ||
+      selectedCard.name.toUpperCase() === 'MALAKOR LVL 3';
 
     let nextCard: CardData;
     if (isTerrabane) {
@@ -1055,7 +1060,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
       isTerrabane
         ? `Restored ${selectedCard.name} to default Slot 2 Draw : 1 Card & Extract Y animations.`
         : isMalakor
-          ? `Restored ${selectedCard.name} to default Extract Y Summon & Caldera Strike.`
+          ? `Restored ${selectedCard.name} to default Field Drag ability${selectedCard.id === 'card-malakor-lvl1' ? ' & Extract Y Summon / Caldera Strike' : ''}.`
           : `Reset ${selectedCard.name} abilities to default.`
     );
   };
@@ -1134,6 +1139,14 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     }
 
     setTransformedPreviewCard(null);
+    if (slot.effectId === 'drag') {
+      const dragsPerTurn = resolveSlotValue(slot, 'drag');
+      setStageMode('idle');
+      setStudioNotice(
+        `Field Drag: allows dragging this monster across Player Slots up to ${dragsPerTurn} ${dragsPerTurn === 1 ? 'time' : 'times'} per turn.`
+      );
+      return;
+    }
     if (slot.effectId === 'strike') {
       setStageMode('attack');
     } else {

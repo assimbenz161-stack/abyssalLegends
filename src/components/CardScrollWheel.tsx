@@ -430,6 +430,26 @@ export function WheelEffectGlyph({
         </svg>
       );
 
+    case 'drag':
+      return (
+        <svg viewBox="0 0 28 28" className="w-[68%] h-[68%]" fill="none">
+          <path
+            d="M14 3.5 V24.5 M3.5 14 H24.5"
+            stroke={active ? '#99f6e4' : '#2dd4bf'}
+            strokeWidth="2.1"
+            strokeLinecap="round"
+          />
+          <path
+            d="M11 6.5 L14 3.5 L17 6.5 M11 21.5 L14 24.5 L17 21.5 M6.5 11 L3.5 14 L6.5 17 M21.5 11 L24.5 14 L21.5 17"
+            stroke={active ? '#f0fdfa' : '#5eead4'}
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="14" cy="14" r="2.4" fill={active ? '#f0fdfa' : '#5eead4'} />
+        </svg>
+      );
+
     case 'overcharge':
     case 'lightning':
     default:

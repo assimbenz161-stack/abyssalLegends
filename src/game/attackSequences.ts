@@ -1798,30 +1798,54 @@ export function resolveCardAbilityPlayback(
 // ================= EXTRACT Y DEFAULT RESET & PRESET STORAGE =================
 
 export function buildMalakorDefaultExtractYCard(card: CardData): CardData {
+  const isLvl1 = card.id === 'card-malakor-lvl1' || card.artKey === 'malakor-lvl1';
+  const isLvl2 = card.id === 'card-malakor-lvl2' || card.artKey === 'malakor-lvl2';
+  const isLvl3 = card.id === 'card-malakor-lvl3' || card.artKey === 'malakor-lvl3';
+  const dragCount = isLvl3 ? 3 : isLvl2 ? 2 : isLvl1 ? 1 : 0;
+  const effectSlots =
+    dragCount > 0
+      ? [
+          { slotNumber: 1 as const, effectId: 'strike' as const, enabled: true, durationMs: 1500 },
+          { slotNumber: 2 as const, effectId: 'drag' as const, enabled: true, durationMs: 1500, value: dragCount },
+          { slotNumber: 3 as const, effectId: null, enabled: false, durationMs: 1500 },
+          { slotNumber: 4 as const, effectId: null, enabled: false, durationMs: 1500 },
+          { slotNumber: 5 as const, effectId: null, enabled: false, durationMs: 1500 },
+        ]
+      : card.effectSlots;
   return {
     ...card,
-    attackSequence: 'malakor-caldera-strike',
-    attackSpeed: 1.0,
-    attackSmoothness: 75,
-    customAttackGifUrl: undefined,
-    customAttackStripUrl: undefined,
-    customAttackFrameCount: undefined,
-    customAttackReplacesCard: undefined,
-    customAttackBoxWidthPct: undefined,
-    customAttackBoxHeightPct: undefined,
-    customAttackCenterLeftPct: undefined,
-    customAttackCenterTopPct: undefined,
-    summonSequence: 'malakor-summon-erupt',
-    summonSpeed: 1.0,
-    summonSmoothness: DEFAULT_CARD_SUMMON_SMOOTHNESS,
-    customSummonGifUrl: undefined,
-    customSummonStripUrl: undefined,
-    customSummonFrameCount: undefined,
-    customSummonReplacesCard: undefined,
-    customSummonBoxWidthPct: undefined,
-    customSummonBoxHeightPct: undefined,
-    customSummonCenterLeftPct: undefined,
-    customSummonCenterTopPct: undefined,
+    ...(dragCount > 0
+      ? {
+          effectSlots,
+          effectText: `Field Drag : ${dragCount} ${dragCount === 1 ? 'Drag' : 'Drags'} / Turn`,
+        }
+      : {}),
+    ...(isLvl1
+      ? {
+          attackSequence: 'malakor-caldera-strike' as const,
+          attackSpeed: 1.0,
+          attackSmoothness: 75,
+          customAttackGifUrl: undefined,
+          customAttackStripUrl: undefined,
+          customAttackFrameCount: undefined,
+          customAttackReplacesCard: undefined,
+          customAttackBoxWidthPct: undefined,
+          customAttackBoxHeightPct: undefined,
+          customAttackCenterLeftPct: undefined,
+          customAttackCenterTopPct: undefined,
+          summonSequence: 'malakor-summon-erupt' as const,
+          summonSpeed: 1.0,
+          summonSmoothness: DEFAULT_CARD_SUMMON_SMOOTHNESS,
+          customSummonGifUrl: undefined,
+          customSummonStripUrl: undefined,
+          customSummonFrameCount: undefined,
+          customSummonReplacesCard: undefined,
+          customSummonBoxWidthPct: undefined,
+          customSummonBoxHeightPct: undefined,
+          customSummonCenterLeftPct: undefined,
+          customSummonCenterTopPct: undefined,
+        }
+      : {}),
   };
 }
 

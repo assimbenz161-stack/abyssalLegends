@@ -8,6 +8,8 @@ import type { GameSettings } from '../types/game';
  * - disableFieldCardHoverScale: field cards never scale/lift/tilt on hover
  *   ("FIELD CARD SCALE ON HOVER" off) — hovering a field card is inert and
  *   never triggers tilt re-renders
+ * - disableRarityEffectInField: rarity/crest button on field cards & heroes
+ *   cannot open or display the effect text overlay (default true)
  * - disableRarityEffectButton: rarity/crest button no longer toggles the effect
  *   overlay anywhere (hand, field, small/normal/big previews)
  */
@@ -16,6 +18,7 @@ export interface CardDisplaySettings {
   disableNameInHand: boolean;
   disableSubtitleInField: boolean;
   disableFieldCardHoverScale: boolean;
+  disableRarityEffectInField: boolean;
   disableRarityEffectButton: boolean;
 }
 
@@ -24,6 +27,7 @@ export const DEFAULT_CARD_DISPLAY_SETTINGS: CardDisplaySettings = {
   disableNameInHand: false,
   disableSubtitleInField: false,
   disableFieldCardHoverScale: false,
+  disableRarityEffectInField: true,
   disableRarityEffectButton: false,
 };
 
@@ -35,6 +39,10 @@ export function cardDisplaySettingsFromSettings(
     disableNameInHand: Boolean(settings?.disableNameInHand),
     disableSubtitleInField: Boolean(settings?.disableSubtitleInField),
     disableFieldCardHoverScale: Boolean(settings?.disableFieldCardHoverScale),
+    disableRarityEffectInField:
+      typeof settings?.disableRarityEffectInField === 'boolean'
+        ? settings.disableRarityEffectInField
+        : true,
     disableRarityEffectButton: Boolean(settings?.disableRarityEffectButton),
   };
 }
@@ -73,6 +81,14 @@ export function isFieldCardHoverScaleDisabled(
   settings: Partial<CardDisplaySettings> | null | undefined
 ): boolean {
   return Boolean(settings?.disableFieldCardHoverScale);
+}
+
+export function isFieldRarityEffectDisabled(
+  settings: Partial<CardDisplaySettings> | null | undefined
+): boolean {
+  return typeof settings?.disableRarityEffectInField === 'boolean'
+    ? settings.disableRarityEffectInField
+    : true;
 }
 
 export function isRarityEffectButtonDisabled(

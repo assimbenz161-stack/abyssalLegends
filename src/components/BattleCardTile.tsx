@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type {
   ActiveBoardTargetImpact,
@@ -45,6 +45,7 @@ import { CardAttackSequenceOverlay } from './CardAttackSequenceOverlay';
 import { useCardDisplaySettings } from './CardDisplaySettingsContext';
 import {
   isFieldCardHoverScaleDisabled,
+  isFieldRarityEffectDisabled,
   isRarityEffectButtonDisabled,
   shouldShowCardSubtitle,
   shouldShowHandCardName,
@@ -131,7 +132,21 @@ interface BattleCardTileProps {
   isDragOrigin?: boolean;
   canAcceptDrop?: boolean;
   isDraggingActive?: boolean;
+  /** True only when this field monster has the Field Drag ability and remaining drags this turn. */
+  canBoardDrag?: boolean;
+  /** Remaining Field Drag uses this turn (displayed as a compact top-center rune tag). */
+  dragsRemaining?: number;
+  /** Highlight when hovered as a valid Field Drag drop destination. */
+  isBoardDropHighlight?: boolean;
   animState?: 'idle' | 'hit' | 'lunge-up' | 'lunge-down' | 'summon' | 'transform';
+  /** Independent concurrent hit flag (allows hit flash/shake alongside lunge/summon/transform). */
+  isHit?: boolean;
+  /** Independent concurrent summon flag. */
+  isSummoning?: boolean;
+  /** Independent concurrent transform flag. */
+  isTransforming?: boolean;
+  /** Independent concurrent lunge direction flag. */
+  lungeDirection?: 'up' | 'down' | null;
   /** Duration for the summon slam animation. */
   animDurationMs?: number;
   effectOpen?: boolean;
@@ -143,7 +158,7 @@ interface BattleCardTileProps {
   onClick?: () => void;
   onDoubleClick?: () => void;
   onContextMenu?: (e: React.MouseEvent<HTMLDivElement>) => void;
-  onMouseDown?: () => void;
+  onMouseDown?: (e: React.MouseEvent<HTMLDivElement>) => void;
   onHoverStart?: (anchorEl: HTMLElement) => void;
   onHoverEnd?: () => void;
   tileRef?: (el: HTMLElement | null) => void;
@@ -212,7 +227,7 @@ interface BattleCardTileProps {
   abilityVfxSecondaryColor?: string;
 }
 
-export const BattleCardTile: React.FC<BattleCardTileProps> = ({
+export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function BattleCardTile({
   card,
   cachedArtMap,
   variant,
@@ -237,7 +252,14 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   isDragOrigin = false,
   canAcceptDrop = false,
   isDraggingActive = false,
+  canBoardDrag = false,
+  dragsRemaining = 0,
+  isBoardDropHighlight = false,
   animState = 'idle',
+  isHit = false,
+  isSummoning = false,
+  isTransforming = false,
+  lungeDirection = null,
   animDurationMs,
   effectOpen = false,
   draggable = false,
@@ -293,9 +315,14 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   abilityVfxTitle,
   abilityVfxPrimaryColor,
   abilityVfxSecondaryColor,
-}) => {
+}) {
   const localRef = useRef<HTMLDivElement | null>(null);
-  const [summonPhase, setSummonPhase] = useState(0);
+  const [summonRevealed, setSummonRevealed] = useState(false);
+  const handleSummonPhaseChange = useCallback((phase: number) => {
+    if (phase >= 0.85) {
+      setSummonRevealed((prev) => (prev ? prev : true));
+    }
+  }, []);
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, sx: 50, sy: 50, active: false });
   const [dragOverSelf, setDragOverSelf] = useState(false);
   const [hovered, setHovered] = useState(false);
@@ -376,7 +403,9 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
 
   // Options → Card Text & Effect Button (applies in hand, field, and all previews)
   const displaySettings = useCardDisplaySettings();
-  const rarityEffectDisabled = isRarityEffectButtonDisabled(displaySettings);
+  const fieldRarityEffectDisabled = isOnField && isFieldRarityEffectDisabled(displaySettings);
+  const rarityEffectDisabled =
+    isRarityEffectButtonDisabled(displaySettings) || fieldRarityEffectDisabled;
   const resolvedEffectOpen = effectOpen && !rarityEffectDisabled;
   const subtitleContext: CardSubtitleContext =
     variant === 'hand' ? 'hand' : isOnField || variant === 'board' ? 'field' : 'preview';
@@ -468,7 +497,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   const commanderColor = ownerSide === 'enemy' ? '#f97316' : '#f5b942';
   const commanderGlow = 'rgba(148,163,184,0.35)';
 
-  const borderCol = dragOverSelf
+  const borderCol = dragOverSelf || isBoardDropHighlight
     ? '#fde047'
     : isSelected
     ? '#fde047'
@@ -481,6 +510,12 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   // Resting outer glow: blue while the card is playable, neutral grey otherwise.
   const baseGlow = isPlayable ? PLAYABLE_GLOW : rStyle.glow;
 
+  const hitActive = isHit || animState === 'hit';
+  const summonAnimationActive = isSummoning || animState === 'summon';
+  const transformActive = isTransforming || animState === 'transform';
+  const effectiveLunge =
+    lungeDirection ?? (animState === 'lunge-up' ? 'up' : animState === 'lunge-down' ? 'down' : null);
+
   const attackPlayback = resolveCardAttackPlayback(card);
   const resolvedAttackSequenceId = attackPlayback.sequenceId;
   const hasAttackAsset = Boolean(attackPlayback.gifUrl || attackPlayback.stripUrl);
@@ -490,7 +525,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   const attackSequencePlaying =
     resolvedAttackSequenceId !== 'none' &&
     hasAttackWebpOrFrozen &&
-    Boolean(attackSequenceActive || animState === 'lunge-up' || animState === 'lunge-down');
+    Boolean(attackSequenceActive || effectiveLunge !== null);
   const hideStaticCardForAttack =
     attackSequencePlaying &&
     attackPlayback.replacesStaticCard &&
@@ -518,17 +553,16 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
     hasSummonAsset || summonSequenceStage || summonSequencePaused
   );
   const summonSequencePlaying =
-    !attackSequencePlaying &&
     resolvedSummonSequenceId !== 'none' &&
     hasSummonWebpOrFrozen &&
-    Boolean(summonSequenceActive || animState === 'summon');
+    Boolean(summonSequenceActive || summonAnimationActive);
   const hideStaticCardForSummon =
     summonSequencePlaying &&
     summonPlayback.replacesStaticCard &&
     hasSummonAsset &&
     sequenceWebpReady &&
     !summonSequencePaused &&
-    (summonSequenceLoop || summonPhase < 0.85);
+    (summonSequenceLoop || !summonRevealed);
 
   const abilityPlayback = resolveCardAbilityPlayback(card);
   const resolvedAbilitySequenceId = abilityPlayback.sequenceId;
@@ -537,8 +571,6 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
     hasAbilityAsset || abilitySequenceStage || abilitySequencePaused
   );
   const abilitySequencePlaying =
-    !attackSequencePlaying &&
-    !summonSequencePlaying &&
     resolvedAbilitySequenceId !== 'none' &&
     hasAbilityWebpOrFrozen &&
     Boolean(abilitySequenceActive);
@@ -556,21 +588,18 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
 
   const suppressCardLunge = hideStaticCardForAttack || keepStaticCardStillForAttack;
 
-  const animClass =
-    animState === 'hit'
-      ? 'animate-card-hit'
-      : animState === 'transform'
-      ? 'animate-card-transform-in-place'
-      : animState === 'lunge-up' && !suppressCardLunge
-      ? 'animate-lunge-up'
-      : animState === 'lunge-down' && !suppressCardLunge
-      ? 'animate-lunge-down'
-      : animState === 'summon' && !hideStaticCardForSummon
-      ? 'animate-summon-enlarge'
-      : '';
+  const animClass = transformActive
+    ? 'animate-card-transform-in-place'
+    : effectiveLunge === 'up' && !suppressCardLunge
+    ? 'animate-lunge-up'
+    : effectiveLunge === 'down' && !suppressCardLunge
+    ? 'animate-lunge-down'
+    : summonAnimationActive && !hideStaticCardForSummon
+    ? 'animate-summon-enlarge'
+    : '';
 
-  // Only cards that can actually be played/moved right now may be grabbed & rotated.
-  const canGrab = draggable && (variant !== 'hand' || isPlayable);
+  // Only playable hand cards use browser-level grab tilt; field tiles never use HTML5 drag.
+  const canGrab = draggable && variant === 'hand' && isPlayable;
   const hideCursorWhileGrabbing = () => document.body.classList.add('abyssal-card-grabbing');
   const showCursorAgain = () => document.body.classList.remove('abyssal-card-grabbing');
 
@@ -688,7 +717,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
     onHoverEnd?.();
   };
 
-  const tiltScale = dragOverSelf
+  const tiltScale = dragOverSelf || isBoardDropHighlight
     ? 1.07
     : isSelected
     ? 1.07
@@ -699,7 +728,6 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
     : 1;
 
   const enlargeActive = enlargeOnHover && variant === 'hand' && hovered;
-  const summonAnimationActive = animState === 'summon';
   // Any card on the field lifts slightly and zooms a little in place on hover or while scroll wheel is open.
   const fieldHoverZoom =
     !summonAnimationActive &&
@@ -708,6 +736,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
     isOnField &&
     !fieldHoverScaleDisabled &&
     !dragOverSelf &&
+    !isBoardDropHighlight &&
     !isDragOrigin;
   const resolvedWheelSlots = wheelSlots ?? getCardWheelSlots(card);
   const transformSlot =
@@ -753,7 +782,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
 
   useEffect(() => {
     if (!summonSequencePlaying) {
-      setSummonPhase(0);
+      setSummonRevealed(false);
     }
   }, [summonSequencePlaying, summonSequenceReplayKey]);
 
@@ -828,15 +857,15 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         )
       : null;
 
-  const handlePointerDown = (e: React.MouseEvent) => {
+  const handlePointerDown = (e: React.MouseEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
-    pointerStartRef.current = { x: e.clientX, y: e.clientY };
-    lastMouseRef.current = { x: e.clientX, y: e.clientY };
     if (canGrab) {
+      pointerStartRef.current = { x: e.clientX, y: e.clientY };
+      lastMouseRef.current = { x: e.clientX, y: e.clientY };
       setGrab({ rx: 0, ry: 0 });
       hideCursorWhileGrabbing();
     }
-    onMouseDown?.();
+    onMouseDown?.(e);
   };
 
   const handlePointerUp = () => {
@@ -849,6 +878,10 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   // Drag like picking up a physical 3D card: clone the tile, tilt it toward the pull
   // direction, lift it toward the viewer and give it a deep contact shadow as the ghost.
   const handleCardDragStart = (e: React.DragEvent<HTMLDivElement>) => {
+    if (isOnField || !draggable) {
+      e.preventDefault();
+      return;
+    }
     const el = e.currentTarget;
     const rect = el.getBoundingClientRect();
     const rx = clampTilt(tilt.rx * 0.4 + (grab?.rx ?? 0), -28, 28);
@@ -870,19 +903,11 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
   };
 
   const triggerCardClick = (e?: React.MouseEvent) => {
-    // The tile root and its inner artwork/stat-bar buttons both listen for clicks, so one
-    // physical click would otherwise fire this twice and toggle selection straight back off.
-    if (e) {
-      const marker = e as React.MouseEvent & { abyssalClickHandled?: boolean };
-      if (marker.abyssalClickHandled) return;
-      marker.abyssalClickHandled = true;
-
-      if (canGrab && pointerStartRef.current) {
-        const dx = Math.abs(e.clientX - pointerStartRef.current.x);
-        const dy = Math.abs(e.clientY - pointerStartRef.current.y);
-        if (Math.hypot(dx, dy) > 14) {
-          return; // Drag in progress
-        }
+    if (e && canGrab && pointerStartRef.current) {
+      const dx = Math.abs(e.clientX - pointerStartRef.current.x);
+      const dy = Math.abs(e.clientY - pointerStartRef.current.y);
+      if (Math.hypot(dx, dy) > 14) {
+        return; // Drag in progress
       }
     }
     soundEngine.playClick();
@@ -918,23 +943,17 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         data-player-slot={dataSlot}
         data-board-target={boardTargetAttr}
         onClick={triggerCardClick}
-        draggable={draggable}
-        onDragStart={handleCardDragStart}
-        onDragEnd={() => {
-          setDragOverSelf(false);
-          setGrab(null);
-          pointerStartRef.current = null;
-          lastMouseRef.current = null;
-          showCursorAgain();
-          onDragEnd?.();
-        }}
+        onDoubleClick={onDoubleClick}
+        draggable={false}
+        onDragStart={(e) => e.preventDefault()}
         {...dropHandlers}
         onContextMenu={(e) => {
           if (!onContextMenu) return;
           e.preventDefault();
           onContextMenu(e);
         }}
-        onMouseDown={handlePointerDown} onMouseUp={handlePointerUp}
+        onMouseDown={handlePointerDown}
+        onMouseUp={handlePointerUp}
         onMouseMove={handleMouseMove}
         onMouseEnter={handleTileMouseEnter}
         onMouseLeave={handleTileMouseLeave}
@@ -942,18 +961,18 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           isDragOrigin ? 'opacity-45 scale-95' : ''
         } ${
           isSelected
-            ? 'scale-[1.08] -translate-y-2.5 z-40 ring-4 ring-amber-400 shadow-[0_0_28px_rgba(251,191,36,1)] animate-selected-glow'
-            : dragOverSelf
-            ? 'scale-[1.06] -translate-y-2 z-30 ring-2 ring-amber-300'
+            ? 'scale-[1.06] z-40 ring-4 ring-amber-400 shadow-[0_0_28px_rgba(251,191,36,1)] animate-selected-glow'
+            : dragOverSelf || isBoardDropHighlight
+            ? 'scale-[1.06] z-30 ring-2 ring-amber-300'
             : isValidTarget
-            ? 'hover:-translate-y-1.5 z-30 ring-1 ring-[#c69742]/60 shadow-[0_12px_28px_rgba(0,0,0,0.92),0_0_18px_rgba(198,151,66,0.32)] transition-all duration-300'
+            ? 'z-30 ring-2 ring-amber-400/80 shadow-[0_12px_28px_rgba(0,0,0,0.92),0_0_22px_rgba(251,191,36,0.45)] transition-shadow duration-200'
             : fieldHoverZoom
             ? 'z-40'
             : fieldHoverScaleDisabled
             ? ''
             : 'hover:z-40'
         } ${fieldHoverZoom || scrollWheelOpen || activeSequencePlaying ? 'z-50' : ''} ${isSpent ? 'opacity-80 saturate-[0.78]' : ''} ${
-          draggable ? 'cursor-grab active:cursor-grabbing' : ''
+          canBoardDrag ? 'cursor-grab active:cursor-grabbing' : ''
         }`}
         style={{
           width: `${scaledWidth}px`,
@@ -966,6 +985,8 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
       >
         <div
           className={`relative isolate w-full h-full rounded-t-[24px] sm:rounded-t-[26px] rounded-b-[11px] p-[3px] transition-transform ease-out ${
+            hitActive ? 'animate-card-hit' : ''
+          } ${
             hideStaticCardForSequence ? 'opacity-0' : ''
           }`}
           style={{
@@ -987,7 +1008,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             }`,
             boxShadow: fieldHoverZoom
               ? '0 0 0 2px rgba(253,230,138,0.92), 0 0 34px rgba(253,230,138,0.72), 0 18px 40px rgba(0,0,0,0.94)'
-              : dragOverSelf
+              : dragOverSelf || isBoardDropHighlight
               ? '0 0 28px rgba(253,224,71,0.92), 0 6px 0 #1f1711, 0 16px 28px rgba(0,0,0,0.95)'
               : isSelected
               ? '0 0 24px rgba(253,224,71,0.88), 0 6px 0 #1f1711, 0 14px 28px rgba(0,0,0,0.94)'
@@ -1039,7 +1060,6 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             {/* Full-Arch Interactive Creature Portrait Button */}
             <button
               type="button"
-              onClick={triggerCardClick}
               aria-label={ariaLabel || `${card.name} (${displayAtk} Attack, ${displayHp} Health)`}
               className="relative flex-1 w-full overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
               style={{
@@ -1096,7 +1116,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
                 />
               )}
 
-              {animState === 'hit' && (
+              {hitActive && (
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-0 animate-hit-flash bg-gradient-to-b from-white/75 via-rose-500/65 to-red-700/75 z-20"
@@ -1128,7 +1148,6 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
 
             {/* Non-Overlapping 3-Column Bottom Stat Bar: ATTACK | RARITY GEM | HEALTH */}
             <div
-              onClick={triggerCardClick}
               className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-0.5 px-1 sm:px-1.5 py-0.5 sm:py-1 border-t shrink-0 cursor-pointer"
               style={{
                 background: styleSpec.footerBg,
@@ -1170,15 +1189,29 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
                 <button
                   type="button"
                   disabled={rarityEffectDisabled}
+                  tabIndex={fieldRarityEffectDisabled ? -1 : undefined}
                   onClick={(e) => {
+                    if (rarityEffectDisabled) return;
                     e.stopPropagation();
                     soundEngine.playCardOverlay();
                     handleToggleEffectGuarded();
                   }}
                   aria-expanded={resolvedEffectOpen}
                   aria-label={`Toggle ${card.name} ${card.rarity} effect overlay`}
-                  title={rarityEffectDisabled ? 'Effect button disabled in Options (search: rarity)' : 'Click to toggle Card Effect Overlay'}
-                  className="group relative z-10 justify-self-center shrink-0 inline-flex items-center justify-center hover:scale-110 transition-transform duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                  title={
+                    fieldRarityEffectDisabled
+                      ? undefined
+                      : rarityEffectDisabled
+                      ? 'Effect button disabled in Options (search: rarity)'
+                      : 'Click to toggle Card Effect Overlay'
+                  }
+                  className={`group relative z-10 justify-self-center shrink-0 inline-flex items-center justify-center transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
+                    fieldRarityEffectDisabled
+                      ? 'pointer-events-none'
+                      : rarityEffectDisabled
+                      ? 'cursor-default'
+                      : 'hover:scale-110 cursor-pointer'
+                  }`}
                 >
                   <CrestButtonEmblem
                     crestButton={card.crestButton}
@@ -1190,18 +1223,38 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
                 <button
                   type="button"
                   disabled={rarityEffectDisabled}
+                  tabIndex={fieldRarityEffectDisabled ? -1 : undefined}
                   onClick={(e) => {
+                    if (rarityEffectDisabled) return;
                     e.stopPropagation();
                     soundEngine.playCardOverlay();
                     handleToggleEffectGuarded();
                   }}
                   aria-expanded={resolvedEffectOpen}
                   aria-label={`Toggle ${card.name} ${card.rarity} effect overlay`}
-                  title={rarityEffectDisabled ? 'Effect button disabled in Options (search: rarity)' : 'Click to toggle Card Effect Overlay'}
+                  title={
+                    fieldRarityEffectDisabled
+                      ? undefined
+                      : rarityEffectDisabled
+                      ? 'Effect button disabled in Options (search: rarity)'
+                      : 'Click to toggle Card Effect Overlay'
+                  }
                   className={
                     isCrestStyle
-                      ? 'group relative z-10 overflow-hidden justify-self-center shrink-0 px-1.5 py-0.5 border cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 shadow transition-all duration-150 hover:scale-[1.06]'
-                      : 'group relative z-10 justify-self-center shrink-0 overflow-hidden w-3.5 sm:w-4 xl:w-5 h-3.5 sm:h-4 flex items-center justify-center rounded border hover:scale-[1.06] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 shadow'
+                      ? `group relative z-10 overflow-hidden justify-self-center shrink-0 px-1.5 py-0.5 border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 shadow transition-all duration-150 ${
+                          fieldRarityEffectDisabled
+                            ? 'pointer-events-none'
+                            : rarityEffectDisabled
+                            ? 'cursor-default'
+                            : 'cursor-pointer hover:scale-[1.06]'
+                        }`
+                      : `group relative z-10 justify-self-center shrink-0 overflow-hidden w-3.5 sm:w-4 xl:w-5 h-3.5 sm:h-4 flex items-center justify-center rounded border transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 shadow ${
+                          fieldRarityEffectDisabled
+                            ? 'pointer-events-none'
+                            : rarityEffectDisabled
+                            ? 'cursor-default'
+                            : 'hover:scale-[1.06] cursor-pointer'
+                        }`
                   }
                   style={
                     isCrestStyle
@@ -1352,6 +1405,20 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             </span>
           </div>
 
+          {canBoardDrag && dragsRemaining > 0 && !hideStaticCardForSequence && (
+            <div
+              title={`Field Drag: ${dragsRemaining} ${dragsRemaining === 1 ? 'drag' : 'drags'} left this turn`}
+              className="pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 z-40 px-1.5 py-[1px] rounded-[4px] bg-[#1a130c]/95 border border-amber-400/85 shadow-[0_2px_8px_rgba(0,0,0,0.9)] flex items-center gap-0.5"
+            >
+              <svg viewBox="0 0 16 16" className="w-2.5 h-2.5 text-amber-300 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M2 5h10M9 2l3 3-3 3M14 11H4M7 8l-3 3 3 3" />
+              </svg>
+              <span className="font-mono-nums text-[8px] font-extrabold text-amber-200 leading-none">
+                {dragsRemaining}
+              </span>
+            </div>
+          )}
+
           {(() => {
             const badgeEffect =
               activeWheelEffect && activeWheelEffect !== 'strike'
@@ -1412,7 +1479,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             centerLeftPct={summonPlayback.centerLeftPct}
             centerTopPct={summonPlayback.centerTopPct}
             loop={summonSequenceLoop}
-            onPhaseChange={setSummonPhase}
+            onPhaseChange={handleSummonPhaseChange}
             onReadyChange={setSequenceWebpReady}
             usePortal={false}
           />
@@ -1456,8 +1523,9 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
       data-player-slot={dataSlot}
       data-board-target={boardTargetAttr}
       onClick={triggerCardClick}
-      draggable={draggable}
-      onDragStart={handleCardDragStart}
+      onDoubleClick={onDoubleClick}
+      draggable={isOnField ? false : draggable}
+      onDragStart={isOnField ? (e) => e.preventDefault() : handleCardDragStart}
       onDragEnd={() => {
         setDragOverSelf(false);
         setGrab(null);
@@ -1472,7 +1540,8 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         e.preventDefault();
         onContextMenu(e);
       }}
-      onMouseDown={handlePointerDown} onMouseUp={handlePointerUp}
+      onMouseDown={handlePointerDown}
+      onMouseUp={handlePointerUp}
       onMouseMove={handleMouseMove}
       onMouseEnter={handleTileMouseEnter}
       onMouseLeave={handleTileMouseLeave}
@@ -1480,18 +1549,18 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         isDragOrigin ? 'opacity-45 scale-95' : ''
       } ${
         isSelected
-          ? 'scale-[1.08] -translate-y-2.5 z-40 ring-4 ring-amber-400 shadow-[0_0_28px_rgba(251,191,36,1)] animate-selected-glow'
-          : dragOverSelf
-          ? 'scale-[1.06] -translate-y-2 z-30 ring-2 ring-amber-300'
+          ? 'scale-[1.06] z-40 ring-4 ring-amber-400 shadow-[0_0_28px_rgba(251,191,36,1)] animate-selected-glow'
+          : dragOverSelf || isBoardDropHighlight
+          ? 'scale-[1.06] z-30 ring-2 ring-amber-300'
           : isValidTarget
-          ? 'hover:-translate-y-1.5 z-30 ring-1 ring-[#c69742]/60 shadow-[0_12px_28px_rgba(0,0,0,0.92),0_0_18px_rgba(198,151,66,0.32)] transition-all duration-300'
+          ? 'z-30 ring-2 ring-amber-400/80 shadow-[0_12px_28px_rgba(0,0,0,0.92),0_0_22px_rgba(251,191,36,0.45)] transition-shadow duration-200'
           : isOnField
           ? fieldHoverScaleDisabled
             ? ''
             : 'hover:z-40'
           : 'hover:z-30'
       } ${enlargeActive || fieldHoverZoom || scrollWheelOpen || activeSequencePlaying ? 'z-50' : ''} ${isSpent && isHero ? 'opacity-80 saturate-[0.78]' : ''} ${
-        draggable ? 'cursor-grab active:cursor-grabbing' : ''
+        !isOnField && draggable ? 'cursor-grab active:cursor-grabbing' : ''
       }`}
         style={{
           width: `${scaledWidth}px`,
@@ -1511,7 +1580,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           border: hideStaticCardForSequence
             ? '2px solid transparent'
             : `2px solid ${
-                isSelected || isValidTarget || isPlayable
+                isSelected || isValidTarget || isPlayable || isBoardDropHighlight
                   ? borderCol
                   : hasCustomFrame
                   ? frameSpec.borderColor
@@ -1521,7 +1590,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             ? 'none'
             : fieldHoverZoom
             ? '0 0 0 2px rgba(253,230,138,0.92), 0 0 34px rgba(253,230,138,0.72), 0 18px 40px rgba(0,0,0,0.94)'
-            : dragOverSelf
+            : dragOverSelf || isBoardDropHighlight
             ? '0 0 28px rgba(253,224,71,0.92), 0 6px 0 #1c1510, 0 16px 30px rgba(0,0,0,0.95)'
             : isSelected
             ? '0 0 26px rgba(253,224,71,0.9), 0 6px 0 #1c1510, 0 16px 30px rgba(0,0,0,0.94)'
@@ -1563,6 +1632,8 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
 
       <div
         className={`relative w-full h-full rounded-[7px] overflow-hidden bg-[#121014] border flex flex-col ${
+          hitActive ? 'animate-card-hit' : ''
+        } ${
           hideStaticCardForSequence ? 'opacity-0' : ''
         }`}
         style={{
@@ -1573,8 +1644,6 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
         {/* Interactive Full-Bleed Monster Artwork Button */}
         <button
           type="button"
-          onClick={triggerCardClick}
-          onDoubleClick={onDoubleClick}
           aria-label={ariaLabel || `${card.name} (${displayAtk} Attack, ${displayHp} Health)`}
           className="relative flex-1 w-full bg-[#0b0d12] overflow-hidden text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
           style={{
@@ -1647,7 +1716,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             </div>
           )}
 
-          {animState === 'hit' && (
+          {hitActive && (
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 animate-hit-flash bg-gradient-to-b from-white/75 via-rose-500/65 to-red-700/75 z-20"
@@ -1685,8 +1754,6 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
 
         {/* Non-Overlapping 3-Column Bottom Stat Bar: ATTACK | RARITY CREST | HEALTH */}
         <div
-          onClick={triggerCardClick}
-          onDoubleClick={onDoubleClick}
           className={`relative grid grid-cols-[1fr_auto_1fr] items-center gap-0.5 ${
             isHero ? 'px-1.5 sm:px-2 py-0.5 sm:py-1' : 'px-1 sm:px-1.5 py-0.5 sm:py-1'
           } border-t shrink-0 cursor-pointer`}
@@ -1733,15 +1800,29 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             <button
               type="button"
               disabled={rarityEffectDisabled}
+              tabIndex={fieldRarityEffectDisabled ? -1 : undefined}
               onClick={(e) => {
+                if (rarityEffectDisabled) return;
                 e.stopPropagation();
                 soundEngine.playCardOverlay();
                 handleToggleEffectGuarded();
               }}
               aria-expanded={resolvedEffectOpen}
               aria-label={`Toggle ${card.name} ${card.rarity} effect overlay`}
-              title={rarityEffectDisabled ? 'Effect button disabled in Options (search: rarity)' : 'Click to toggle Card Effect Overlay'}
-              className="group relative z-10 justify-self-center shrink-0 inline-flex items-center justify-center hover:scale-110 transition-transform duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+              title={
+                fieldRarityEffectDisabled
+                  ? undefined
+                  : rarityEffectDisabled
+                  ? 'Effect button disabled in Options (search: rarity)'
+                  : 'Click to toggle Card Effect Overlay'
+              }
+              className={`group relative z-10 justify-self-center shrink-0 inline-flex items-center justify-center transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
+                fieldRarityEffectDisabled
+                  ? 'pointer-events-none'
+                  : rarityEffectDisabled
+                  ? 'cursor-default'
+                  : 'hover:scale-110 cursor-pointer'
+              }`}
             >
               <CrestButtonEmblem
                 crestButton={card.crestButton}
@@ -1753,18 +1834,38 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
             <button
               type="button"
               disabled={rarityEffectDisabled}
+              tabIndex={fieldRarityEffectDisabled ? -1 : undefined}
               onClick={(e) => {
+                if (rarityEffectDisabled) return;
                 e.stopPropagation();
                 soundEngine.playCardOverlay();
                 handleToggleEffectGuarded();
               }}
               aria-expanded={resolvedEffectOpen}
               aria-label={`Toggle ${card.name} ${card.rarity} effect overlay`}
-              title={rarityEffectDisabled ? 'Effect button disabled in Options (search: rarity)' : 'Click to toggle Card Effect Overlay'}
+              title={
+                fieldRarityEffectDisabled
+                  ? undefined
+                  : rarityEffectDisabled
+                  ? 'Effect button disabled in Options (search: rarity)'
+                  : 'Click to toggle Card Effect Overlay'
+              }
               className={
                 isCrestStyle
-                  ? 'group relative z-10 overflow-hidden justify-self-center shrink-0 px-1.5 py-0.5 border cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 shadow-[0_2px_6px_rgba(0,0,0,0.85)] transition-all duration-150 hover:scale-[1.06]'
-                  : `group relative z-10 justify-self-center shrink-0 overflow-hidden flex items-center justify-center rounded border hover:scale-[1.06] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 shadow-[0_2px_6px_rgba(0,0,0,0.85)] ${
+                  ? `group relative z-10 overflow-hidden justify-self-center shrink-0 px-1.5 py-0.5 border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 shadow-[0_2px_6px_rgba(0,0,0,0.85)] transition-all duration-150 ${
+                      fieldRarityEffectDisabled
+                        ? 'pointer-events-none'
+                        : rarityEffectDisabled
+                        ? 'cursor-default'
+                        : 'cursor-pointer hover:scale-[1.06]'
+                    }`
+                  : `group relative z-10 justify-self-center shrink-0 overflow-hidden flex items-center justify-center rounded border transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 shadow-[0_2px_6px_rgba(0,0,0,0.85)] ${
+                      fieldRarityEffectDisabled
+                        ? 'pointer-events-none'
+                        : rarityEffectDisabled
+                        ? 'cursor-default'
+                        : 'hover:scale-[1.06] cursor-pointer'
+                    } ${
                       isHero ? 'w-4 h-3.5 sm:w-5 sm:h-4 xl:w-6 xl:h-5' : 'w-3.5 h-3.5 sm:w-4 sm:h-3.5 xl:w-5 xl:h-4.5'
                     }`
               }
@@ -1975,7 +2076,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
           centerLeftPct={summonPlayback.centerLeftPct}
           centerTopPct={summonPlayback.centerTopPct}
           loop={summonSequenceLoop}
-          onPhaseChange={setSummonPhase}
+          onPhaseChange={handleSummonPhaseChange}
           onReadyChange={setSequenceWebpReady}
           usePortal={false}
         />
@@ -2040,7 +2141,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = ({
       )}
     </div>
   );
-};
+});
 
 /* Ornate Painted Dragon-Crest Card Back for Enemy Hand */
 export const OrnateCardBack: React.FC<{
@@ -2048,7 +2149,7 @@ export const OrnateCardBack: React.FC<{
   cachedArtMap?: Record<string, string>;
   scale?: number;
   side?: 'player' | 'enemy';
-}> = ({ className = '', cachedArtMap, scale = 1.0, side = 'player' }) => {
+}> = memo(function OrnateCardBack({ className = '', cachedArtMap, scale = 1.0, side = 'player' }) {
   const cardBackSrc = side === 'enemy'
     ? (cachedArtMap?.['card-back-enemy'] || cachedArtMap?.['card-back'] || BUNDLED_ART_URLS.cardBack)
     : (cachedArtMap?.['card-back'] || BUNDLED_ART_URLS.cardBack);
@@ -2081,7 +2182,7 @@ export const OrnateCardBack: React.FC<{
       </div>
     </div>
   );
-};
+});
 
 /* Carved Dark-Stone & Beveled Bronze Rune Pedestal Slot (Isolated 3D Object supporting Summon & Reposition Drop) */
 export const EmptyBoardSlot: React.FC<{
@@ -2096,7 +2197,7 @@ export const EmptyBoardSlot: React.FC<{
   onDropCard?: (e: React.DragEvent<HTMLButtonElement>) => void;
   monsterSlotScale?: number;
   heroSlotScale?: number;
-}> = ({
+}> = memo(function EmptyBoardSlot({
   slotNumber,
   side,
   isCenterHeroSlot = false,
@@ -2108,7 +2209,7 @@ export const EmptyBoardSlot: React.FC<{
   onDropCard,
   monsterSlotScale = 1.0,
   heroSlotScale = 1.0,
-}) => {
+}) {
   const [dragOver, setDragOver] = useState(false);
   const canInteract = canSummonHere || dropMode !== 'none';
   const isHot = dragOver || isHoveredDropTarget;
@@ -2228,7 +2329,7 @@ export const EmptyBoardSlot: React.FC<{
   }
 
   return innerRune;
-};
+});
 
 /* Ornate 3D Stacked Deck Pile Widget with Painted Assets & Depth Layers */
 export const DeckPileWidget: React.FC<{
@@ -2237,7 +2338,7 @@ export const DeckPileWidget: React.FC<{
   cachedArtMap?: Record<string, string>;
   pulse?: boolean;
   scale?: number;
-}> = ({ side, count, cachedArtMap, pulse = false, scale = 1.0 }) => {
+}> = memo(function DeckPileWidget({ side, count, cachedArtMap, pulse = false, scale = 1.0 }) {
   const isEnemy = side === 'enemy';
   const deckArtSrc = isEnemy
     ? cachedArtMap?.['deck-enemy'] || BUNDLED_ART_URLS.deckEnemy
@@ -2338,7 +2439,7 @@ export const DeckPileWidget: React.FC<{
       </div>
     </div>
   );
-};
+});
 
 /* Ornate 3D Gothic Graveyard Receptacle with Soul Aura & Click-to-Inspect */
 export const GraveyardPileWidget: React.FC<{
@@ -2348,7 +2449,7 @@ export const GraveyardPileWidget: React.FC<{
   pulse?: boolean;
   onClick?: () => void;
   scale?: number;
-}> = ({ count, side, cachedArtMap, pulse = false, onClick, scale = 1.0 }) => {
+}> = memo(function GraveyardPileWidget({ count, side, cachedArtMap, pulse = false, onClick, scale = 1.0 }) {
   const graveyardSrc = cachedArtMap?.['graveyard-pile'] || BUNDLED_ART_URLS.graveyardPile;
   const visibleLayers = count >= 4 ? 3 : count >= 2 ? 2 : count > 0 ? 1 : 0;
 
@@ -2438,4 +2539,4 @@ export const GraveyardPileWidget: React.FC<{
       </div>
     </div>
   );
-};
+});

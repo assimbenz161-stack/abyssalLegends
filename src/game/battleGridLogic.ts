@@ -9,6 +9,7 @@ import {
 import { resolveBattleModeActionVisual } from './attackVisuals';
 import {
   WHEEL_EFFECT_META,
+  getCardDragsPerTurn,
   getCardWheelSlots,
   getSlotRequiredTurns,
   isWheelSlotUnlocked,
@@ -177,6 +178,7 @@ export function createBoardUnit(card: CardData, uid: string, isCommander = false
     isCommander,
     hasAttacked: false,
     turnsSurvived: 0,
+    dragsUsedThisTurn: 0,
   };
 }
 
@@ -514,11 +516,24 @@ export function summonCardToSlot(
   return { nextState, summoned: true, events, drawn: drawCount, intendedDraw: intendedDrawCount };
 }
 
+/** Remaining battlefield drags this turn for a unit (0 for heroes, non-drag units, or spent drags). */
+export function getUnitRemainingDrags(
+  unit: BattleBoardUnit | null | undefined,
+  slotIndex?: number
+): number {
+  if (!unit || unit.currentHealth <= 0) return 0;
+  if (unit.isCommander || slotIndex === CENTER_SLOT_INDEX) return 0;
+  const maxDrags = getCardDragsPerTurn(unit.card);
+  if (maxDrags <= 0) return 0;
+  return Math.max(0, maxDrags - (unit.dragsUsedThisTurn ?? 0));
+}
+
 export function moveOrSwapBoardUnit(
   state: BattleGridState,
   side: 'player' | 'enemy',
   fromSlot: number,
-  toSlot: number
+  toSlot: number,
+  options?: { enforceDragAbility?: boolean }
 ): {
   nextState: BattleGridState;
   moved: boolean;
@@ -545,7 +560,19 @@ export function moveOrSwapBoardUnit(
   }
 
   const targetUnit = board[toSlot];
-  board[toSlot] = sourceUnit;
+  if (options?.enforceDragAbility) {
+    if (getUnitRemainingDrags(sourceUnit, fromSlot) <= 0) {
+      return { nextState: state, moved: false, action: 'none' };
+    }
+    if (toSlot === CENTER_SLOT_INDEX && targetUnit?.isCommander) {
+      return { nextState: state, moved: false, action: 'none' };
+    }
+  }
+
+  board[toSlot] = {
+    ...sourceUnit,
+    dragsUsedThisTurn: (sourceUnit.dragsUsedThisTurn ?? 0) + 1,
+  };
   board[fromSlot] = targetUnit;
 
   return {
@@ -795,7 +822,7 @@ export function resolveBoardWheelEffectTrigger(
   event: GridCombatHitEvent | null;
   intendedDraw: number;
 } {
-  if (unitSlot < 0 || unitSlot >= GRID_SLOT_COUNT || effectId === 'strike') {
+  if (unitSlot < 0 || unitSlot >= GRID_SLOT_COUNT || effectId === 'strike' || effectId === 'drag') {
     return { nextState: state, triggered: false, event: null, intendedDraw: 0 };
   }
 
@@ -1318,10 +1345,24 @@ export function beginNextPlayerTurn(state: BattleGridState): BattleGridState {
     enemyPower: nextMaxPower,
     enemyMaxPower: nextMaxPower,
     playerBoard: drawn.playerBoard.map((u) =>
-      u ? { ...u, hasAttacked: false, turnsSurvived: (u.turnsSurvived ?? 0) + 1 } : null
+      u
+        ? {
+            ...u,
+            hasAttacked: false,
+            turnsSurvived: (u.turnsSurvived ?? 0) + 1,
+            dragsUsedThisTurn: 0,
+          }
+        : null
     ),
     enemyBoard: drawn.enemyBoard.map((u) =>
-      u ? { ...u, hasAttacked: false, turnsSurvived: (u.turnsSurvived ?? 0) + 1 } : null
+      u
+        ? {
+            ...u,
+            hasAttacked: false,
+            turnsSurvived: (u.turnsSurvived ?? 0) + 1,
+            dragsUsedThisTurn: 0,
+          }
+        : null
     ),
   };
 }

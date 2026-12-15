@@ -1848,6 +1848,11 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                   desc: 'Field cards stop scaling, lifting and tilting on hover — hovering them does nothing at all. Cards that already acted this turn (spent) never scale on hover either way. Hand cards are unaffected; right-click still opens the big preview.',
                 },
                 {
+                  key: 'disableRarityEffectInField',
+                  label: 'DISABLE RARITY EFFECT BUTTON — IN FIELD',
+                  desc: 'The rarity gem/crest on battlefield cards and heroes does not show or toggle card effect text (clicking it selects or targets the unit instead). Hand cards and previews keep effect text unless disabled below.',
+                },
+                {
                   key: 'disableRarityEffectButton',
                   label: 'DISABLE RARITY EFFECT BUTTON',
                   desc: 'The rarity gem/crest stops toggling the effect overlay everywhere: hand, field, small hover preview, normal long-hover preview, and big right-click preview.',

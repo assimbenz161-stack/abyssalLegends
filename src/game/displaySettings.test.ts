@@ -4,13 +4,14 @@ import {
   DEFAULT_CARD_DISPLAY_SETTINGS,
   cardDisplaySettingsFromSettings,
   isFieldCardHoverScaleDisabled,
+  isFieldRarityEffectDisabled,
   isRarityEffectButtonDisabled,
   shouldShowCardSubtitle,
   shouldShowHandCardName,
 } from './displaySettings';
 import { DEFAULT_SETTINGS, sanitizeSettings } from './cardLogic';
 
-test('cardDisplaySettingsFromSettings defaults to showing subtitles with rarity button enabled', () => {
+test('cardDisplaySettingsFromSettings defaults to showing subtitles with field rarity disabled and global rarity enabled', () => {
   assert.deepEqual(cardDisplaySettingsFromSettings(undefined), DEFAULT_CARD_DISPLAY_SETTINGS);
   assert.deepEqual(cardDisplaySettingsFromSettings({}), DEFAULT_CARD_DISPLAY_SETTINGS);
   assert.deepEqual(
@@ -19,6 +20,7 @@ test('cardDisplaySettingsFromSettings defaults to showing subtitles with rarity 
       disableNameInHand: true,
       disableSubtitleInField: true,
       disableFieldCardHoverScale: true,
+      disableRarityEffectInField: false,
       disableRarityEffectButton: true,
     }),
     {
@@ -26,6 +28,7 @@ test('cardDisplaySettingsFromSettings defaults to showing subtitles with rarity 
       disableNameInHand: true,
       disableSubtitleInField: true,
       disableFieldCardHoverScale: true,
+      disableRarityEffectInField: false,
       disableRarityEffectButton: true,
     }
   );
@@ -56,6 +59,13 @@ test('isFieldCardHoverScaleDisabled reflects disableFieldCardHoverScale (field c
   assert.equal(isFieldCardHoverScaleDisabled({}), false);
 });
 
+test('isFieldRarityEffectDisabled defaults to true and honors explicit false', () => {
+  assert.equal(isFieldRarityEffectDisabled(undefined), true);
+  assert.equal(isFieldRarityEffectDisabled({}), true);
+  assert.equal(isFieldRarityEffectDisabled({ disableRarityEffectInField: true }), true);
+  assert.equal(isFieldRarityEffectDisabled({ disableRarityEffectInField: false }), false);
+});
+
 test('isRarityEffectButtonDisabled reflects the toggle', () => {
   assert.equal(isRarityEffectButtonDisabled({ disableRarityEffectButton: true }), true);
   assert.equal(isRarityEffectButtonDisabled({ disableRarityEffectButton: false }), false);
@@ -75,21 +85,25 @@ test('sanitizeSettings defaults and preserves the new display toggles; card-disp
   assert.equal(fresh.disableNameInHand, false);
   assert.equal(fresh.disableSubtitleInField, false);
   assert.equal(fresh.disableFieldCardHoverScale, false);
+  assert.equal(fresh.disableRarityEffectInField, true);
   assert.equal(fresh.disableRarityEffectButton, false);
   assert.equal(DEFAULT_SETTINGS.disableSubtitleInHand, false);
   assert.equal(DEFAULT_SETTINGS.disableNameInHand, false);
   assert.equal(DEFAULT_SETTINGS.disableFieldCardHoverScale, false);
+  assert.equal(DEFAULT_SETTINGS.disableRarityEffectInField, true);
   assert.equal(DEFAULT_SETTINGS.optionsSectionsOpen['card-display'], false);
 
   const restored = sanitizeSettings({
     disableSubtitleInHand: true,
     disableNameInHand: true,
     disableFieldCardHoverScale: true,
+    disableRarityEffectInField: false,
     disableRarityEffectButton: true,
   });
   assert.equal(restored.disableSubtitleInHand, true);
   assert.equal(restored.disableNameInHand, true);
   assert.equal(restored.disableSubtitleInField, false);
   assert.equal(restored.disableFieldCardHoverScale, true);
+  assert.equal(restored.disableRarityEffectInField, false);
   assert.equal(restored.disableRarityEffectButton, true);
 });

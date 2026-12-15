@@ -8,6 +8,7 @@ import {
   findMagneticOpenSlot,
   getCardSummonPowerCost,
   getTurnMaxPower,
+  getUnitRemainingDrags,
   GRID_SLOT_COUNT,
   moveOrSwapBoardUnit,
   pickEnemyAttackPair,
@@ -905,3 +906,97 @@ test('createInitialBattleGridState preserves LVL 2-6 Lead Heroes and deck cards 
     false
   );
 });
+
+test('Field Drag enforces drag-only movement, commander immunity, Malakor LVL 1-3 per-turn limits, and turn reset', () => {
+  const malakor1 = SEED_CARDS.find((c) => c.id === 'card-malakor-lvl1')!;
+  const malakor2 = SEED_CARDS.find((c) => c.id === 'card-malakor-lvl2')!;
+  const malakor3 = SEED_CARDS.find((c) => c.id === 'card-malakor-lvl3')!;
+  const normalMonster = SEED_CARDS.find((c) => c.id === 'card-frostveil-lvl1')!;
+
+  const base = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1']);
+  const seeded = {
+    ...base,
+    playerPower: 100,
+    playerMaxPower: 100,
+    playerHand: [normalMonster, malakor1, malakor2, malakor3],
+  };
+
+  // Summon normal monster (slot 0), Malakor LVL 1 (slot 1), Malakor LVL 2 (slot 2), Malakor LVL 3 (slot 3)
+  let state = summonCardToSlot(seeded, 'player', 0, 0, 'u-normal', true).nextState;
+  state = summonCardToSlot(state, 'player', 0, 1, 'u-m1', true).nextState;
+  state = summonCardToSlot(state, 'player', 0, 2, 'u-m2', true).nextState;
+  state = summonCardToSlot(state, 'player', 0, 3, 'u-m3', true).nextState;
+
+  // Normal monster & Center Hero have 0 drags and are blocked when enforceDragAbility is true
+  assert.equal(getUnitRemainingDrags(state.playerBoard[0], 0), 0);
+  assert.equal(getUnitRemainingDrags(state.playerBoard[CENTER_SLOT_INDEX], CENTER_SLOT_INDEX), 0);
+  assert.equal(
+    moveOrSwapBoardUnit(state, 'player', 0, 5, { enforceDragAbility: true }).moved,
+    false
+  );
+  assert.equal(
+    moveOrSwapBoardUnit(state, 'player', CENTER_SLOT_INDEX, 5, { enforceDragAbility: true }).moved,
+    false
+  );
+
+  // Even a Drag monster cannot displace the Center Hero (Slot 4)
+  assert.equal(
+    moveOrSwapBoardUnit(state, 'player', 1, CENTER_SLOT_INDEX, { enforceDragAbility: true }).moved,
+    false
+  );
+
+  // Malakor LVL 1 has 1 drag per turn
+  assert.equal(getUnitRemainingDrags(state.playerBoard[1], 1), 1);
+  const m1Move1 = moveOrSwapBoardUnit(state, 'player', 1, 5, { enforceDragAbility: true });
+  assert.equal(m1Move1.moved, true);
+  assert.equal(getUnitRemainingDrags(m1Move1.nextState.playerBoard[5], 5), 0);
+  // Second drag in same turn is blocked
+  assert.equal(
+    moveOrSwapBoardUnit(m1Move1.nextState, 'player', 5, 6, { enforceDragAbility: true }).moved,
+    false
+  );
+
+  // Malakor LVL 2 has 2 drags per turn (swap with normal monster in slot 0, then move to slot 7)
+  assert.equal(getUnitRemainingDrags(m1Move1.nextState.playerBoard[2], 2), 2);
+  const m2Move1 = moveOrSwapBoardUnit(m1Move1.nextState, 'player', 2, 0, {
+    enforceDragAbility: true,
+  });
+  assert.equal(m2Move1.moved, true);
+  assert.equal(m2Move1.action, 'swap');
+  assert.equal(getUnitRemainingDrags(m2Move1.nextState.playerBoard[0], 0), 1);
+  const m2Move2 = moveOrSwapBoardUnit(m2Move1.nextState, 'player', 0, 7, {
+    enforceDragAbility: true,
+  });
+  assert.equal(m2Move2.moved, true);
+  assert.equal(getUnitRemainingDrags(m2Move2.nextState.playerBoard[7], 7), 0);
+  assert.equal(
+    moveOrSwapBoardUnit(m2Move2.nextState, 'player', 7, 8, { enforceDragAbility: true }).moved,
+    false
+  );
+
+  // Malakor LVL 3 has 3 drags per turn
+  let m3State = m2Move2.nextState;
+  assert.equal(getUnitRemainingDrags(m3State.playerBoard[3], 3), 3);
+  m3State = moveOrSwapBoardUnit(m3State, 'player', 3, 6, { enforceDragAbility: true }).nextState;
+  assert.equal(getUnitRemainingDrags(m3State.playerBoard[6], 6), 2);
+  m3State = moveOrSwapBoardUnit(m3State, 'player', 6, 8, { enforceDragAbility: true }).nextState;
+  assert.equal(getUnitRemainingDrags(m3State.playerBoard[8], 8), 1);
+  m3State = moveOrSwapBoardUnit(m3State, 'player', 8, 3, { enforceDragAbility: true }).nextState;
+  assert.equal(getUnitRemainingDrags(m3State.playerBoard[3], 3), 0);
+  assert.equal(
+    moveOrSwapBoardUnit(m3State, 'player', 3, 6, { enforceDragAbility: true }).moved,
+    false
+  );
+
+  // Clicking 'drag' on the scroll wheel does not consume hasAttacked
+  const wheelDragCheck = resolveBoardWheelEffectTrigger(m3State, 'player', 3, 'drag');
+  assert.equal(wheelDragCheck.triggered, false);
+  assert.equal(wheelDragCheck.nextState.playerBoard[3]?.hasAttacked, false);
+
+  // Next turn resets all per-turn drag counters
+  const nextTurn = beginNextPlayerTurn(m3State);
+  assert.equal(getUnitRemainingDrags(nextTurn.playerBoard[5], 5), 1);
+  assert.equal(getUnitRemainingDrags(nextTurn.playerBoard[7], 7), 2);
+  assert.equal(getUnitRemainingDrags(nextTurn.playerBoard[3], 3), 3);
+});
+

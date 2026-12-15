@@ -2627,6 +2627,7 @@ export type EffectModeId = 'strike' | 'heal' | 'shield' | 'lightning' | 'curse';
 export type WheelEffectId =
   | 'strike'
   | 'draw'
+  | 'drag'
   | 'heal'
   | 'shield'
   | 'burn'
@@ -2942,6 +2943,11 @@ export interface GameSettings {
    */
   disableFieldCardHoverScale?: boolean;
   /**
+   * When true, the rarity/crest button on battlefield cards and heroes does not toggle or show
+   * the card effect text overlay (clicks on it select/target the unit instead). Default true.
+   */
+  disableRarityEffectInField?: boolean;
+  /**
    * When true, the rarity/crest button no longer toggles the card effect overlay anywhere
    * (hand, field, small hover preview, normal long-hover preview, big right-click preview).
    * The button renders inert and the effect overlay stays closed. Default false.
@@ -2971,6 +2977,8 @@ export interface BattleBoardUnit {
   hasAttacked: boolean;
   /** Completed player turns survived on the battlefield since summon/last transform (0 on summon turn). */
   turnsSurvived?: number;
+  /** Number of field-drag repositions used by this unit during the current turn. */
+  dragsUsedThisTurn?: number;
   /** Continuous Target Impact visuals/DoTs attached to this unit on the field. */
   activeImpacts?: ActiveBoardTargetImpact[];
 }

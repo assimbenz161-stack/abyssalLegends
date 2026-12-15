@@ -58,11 +58,13 @@ import {
   cardWheelDurationMs,
   effectAuraForMode,
   effectDurationForMode,
+  getCardDragsPerTurn,
   getCardWheelSlots,
   getSlotRequiredTurns,
   isWheelSlotUnlocked,
   stepNonEmptyWheelSlot,
 } from './effectVisuals';
+import { buildMalakorDefaultExtractYCard } from './attackSequences';
 import { SUMMON_ART_OPTIONS, summonArtColors } from './summonVisuals';
 import {
   ATTACK_ICON_OPTIONS,
@@ -547,7 +549,7 @@ test('cardWheelAura returns null after legacy CSS gradient effect removal and ca
   assert.equal(cardWheelDurationMs(customizedCard, 'draw', 1500), null);
 });
 
-test('all default SEED_CARDS start with zero effects (except Terrabane Draw & LVL 1 Transform) and buildEffectTextFromSlots formats tweaked library assignments', () => {
+test('all default SEED_CARDS start with zero effects (except Terrabane & Malakor LVL 1-3) and buildEffectTextFromSlots formats tweaked library assignments', () => {
   for (const card of SEED_CARDS) {
     if (card.id === 'card-terrabane-lvl1') {
       assert.equal(card.effectText, 'Draw : 1 Card\nTransform : LVL 2 (Survive 2 Turns)');
@@ -555,12 +557,18 @@ test('all default SEED_CARDS start with zero effects (except Terrabane Draw & LV
       assert.equal(card.effectText, 'Draw : 1 Card\nFury : +20% Attack Surge');
     } else if (card.id.startsWith('card-terrabane-lvl')) {
       assert.equal(card.effectText, 'Draw : 1 Card');
+    } else if (card.id === 'card-malakor-lvl1') {
+      assert.equal(card.effectText, 'Field Drag : 1 Drag / Turn');
+    } else if (card.id === 'card-malakor-lvl2') {
+      assert.equal(card.effectText, 'Field Drag : 2 Drags / Turn');
+    } else if (card.id === 'card-malakor-lvl3') {
+      assert.equal(card.effectText, 'Field Drag : 3 Drags / Turn');
     } else {
       assert.equal(card.effectText, '');
     }
     assert.equal(card.drawOnSummon, undefined);
   }
-  assert.equal(EFFECT_GALLERY_ITEMS.length, 15);
+  assert.equal(EFFECT_GALLERY_ITEMS.length, 16);
 
   const bareSlots = getCardWheelSlots({});
   assert.equal(buildEffectTextFromSlots(bareSlots), '');
@@ -2750,6 +2758,12 @@ test('5 Extract X characters (Tidemir, Zephyra, Gravehowl, Ironvow, Pyresoul) ha
         assert.equal(seed.effectText, 'Draw : 1 Card\nFury : +20% Attack Surge');
       } else if (kit.prefix === 'card-terrabane-lvl') {
         assert.equal(seed.effectText, 'Draw : 1 Card');
+      } else if (seed.id === 'card-malakor-lvl1') {
+        assert.equal(seed.effectText, 'Field Drag : 1 Drag / Turn');
+      } else if (seed.id === 'card-malakor-lvl2') {
+        assert.equal(seed.effectText, 'Field Drag : 2 Drags / Turn');
+      } else if (seed.id === 'card-malakor-lvl3') {
+        assert.equal(seed.effectText, 'Field Drag : 3 Drags / Turn');
       } else {
         assert.equal(seed.effectText, '');
       }
@@ -3450,3 +3464,71 @@ test('sanitizeBattleDecksState preserves LVL 2-6 cards when testMode is enabled 
     }
   }
 });
+
+test('Malakor LVL 1-3 Field Drag ability values, adjustable drag counts, and persistence migration work cleanly', () => {
+  const m1 = SEED_CARDS.find((c) => c.id === 'card-malakor-lvl1')!;
+  const m2 = SEED_CARDS.find((c) => c.id === 'card-malakor-lvl2')!;
+  const m3 = SEED_CARDS.find((c) => c.id === 'card-malakor-lvl3')!;
+  const m4 = SEED_CARDS.find((c) => c.id === 'card-malakor-lvl4')!;
+  assert.equal(getCardDragsPerTurn(m1), 1);
+  assert.equal(getCardDragsPerTurn(m2), 2);
+  assert.equal(getCardDragsPerTurn(m3), 3);
+  assert.equal(getCardDragsPerTurn(m4), 0);
+
+  const tweakedMalakor = {
+    ...m1,
+    effectSlots: m1.effectSlots!.map((s) => (s.slotNumber === 2 ? { ...s, value: 5 } : s)),
+  };
+  assert.equal(getCardDragsPerTurn(tweakedMalakor), 5);
+  assert.equal(buildEffectTextFromSlots(tweakedMalakor.effectSlots), 'Field Drag : 5 Drags / Turn');
+
+  const resetM2 = buildMalakorDefaultExtractYCard({
+    ...m2,
+    effectSlots: getCardWheelSlots({}),
+    effectText: '',
+  });
+  assert.equal(getCardDragsPerTurn(resetM2), 2);
+  assert.equal(resetM2.effectText, 'Field Drag : 2 Drags / Turn');
+
+  const prevStorage = (globalThis as { localStorage?: unknown }).localStorage;
+  const mem = new Map<string, string>();
+  (globalThis as { localStorage: Storage }).localStorage = {
+    get length() {
+      return mem.size;
+    },
+    clear() {
+      mem.clear();
+    },
+    getItem(k: string) {
+      return mem.has(k) ? mem.get(k)! : null;
+    },
+    key(i: number) {
+      return Array.from(mem.keys())[i] ?? null;
+    },
+    removeItem(k: string) {
+      mem.delete(k);
+    },
+    setItem(k: string, v: string) {
+      mem.set(k, String(v));
+    },
+  };
+
+  try {
+    const staleM1 = { ...m1, effectSlots: getCardWheelSlots({}), effectText: '' };
+    const staleM2 = { ...m2, effectSlots: getCardWheelSlots({}), effectText: '' };
+    const staleM3 = { ...m3, effectSlots: getCardWheelSlots({}), effectText: '' };
+    savePersistedCards([staleM1, staleM2, staleM3]);
+    const loaded = loadPersistedCards();
+    assert.equal(getCardDragsPerTurn(loaded.find((c) => c.id === 'card-malakor-lvl1')!), 1);
+    assert.equal(getCardDragsPerTurn(loaded.find((c) => c.id === 'card-malakor-lvl2')!), 2);
+    assert.equal(getCardDragsPerTurn(loaded.find((c) => c.id === 'card-malakor-lvl3')!), 3);
+    assert.equal(mem.get(STORAGE_KEYS.MALAKOR_DRAG_ABILITY_V1), '1');
+  } finally {
+    if (prevStorage === undefined) {
+      delete (globalThis as { localStorage?: unknown }).localStorage;
+    } else {
+      (globalThis as { localStorage: unknown }).localStorage = prevStorage;
+    }
+  }
+});
+
