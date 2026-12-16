@@ -80,10 +80,11 @@ interface CardsLibraryViewProps {
   onPlayWithCard?: (card: CardData) => void;
   equippedBattleDeckName?: string;
   equippedBattleDeckCount?: number;
-  /** Optional external navigation trigger (e.g. opening directly to Card Forge). */
+  /** Optional external navigation trigger (e.g. opening directly to Card Forge or Tutorial Guide). */
   initialNavigation?: {
     mainCategory: MainCategory;
     artForgeSubTab?: ArtForgeSubTab;
+    generalSubTab?: GeneralSubTab;
     key: number;
   };
   /** Persisted continuous Target Impact visual/timing map. */
@@ -92,7 +93,7 @@ interface CardsLibraryViewProps {
 }
 
 export type MainCategory = 'art-forge' | 'general';
-type GeneralSubTab = 'tutorial' | 'all' | 'arena-art' | 'deleted' | 'story-codex';
+export type GeneralSubTab = 'tutorial' | 'all' | 'arena-art' | 'deleted' | 'story-codex';
 export type ArtForgeSubTab = 'abilities-animations' | 'card-forge' | 'movie' | 'combat-rules';
 
 const ARENA_ART_ASSETS = [
@@ -170,7 +171,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
     () => initialNavigation?.mainCategory ?? loadPersistedLibrariesTabs().mainCategory
   );
   const [generalSubTab, setGeneralSubTab] = useState<GeneralSubTab>(
-    () => loadPersistedLibrariesTabs().generalSubTab
+    () => initialNavigation?.generalSubTab ?? loadPersistedLibrariesTabs().generalSubTab
   );
   const [artForgeSubTab, setArtForgeSubTab] = useState<ArtForgeSubTab>(
     () => initialNavigation?.artForgeSubTab ?? loadPersistedLibrariesTabs().artForgeSubTab
@@ -181,6 +182,9 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
     setMainCategory(initialNavigation.mainCategory);
     if (initialNavigation.artForgeSubTab) {
       setArtForgeSubTab(initialNavigation.artForgeSubTab);
+    }
+    if (initialNavigation.generalSubTab) {
+      setGeneralSubTab(initialNavigation.generalSubTab);
     }
   }, [initialNavigation]);
 
@@ -372,6 +376,12 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                 ? 'Movie Sheet-to-WebP Studio & 60fps Animation Tuning'
                 : mainCategory === 'art-forge' && artForgeSubTab === 'combat-rules'
                 ? 'Combat Rules & Turn Phases'
+                : mainCategory === 'general' && generalSubTab === 'tutorial'
+                ? 'Extract Z Masterclass, Card Anatomy & Battle VFX Tutorial Guide'
+                : mainCategory === 'general' && generalSubTab === 'story-codex'
+                ? 'Story & Extract Z Codex'
+                : mainCategory === 'general' && generalSubTab === 'arena-art'
+                ? 'Arena & Pile Artwork Customization'
                 : mainCategory === 'general' && generalSubTab === 'deleted'
                 ? `Deleted Stuff Archive (${deletedItems.length})`
                 : 'Battle Mode Archive & Collection'}

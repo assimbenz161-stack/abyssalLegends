@@ -85,3 +85,15 @@ test('Extract Y attack, summon, and ability sequence assets (Terrabane & Malakor
     assert.ok(fs.existsSync(disk), `Missing Extract Y asset at ${disk}`);
   }
 });
+
+test('Extract Y tutorial categories match required 6 battlefield layer specifications', () => {
+  const categoryIds = EXTRACT_Y_CATEGORIES.map((c) => c.id);
+  assert.equal(categoryIds.length, 6);
+  assert.ok(categoryIds.includes('summoning-effect'));
+  assert.ok(categoryIds.includes('ability-trigger-effect'));
+  assert.ok(categoryIds.includes('death-effect'));
+  assert.ok(categoryIds.includes('touched-by-effect'));
+  assert.ok(categoryIds.includes('scroll-wheel-interaction'));
+  assert.ok(categoryIds.includes('effect-impact'));
+});
+

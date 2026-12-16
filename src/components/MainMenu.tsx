@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Cloud, Layers, LogIn } from 'lucide-react';
+import { BookOpen, Cloud, Layers, LogIn } from 'lucide-react';
 import { MainMenuBackdrop } from './MainMenuBackdrop';
 import { soundEngine } from '../audio/soundEngine';
 import { enterFullscreenOnPlay } from '../utils/fullscreen';
@@ -16,6 +16,7 @@ interface MainMenuProps {
   onDeckEdit: () => void;
   onOpenOptions: () => void;
   onOpenLibraries: () => void;
+  onOpenTutorial?: () => void;
 }
 
 export const MainMenu: React.FC<MainMenuProps> = ({
@@ -29,6 +30,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onDeckEdit,
   onOpenOptions,
   onOpenLibraries,
+  onOpenTutorial,
 }) => {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -170,6 +172,19 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               <Layers className="w-4 h-4 text-amber-300" />
               Cards Libraries
             </button>
+            {onOpenTutorial && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playClick();
+                  onOpenTutorial();
+                }}
+                className="btn-bronze-stone px-4 sm:px-5 py-2.5 rounded-lg flex items-center gap-2 font-display text-xs sm:text-sm font-bold tracking-wider text-amber-100 cursor-pointer whitespace-nowrap"
+              >
+                <BookOpen className="w-4 h-4 text-amber-300" />
+                Tutorial Guide
+              </button>
+            )}
           </div>
         )}
 

@@ -82,6 +82,7 @@ import { CardDisplaySettingsProvider } from './components/CardDisplaySettingsCon
 import {
   CardsLibraryView,
   type ArtForgeSubTab,
+  type GeneralSubTab,
   type MainCategory,
 } from './components/CardsLibraryView';
 import { BattleDeckBuilderView } from './components/BattleDeckBuilderView';
@@ -157,12 +158,14 @@ export default function App() {
   const [librariesNav, setLibrariesNav] = useState<{
     mainCategory: MainCategory;
     artForgeSubTab?: ArtForgeSubTab;
+    generalSubTab?: GeneralSubTab;
     key: number;
   }>(() => {
     const tabs = loadPersistedLibrariesTabs();
     return {
       mainCategory: tabs.mainCategory,
       artForgeSubTab: tabs.artForgeSubTab,
+      generalSubTab: tabs.generalSubTab,
       key: 0,
     };
   });
@@ -1133,6 +1136,15 @@ export default function App() {
             setOptionsOpen(true);
           }}
           onOpenLibraries={() => setScreen('libraries')}
+          onOpenTutorial={() => {
+            soundEngine.playModalOpen();
+            setLibrariesNav({
+              mainCategory: 'general',
+              generalSubTab: 'tutorial',
+              key: Date.now(),
+            });
+            setScreen('libraries');
+          }}
         />
       )}
 

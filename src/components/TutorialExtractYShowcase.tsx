@@ -25,6 +25,15 @@ import type { CardData } from '../types/game';
 import { EXTRACT_Y_CATEGORIES } from '../game/battlefieldVfxExtractY';
 import { CardAttackSequenceOverlay } from './CardAttackSequenceOverlay';
 import { SuperPowerHoldOverlay } from './SuperPowerHoldOverlay';
+import { TransformationWebGLOverlay } from './TransformationWebGLOverlay';
+import {
+  SummoningVfxOverlay,
+  AbilityTriggerVfxOverlay,
+  DeathEffectVfxOverlay,
+  TouchedByEffectVfxOverlay,
+  ScrollWheelInteractionVfxOverlay,
+  EffectImpactVfxOverlay,
+} from './BattlefieldVfxShowcaseEffects';
 import {
   buildExtractAutoProfile,
   POPULAR_EXTRACT_AUTO_COMMANDS,
@@ -109,6 +118,9 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
   >(initialShowcaseState.demoAction);
   const [tutorialShowLocation, setTutorialShowLocation] = useState(
     initialShowcaseState.showLocation
+  );
+  const [selectedVfxCategory, setSelectedVfxCategory] = useState<string>(
+    EXTRACT_Y_CATEGORIES[0].id
   );
 
   // Interactive Extract Z3 hold-to-charge sandbox state
@@ -410,6 +422,11 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
           }
         : null,
     [terrabaneLv6Card, tutorialShowLocation]
+  );
+
+  const activeVfxCategory = useMemo(
+    () => EXTRACT_Y_CATEGORIES.find((c) => c.id === selectedVfxCategory) ?? EXTRACT_Y_CATEGORIES[0],
+    [selectedVfxCategory]
   );
 
   const sectionTabs: { id: ExtractTutorialSection; label: string; icon: React.ReactNode }[] = [
@@ -2360,45 +2377,78 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
               channel (Step 5) and watch it on the field preview (Step 6).
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {EXTRACT_Y_CATEGORIES.map((cat) => (
-                <div
-                  key={cat.id}
-                  className="p-3 rounded-lg border border-[#4a3723] bg-[#15120f] flex flex-col gap-1"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-display font-bold tracking-wider text-amber-400">
-                      PANEL {cat.panelNumber}
-                    </span>
-                    <span className="text-[9.5px] px-1.5 py-0.5 rounded bg-black/40 border border-amber-500/30 text-amber-200">
-                      {cat.badgeLabel}
-                    </span>
-                  </div>
-                  <div className="font-display text-xs font-bold text-[#f5d28c]">{cat.title}</div>
-                  <p className="text-[11px] text-[#a9987e] leading-snug">{cat.summary}</p>
-                  <ul className="space-y-0.5 mt-1">
-                    {cat.extractedComponents.map((comp) => (
-                      <li key={comp} className="flex items-center gap-1.5 text-[10.5px] text-[#d6c9b2]">
-                        <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
-                        <span>{comp}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
+              {EXTRACT_Y_CATEGORIES.map((cat) => {
+                const isSelected = selectedVfxCategory === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setSelectedVfxCategory(cat.id);
+                    }}
+                    className={`p-3 rounded-lg border text-left cursor-pointer transition-all flex flex-col gap-1 ${
+                      isSelected
+                        ? 'border-amber-400 bg-[#2b1c10] shadow-[0_0_12px_rgba(245,158,11,0.25)]'
+                        : 'border-[#4a3723] bg-[#15120f] hover:border-amber-400/50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-display font-bold tracking-wider text-amber-400">
+                        PANEL {cat.panelNumber}
+                      </span>
+                      <span className="text-[9.5px] px-1.5 py-0.5 rounded bg-black/40 border border-amber-500/30 text-amber-200">
+                        {cat.badgeLabel}
+                      </span>
+                    </div>
+                    <div className="font-display text-xs font-bold text-[#f5d28c]">{cat.title}</div>
+                    <p className="text-[11px] text-[#a9987e] leading-snug">{cat.summary}</p>
+                    <ul className="space-y-0.5 mt-1">
+                      {cat.extractedComponents.map((comp) => (
+                        <li key={comp} className="flex items-center gap-1.5 text-[10.5px] text-[#d6c9b2]">
+                          <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
+                          <span>{comp}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           <div className="lg:col-span-5 flex flex-col items-center fantasy-panel rounded-xl p-6">
             <span className="font-display font-bold tracking-wider text-amber-300 text-xs mb-3 flex items-center gap-1.5 self-start">
-              <Sparkles className="w-3.5 h-3.5" /> REFERENCE DEMO · SUMMONING LAYER
+              <Sparkles className="w-3.5 h-3.5" /> REFERENCE DEMO · {activeVfxCategory.title.toUpperCase()}
             </span>
             <div className="relative w-full aspect-[3/4] max-w-[280px] rounded-xl overflow-visible flex items-center justify-center bg-[#090b10] border-2 border-[#5a422a] shadow-[0_16px_36px_rgba(0,0,0,0.85)] p-4">
               {terrabaneCard && (
-                <div className="relative z-10 transform scale-90">
+                <div className="relative z-10 transform scale-90 w-full flex items-center justify-center">
                   <GameCard card={terrabaneCard} cachedArtMap={cachedArtMap} socketLayout="none" compact />
+                  {selectedVfxCategory === 'summoning-effect' && (
+                    <SummoningVfxOverlay primaryColor="#f97316" secondaryColor="#fde047" mode="loop" />
+                  )}
+                  {selectedVfxCategory === 'ability-trigger-effect' && (
+                    <AbilityTriggerVfxOverlay primaryColor="#f59e0b" secondaryColor="#38bdf8" mode="loop" />
+                  )}
+                  {selectedVfxCategory === 'death-effect' && (
+                    <DeathEffectVfxOverlay primaryColor="#a855f7" secondaryColor="#ec4899" mode="loop" />
+                  )}
+                  {selectedVfxCategory === 'touched-by-effect' && (
+                    <TouchedByEffectVfxOverlay primaryColor="#3b82f6" secondaryColor="#06b6d4" mode="loop" />
+                  )}
+                  {selectedVfxCategory === 'scroll-wheel-interaction' && (
+                    <ScrollWheelInteractionVfxOverlay primaryColor="#8b5cf6" secondaryColor="#c084fc" mode="loop" />
+                  )}
+                  {selectedVfxCategory === 'effect-impact' && (
+                    <EffectImpactVfxOverlay primaryColor="#ef4444" secondaryColor="#f97316" mode="loop" />
+                  )}
                 </div>
               )}
             </div>
+            <p className="mt-2 text-center text-[11px] text-[#b8aa93] leading-relaxed">
+              {activeVfxCategory.summary}
+            </p>
           </div>
         </div>
       )}
@@ -2452,8 +2502,9 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
             </h3>
             <div className="relative w-full max-w-[270px] aspect-[3/4] rounded-xl bg-[#090b10] border border-[#5a422a] flex items-center justify-center overflow-visible p-4">
               {terrabaneLv2Card && (
-                <div className="relative z-10 scale-90">
+                <div className="relative z-10 scale-90 w-full h-full flex items-center justify-center">
                   <GameCard card={terrabaneLv2Card} cachedArtMap={cachedArtMap} socketLayout="none" compact />
+                  <TransformationWebGLOverlay loop durationMs={2200} primaryColor="#f59e0b" secondaryColor="#d97706" />
                 </div>
               )}
             </div>
