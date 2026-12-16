@@ -38,10 +38,12 @@ import {
   EffectImpactVfxOverlay,
 } from './BattlefieldVfxShowcaseEffects';
 import {
+  EXTRACT_AUTO_CAMPAIGN_RESULTS,
   buildExtractAutoProfile,
   POPULAR_EXTRACT_AUTO_COMMANDS,
   type ExtractAutoProfile,
 } from '../game/extractAutoPipeline';
+import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import {
   EXTRACT_Z3_HERO_URL,
   preloadExtractZ3SuperFrames,
@@ -84,6 +86,7 @@ import {
 } from '../game/heroLogic';
 import {
   HERO_FRAME_SOLID_BACKDROP_PROMPT,
+  extractAutoSolidBackdropFromImageUrl,
   extractHeroCircleFrameFromImageUrl,
   type BrowserHeroFrameCutoutOutput,
 } from '../game/heroFrameExtractor';
@@ -176,6 +179,9 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
   const [autoFrameBusy, setAutoFrameBusy] = useState<boolean>(false);
   const [autoFrameStatus, setAutoFrameStatus] = useState<string>('');
   const [autoFrameTargetSide, setAutoFrameTargetSide] = useState<'player' | 'enemy'>('player');
+  const [autoFrameCutoutMode, setAutoFrameCutoutMode] = useState<'hollow-frame' | 'solid-backdrop'>(
+    'hollow-frame'
+  );
 
   const z3CasterRef = useRef<HTMLDivElement | null>(null);
   const z3TargetRef = useRef<HTMLDivElement | null>(null);
@@ -361,22 +367,38 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
       srcUrl = autoFrameSourceUrl,
       extTol = autoFrameExtTol,
       cenTol = autoFrameCenTol,
-      cyRatio = autoFrameCenterY
+      cyRatio = autoFrameCenterY,
+      cutoutMode = autoFrameCutoutMode
     ) => {
       setAutoFrameBusy(true);
       setAutoFrameStatus('');
       try {
-        const res = await extractHeroCircleFrameFromImageUrl(srcUrl, {
-          exteriorTolerance: extTol,
-          centerTolerance: cenTol,
-          centerYRatio: cyRatio,
-          decontaminateEdges: true,
-          maxDimension: 512,
-        });
-        setAutoFrameCutout(res);
-        setAutoFrameStatus(
-          `Extracted ${res.width}×${res.height} clean transparent PNG (${res.exteriorKind} outer + hollow hole cleared).`
-        );
+        if (cutoutMode === 'solid-backdrop') {
+          const res = await extractAutoSolidBackdropFromImageUrl(srcUrl, {
+            exteriorTolerance: Math.max(24, extTol),
+            decontaminateEdges: true,
+            maxDimension: 512,
+          });
+          setAutoFrameCutout({
+            ...res,
+            centerClearedPixels: 0,
+          });
+          setAutoFrameStatus(
+            `Extracted ${res.width}×${res.height} solid-backdrop PNG (${res.exteriorClearedPixels.toLocaleString()} exterior px stripped, center intact).`
+          );
+        } else {
+          const res = await extractHeroCircleFrameFromImageUrl(srcUrl, {
+            exteriorTolerance: extTol,
+            centerTolerance: cenTol,
+            centerYRatio: cyRatio,
+            decontaminateEdges: true,
+            maxDimension: 512,
+          });
+          setAutoFrameCutout(res);
+          setAutoFrameStatus(
+            `Extracted ${res.width}×${res.height} clean transparent PNG (${res.exteriorKind} outer + hollow hole cleared).`
+          );
+        }
       } catch (err) {
         setAutoFrameStatus(
           err instanceof Error ? err.message : 'Unable to extract transparent frame PNG.'
@@ -385,7 +407,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
         setAutoFrameBusy(false);
       }
     },
-    [autoFrameCenTol, autoFrameCenterY, autoFrameExtTol, autoFrameSourceUrl]
+    [autoFrameCenTol, autoFrameCenterY, autoFrameCutoutMode, autoFrameExtTol, autoFrameSourceUrl]
   );
 
   useEffect(() => {
@@ -393,7 +415,8 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
       PLAYER_HERO_CIRCLE_FRAME_URL,
       autoFrameExtTol,
       autoFrameCenTol,
-      autoFrameCenterY
+      autoFrameCenterY,
+      'hollow-frame'
     );
     // Initialize Extract Auto Hero Frame cutout preview once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -409,18 +432,31 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
       const profile = buildExtractAutoProfile(cmdToRun, cards);
       setActiveAutoProfile(profile);
       setAutoAppliedToast(null);
-      if (/hero\s+circle\s+frame|circle\s+frame/i.test(cmdToRun)) {
+      if (profile.extractionMode === 'hero-circle-frame') {
         const isEnemyCmd = /enemy|boss|spiked/i.test(cmdToRun);
         const frameSrc = isEnemyCmd
           ? ENEMY_HERO_CIRCLE_FRAME_URL
           : PLAYER_HERO_CIRCLE_FRAME_URL;
         setAutoFrameTargetSide(isEnemyCmd ? 'enemy' : 'player');
+        setAutoFrameCutoutMode('hollow-frame');
         setAutoFrameSourceUrl(frameSrc);
         void runAutoFrameMethodCutout(
           frameSrc,
           autoFrameExtTol,
           autoFrameCenTol,
-          autoFrameCenterY
+          autoFrameCenterY,
+          'hollow-frame'
+        );
+        setAutoSubTab('frame-method');
+      } else if (profile.extractionMode === 'solid-backdrop-cutout') {
+        setAutoFrameCutoutMode('solid-backdrop');
+        setAutoFrameSourceUrl(profile.extractZ3.heroImageUrl);
+        void runAutoFrameMethodCutout(
+          profile.extractZ3.heroImageUrl,
+          36,
+          autoFrameCenTol,
+          autoFrameCenterY,
+          'solid-backdrop'
         );
         setAutoSubTab('frame-method');
       }
@@ -746,7 +782,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
               {[
                 { id: 'overview' as const, label: '5-TIER OVERVIEW', icon: <Layers className="w-3.5 h-3.5" /> },
                 { id: 'simulator' as const, label: 'LIVE SIMULATOR', icon: <Flame className="w-3.5 h-3.5" /> },
-                { id: 'frame-method' as const, label: 'HERO FRAME METHOD', icon: <Sparkles className="w-3.5 h-3.5" /> },
+                { id: 'frame-method' as const, label: 'CUTOUT & FRAME LAB', icon: <Sparkles className="w-3.5 h-3.5" /> },
                 { id: 'prompts' as const, label: 'PROMPTS & BLUEPRINT', icon: <Copy className="w-3.5 h-3.5" /> },
                 { id: 'apply' as const, label: 'APPLY & EXPORT', icon: <Zap className="w-3.5 h-3.5" /> },
               ].map((st) => (
@@ -903,14 +939,14 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                   </div>
                 </div>
 
-                {/* Hero Circle Frame Method Card */}
-                <div className="fantasy-panel rounded-xl p-4 space-y-2.5 border border-amber-400/55 bg-gradient-to-r from-[#1a130b] via-[#17110c] to-[#120e14] md:col-span-2 lg:col-span-3">
+                {/* Hero Circle Frame + Solid-Backdrop Campaign Cutout Method Card */}
+                <div className="fantasy-panel rounded-xl p-4 space-y-3 border border-amber-400/55 bg-gradient-to-r from-[#1a130b] via-[#17110c] to-[#120e14] md:col-span-2 lg:col-span-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-display text-xs font-bold text-amber-200 flex items-center gap-1.5">
                       <span className="w-5 h-5 rounded-full bg-amber-500/25 text-amber-200 flex items-center justify-center text-[10px] border border-amber-400/50">
                         ◎
                       </span>
-                      HERO CIRCLE FRAME METHOD (SOLID-BACKDROP HOLLOW RING &rarr; TRANSPARENT CUTOUT)
+                      UPDATED EXTRACT AUTO RESULTS · CAMPAIGN MISSION 1 + CUTOUTS + UNARMED HERO
                     </span>
                     <button
                       type="button"
@@ -920,19 +956,42 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                       }}
                       className="btn-bronze-gold px-3 py-1 rounded-md text-[10.5px] font-display font-bold tracking-wider flex items-center gap-1 cursor-pointer"
                     >
-                      OPEN FRAME CUTOUT LAB
+                      OPEN CUTOUT &amp; FRAME LAB
                       <ArrowRight className="w-3 h-3" />
                     </button>
                   </div>
                   <p className="text-[11px] text-[#d6c9b2] leading-relaxed">
-                    Generate an <strong className="text-amber-200">empty hollow bezel ring</strong> with blank portrait aperture and blank bottom stat wings on pure flat solid <code className="text-amber-200">#FFFFFF</code> (for bronze) or <code className="text-amber-200">#000000</code> (for bright steel) + pure <code className="text-amber-200">#000000</code> inside hole. Dual flood-fill strips both exterior pockets and inner portrait rim with zero dark haze (`semiInside = 0`), while behind-frame halo layering keeps the live Hero portrait 100% sharp and vivid.
+                    Extract Auto now covers two precision PNG pipelines plus weapon-ready Hero combat: (1) <strong className="text-amber-200">Hollow Hero Circle Frames</strong> via dual exterior + aperture flood-fill, (2) <strong className="text-cyan-200">Solid-Backdrop Emblems</strong> (Boss Skull, Emerald Stage Orb, &amp; Library Styles) via exterior-only flood-fill + edge decontamination, and (3) <strong className="text-emerald-300">Unarmed Hero (heroNoAttack)</strong> hiding 0 Attack until equipped weapons grant Attack.
                   </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
+                    {EXTRACT_AUTO_CAMPAIGN_RESULTS.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleRunExtractAuto(item.command)}
+                        className="rounded-lg border border-[#4c3924] hover:border-amber-400 bg-[#0d0b0c] p-2 text-left transition-all cursor-pointer group"
+                      >
+                        <div className="h-14 w-full rounded bg-[#07090d] border border-[#322618] overflow-hidden flex items-center justify-center p-1 mb-1.5">
+                          <img
+                            src={item.url}
+                            alt={item.title}
+                            referrerPolicy="no-referrer"
+                            className="max-h-full max-w-full object-contain group-hover:scale-105 transition-transform"
+                          />
+                        </div>
+                        <div className="font-display text-[10px] font-bold text-amber-200 truncate">
+                          {item.title}
+                        </div>
+                        <div className="text-[9px] text-[#a89880] truncate">{item.mode}</div>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* SubTab 2B: Hero Circle Frame Method & Live Cutout Lab */}
+          {/* SubTab 2B: Hero Circle Frame & Solid-Backdrop Emblem Cutout Lab */}
           {autoSubTab === 'frame-method' && (
             <div className="space-y-4">
               <div className="fantasy-panel rounded-xl p-5 space-y-4 border border-amber-500/50 bg-[#140f0b]">
@@ -940,10 +999,10 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                   <div>
                     <h3 className="font-display text-base font-bold tracking-wider text-amber-300 flex items-center gap-2">
                       <Wand2 className="w-4 h-4 text-amber-300" />
-                      HERO CIRCLE FRAME EXTRACTION METHOD (ZERO-BLEED HOLLOW BEZEL)
+                      CUTOUT &amp; HERO FRAME EXTRACTION LAB (HOLLOW RING &amp; CAMPAIGN MEDALLIONS)
                     </h3>
                     <p className="text-xs text-[#cbbba2] mt-0.5">
-                      Use this 4-step Extract Auto method whenever adding or regenerating Player / Enemy circular Hero frames.
+                      Switch between Hollow Circle Frames (outer + inner aperture) and Solid-Backdrop Medallions (Boss Skull, Emerald Stage Orb, &amp; custom emblems).
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -964,7 +1023,8 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                             dataUrl,
                             autoFrameExtTol,
                             autoFrameCenTol,
-                            autoFrameCenterY
+                            autoFrameCenterY,
+                            autoFrameCutoutMode
                           );
                         };
                         reader.readAsDataURL(file);
@@ -977,12 +1037,14 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                       onClick={() => {
                         soundEngine.playClick();
                         setAutoFrameTargetSide('player');
+                        setAutoFrameCutoutMode('hollow-frame');
                         setAutoFrameSourceUrl(PLAYER_HERO_CIRCLE_FRAME_URL);
                         void runAutoFrameMethodCutout(
                           PLAYER_HERO_CIRCLE_FRAME_URL,
                           autoFrameExtTol,
                           autoFrameCenTol,
-                          autoFrameCenterY
+                          autoFrameCenterY,
+                          'hollow-frame'
                         );
                       }}
                       className="btn-bronze-stone px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
@@ -995,12 +1057,14 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                       onClick={() => {
                         soundEngine.playClick();
                         setAutoFrameTargetSide('enemy');
+                        setAutoFrameCutoutMode('hollow-frame');
                         setAutoFrameSourceUrl(ENEMY_HERO_CIRCLE_FRAME_URL);
                         void runAutoFrameMethodCutout(
                           ENEMY_HERO_CIRCLE_FRAME_URL,
                           autoFrameExtTol,
                           autoFrameCenTol,
-                          autoFrameCenterY
+                          autoFrameCenterY,
+                          'hollow-frame'
                         );
                       }}
                       className="btn-bronze-stone px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
@@ -1010,13 +1074,98 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                     </button>
                     <button
                       type="button"
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setAutoFrameCutoutMode('solid-backdrop');
+                        setAutoFrameSourceUrl(BUNDLED_ART_URLS.campaignBossSkullClean);
+                        void runAutoFrameMethodCutout(
+                          BUNDLED_ART_URLS.campaignBossSkullClean,
+                          36,
+                          autoFrameCenTol,
+                          autoFrameCenterY,
+                          'solid-backdrop'
+                        );
+                      }}
+                      className="btn-bronze-stone px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-orange-300" />
+                      Boss Skull
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setAutoFrameCutoutMode('solid-backdrop');
+                        setAutoFrameSourceUrl(BUNDLED_ART_URLS.campaignStageOrbClean);
+                        void runAutoFrameMethodCutout(
+                          BUNDLED_ART_URLS.campaignStageOrbClean,
+                          36,
+                          autoFrameCenTol,
+                          autoFrameCenterY,
+                          'solid-backdrop'
+                        );
+                      }}
+                      className="btn-bronze-stone px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
+                      Stage Orb
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => autoFrameFileInputRef.current?.click()}
                       className="btn-bronze-gold px-3.5 py-1.5 rounded-lg text-xs font-display font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
                     >
                       <Upload className="w-3.5 h-3.5" />
-                      Test Any Frame Photo
+                      Test Any Photo
                     </button>
                   </div>
+                </div>
+
+                {/* Mode Switcher: Hollow Frame vs Solid Medallion */}
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-display font-bold text-[#c9b99e]">CUTOUT MODE:</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setAutoFrameCutoutMode('hollow-frame');
+                      void runAutoFrameMethodCutout(
+                        autoFrameSourceUrl,
+                        autoFrameExtTol,
+                        autoFrameCenTol,
+                        autoFrameCenterY,
+                        'hollow-frame'
+                      );
+                    }}
+                    className={`px-3 py-1 rounded-md border font-display text-[11px] font-bold cursor-pointer ${
+                      autoFrameCutoutMode === 'hollow-frame'
+                        ? 'bg-[#3b2814] border-amber-400 text-amber-100'
+                        : 'bg-[#120e0b] border-[#4b3824] text-[#b4a48b]'
+                    }`}
+                  >
+                    Hollow Ring (Hero Frames)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setAutoFrameCutoutMode('solid-backdrop');
+                      void runAutoFrameMethodCutout(
+                        autoFrameSourceUrl,
+                        Math.max(24, autoFrameExtTol),
+                        autoFrameCenTol,
+                        autoFrameCenterY,
+                        'solid-backdrop'
+                      );
+                    }}
+                    className={`px-3 py-1 rounded-md border font-display text-[11px] font-bold cursor-pointer ${
+                      autoFrameCutoutMode === 'solid-backdrop'
+                        ? 'bg-[#173035] border-cyan-400 text-cyan-100'
+                        : 'bg-[#120e0b] border-[#4b3824] text-[#b4a48b]'
+                    }`}
+                  >
+                    Solid Emblem Cutout (Campaign Medallions &amp; Styles)
+                  </button>
                 </div>
 
                 {/* 4-Step Method Blueprint */}
@@ -1034,15 +1183,15 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                       2. SOLID CONTRAST BACKDROP
                     </div>
                     <p className="text-[11px] text-[#d6c9b2] leading-relaxed">
-                      Use flat <code>#FFFFFF</code> outside bronze rings (or <code>#000000</code> outside steel) and flat <code>#000000</code> inside the center portrait hole.
+                      Use flat <code>#FFFFFF</code> outside bronze rings (or <code>#000000</code> outside steel/emblems) for crisp edge-flood transparency.
                     </p>
                   </div>
                   <div className="p-3 rounded-lg bg-black/45 border border-emerald-500/35 space-y-1">
                     <div className="font-display font-bold text-emerald-300">
-                      3. DUAL FLOOD + FRINGE PURGE
+                      3. DUAL OR EXTERIOR FLOOD
                     </div>
                     <p className="text-[11px] text-[#d6c9b2] leading-relaxed">
-                      Outer perimeter + wing pockets clear first, then center aperture flood clears interior shadow halo down to 0 hazy pixels.
+                      Hollow mode clears outer pockets + center aperture; Solid Emblem mode strips exterior edges only while preserving skulls &amp; orbs.
                     </p>
                   </div>
                   <div className="p-3 rounded-lg bg-black/45 border border-cyan-500/35 space-y-1">
@@ -1050,22 +1199,22 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                       4. ZERO-BLEED RENDERING
                     </div>
                     <p className="text-[11px] text-[#d6c9b2] leading-relaxed">
-                      Aura glow sits behind the aperture (<code>z-0</code>) instead of foreground <code>drop-shadow</code>, keeping Hero faces crisp and vivid.
+                      Extracted RGBA cutouts float cleanly over World Maps and Hero portraits with zero clipped borders or dark halo rings.
                     </p>
                   </div>
                 </div>
 
-                {/* Interactive Cutout Tester & Live Over-Hero Medallion Preview */}
+                {/* Interactive Cutout Tester & Live Over-Hero / Map Preview */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start pt-1">
                   <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="fantasy-inset rounded-lg p-3 space-y-2 text-center">
                       <div className="text-[10.5px] font-display font-bold text-[#cfc1aa]">
-                        1. SOURCE FRAME
+                        1. SOURCE ASSET
                       </div>
                       <div className="aspect-square rounded-lg bg-[#0b0a0c] border border-[#473826] flex items-center justify-center p-2 overflow-hidden">
                         <img
                           src={autoFrameSourceUrl}
-                          alt="Source Hero circle frame"
+                          alt="Source Extract Auto asset"
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-contain"
                         />
@@ -1089,7 +1238,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                         {autoFrameCutout?.dataUrl ? (
                           <img
                             src={autoFrameCutout.dataUrl}
-                            alt="Extracted transparent circle frame"
+                            alt="Extracted transparent PNG"
                             referrerPolicy="no-referrer"
                             className="w-full h-full object-contain"
                           />
@@ -1101,22 +1250,42 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
 
                     <div className="fantasy-inset rounded-lg p-3 space-y-2 text-center">
                       <div className="text-[10.5px] font-display font-bold text-amber-300">
-                        3. LIVE OVER HERO
+                        {autoFrameCutoutMode === 'solid-backdrop'
+                          ? '3. LIVE OVER MAP'
+                          : '3. LIVE OVER HERO'}
                       </div>
-                      <div className="aspect-square rounded-lg bg-[#100d0b] border border-amber-500/45 flex items-center justify-center p-2 overflow-hidden">
-                        {terrabaneLv6Card && (
-                          <HeroCircleMedallion
-                            card={terrabaneLv6Card}
-                            cachedArtMap={cachedArtMap}
-                            side={autoFrameTargetSide}
-                            heroConfig={{
-                              ...DEFAULT_HERO_CONFIG,
-                              ...(autoFrameTargetSide === 'player'
-                                ? { customPlayerFrameUrl: autoFrameCutout?.dataUrl || autoFrameSourceUrl }
-                                : { customEnemyFrameUrl: autoFrameCutout?.dataUrl || autoFrameSourceUrl }),
-                            }}
-                            diameterPx={126}
-                          />
+                      <div className="relative aspect-square rounded-lg bg-[#100d0b] border border-amber-500/45 flex items-center justify-center p-2 overflow-hidden">
+                        {autoFrameCutoutMode === 'solid-backdrop' ? (
+                          <>
+                            <img
+                              src={BUNDLED_ART_URLS.campaignMapVerdant}
+                              alt=""
+                              aria-hidden="true"
+                              referrerPolicy="no-referrer"
+                              className="absolute inset-0 w-full h-full object-cover opacity-85"
+                            />
+                            <img
+                              src={autoFrameCutout?.dataUrl || autoFrameSourceUrl}
+                              alt="Extracted medallion over campaign map"
+                              referrerPolicy="no-referrer"
+                              className="relative z-10 w-24 h-24 object-contain drop-shadow-[0_0_12px_rgba(251,191,36,0.8)]"
+                            />
+                          </>
+                        ) : (
+                          terrabaneLv6Card && (
+                            <HeroCircleMedallion
+                              card={terrabaneLv6Card}
+                              cachedArtMap={cachedArtMap}
+                              side={autoFrameTargetSide}
+                              heroConfig={{
+                                ...DEFAULT_HERO_CONFIG,
+                                ...(autoFrameTargetSide === 'player'
+                                  ? { customPlayerFrameUrl: autoFrameCutout?.dataUrl || autoFrameSourceUrl }
+                                  : { customEnemyFrameUrl: autoFrameCutout?.dataUrl || autoFrameSourceUrl }),
+                              }}
+                              diameterPx={126}
+                            />
+                          )
                         )}
                       </div>
                     </div>

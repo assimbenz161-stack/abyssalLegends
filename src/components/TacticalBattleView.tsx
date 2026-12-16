@@ -3639,8 +3639,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       <BattleVfxCanvas ref={vfxRef} />
 
 
-      {/* Discreet Top-Right Return-To-Menu Edge Hot-Zone (auto-shows/hides on hover) */}
-      <div className="fixed top-0 right-0 w-12 z-50 flex flex-col items-end justify-start p-1.5 gap-1.5">
+      {/* Always-Visible Top-Right Return Hot-Zone */}
+      <div className="fixed top-0 right-0 z-50 flex flex-col items-end justify-start p-1.5 gap-1.5">
         <button
           type="button"
           tabIndex={-1}
@@ -3649,11 +3649,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             soundEngine.playClick();
             onExitToMenu();
           }}
-          aria-label="Return to Main Menu"
-          title="Return to Main Menu (Esc for Pause)"
-          className="w-7 h-7 rounded-md flex items-center justify-center bg-[#1c1612]/90 border border-[#8a6a3e]/85 text-[#e7cf9e] opacity-25 md:opacity-15 hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200 cursor-pointer shadow-lg"
+          aria-label="Return"
+          title="Return (Esc for Pause)"
+          className="h-7 px-2 rounded-md flex items-center justify-center gap-1 bg-[#1c1612]/92 border border-[#8a6a3e]/90 text-[#f3cf88] text-[10px] font-display font-bold tracking-wider opacity-80 hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200 cursor-pointer shadow-lg"
         >
           <LogOut className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">RETURN</span>
         </button>
         <button
           type="button"

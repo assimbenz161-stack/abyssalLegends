@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   AppScreen,
   BackupCategoryId,
+  BattleDeckEntry,
   BattleDecksState,
-  CampaignDeck,
   CampaignStageDefinition,
   CampaignState,
   CardData,
@@ -93,10 +93,12 @@ import { TacticalBattleView } from './components/TacticalBattleView';
 import { CampaignView, type CampaignSidebarTab } from './components/CampaignView';
 import {
   completeCampaignStage,
+  getCampaignDecksForEditor,
   loadPersistedCampaignState,
   openCampaignPack,
   resolveCampaignEnemyDeckInput,
   savePersistedCampaignState,
+  syncCampaignDecksIntoState,
 } from './game/campaignLogic';
 
 export default function App() {
@@ -1134,9 +1136,31 @@ export default function App() {
     []
   );
 
-  const handleUpdateCampaignDeck = useCallback((nextDeck: CampaignDeck) => {
+  const handleUpdateCampaignDecks = useCallback(
+    (decks: BattleDeckEntry[], equippedIndex: number) => {
+      setCampaignState((prev) => {
+        const next = syncCampaignDecksIntoState(
+          prev,
+          decks,
+          equippedIndex,
+          cardsRef.current
+        );
+        savePersistedCampaignState(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleSelectCampaignDeckIndex = useCallback((deckIndex: number) => {
     setCampaignState((prev) => {
-      const next: CampaignState = { ...prev, campaignDeck: nextDeck };
+      const { decks } = getCampaignDecksForEditor(prev);
+      const next = syncCampaignDecksIntoState(
+        prev,
+        decks,
+        deckIndex,
+        cardsRef.current
+      );
       savePersistedCampaignState(next);
       return next;
     });
@@ -1237,9 +1261,13 @@ export default function App() {
           heroConfig={settings.heroConfig}
           initialTab={campaignInitialTab}
           onSelectStage={handleSelectCampaignStage}
-          onUpdateCampaignDeck={handleUpdateCampaignDeck}
+          onUpdateCampaignDecks={handleUpdateCampaignDecks}
+          onSelectCampaignDeckIndex={handleSelectCampaignDeckIndex}
           onOpenPack={handleOpenCampaignPack}
-          onStartStageBattle={(stage) => {
+          onStartStageBattle={(stage, chosenDeckIndex) => {
+            if (typeof chosenDeckIndex === 'number') {
+              handleSelectCampaignDeckIndex(chosenDeckIndex);
+            }
             setActiveCampaignStage(stage);
             setCampaignVictorySummary(null);
             enterFullscreenOnPlay();

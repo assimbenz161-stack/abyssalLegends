@@ -533,8 +533,8 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
 
   return (
     <div className="min-h-[100dvh] w-full overflow-x-hidden bg-[#0d1016] text-[#f3ead8] flex flex-col">
-      {/* Top Header Bar */}
-      <div className="border-b border-[#5b472f] bg-[#171311] px-4 sm:px-6 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+      {/* Top Header Bar — sticky so Return button is always visible */}
+      <div className="sticky top-0 z-40 border-b border-[#5b472f] bg-[#171311] px-4 sm:px-6 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-3 sm:gap-4 shadow-[0_6px_20px_rgba(0,0,0,0.85)]">
         <div className="flex items-center gap-3 sm:gap-4 min-w-0">
           <button
             type="button"
@@ -542,10 +542,10 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
               soundEngine.playClick();
               onBack();
             }}
-            className="btn-bronze-stone px-3.5 sm:px-4 py-2 rounded-md flex items-center gap-2 text-xs sm:text-sm font-semibold cursor-pointer whitespace-nowrap shrink-0"
+            className="btn-bronze-stone px-3.5 sm:px-4 py-2 rounded-md flex items-center gap-2 text-xs sm:text-sm font-display font-bold tracking-wider cursor-pointer whitespace-nowrap shrink-0"
           >
-            <ArrowLeft className="w-4 h-4" />
-            Back
+            <ArrowLeft className="w-4 h-4 text-amber-300" />
+            RETURN
           </button>
           <div className="min-w-0">
             <h1 className="font-display text-lg sm:text-2xl font-bold tracking-wider text-[#f3cf88] truncate">

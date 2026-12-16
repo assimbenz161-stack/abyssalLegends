@@ -3209,5 +3209,9 @@ export interface CampaignState {
   /** Card IDs unlocked through campaign packs or mission rewards. */
   unlockedCardIds: string[];
   campaignDeck: CampaignDeck;
+  /** Saved Campaign decks created in the Campaign Deck Editor (up to 10 cards max each). */
+  campaignDecks?: BattleDeckEntry[];
+  /** Active/equipped index inside campaignDecks. */
+  campaignEquippedDeckIndex?: number;
 }
 

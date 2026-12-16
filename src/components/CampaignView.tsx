@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -10,13 +10,16 @@ import {
   Map as MapIcon,
   Package,
   Palette,
+  Play,
+  Plus,
   Shield,
   Skull,
   Swords,
   Users,
+  X,
 } from 'lucide-react';
 import type {
-  CampaignDeck,
+  BattleDeckEntry,
   CampaignStageDefinition,
   CampaignState,
   CardData,
@@ -29,11 +32,15 @@ import {
   CAMPAIGN_SUBTIER_SIZE,
   CAMPAIGN_TOTAL_STAGES,
   getActForStage,
+  getCampaignDecksForEditor,
+  getCampaignReadyDecks,
   getStageDefinition,
   getStagesInRange,
 } from '../game/campaignLogic';
-import { CampaignDeckEditPanel } from './CampaignDeckEditPanel';
+import { BattleDeckBuilderView } from './BattleDeckBuilderView';
 import { CampaignPackOpeningView } from './CampaignPackOpeningView';
+import { FantasyArt } from './FantasyArt';
+import { ElementEmblem } from './PowerSocketIcon';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
 
 export type CampaignSidebarTab =
@@ -49,9 +56,10 @@ interface CampaignViewProps {
   heroConfig?: HeroFieldConfig;
   initialTab?: CampaignSidebarTab;
   onSelectStage: (stageNumber: number) => void;
-  onUpdateCampaignDeck: (nextDeck: CampaignDeck) => void;
+  onUpdateCampaignDecks: (decks: BattleDeckEntry[], equippedIndex: number) => void;
+  onSelectCampaignDeckIndex: (deckIndex: number) => void;
   onOpenPack: (packId: string) => CardData[] | null;
-  onStartStageBattle: (stage: CampaignStageDefinition) => void;
+  onStartStageBattle: (stage: CampaignStageDefinition, chosenDeckIndex?: number) => void;
   onReturnToMenu: () => void;
   onOpenLibraryCampaignArt?: () => void;
 }
@@ -77,13 +85,19 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
   heroConfig,
   initialTab = 'map',
   onSelectStage,
-  onUpdateCampaignDeck,
+  onUpdateCampaignDecks,
+  onSelectCampaignDeckIndex,
   onOpenPack,
   onStartStageBattle,
   onReturnToMenu,
   onOpenLibraryCampaignArt,
 }) => {
   const [activeTab, setActiveTab] = useState<CampaignSidebarTab>(initialTab);
+  const [missionDeckPickerStage, setMissionDeckPickerStage] =
+    useState<CampaignStageDefinition | null>(null);
+  const [pickedDeckIndex, setPickedDeckIndex] = useState<number>(
+    campaignState.campaignEquippedDeckIndex ?? 0
+  );
   const selectedStageDef = useMemo(
     () => getStageDefinition(campaignState.selectedStage),
     [campaignState.selectedStage]
@@ -121,9 +135,28 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
     selectedStageDef.stageNumber <= campaignState.highestUnlockedStage;
   const isSelectedStageDefeated = defeatedSet.has(selectedStageDef.stageNumber);
 
+  const readyDecks = useMemo(
+    () => getCampaignReadyDecks(campaignState, allCards, heroConfig),
+    [campaignState, allCards, heroConfig]
+  );
+
+  const cardById = useMemo(
+    () => new Map(allCards.map((c) => [c.id, c])),
+    [allCards]
+  );
+
   const leadHero = campaignState.campaignDeck.leadHeroId
-    ? allCards.find((c) => c.id === campaignState.campaignDeck.leadHeroId) ?? null
+    ? cardById.get(campaignState.campaignDeck.leadHeroId) ?? null
     : null;
+
+  useEffect(() => {
+    if (!missionDeckPickerStage) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMissionDeckPickerStage(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [missionDeckPickerStage]);
 
   const isScorchedTheme = viewedAct.actNumber >= 2;
   const topBannerUrl =
@@ -168,19 +201,67 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
     );
   };
 
+  const openMissionDeckChooser = (stage: CampaignStageDefinition) => {
+    if (stage.stageNumber > campaignState.highestUnlockedStage) return;
+    onSelectStage(stage.stageNumber);
+    const equippedOption =
+      readyDecks.find((opt) => opt.isEquipped) ?? readyDecks[0];
+    setPickedDeckIndex(
+      equippedOption?.index ?? campaignState.campaignEquippedDeckIndex ?? 0
+    );
+    setMissionDeckPickerStage(stage);
+  };
+
   const handleInlineFightClick = (
     e: React.MouseEvent,
     stage: CampaignStageDefinition
   ) => {
     e.stopPropagation();
-    if (stage.stageNumber > campaignState.highestUnlockedStage) return;
-    if (!leadHero) {
-      onSelectStage(stage.stageNumber);
-      setActiveTab('deck-edit');
-      return;
-    }
-    onStartStageBattle(stage);
+    openMissionDeckChooser(stage);
   };
+
+  // Campaign Deck Edit renders full-screen Global BattleDeckBuilderView (without Campaign sidebar buttons)
+  if (activeTab === 'deck-edit') {
+    const editorDecks = getCampaignDecksForEditor(campaignState);
+    return (
+      <BattleDeckBuilderView
+        cards={allCards}
+        cachedArtMap={cachedArtMap}
+        battleDecks={{
+          decks: editorDecks.decks,
+          equippedIndex: editorDecks.equippedIndex,
+        }}
+        heroConfig={heroConfig}
+        campaignMode={{
+          maxDeckSize: CAMPAIGN_MAX_DECK_SIZE,
+          minDeckSize: 0,
+          unlockedCardIds: campaignState.unlockedCardIds,
+          stageNumber: selectedStageDef.stageNumber,
+          stageTitle: selectedStageDef.title,
+          onEnterCampaignMission: (nextState) => {
+            onUpdateCampaignDecks(nextState.decks, nextState.equippedIndex);
+            setActiveTab('map');
+            if (isSelectedStageUnlocked) {
+              setPickedDeckIndex(nextState.equippedIndex);
+              setMissionDeckPickerStage(selectedStageDef);
+            }
+          },
+        }}
+        onPersist={(nextState) => {
+          onUpdateCampaignDecks(nextState.decks, nextState.equippedIndex);
+        }}
+        onBack={() => setActiveTab('map')}
+        onEnterBattle={(nextState) => {
+          onUpdateCampaignDecks(nextState.decks, nextState.equippedIndex);
+          setActiveTab('map');
+          if (isSelectedStageUnlocked) {
+            setPickedDeckIndex(nextState.equippedIndex);
+            setMissionDeckPickerStage(selectedStageDef);
+          }
+        }}
+      />
+    );
+  }
 
   const pathPointsSvg = NODE_POSITIONS.map(
     (p) => `${(p.x / 100) * 1000},${(p.y / 100) * 560}`
@@ -188,6 +269,17 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
 
   return (
     <div className="min-h-[100dvh] w-full bg-[#080a0f] text-[#f3ead8] flex flex-col overflow-x-hidden">
+      {/* Pinned Always-Visible Return Button at top-left across all Campaign tabs */}
+      <button
+        type="button"
+        data-testid="campaign-pinned-return-btn"
+        onClick={onReturnToMenu}
+        className="fixed top-3 left-3 z-50 btn-bronze-stone px-3.5 py-2 rounded-md flex items-center gap-1.5 text-xs font-display font-extrabold tracking-wider cursor-pointer whitespace-nowrap shadow-[0_6px_22px_rgba(0,0,0,0.92)] border border-amber-400/50"
+      >
+        <ArrowLeft className="w-4 h-4 text-amber-300" />
+        RETURN
+      </button>
+
       {/* TOP ATMOSPHERIC HEADER BANNER (Extract Auto Top Banner Artwork) */}
       <header className="relative border-b-2 border-[#6e5332] bg-[#0e0c0b] overflow-hidden">
         <img
@@ -206,7 +298,7 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
           }}
         />
 
-        <div className="relative z-10 max-w-[1460px] mx-auto px-3 sm:px-6 pt-3 pb-3.5">
+        <div className="relative z-10 max-w-[1460px] mx-auto px-3 sm:px-6 pt-12 sm:pt-3 pb-3.5">
           {/* Ornate Diamond-Tipped Title Plaque */}
           <div className="flex flex-col items-center text-center">
             <div className="relative inline-flex items-center justify-center px-6 sm:px-14 py-1.5 sm:py-2 bg-gradient-to-b from-[#1a1f28]/95 to-[#0b0e14]/95 border-2 border-[#9f7b45] rounded-md shadow-[0_8px_28px_rgba(0,0,0,0.9)]">
@@ -400,11 +492,7 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('deck-edit')}
-            className={`flex-1 lg:flex-none px-4 py-3.5 rounded-lg border-2 font-display text-xs font-extrabold tracking-wider flex items-center justify-between gap-2 cursor-pointer transition-all whitespace-nowrap shadow-[0_8px_18px_rgba(0,0,0,0.65)] ${
-              activeTab === 'deck-edit'
-                ? 'bg-gradient-to-b from-[#4d341a] via-[#342211] to-[#21150a] border-amber-400 text-amber-100 shadow-[0_0_18px_rgba(251,191,36,0.32)]'
-                : 'bg-gradient-to-b from-[#231d17] to-[#15110e] border-[#6a5234] text-[#dfd1ba] hover:border-amber-400/80'
-            }`}
+            className="flex-1 lg:flex-none px-4 py-3.5 rounded-lg border-2 font-display text-xs font-extrabold tracking-wider flex items-center justify-between gap-2 cursor-pointer transition-all whitespace-nowrap shadow-[0_8px_18px_rgba(0,0,0,0.65)] bg-gradient-to-b from-[#231d17] to-[#15110e] border-[#6a5234] text-[#dfd1ba] hover:border-amber-400/80"
           >
             <span className="flex items-center gap-2.5">
               <Layers className="w-4 h-4 text-amber-300 shrink-0" />
@@ -862,37 +950,52 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
                   </div>
 
                   {/* DECK REQUIREMENT */}
-                  <div className="fantasy-inset rounded-lg p-3 text-center space-y-1">
+                  <div className="fantasy-inset rounded-lg p-3 text-center space-y-1.5">
                     <div className="font-display text-xs font-bold tracking-[0.16em] text-[#d9c5a0]">
                       DECK REQUIREMENT:
                     </div>
                     <div className="text-sm font-bold text-[#f3ead8]">
                       {CAMPAIGN_MAX_DECK_SIZE} Cards Max
                     </div>
-                    <div className="text-xs text-[#b8aa93]">
-                      {leadHero
-                        ? `Hero: ${leadHero.name} · ${campaignState.campaignDeck.cardIds.length}/${CAMPAIGN_MAX_DECK_SIZE} Cards`
-                        : '(Empty / Choose Hero)'}
-                    </div>
+                    {leadHero ? (
+                      <div className="flex items-center justify-center gap-2 pt-0.5">
+                        <div className="w-7 h-7 rounded-full overflow-hidden border border-amber-300/80 shrink-0 bg-[#0b0d12]">
+                          <FantasyArt
+                            artKey={leadHero.artKey}
+                            customArtUrl={leadHero.customArtUrl}
+                            cachedArtMap={cachedArtMap}
+                            alt={leadHero.name}
+                          />
+                        </div>
+                        <div className="text-xs text-[#d6c6ac] text-left">
+                          <div className="font-bold text-amber-200 leading-tight">{leadHero.name}</div>
+                          <div className="text-[10.5px] text-[#b8aa93]">
+                            {campaignState.campaignDeck.cardIds.length}/{CAMPAIGN_MAX_DECK_SIZE} Cards · {readyDecks.length} Deck{readyDecks.length === 1 ? '' : 's'} Ready
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="text-xs text-[#b8aa93]">(Empty / Choose Hero)</div>
+                    )}
                   </div>
                 </div>
 
                 {/* MISSION ACTIONS */}
                 <div className="space-y-2 pt-1">
-                  {!leadHero ? (
+                  {readyDecks.length === 0 ? (
                     <button
                       type="button"
                       onClick={() => setActiveTab('deck-edit')}
                       className="w-full btn-bronze-orange py-3.5 px-4 rounded-lg font-display text-xs sm:text-sm font-extrabold tracking-wider text-white cursor-pointer"
                     >
-                      CHOOSE HERO &amp; ENTER (DECK EDIT)
+                      CHOOSE HERO &amp; CREATE DECK
                     </button>
                   ) : (
                     <>
                       <button
                         type="button"
                         disabled={!isSelectedStageUnlocked}
-                        onClick={() => onStartStageBattle(selectedStageDef)}
+                        onClick={() => openMissionDeckChooser(selectedStageDef)}
                         className="w-full btn-bronze-orange py-3.5 px-4 rounded-lg font-display text-sm font-extrabold tracking-wider text-white flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                       >
                         {isSelectedStageUnlocked ? (
@@ -920,29 +1023,11 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
                     </>
                   )}
                   <div className="text-center text-[11px] text-[#a5967d]">
-                    Rules: {CAMPAIGN_MAX_DECK_SIZE} Cards Limit
+                    Rules: {CAMPAIGN_MAX_DECK_SIZE} Cards Limit · Lead Hero from Libraries
                   </div>
                 </div>
               </div>
             </div>
-          )}
-
-          {activeTab === 'deck-edit' && (
-            <CampaignDeckEditPanel
-              campaignDeck={campaignState.campaignDeck}
-              unlockedCardIds={campaignState.unlockedCardIds}
-              allCards={allCards}
-              cachedArtMap={cachedArtMap}
-              heroConfig={heroConfig}
-              onUpdateDeck={onUpdateCampaignDeck}
-              selectedStageNumber={selectedStageDef.stageNumber}
-              onBackToMap={() => setActiveTab('map')}
-              onStartMissionBattle={
-                isSelectedStageUnlocked
-                  ? () => onStartStageBattle(selectedStageDef)
-                  : undefined
-              }
-            />
           )}
 
           {activeTab === 'rewards' && (
@@ -1017,6 +1102,228 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
           )}
         </main>
       </div>
+
+      {/* MISSION DOOR — DECK CHOOSER MODAL (shows Lead Hero photo as deck cover) */}
+      {missionDeckPickerStage && (
+        <div
+          data-testid="campaign-mission-deck-chooser"
+          onClick={() => setMissionDeckPickerStage(null)}
+          className="fixed inset-0 z-[70] bg-black/82 flex items-center justify-center p-3 sm:p-6"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-4xl max-h-[90dvh] rounded-2xl border-2 border-[#8c6b3f] bg-[#120f0d] shadow-[0_28px_90px_rgba(0,0,0,0.96)] flex flex-col overflow-hidden"
+          >
+            <header className="px-5 py-3.5 border-b border-[#4c3a25] bg-gradient-to-r from-[#1a1410] via-[#211912] to-[#1a1410] flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-[10px] font-display font-bold tracking-[0.2em] text-amber-300">
+                  DOOR TO MISSION · STAGE {missionDeckPickerStage.stageNumber}
+                </div>
+                <h2 className="font-display text-base sm:text-xl font-extrabold tracking-wider text-[#f3cf88] truncate">
+                  {missionDeckPickerStage.title} — CHOOSE YOUR DECK
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMissionDeckPickerStage(null)}
+                aria-label="Close mission deck chooser"
+                className="w-8 h-8 rounded-lg border border-[#5b472f] bg-[#1b1511] hover:border-amber-300 text-[#e5d6bd] flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </header>
+
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+              {readyDecks.length === 0 ? (
+                <div className="fantasy-inset rounded-xl p-8 text-center space-y-4">
+                  <Crown className="w-10 h-10 text-amber-300 mx-auto" />
+                  <div className="font-display text-base font-extrabold tracking-wider text-[#f3cf88]">
+                    CHOOSE A HERO &amp; CREATE YOUR DECK FIRST
+                  </div>
+                  <p className="text-xs sm:text-sm text-[#c8b99f] max-w-md mx-auto">
+                    Select one of your designated Heroes from <strong>Libraries → Heroes</strong> and build your {CAMPAIGN_MAX_DECK_SIZE}-card Campaign Deck. Your chosen Hero&apos;s portrait becomes the Deck&apos;s cover to open the door to Stage {missionDeckPickerStage.stageNumber}!
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMissionDeckPickerStage(null);
+                      setActiveTab('deck-edit');
+                    }}
+                    className="btn-bronze-orange px-6 py-3 rounded-lg font-display text-xs sm:text-sm font-extrabold tracking-wider text-white inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    OPEN CAMPAIGN DECK BUILDER
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#c8b99f]">
+                    <span>
+                      Select which Campaign Deck carries you into Stage {missionDeckPickerStage.stageNumber} (Deck cover displays your Lead Hero):
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMissionDeckPickerStage(null);
+                        setActiveTab('deck-edit');
+                      }}
+                      className="px-3 py-1.5 rounded-md border border-[#5b472f] bg-[#1b1612] hover:border-amber-300 text-[10.5px] font-display font-bold tracking-wider text-amber-200 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Layers className="w-3.5 h-3.5" />
+                      EDIT / CREATE DECK
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {readyDecks.map((opt) => {
+                      const isPicked = opt.index === pickedDeckIndex;
+                      const previewThumbs = opt.deck.cardIds
+                        .slice(0, 5)
+                        .map((id) => cardById.get(id))
+                        .filter((c): c is CardData => Boolean(c));
+
+                      return (
+                        <button
+                          key={`mission-deck-option-${opt.index}`}
+                          type="button"
+                          data-testid={`mission-deck-option-${opt.index}`}
+                          onClick={() => {
+                            setPickedDeckIndex(opt.index);
+                            onSelectCampaignDeckIndex(opt.index);
+                          }}
+                          className={`group rounded-xl border-2 overflow-hidden text-left transition-all cursor-pointer flex flex-col bg-[#16120f] ${
+                            isPicked
+                              ? 'border-amber-300 ring-2 ring-amber-400/70 shadow-[0_0_26px_rgba(251,191,36,0.38)]'
+                              : 'border-[#54412b] hover:border-amber-400/80'
+                          }`}
+                        >
+                          {/* HERO COVER PHOTO BANNER */}
+                          <div className="relative h-40 w-full bg-[#090b10] overflow-hidden">
+                            <FantasyArt
+                              artKey={opt.leadHero.artKey}
+                              customArtUrl={opt.leadHero.customArtUrl}
+                              cachedArtMap={cachedArtMap}
+                              alt={opt.leadHero.name}
+                              artScale={opt.leadHero.artScale}
+                              artPanX={opt.leadHero.artPanX}
+                              artPanY={opt.leadHero.artPanY}
+                            />
+                            <div
+                              aria-hidden="true"
+                              className="absolute inset-0 bg-gradient-to-t from-[#120f0d] via-[#120f0d]/20 to-black/40 pointer-events-none"
+                            />
+
+                            {/* Top Badges */}
+                            <div className="absolute top-2 left-2 right-2 flex items-center justify-between gap-1.5">
+                              <span className="px-2 py-0.5 rounded-full bg-[#15110d]/92 border border-amber-400/70 text-[9px] font-display font-extrabold tracking-wider text-amber-200 inline-flex items-center gap-1 shadow">
+                                <Crown className="w-2.5 h-2.5 fill-current text-amber-300" />
+                                HERO DECK COVER
+                              </span>
+                              {isPicked && (
+                                <span className="px-2 py-0.5 rounded-full bg-amber-400 text-[#221606] text-[9px] font-display font-black tracking-wider inline-flex items-center gap-0.5 shadow">
+                                  <Check className="w-3 h-3" /> SELECTED
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Hero Identity Overlay */}
+                            <div className="absolute bottom-2 left-2.5 right-2.5 flex items-end justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <ElementEmblem element={opt.leadHero.element} className="w-4 h-4 shrink-0" />
+                                  <span className="font-display text-sm font-extrabold text-[#f7e5bc] truncate drop-shadow">
+                                    {opt.leadHero.name}
+                                  </span>
+                                </div>
+                                <div className="text-[10px] font-mono-nums text-[#d6c8b0]">
+                                  ATK {opt.leadHero.attack} · HP {opt.leadHero.health} · PWR {opt.leadHero.power}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Deck Meta & Opening Cards Preview */}
+                          <div className="p-3 space-y-2 flex-1 flex flex-col justify-between">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="font-display text-xs font-extrabold tracking-wider text-[#f3cf88] truncate">
+                                {opt.deck.name}
+                              </div>
+                              <span className="text-[10px] font-mono-nums font-bold px-2 py-0.5 rounded bg-[#211a13] border border-[#5b472f] text-amber-200 shrink-0">
+                                {opt.deck.cardIds.length}/{CAMPAIGN_MAX_DECK_SIZE} Cards
+                              </span>
+                            </div>
+
+                            {previewThumbs.length > 0 ? (
+                              <div className="flex items-center gap-1 pt-0.5">
+                                {previewThumbs.map((c, idx) => (
+                                  <div
+                                    key={`thumb-${opt.index}-${idx}`}
+                                    className="w-8 h-10 rounded overflow-hidden border border-[#5a452d] bg-[#0b0d12] shrink-0"
+                                    title={c.name}
+                                  >
+                                    <FantasyArt
+                                      artKey={c.artKey}
+                                      customArtUrl={c.customArtUrl}
+                                      cachedArtMap={cachedArtMap}
+                                      alt={c.name}
+                                    />
+                                  </div>
+                                ))}
+                                {opt.deck.cardIds.length > 5 && (
+                                  <span className="text-[10px] font-mono-nums text-[#b8aa93] pl-1">
+                                    +{opt.deck.cardIds.length - 5}
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="text-[10.5px] text-[#9b8c74]">
+                                Hero Solo Formation (0 deck cards)
+                              </div>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <footer className="px-5 py-3.5 border-t border-[#4c3a25] bg-[#16110d] flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setMissionDeckPickerStage(null)}
+                className="btn-bronze-stone px-4 py-2 rounded-lg font-display text-xs font-bold tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                RETURN
+              </button>
+
+              {readyDecks.length > 0 && (() => {
+                const chosen =
+                  readyDecks.find((opt) => opt.index === pickedDeckIndex) ??
+                  readyDecks[0];
+                return (
+                  <button
+                    type="button"
+                    data-testid="campaign-open-mission-door-btn"
+                    onClick={() => {
+                      const stageToStart = missionDeckPickerStage;
+                      onSelectCampaignDeckIndex(chosen.index);
+                      setMissionDeckPickerStage(null);
+                      onStartStageBattle(stageToStart, chosen.index);
+                    }}
+                    className="btn-bronze-orange px-6 py-2.5 rounded-lg font-display text-xs sm:text-sm font-extrabold tracking-wider text-white inline-flex items-center gap-2 cursor-pointer shadow-[0_0_24px_rgba(245,158,11,0.45)]"
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                    OPEN DOOR &amp; FIGHT STAGE {missionDeckPickerStage.stageNumber}
+                  </button>
+                );
+              })()}
+            </footer>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

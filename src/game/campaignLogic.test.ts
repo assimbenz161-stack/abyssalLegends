@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SEED_CARDS } from '../data/seedCards.ts';
 import { createInitialBattleGridState } from './battleGridLogic.ts';
+import { DEFAULT_HERO_CONFIG, isCardHero } from './heroLogic.ts';
 import {
   CAMPAIGN_FIRST_CARDS_LIMIT,
   CAMPAIGN_MAX_DECK_SIZE,
@@ -10,7 +11,9 @@ import {
   addCardToCampaignDeck,
   completeCampaignStage,
   createInitialCampaignState,
+  getCampaignDecksForEditor,
   getCampaignFirstTenCards,
+  getCampaignReadyDecks,
   getStageDefinition,
   loadPersistedCampaignState,
   openCampaignPack,
@@ -18,6 +21,7 @@ import {
   resolveCampaignEnemyDeckInput,
   savePersistedCampaignState,
   setCampaignLeadHero,
+  syncCampaignDecksIntoState,
 } from './campaignLogic.ts';
 
 function installMemoryStorage() {
@@ -138,3 +142,48 @@ test('campaign state persists cleanly to localStorage and exactDeckOnly keeps 0-
   assert.equal(grid.playerHand.length, 0);
   assert.equal(grid.playerDeck.length, 0);
 });
+
+test('multi-deck Campaign sync enforces 10-card limit and filters ready decks strictly to Library Heroes', () => {
+  installMemoryStorage();
+  const baseState = createInitialCampaignState();
+  const heroCard = SEED_CARDS.find((c) => isCardHero(c, DEFAULT_HERO_CONFIG));
+  const nonHeroCard = SEED_CARDS.find((c) => !isCardHero(c, DEFAULT_HERO_CONFIG));
+  assert.ok(heroCard, 'Expected at least one Hero card in SEED_CARDS');
+  assert.ok(nonHeroCard, 'Expected at least one Non-Hero card in SEED_CARDS');
+  const fillerIds = Array.from({ length: 14 }, (_, i) => SEED_CARDS[2 + (i % 4)].id);
+
+  // Start editor decks from empty campaign state
+  const initialEditor = getCampaignDecksForEditor(baseState);
+  assert.equal(initialEditor.decks.length, 1);
+  assert.equal(initialEditor.equippedIndex, 0);
+
+  // Sync two decks: Deck 1 has a valid Library Hero + >10 cards (capped to 10 & excludes hero); Deck 2 has Non-Hero lead
+  const synced = syncCampaignDecksIntoState(
+    baseState,
+    [
+      {
+        name: 'ALPHA SQUAD',
+        leadHeroId: heroCard.id,
+        cardIds: [heroCard.id, ...fillerIds],
+      },
+      {
+        name: 'NON HERO SQUAD',
+        leadHeroId: nonHeroCard.id,
+        cardIds: [SEED_CARDS[2].id],
+      },
+    ],
+    0,
+    SEED_CARDS
+  );
+
+  assert.equal(synced.campaignDeck.leadHeroId, heroCard.id);
+  assert.equal(synced.campaignDeck.cardIds.length, CAMPAIGN_MAX_DECK_SIZE);
+  assert.equal(synced.campaignDeck.cardIds.includes(heroCard.id), false);
+
+  const ready = getCampaignReadyDecks(synced, SEED_CARDS, DEFAULT_HERO_CONFIG);
+  assert.equal(ready.length, 1);
+  assert.equal(ready[0].deck.name, 'ALPHA SQUAD');
+  assert.equal(ready[0].leadHero.id, heroCard.id);
+  assert.equal(ready[0].isEquipped, true);
+});
+

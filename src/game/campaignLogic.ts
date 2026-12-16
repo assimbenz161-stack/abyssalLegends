@@ -1,14 +1,17 @@
 import type {
+  BattleDeckEntry,
   CampaignActDefinition,
   CampaignDeck,
   CampaignPack,
   CampaignStageDefinition,
   CampaignState,
   CardData,
+  HeroFieldConfig,
   RarityTier,
 } from '../types/game';
 import type { BattleDeckInput } from './battleGridLogic';
 import { isEvolutionLockedTier } from './cardLogic';
+import { DEFAULT_HERO_CONFIG, isCardHero } from './heroLogic';
 
 export const CAMPAIGN_STORAGE_KEY = 'abyssal_campaign_state_v1';
 export const CAMPAIGN_TOTAL_STAGES = 500;
@@ -303,6 +306,43 @@ export function sanitizeCampaignState(
       ? Math.max(unopenedPacks.length + openedHistory.length, Math.floor(parsed.totalPacksEarned))
       : unopenedPacks.length + openedHistory.length;
 
+  const campaignDeck = sanitizeCampaignDeck(parsed.campaignDeck, allCards);
+  const rawCampaignDecks = Array.isArray(parsed.campaignDecks)
+    ? parsed.campaignDecks
+        .filter((d): d is BattleDeckEntry => Boolean(d && typeof d === 'object'))
+        .map((d, idx) => {
+          const heroId =
+            typeof d.leadHeroId === 'string' && validIds.has(d.leadHeroId)
+              ? d.leadHeroId
+              : '';
+          const ids = Array.isArray(d.cardIds)
+            ? d.cardIds
+                .filter((id): id is string => typeof id === 'string' && validIds.has(id) && id !== heroId)
+                .slice(0, CAMPAIGN_MAX_DECK_SIZE)
+            : [];
+          return {
+            name:
+              typeof d.name === 'string' && d.name.trim()
+                ? d.name.trim().toUpperCase().slice(0, 24)
+                : `CAMPAIGN DECK ${idx + 1}`,
+            leadHeroId: heroId,
+            cardIds: ids,
+            ...(d.testMode ? { testMode: true } : {}),
+          };
+        })
+        .slice(0, 12)
+    : undefined;
+
+  const rawEquippedIdx =
+    typeof parsed.campaignEquippedDeckIndex === 'number' &&
+    Number.isFinite(parsed.campaignEquippedDeckIndex)
+      ? Math.floor(parsed.campaignEquippedDeckIndex)
+      : 0;
+  const campaignEquippedDeckIndex =
+    rawCampaignDecks && rawCampaignDecks.length > 0
+      ? Math.max(0, Math.min(rawCampaignDecks.length - 1, rawEquippedIdx))
+      : undefined;
+
   return {
     highestUnlockedStage,
     defeatedStages,
@@ -312,7 +352,8 @@ export function sanitizeCampaignState(
     totalPacksEarned,
     openedHistory,
     unlockedCardIds,
-    campaignDeck: sanitizeCampaignDeck(parsed.campaignDeck, allCards),
+    campaignDeck,
+    ...(rawCampaignDecks ? { campaignDecks: rawCampaignDecks, campaignEquippedDeckIndex } : {}),
   };
 }
 
@@ -566,4 +607,119 @@ export function resolveCampaignEnemyDeckInput(
     cardIds: supportCardIds,
     exactDeckOnly: true,
   };
+}
+
+/**
+ * Returns the Campaign's editable BattleDeckEntry list for the Campaign Deck Editor,
+ * falling back to the legacy single `campaignDeck` or a blank 10-card starter slot.
+ */
+export function getCampaignDecksForEditor(
+  state: CampaignState
+): { decks: BattleDeckEntry[]; equippedIndex: number } {
+  if (state.campaignDecks && state.campaignDecks.length > 0) {
+    const idx = Math.max(
+      0,
+      Math.min(state.campaignDecks.length - 1, state.campaignEquippedDeckIndex ?? 0)
+    );
+    return { decks: state.campaignDecks, equippedIndex: idx };
+  }
+  const hasLegacy =
+    Boolean(state.campaignDeck.leadHeroId) || state.campaignDeck.cardIds.length > 0;
+  if (hasLegacy) {
+    return {
+      decks: [
+        {
+          name: 'CAMPAIGN DECK 1',
+          leadHeroId: state.campaignDeck.leadHeroId ?? '',
+          cardIds: state.campaignDeck.cardIds.slice(0, CAMPAIGN_MAX_DECK_SIZE),
+        },
+      ],
+      equippedIndex: 0,
+    };
+  }
+  return {
+    decks: [
+      {
+        name: 'CAMPAIGN DECK 1',
+        leadHeroId: '',
+        cardIds: [],
+      },
+    ],
+    equippedIndex: 0,
+  };
+}
+
+/**
+ * Persists edited Campaign decks back onto CampaignState, enforcing the 10-card limit
+ * and keeping `campaignState.campaignDeck` synchronized with the equipped slot.
+ */
+export function syncCampaignDecksIntoState(
+  state: CampaignState,
+  decks: BattleDeckEntry[],
+  equippedIndex: number,
+  allCards: CardData[]
+): CampaignState {
+  const validIds = new Set(allCards.map((c) => c.id));
+  const normalizedDecks: BattleDeckEntry[] = (decks.length > 0
+    ? decks
+    : [{ name: 'CAMPAIGN DECK 1', leadHeroId: '', cardIds: [] }]
+  )
+    .slice(0, 12)
+    .map((d, idx) => {
+      const heroId = d.leadHeroId && validIds.has(d.leadHeroId) ? d.leadHeroId : '';
+      const ids = d.cardIds
+        .filter((id) => validIds.has(id) && id !== heroId)
+        .slice(0, CAMPAIGN_MAX_DECK_SIZE);
+      return {
+        name: d.name.trim().toUpperCase().slice(0, 24) || `CAMPAIGN DECK ${idx + 1}`,
+        leadHeroId: heroId,
+        cardIds: ids,
+        ...(d.testMode ? { testMode: true } : {}),
+      };
+    });
+
+  const safeIdx = Math.max(0, Math.min(normalizedDecks.length - 1, equippedIndex));
+  const active = normalizedDecks[safeIdx];
+
+  return {
+    ...state,
+    campaignDecks: normalizedDecks,
+    campaignEquippedDeckIndex: safeIdx,
+    campaignDeck: {
+      leadHeroId: active?.leadHeroId ? active.leadHeroId : null,
+      cardIds: active?.cardIds ?? [],
+    },
+  };
+}
+
+export interface CampaignReadyDeckOption {
+  index: number;
+  deck: BattleDeckEntry;
+  leadHero: CardData;
+  isEquipped: boolean;
+}
+
+/**
+ * Returns all saved Campaign decks that have a valid Library Hero assigned (`isCardHero`).
+ * Used by the Mission Door Deck Chooser before launching into a stage battle.
+ */
+export function getCampaignReadyDecks(
+  state: CampaignState,
+  allCards: CardData[],
+  heroConfig: HeroFieldConfig = DEFAULT_HERO_CONFIG
+): CampaignReadyDeckOption[] {
+  const { decks, equippedIndex } = getCampaignDecksForEditor(state);
+  const byId = new Map(allCards.map((c) => [c.id, c]));
+  const options: CampaignReadyDeckOption[] = [];
+  decks.forEach((deck, index) => {
+    const hero = deck.leadHeroId ? byId.get(deck.leadHeroId) : undefined;
+    if (!hero || !isCardHero(hero, heroConfig)) return;
+    options.push({
+      index,
+      deck,
+      leadHero: hero,
+      isEquipped: index === equippedIndex,
+    });
+  });
+  return options;
 }

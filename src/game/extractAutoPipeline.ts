@@ -1,4 +1,5 @@
 import type { CardData, ElementType } from '../types/game';
+import { AI_ART_PROMPTS, BUNDLED_ART_URLS } from '../data/artRegistry';
 import {
   TERRABANE_EXTRACT_Z1_ID,
   TERRABANE_EXTRACT_Z2_ID,
@@ -23,9 +24,16 @@ export interface ParsedExtractAutoQuery {
   inferredRole: string;
 }
 
+export type ExtractAutoMode =
+  | 'character-breakout'
+  | 'hero-circle-frame'
+  | 'solid-backdrop-cutout'
+  | 'campaign-scene';
+
 export interface ExtractAutoProfile {
   query: string;
   cleanName: string;
+  extractionMode: ExtractAutoMode;
   card: CardData | null;
   element: ElementType;
   tier: 1 | 2 | 3 | 4 | 5 | 6;
@@ -147,9 +155,9 @@ export function parseExtractAutoQuery(rawQuery: string): ParsedExtractAutoQuery 
   // Infer element
   let inferredElement: ElementType = 'EARTH';
   const lower = cleaned.toLowerCase();
-  if (/(fire|ember|flame|pyro|caldera|lava|magma|forge|burn|cinder)/i.test(lower)) {
+  if (/(fire|ember|flame|pyro|caldera|lava|magma|forge|burn|cinder|scorched|skull)/i.test(lower)) {
     inferredElement = 'FIRE';
-  } else if (/(earth|stone|rock|crag|basalt|boulder|crystal|cavern|mountain)/i.test(lower)) {
+  } else if (/(earth|stone|rock|crag|basalt|boulder|crystal|cavern|mountain|forest|verdant|orb|emerald)/i.test(lower)) {
     inferredElement = 'EARTH';
   } else if (/(water|ice|frost|tidal|ocean|sea|hydro|blizzard|glacial)/i.test(lower)) {
     inferredElement = 'FROST';
@@ -269,6 +277,32 @@ export function buildExtractAutoProfile(
 
   const isHeroCircleFrame =
     /(hero\s+circle\s+frame|player\s+hero\s+frame|enemy\s+hero\s+frame|circle\s+frame)/i.test(cleanName);
+  const isBossSkull =
+    /(boss\s*skull|skull\s*medallion|sylvanus\s*skull|campaign\s*boss)/i.test(cleanName);
+  const isStageOrb =
+    /(stage\s*(?:emerald\s*)?orb|emerald\s*orb|rune\s*orb|stage\s*node)/i.test(cleanName);
+  const isCampaignBanner =
+    /(campaign\s*top|top\s*banner|campaign\s*banner)/i.test(cleanName);
+  const isCampaignMap =
+    /(campaign\s*map|world\s*map|verdant\s*wilds|scorched\s*chasm)/i.test(cleanName);
+  const isStage1Portrait =
+    /(stage\s*1|forest\s*crossing)/i.test(cleanName);
+  const isUnarmedHero =
+    /(unarmed|no\s*attack|hero\s*no\s*attack)/i.test(cleanName);
+  const isSolidCutout =
+    isBossSkull ||
+    isStageOrb ||
+    (!isHeroCircleFrame && /(medallion|emblem|orb|crest|cutout)/i.test(cleanName));
+  const isCampaignScene = isCampaignBanner || isCampaignMap || isStage1Portrait;
+
+  const extractionMode: ExtractAutoMode = isHeroCircleFrame
+    ? 'hero-circle-frame'
+    : isSolidCutout
+      ? 'solid-backdrop-cutout'
+      : isCampaignScene
+        ? 'campaign-scene'
+        : 'character-breakout';
+
   const isEnemyFrameQuery = /enemy|boss|spiked/i.test(cleanName);
   const isTerrabane = /terrabane/i.test(cleanName) || card?.artKey?.includes('terrabane');
   const isMalakor = /malakor/i.test(cleanName) || card?.artKey?.includes('malakor');
@@ -277,29 +311,60 @@ export function buildExtractAutoProfile(
   const z1SequenceId = isTerrabane ? TERRABANE_EXTRACT_Z1_ID : 'terrabane-extract-z1-strike';
   const z2SequenceId = isTerrabane ? TERRABANE_EXTRACT_Z2_ID : 'terrabane-extract-z2-strike';
 
-  const locationBgUrl =
-    card && resolveBreakoutLocationBgUrl(card, z2SequenceId)
-      ? resolveBreakoutLocationBgUrl(card, z2SequenceId)!
-      : parsedTier <= 3
-        ? TERRABANE_LVL3_LOCATION_BG_URL
-        : TERRABANE_LVL4_LOCATION_BG_URL;
+  const locationBgUrl = isCampaignBanner
+    ? BUNDLED_ART_URLS.campaignTopBanner
+    : isCampaignMap
+      ? /scorched|volcan|act\s*2|ii/i.test(cleanName)
+        ? BUNDLED_ART_URLS.campaignMapScorched
+        : BUNDLED_ART_URLS.campaignMapVerdant
+      : isStage1Portrait
+        ? BUNDLED_ART_URLS.campaignStage1Portrait
+        : card && resolveBreakoutLocationBgUrl(card, z2SequenceId)
+          ? resolveBreakoutLocationBgUrl(card, z2SequenceId)!
+          : parsedTier <= 3
+            ? TERRABANE_LVL3_LOCATION_BG_URL
+            : TERRABANE_LVL4_LOCATION_BG_URL;
 
   const locationName = isHeroCircleFrame
     ? 'Obsidian Battlefield Pedestal'
-    : isTerrabane
-      ? parsedTier >= 4
-        ? 'Caldera Rift Cavern'
-        : 'Rune Cavern Floor'
-      : `${cleanName} Elemental Sanctum`;
+    : isCampaignBanner
+      ? 'Campaign Forest-to-Volcano Top Banner'
+      : isCampaignMap
+        ? /scorched|volcan|act\s*2|ii/i.test(cleanName)
+          ? 'Act II: Scorched Chasm World Map'
+          : 'Act I: Verdant Wilds World Map'
+        : isStage1Portrait
+          ? 'Stage 1: Forest Crossing'
+          : isBossSkull
+            ? 'Campaign Boss Medallion Cutout'
+            : isStageOrb
+              ? 'Campaign Stage Rune Orb Cutout'
+              : isTerrabane
+                ? parsedTier >= 4
+                  ? 'Caldera Rift Cavern'
+                  : 'Rune Cavern Floor'
+                : `${cleanName} Elemental Sanctum`;
 
-  // Determine hero asset & palm emission coordinates
+  // Determine hero / cutout asset & palm emission coordinates
   const heroImageUrl = isHeroCircleFrame
     ? isEnemyFrameQuery
       ? ENEMY_HERO_CIRCLE_FRAME_URL
       : PLAYER_HERO_CIRCLE_FRAME_URL
-    : isTerrabane
-      ? EXTRACT_Z3_HERO_URL
-      : card?.customArtUrl || `/assets/aistudio/terrabane_lvl4_location_bg.jpg`;
+    : isBossSkull
+      ? BUNDLED_ART_URLS.campaignBossSkullClean
+      : isStageOrb
+        ? BUNDLED_ART_URLS.campaignStageOrbClean
+        : isCampaignBanner
+          ? BUNDLED_ART_URLS.campaignTopBanner
+          : isCampaignMap
+            ? /scorched|volcan|act\s*2|ii/i.test(cleanName)
+              ? BUNDLED_ART_URLS.campaignMapScorched
+              : BUNDLED_ART_URLS.campaignMapVerdant
+            : isStage1Portrait
+              ? BUNDLED_ART_URLS.campaignStage1Portrait
+              : isTerrabane
+                ? EXTRACT_Z3_HERO_URL
+                : card?.customArtUrl || `/assets/aistudio/terrabane_lvl4_location_bg.jpg`;
 
   // Palm at 827, 396 on 1024x1024 canvas (80.7%, 38.6%)
   const palmCoords = {
@@ -315,7 +380,9 @@ export function buildExtractAutoProfile(
     pctY: 40.3,
   };
 
-  const baseAtk = card?.attack ?? (parsedTier >= 6 ? 62 : parsedTier >= 4 ? 44 : 28);
+  const baseAtk = isUnarmedHero
+    ? 0
+    : card?.attack ?? (parsedTier >= 6 ? 62 : parsedTier >= 4 ? 44 : 28);
   const baseDmg = 85;
 
   const t1Metrics = computeSuperPowerStrikeMetrics(baseAtk, baseDmg, 2000, 1);
@@ -325,43 +392,71 @@ export function buildExtractAutoProfile(
   // Theme description
   const themeDescription = isHeroCircleFrame
     ? 'Transparent hollow circular Hero bezel extracted cleanly via dual exterior + interior flood-fill over live battlefield portraits & sculpted wing stat plaques.'
-    : isTerrabane
-      ? 'Volcanic Obsidian Colossus wielding molten magma fury, curved helm horns, flame crown, twin feathered fire wings, and orbiting basalt boulders.'
-      : isMalakor
-        ? 'Infernal Forge Behemoth wielding twin molten mauls, basalt plate armor, and caldera rift eruptions.'
-        : `${cleanName} (${element.toUpperCase()} Tier ${parsedTier} ${role}) wielding primal ${element} force.`;
+    : isBossSkull
+      ? 'Extract Auto solid-backdrop PNG cutout (exterior flood-fill + halo fringe cleanup, intact skull center) for Campaign Tier Boss nodes.'
+      : isStageOrb
+        ? 'Extract Auto solid-backdrop PNG cutout (exterior flood-fill + halo fringe cleanup, glowing emerald core preserved) for Campaign Stage nodes.'
+        : isCampaignBanner
+          ? 'Clean border-free panoramic woodland-to-volcano header artwork customizable directly inside Library -> Arena & Campaign Artwork.'
+          : isCampaignMap
+            ? 'Hand-painted Act I Verdant Wilds & Act II Scorched Chasm terrain maps rendered crisp beneath Extract Auto path & medallion overlays.'
+            : isStage1Portrait
+              ? 'Refined 188x72 border-free crop of the horned Forest Crossing guardian for Campaign Stage 1 Current Mission drawer.'
+              : isUnarmedHero
+                ? 'Unarmed Hero rule (heroNoAttack): Attack badge & icon stay completely hidden at 0 ATK until future weapons add > 0 bonus attack.'
+                : isTerrabane
+                  ? 'Volcanic Obsidian Colossus wielding molten magma fury, curved helm horns, flame crown, twin feathered fire wings, and orbiting basalt boulders.'
+                  : isMalakor
+                    ? 'Infernal Forge Behemoth wielding twin molten mauls, basalt plate armor, and caldera rift eruptions.'
+                    : `${cleanName} (${element.toUpperCase()} Tier ${parsedTier} ${role}) wielding primal ${element} force.`;
 
-  // Prompt Blueprint generation adhering strictly to the 3 Golden Rules
+  // Prompt Blueprint generation adhering strictly to Extract Auto rules
   const z3HeroPrompt = isHeroCircleFrame
     ? HERO_FRAME_SOLID_BACKDROP_PROMPT
-    : [
-        `Full-body AAA dark fantasy character sprite of ${cleanName} (Tier ${parsedTier} ${role}),`,
-        `matching obsidian volcanic armor, curved helmet horns, blazing elemental crown, glowing molten chest fissure,`,
-        `spiked pauldrons, twin flame wings, and orbiting runic stones.`,
-        `GOLDEN RULE 1: Solid #000000 pure black canvas background, completely flat with zero gradient, zero smoke haze, zero floor shadow.`,
-        `GOLDEN RULE 2: Centered full-body from head horns down to both armored boots with generous >= 15% empty margin on all four edges so horn tips and wings never touch canvas boundaries.`,
-        `GOLDEN RULE 3: Explicit intact two-hand anatomy: viewer-left arm held in a ready defensive guard with clenched armored gauntlet fist; viewer-right arm extended outward with open five-fingered hand and glowing casting palm facing outward.`,
-        `Lossless high-detail AAA game character sprite, 1024x1024, pure #000000 backdrop for edge-flood transparency.`,
-      ].join(' ');
+    : isBossSkull
+      ? AI_ART_PROMPTS['campaign-boss-skull'].prompt
+      : isStageOrb
+        ? AI_ART_PROMPTS['campaign-stage-orb'].prompt
+        : isCampaignBanner
+          ? AI_ART_PROMPTS['campaign-top-banner'].prompt
+          : isCampaignMap
+            ? AI_ART_PROMPTS['campaign-map-bg'].prompt
+            : isStage1Portrait
+              ? AI_ART_PROMPTS['campaign-stage1-portrait'].prompt
+              : [
+                  `Full-body AAA dark fantasy character sprite of ${cleanName} (Tier ${parsedTier} ${role}),`,
+                  `matching obsidian volcanic armor, curved helmet horns, blazing elemental crown, glowing molten chest fissure,`,
+                  `spiked pauldrons, twin flame wings, and orbiting runic stones.`,
+                  `GOLDEN RULE 1: Solid #000000 pure black canvas background, completely flat with zero gradient, zero smoke haze, zero floor shadow.`,
+                  `GOLDEN RULE 2: Centered full-body from head horns down to both armored boots with generous >= 15% empty margin on all four edges so horn tips and wings never touch canvas boundaries.`,
+                  `GOLDEN RULE 3: Explicit intact two-hand anatomy: viewer-left arm held in a ready defensive guard with clenched armored gauntlet fist; viewer-right arm extended outward with open five-fingered hand and glowing casting palm facing outward.`,
+                  `Lossless high-detail AAA game character sprite, 1024x1024, pure #000000 backdrop for edge-flood transparency.`,
+                ].join(' ');
 
   const zActionSheetPrompt = isHeroCircleFrame
     ? HERO_FRAME_SOLID_BACKDROP_PROMPT
-    : [
-        `6-stage action animation sprite sheet of ${cleanName} on solid #000000 pure black background.`,
-        `Frame 1: Ready combat stance inside battlefield frame.`,
-        `Frame 2: Vaulting clean outward beyond card boundary in 3D.`,
-        `Frame 3: Sweeping weapon arc with blazing elemental trails in front of card.`,
-        `Frame 4: Ground smash impact detonating shockwaves.`,
-        `Frame 5: Basalt shards and glowing embers radiating outward.`,
-        `Frame 6: Landing cleanly back into static card frame.`,
-        `Solid #000000 background, zero border collision, perfect edge-flood alpha cutout.`,
-      ].join(' ');
+    : isSolidCutout
+      ? `Exterior Flood-Fill Extract Auto Cutout Rule (extractAutoSolidBackdropFromImageUrl): sample pure #000000/#FFFFFF perimeter, clear exterior corners with feather edge decontamination while preserving 100% of interior ${cleanName} detail.`
+      : isCampaignScene
+        ? `Campaign Library Slot Synchronization: customize ${locationName} directly inside General Archives -> Arena & Campaign Artwork or apply Extract Auto across all styles.`
+        : [
+            `6-stage action animation sprite sheet of ${cleanName} on solid #000000 pure black background.`,
+            `Frame 1: Ready combat stance inside battlefield frame.`,
+            `Frame 2: Vaulting clean outward beyond card boundary in 3D.`,
+            `Frame 3: Sweeping weapon arc with blazing elemental trails in front of card.`,
+            `Frame 4: Ground smash impact detonating shockwaves.`,
+            `Frame 5: Basalt shards and glowing embers radiating outward.`,
+            `Frame 6: Landing cleanly back into static card frame.`,
+            `Solid #000000 background, zero border collision, perfect edge-flood alpha cutout.`,
+          ].join(' ');
 
-  const z2LocationScenePrompt = [
-    `Empty cinematic fantasy environment scene of ${locationName}, completely character-free.`,
-    `Volcanic basalt cavern with glowing lava fissures, magma stalactites, and distant molten cavern rifts.`,
-    `No characters, no creatures, pure atmospheric location backdrop matching the card art perspective 1:1.`,
-  ].join(' ');
+  const z2LocationScenePrompt = isCampaignScene
+    ? AI_ART_PROMPTS['campaign-map-bg'].prompt
+    : [
+        `Empty cinematic fantasy environment scene of ${locationName}, completely character-free.`,
+        `Volcanic basalt cavern with glowing lava fissures, magma stalactites, and distant molten cavern rifts.`,
+        `No characters, no creatures, pure atmospheric location backdrop matching the card art perspective 1:1.`,
+      ].join(' ');
 
   const yVfxSheetPrompt = [
     `Set of 6 AAA elemental VFX particle sprites for ${element.toUpperCase()} abilities on solid #000000 black:`,
@@ -377,11 +472,12 @@ export function buildExtractAutoProfile(
     superPowerCapMs: 6000,
   };
 
-  const summary = `Extract Auto resolved ${cleanName} with full Extract Z (field frame), Z1 (static breakout), Z2 (location backdrop ON), Z3 (6s Super Power hold-to-charge), and Y (6-layer VFX).`;
+  const summary = `Extract Auto resolved ${cleanName} (${extractionMode}) with Extract Z, Z1, Z2, Z3, Y, Campaign cutouts, and weapon-ready Hero support.`;
 
   return {
     query: typeof queryOrCard === 'string' ? queryOrCard : cleanName,
     cleanName,
+    extractionMode,
     card,
     element,
     tier: parsedTier as 1 | 2 | 3 | 4 | 5 | 6,
@@ -462,13 +558,55 @@ export function buildExtractAutoProfile(
   };
 }
 
+export const EXTRACT_AUTO_CAMPAIGN_RESULTS = [
+  {
+    id: 'campaign-top-banner',
+    title: 'Campaign Top Banner',
+    mode: 'Campaign Scenic Header',
+    url: BUNDLED_ART_URLS.campaignTopBanner,
+    command: 'extract auto "campaign top banner"',
+  },
+  {
+    id: 'campaign-map-bg',
+    title: 'Act I: Verdant Wilds Map',
+    mode: 'Campaign World Terrain',
+    url: BUNDLED_ART_URLS.campaignMapVerdant,
+    command: 'extract auto "campaign world map"',
+  },
+  {
+    id: 'campaign-stage1-portrait',
+    title: 'Stage 1: Forest Crossing',
+    mode: '188×72 Border-Free Crop',
+    url: BUNDLED_ART_URLS.campaignStage1Portrait,
+    command: 'extract auto "campaign stage 1 forest crossing"',
+  },
+  {
+    id: 'campaign-boss-skull',
+    title: 'Boss Skull Medallion',
+    mode: 'Extract Auto Solid Cutout',
+    url: BUNDLED_ART_URLS.campaignBossSkullClean,
+    command: 'extract auto "campaign boss skull medallion"',
+  },
+  {
+    id: 'campaign-stage-orb',
+    title: 'Emerald Stage Orb',
+    mode: 'Extract Auto Solid Cutout',
+    url: BUNDLED_ART_URLS.campaignStageOrbClean,
+    command: 'extract auto "campaign stage emerald orb"',
+  },
+] as const;
+
 export const POPULAR_EXTRACT_AUTO_COMMANDS = [
+  'extract auto "campaign boss skull medallion"',
+  'extract auto "campaign stage emerald orb"',
+  'extract auto "campaign top banner"',
+  'extract auto "campaign world map"',
+  'extract auto "campaign stage 1 forest crossing"',
+  'extract auto "unarmed hero no attack"',
   'extract auto "player hero circle frame"',
   'extract auto "enemy hero circle frame"',
   'extract auto "terrabane lvl 6"',
   'extract auto "malakor"',
   'extract auto "ember drake"',
   'extract auto "shadow fiend"',
-  'extract auto "solar valkyrie"',
-  'extract auto "frost colossus"',
 ] as const;

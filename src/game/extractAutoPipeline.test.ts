@@ -5,7 +5,9 @@ import {
   buildExtractAutoProfile,
   resolveCardForExtractAuto,
   POPULAR_EXTRACT_AUTO_COMMANDS,
+  EXTRACT_AUTO_CAMPAIGN_RESULTS,
 } from './extractAutoPipeline';
+import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import type { CardData } from '../types/game';
 
 const MOCK_TERRABANE_LV6: CardData = {
@@ -125,9 +127,50 @@ test('POPULAR_EXTRACT_AUTO_COMMANDS contains valid prompt presets', () => {
 
 test('buildExtractAutoProfile handles hero circle frame commands cleanly', () => {
   const playerFrameProfile = buildExtractAutoProfile('extract auto "player hero circle frame"', []);
+  assert.equal(playerFrameProfile.extractionMode, 'hero-circle-frame');
   assert.ok(playerFrameProfile.extractZ3.heroImageUrl.includes('player_hero_circle_frame_clean.png'));
   assert.ok(playerFrameProfile.prompts.z3HeroPrompt.includes('HOLLOW empty center'));
 
   const enemyFrameProfile = buildExtractAutoProfile('extract auto "enemy hero circle frame"', []);
+  assert.equal(enemyFrameProfile.extractionMode, 'hero-circle-frame');
   assert.ok(enemyFrameProfile.extractZ3.heroImageUrl.includes('enemy_hero_circle_frame_clean.png'));
+});
+
+test('buildExtractAutoProfile handles Campaign Mission 1 cutouts, scenes, and unarmed hero rule', () => {
+  const bossSkull = buildExtractAutoProfile('extract auto "campaign boss skull medallion"', []);
+  assert.equal(bossSkull.extractionMode, 'solid-backdrop-cutout');
+  assert.ok(bossSkull.extractZ3.heroImageUrl.includes('campaign_boss_skull_clean.png'));
+  assert.ok(bossSkull.prompts.zActionSheetPrompt.includes('extractAutoSolidBackdropFromImageUrl'));
+
+  const stageOrb = buildExtractAutoProfile('extract auto "campaign stage emerald orb"', []);
+  assert.equal(stageOrb.extractionMode, 'solid-backdrop-cutout');
+  assert.ok(stageOrb.extractZ3.heroImageUrl.includes('campaign_stage_orb_clean.png'));
+
+  const banner = buildExtractAutoProfile('extract auto "campaign top banner"', []);
+  assert.equal(banner.extractionMode, 'campaign-scene');
+  assert.equal(banner.extractZ3.heroImageUrl, BUNDLED_ART_URLS.campaignTopBanner);
+  assert.equal(banner.extractZ2.locationBgUrl, BUNDLED_ART_URLS.campaignTopBanner);
+
+  const verdantMap = buildExtractAutoProfile('extract auto "campaign world map"', []);
+  assert.equal(verdantMap.extractionMode, 'campaign-scene');
+  assert.equal(verdantMap.extractZ2.locationBgUrl, BUNDLED_ART_URLS.campaignMapVerdant);
+
+  const scorchedMap = buildExtractAutoProfile('extract auto "campaign world map act 2 scorched"', []);
+  assert.equal(scorchedMap.extractionMode, 'campaign-scene');
+  assert.equal(scorchedMap.extractZ2.locationBgUrl, BUNDLED_ART_URLS.campaignMapScorched);
+
+  const stage1 = buildExtractAutoProfile('extract auto "campaign stage 1 forest crossing"', []);
+  assert.equal(stage1.extractionMode, 'campaign-scene');
+  assert.equal(stage1.extractZ3.heroImageUrl, BUNDLED_ART_URLS.campaignStage1Portrait);
+
+  const unarmed = buildExtractAutoProfile('extract auto "unarmed hero no attack"', []);
+  assert.ok(unarmed.themeDescription.includes('heroNoAttack'));
+
+  assert.equal(EXTRACT_AUTO_CAMPAIGN_RESULTS.length, 5);
+  for (const item of EXTRACT_AUTO_CAMPAIGN_RESULTS) {
+    assert.ok(
+      (POPULAR_EXTRACT_AUTO_COMMANDS as readonly string[]).includes(item.command),
+      `Expected ${item.command} in POPULAR_EXTRACT_AUTO_COMMANDS`
+    );
+  }
 });
