@@ -181,15 +181,17 @@ export function extractHeroCircleFrameRgba(
   const cenR = out[cOff];
   const cenG = out[cOff + 1];
   const cenB = out[cOff + 2];
+  const cenBrightness = (cenR + cenG + cenB) / 3;
 
-  const cenMaxDist = cenTol * 1.65;
-  const cenFeatherDist = cenMaxDist + 22;
+  // Use a slightly deeper reach + crisp narrow feather so dark interior rim shadow doesn't haze the portrait
+  const cenMaxDist = cenTol * 2.1;
+  const cenFeatherDist = cenMaxDist + 8;
 
   const visitedCen = new Uint8Array(total);
   qHead = 0;
   qTail = 0;
 
-  // Guard radius so center flood-fill stays strictly inside the ring opening (~41% of size)
+  // Guard radius so center flood-fill stays strictly inside the ring opening (~41.5% of size)
   const maxHoleRadiusSq = Math.pow(Math.min(width, height) * 0.415, 2);
 
   if (out[cOff + 3] > 0) {
@@ -227,10 +229,16 @@ export function extractHeroCircleFrameRgba(
         queue[qTail++] = nIdx;
       } else if (dist < cenFeatherDist) {
         visitedCen[nIdx] = 2;
-        const t = (dist - cenMaxDist) / (cenFeatherDist - cenMaxDist);
-        const targetAlpha = Math.round(255 * Math.pow(t, 1.35));
-        if (targetAlpha < out[nOff + 3]) {
-          out[nOff + 3] = targetAlpha;
+        const pixBright = (out[nOff] + out[nOff + 1] + out[nOff + 2]) / 3;
+        // Strip residual dark compression halo pixels bordering a black center hole
+        if (cenBrightness <= 25 && pixBright <= 24) {
+          out[nOff + 3] = 0;
+        } else {
+          const t = (dist - cenMaxDist) / (cenFeatherDist - cenMaxDist);
+          const targetAlpha = Math.round(255 * Math.pow(t, 1.15));
+          if (targetAlpha < out[nOff + 3]) {
+            out[nOff + 3] = targetAlpha;
+          }
         }
       }
     }

@@ -4,10 +4,12 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Download,
   Eye,
   Film,
   Flame,
   HelpCircle,
+  Image as ImageIcon,
   Layers,
   Monitor,
   RotateCcw,
@@ -17,6 +19,7 @@ import {
   Sparkles,
   Sword,
   Terminal,
+  Upload,
   Video,
   Wand2,
   Zap,
@@ -73,6 +76,17 @@ import {
 } from '../game/uiStatePersistence';
 import { BattleCardTile } from './BattleCardTile';
 import { GameCard } from './GameCard';
+import { HeroCircleMedallion } from './HeroCircleMedallion';
+import {
+  DEFAULT_HERO_CONFIG,
+  ENEMY_HERO_CIRCLE_FRAME_URL,
+  PLAYER_HERO_CIRCLE_FRAME_URL,
+} from '../game/heroLogic';
+import {
+  HERO_FRAME_SOLID_BACKDROP_PROMPT,
+  extractHeroCircleFrameFromImageUrl,
+  type BrowserHeroFrameCutoutOutput,
+} from '../game/heroFrameExtractor';
 import { soundEngine } from '../audio/soundEngine';
 
 export type ExtractTutorialSection =
@@ -144,9 +158,24 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
   const [activeAutoProfile, setActiveAutoProfile] = useState<ExtractAutoProfile>(() =>
     buildExtractAutoProfile('extract auto "terrabane lvl 6"', cards)
   );
-  const [autoSubTab, setAutoSubTab] = useState<'overview' | 'simulator' | 'prompts' | 'apply'>('overview');
+  const [autoSubTab, setAutoSubTab] = useState<
+    'overview' | 'simulator' | 'frame-method' | 'prompts' | 'apply'
+  >('overview');
   const [autoCopiedKey, setAutoCopiedKey] = useState<string | null>(null);
   const [autoAppliedToast, setAutoAppliedToast] = useState<string | null>(null);
+
+  // Extract Auto: Hero Circle Frame interactive method & cutout lab state
+  const autoFrameFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [autoFrameSourceUrl, setAutoFrameSourceUrl] = useState<string>(
+    PLAYER_HERO_CIRCLE_FRAME_URL
+  );
+  const [autoFrameExtTol, setAutoFrameExtTol] = useState<number>(12);
+  const [autoFrameCenTol, setAutoFrameCenTol] = useState<number>(15);
+  const [autoFrameCenterY, setAutoFrameCenterY] = useState<number>(0.44);
+  const [autoFrameCutout, setAutoFrameCutout] = useState<BrowserHeroFrameCutoutOutput | null>(null);
+  const [autoFrameBusy, setAutoFrameBusy] = useState<boolean>(false);
+  const [autoFrameStatus, setAutoFrameStatus] = useState<string>('');
+  const [autoFrameTargetSide, setAutoFrameTargetSide] = useState<'player' | 'enemy'>('player');
 
   const z3CasterRef = useRef<HTMLDivElement | null>(null);
   const z3TargetRef = useRef<HTMLDivElement | null>(null);
@@ -327,6 +356,49 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
     setTimeout(() => setCopiedZ3Prompt(false), 2400);
   }, []);
 
+  const runAutoFrameMethodCutout = useCallback(
+    async (
+      srcUrl = autoFrameSourceUrl,
+      extTol = autoFrameExtTol,
+      cenTol = autoFrameCenTol,
+      cyRatio = autoFrameCenterY
+    ) => {
+      setAutoFrameBusy(true);
+      setAutoFrameStatus('');
+      try {
+        const res = await extractHeroCircleFrameFromImageUrl(srcUrl, {
+          exteriorTolerance: extTol,
+          centerTolerance: cenTol,
+          centerYRatio: cyRatio,
+          decontaminateEdges: true,
+          maxDimension: 512,
+        });
+        setAutoFrameCutout(res);
+        setAutoFrameStatus(
+          `Extracted ${res.width}×${res.height} clean transparent PNG (${res.exteriorKind} outer + hollow hole cleared).`
+        );
+      } catch (err) {
+        setAutoFrameStatus(
+          err instanceof Error ? err.message : 'Unable to extract transparent frame PNG.'
+        );
+      } finally {
+        setAutoFrameBusy(false);
+      }
+    },
+    [autoFrameCenTol, autoFrameCenterY, autoFrameExtTol, autoFrameSourceUrl]
+  );
+
+  useEffect(() => {
+    void runAutoFrameMethodCutout(
+      PLAYER_HERO_CIRCLE_FRAME_URL,
+      autoFrameExtTol,
+      autoFrameCenTol,
+      autoFrameCenterY
+    );
+    // Initialize Extract Auto Hero Frame cutout preview once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleRunExtractAuto = useCallback(
     (customCmd?: string) => {
       const cmdToRun = (customCmd ?? autoCommandInput).trim();
@@ -337,8 +409,30 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
       const profile = buildExtractAutoProfile(cmdToRun, cards);
       setActiveAutoProfile(profile);
       setAutoAppliedToast(null);
+      if (/hero\s+circle\s+frame|circle\s+frame/i.test(cmdToRun)) {
+        const isEnemyCmd = /enemy|boss|spiked/i.test(cmdToRun);
+        const frameSrc = isEnemyCmd
+          ? ENEMY_HERO_CIRCLE_FRAME_URL
+          : PLAYER_HERO_CIRCLE_FRAME_URL;
+        setAutoFrameTargetSide(isEnemyCmd ? 'enemy' : 'player');
+        setAutoFrameSourceUrl(frameSrc);
+        void runAutoFrameMethodCutout(
+          frameSrc,
+          autoFrameExtTol,
+          autoFrameCenTol,
+          autoFrameCenterY
+        );
+        setAutoSubTab('frame-method');
+      }
     },
-    [autoCommandInput, cards]
+    [
+      autoCommandInput,
+      autoFrameCenTol,
+      autoFrameCenterY,
+      autoFrameExtTol,
+      cards,
+      runAutoFrameMethodCutout,
+    ]
   );
 
   const handleApplyAutoToCard = useCallback(() => {
@@ -652,6 +746,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
               {[
                 { id: 'overview' as const, label: '5-TIER OVERVIEW', icon: <Layers className="w-3.5 h-3.5" /> },
                 { id: 'simulator' as const, label: 'LIVE SIMULATOR', icon: <Flame className="w-3.5 h-3.5" /> },
+                { id: 'frame-method' as const, label: 'HERO FRAME METHOD', icon: <Sparkles className="w-3.5 h-3.5" /> },
                 { id: 'prompts' as const, label: 'PROMPTS & BLUEPRINT', icon: <Copy className="w-3.5 h-3.5" /> },
                 { id: 'apply' as const, label: 'APPLY & EXPORT', icon: <Zap className="w-3.5 h-3.5" /> },
               ].map((st) => (
@@ -805,6 +900,353 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                   </p>
                   <div className="pt-2 border-t border-[#3a2818] text-[10px] text-emerald-300 font-mono">
                     6 LAYERS SYNCHRONIZED
+                  </div>
+                </div>
+
+                {/* Hero Circle Frame Method Card */}
+                <div className="fantasy-panel rounded-xl p-4 space-y-2.5 border border-amber-400/55 bg-gradient-to-r from-[#1a130b] via-[#17110c] to-[#120e14] md:col-span-2 lg:col-span-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-display text-xs font-bold text-amber-200 flex items-center gap-1.5">
+                      <span className="w-5 h-5 rounded-full bg-amber-500/25 text-amber-200 flex items-center justify-center text-[10px] border border-amber-400/50">
+                        ◎
+                      </span>
+                      HERO CIRCLE FRAME METHOD (SOLID-BACKDROP HOLLOW RING &rarr; TRANSPARENT CUTOUT)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setAutoSubTab('frame-method');
+                      }}
+                      className="btn-bronze-gold px-3 py-1 rounded-md text-[10.5px] font-display font-bold tracking-wider flex items-center gap-1 cursor-pointer"
+                    >
+                      OPEN FRAME CUTOUT LAB
+                      <ArrowRight className="w-3 h-3" />
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-[#d6c9b2] leading-relaxed">
+                    Generate an <strong className="text-amber-200">empty hollow bezel ring</strong> with blank portrait aperture and blank bottom stat wings on pure flat solid <code className="text-amber-200">#FFFFFF</code> (for bronze) or <code className="text-amber-200">#000000</code> (for bright steel) + pure <code className="text-amber-200">#000000</code> inside hole. Dual flood-fill strips both exterior pockets and inner portrait rim with zero dark haze (`semiInside = 0`), while behind-frame halo layering keeps the live Hero portrait 100% sharp and vivid.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* SubTab 2B: Hero Circle Frame Method & Live Cutout Lab */}
+          {autoSubTab === 'frame-method' && (
+            <div className="space-y-4">
+              <div className="fantasy-panel rounded-xl p-5 space-y-4 border border-amber-500/50 bg-[#140f0b]">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#4c3823] pb-3">
+                  <div>
+                    <h3 className="font-display text-base font-bold tracking-wider text-amber-300 flex items-center gap-2">
+                      <Wand2 className="w-4 h-4 text-amber-300" />
+                      HERO CIRCLE FRAME EXTRACTION METHOD (ZERO-BLEED HOLLOW BEZEL)
+                    </h3>
+                    <p className="text-xs text-[#cbbba2] mt-0.5">
+                      Use this 4-step Extract Auto method whenever adding or regenerating Player / Enemy circular Hero frames.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      ref={autoFrameFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+                          if (!dataUrl) return;
+                          soundEngine.playClick();
+                          setAutoFrameSourceUrl(dataUrl);
+                          void runAutoFrameMethodCutout(
+                            dataUrl,
+                            autoFrameExtTol,
+                            autoFrameCenTol,
+                            autoFrameCenterY
+                          );
+                        };
+                        reader.readAsDataURL(file);
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setAutoFrameTargetSide('player');
+                        setAutoFrameSourceUrl(PLAYER_HERO_CIRCLE_FRAME_URL);
+                        void runAutoFrameMethodCutout(
+                          PLAYER_HERO_CIRCLE_FRAME_URL,
+                          autoFrameExtTol,
+                          autoFrameCenTol,
+                          autoFrameCenterY
+                        );
+                      }}
+                      className="btn-bronze-stone px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5 text-amber-300" />
+                      Player Bronze
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setAutoFrameTargetSide('enemy');
+                        setAutoFrameSourceUrl(ENEMY_HERO_CIRCLE_FRAME_URL);
+                        void runAutoFrameMethodCutout(
+                          ENEMY_HERO_CIRCLE_FRAME_URL,
+                          autoFrameExtTol,
+                          autoFrameCenTol,
+                          autoFrameCenterY
+                        );
+                      }}
+                      className="btn-bronze-stone px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5 text-sky-300" />
+                      Enemy Iron
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => autoFrameFileInputRef.current?.click()}
+                      className="btn-bronze-gold px-3.5 py-1.5 rounded-lg text-xs font-display font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      Test Any Frame Photo
+                    </button>
+                  </div>
+                </div>
+
+                {/* 4-Step Method Blueprint */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                  <div className="p-3 rounded-lg bg-black/45 border border-amber-500/35 space-y-1">
+                    <div className="font-display font-bold text-amber-300">
+                      1. EMPTY HOLLOW RING
+                    </div>
+                    <p className="text-[11px] text-[#d6c9b2] leading-relaxed">
+                      Generate ONLY the metallic bezel, sockets, and bottom wing plaques with <strong>no portrait, numbers, or icons</strong> baked inside.
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-lg bg-black/45 border border-amber-500/35 space-y-1">
+                    <div className="font-display font-bold text-amber-300">
+                      2. SOLID CONTRAST BACKDROP
+                    </div>
+                    <p className="text-[11px] text-[#d6c9b2] leading-relaxed">
+                      Use flat <code>#FFFFFF</code> outside bronze rings (or <code>#000000</code> outside steel) and flat <code>#000000</code> inside the center portrait hole.
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-lg bg-black/45 border border-emerald-500/35 space-y-1">
+                    <div className="font-display font-bold text-emerald-300">
+                      3. DUAL FLOOD + FRINGE PURGE
+                    </div>
+                    <p className="text-[11px] text-[#d6c9b2] leading-relaxed">
+                      Outer perimeter + wing pockets clear first, then center aperture flood clears interior shadow halo down to 0 hazy pixels.
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-lg bg-black/45 border border-cyan-500/35 space-y-1">
+                    <div className="font-display font-bold text-cyan-300">
+                      4. ZERO-BLEED RENDERING
+                    </div>
+                    <p className="text-[11px] text-[#d6c9b2] leading-relaxed">
+                      Aura glow sits behind the aperture (<code>z-0</code>) instead of foreground <code>drop-shadow</code>, keeping Hero faces crisp and vivid.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Interactive Cutout Tester & Live Over-Hero Medallion Preview */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start pt-1">
+                  <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="fantasy-inset rounded-lg p-3 space-y-2 text-center">
+                      <div className="text-[10.5px] font-display font-bold text-[#cfc1aa]">
+                        1. SOURCE FRAME
+                      </div>
+                      <div className="aspect-square rounded-lg bg-[#0b0a0c] border border-[#473826] flex items-center justify-center p-2 overflow-hidden">
+                        <img
+                          src={autoFrameSourceUrl}
+                          alt="Source Hero circle frame"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="fantasy-inset rounded-lg p-3 space-y-2 text-center">
+                      <div className="text-[10.5px] font-display font-bold text-emerald-300">
+                        2. TRANSPARENT PNG
+                      </div>
+                      <div
+                        className="aspect-square rounded-lg border border-emerald-500/45 flex items-center justify-center p-2 overflow-hidden"
+                        style={{
+                          backgroundImage:
+                            'linear-gradient(45deg, #1b1d24 25%, transparent 25%), linear-gradient(-45deg, #1b1d24 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #1b1d24 75%), linear-gradient(-45deg, transparent 75%, #1b1d24 75%)',
+                          backgroundSize: '16px 16px',
+                          backgroundPosition: '0 0, 0 8px, 8px -8px, -8px 0',
+                          backgroundColor: '#2b2f3a',
+                        }}
+                      >
+                        {autoFrameCutout?.dataUrl ? (
+                          <img
+                            src={autoFrameCutout.dataUrl}
+                            alt="Extracted transparent circle frame"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-contain"
+                          />
+                        ) : (
+                          <span className="text-xs text-[#b9ab94]">Extracting…</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="fantasy-inset rounded-lg p-3 space-y-2 text-center">
+                      <div className="text-[10.5px] font-display font-bold text-amber-300">
+                        3. LIVE OVER HERO
+                      </div>
+                      <div className="aspect-square rounded-lg bg-[#100d0b] border border-amber-500/45 flex items-center justify-center p-2 overflow-hidden">
+                        {terrabaneLv6Card && (
+                          <HeroCircleMedallion
+                            card={terrabaneLv6Card}
+                            cachedArtMap={cachedArtMap}
+                            side={autoFrameTargetSide}
+                            heroConfig={{
+                              ...DEFAULT_HERO_CONFIG,
+                              ...(autoFrameTargetSide === 'player'
+                                ? { customPlayerFrameUrl: autoFrameCutout?.dataUrl || autoFrameSourceUrl }
+                                : { customEnemyFrameUrl: autoFrameCutout?.dataUrl || autoFrameSourceUrl }),
+                            }}
+                            diameterPx={126}
+                          />
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Sliders, Status, Prompt Copy & Download */}
+                  <div className="lg:col-span-5 space-y-3">
+                    <div className="fantasy-inset rounded-lg p-3 grid grid-cols-3 gap-2.5">
+                      <label className="space-y-1 block">
+                        <div className="flex justify-between text-[10px] text-[#dfd1ba]">
+                          <span className="font-display font-bold">OUTER CUT</span>
+                          <span className="font-mono-nums text-amber-300">{autoFrameExtTol}</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={4}
+                          max={45}
+                          step={1}
+                          value={autoFrameExtTol}
+                          onChange={(e) => {
+                            const next = Number(e.target.value);
+                            setAutoFrameExtTol(next);
+                            void runAutoFrameMethodCutout(
+                              autoFrameSourceUrl,
+                              next,
+                              autoFrameCenTol,
+                              autoFrameCenterY
+                            );
+                          }}
+                          className="w-full accent-amber-400 cursor-pointer"
+                        />
+                      </label>
+
+                      <label className="space-y-1 block">
+                        <div className="flex justify-between text-[10px] text-[#dfd1ba]">
+                          <span className="font-display font-bold">HOLE CUT</span>
+                          <span className="font-mono-nums text-amber-300">{autoFrameCenTol}</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={4}
+                          max={45}
+                          step={1}
+                          value={autoFrameCenTol}
+                          onChange={(e) => {
+                            const next = Number(e.target.value);
+                            setAutoFrameCenTol(next);
+                            void runAutoFrameMethodCutout(
+                              autoFrameSourceUrl,
+                              autoFrameExtTol,
+                              next,
+                              autoFrameCenterY
+                            );
+                          }}
+                          className="w-full accent-amber-400 cursor-pointer"
+                        />
+                      </label>
+
+                      <label className="space-y-1 block">
+                        <div className="flex justify-between text-[10px] text-[#dfd1ba]">
+                          <span className="font-display font-bold">CENTER Y</span>
+                          <span className="font-mono-nums text-amber-300">
+                            {autoFrameCenterY.toFixed(2)}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.35}
+                          max={0.55}
+                          step={0.01}
+                          value={autoFrameCenterY}
+                          onChange={(e) => {
+                            const next = Number(e.target.value);
+                            setAutoFrameCenterY(next);
+                            void runAutoFrameMethodCutout(
+                              autoFrameSourceUrl,
+                              autoFrameExtTol,
+                              autoFrameCenTol,
+                              next
+                            );
+                          }}
+                          className="w-full accent-amber-400 cursor-pointer"
+                        />
+                      </label>
+                    </div>
+
+                    {autoFrameStatus && (
+                      <div className="text-[11px] text-emerald-300 font-medium px-1">
+                        {autoFrameBusy ? 'Processing cutout…' : autoFrameStatus}
+                      </div>
+                    )}
+
+                    <div className="rounded-lg bg-black/55 border border-[#4a3622] p-2.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10.5px] font-display font-bold text-amber-300">
+                          READY SOLID-BACKDROP HOLLOW RING PROMPT
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            copyAutoPrompt('hero-frame-prompt', HERO_FRAME_SOLID_BACKDROP_PROMPT)
+                          }
+                          className="btn-bronze-gold px-2.5 py-1 rounded text-[10px] font-display font-bold flex items-center gap-1 cursor-pointer"
+                        >
+                          {autoCopiedKey === 'hero-frame-prompt' ? (
+                            <>
+                              <Check className="w-3 h-3 text-emerald-300" /> COPIED!
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" /> COPY PROMPT
+                            </>
+                          )}
+                        </button>
+                      </div>
+                      <p className="font-mono text-[10px] text-[#d6c9b2] leading-relaxed select-all">
+                        {HERO_FRAME_SOLID_BACKDROP_PROMPT}
+                      </p>
+                    </div>
+
+                    {autoFrameCutout?.dataUrl && (
+                      <a
+                        href={autoFrameCutout.dataUrl}
+                        download="hero-circle-frame-clean.png"
+                        className="btn-bronze-stone w-full py-2 rounded-lg text-xs font-display font-bold flex items-center justify-center gap-1.5"
+                      >
+                        <Download className="w-3.5 h-3.5 text-amber-300" />
+                        Download Extracted Transparent PNG
+                      </a>
+                    )}
                   </div>
                 </div>
               </div>

@@ -1560,15 +1560,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
         onMouseLeave={handleTileMouseLeave}
         className={`group/field relative isolate rounded-full select-none cursor-pointer flex items-center justify-center ${animClass} ${
           isDragOrigin ? 'opacity-45 scale-95' : ''
-        } ${
-          isSelected
-            ? 'scale-[1.06] z-40'
-            : fieldHoverZoom || scrollWheelOpen || activeSequencePlaying
-            ? 'z-50'
-            : fieldHoverScaleDisabled
-            ? ''
-            : 'hover:z-40'
-        } ${isSpent ? 'opacity-80 saturate-[0.78]' : ''}`}
+        } ${isSelected ? 'scale-[1.06] z-40' : fieldHoverZoom || scrollWheelOpen || activeSequencePlaying ? 'z-50' : fieldHoverScaleDisabled ? '' : 'hover:z-40'}`}
         style={{
           width: `${circleDiameterPx}px`,
           height: `${circleDiameterPx}px`,

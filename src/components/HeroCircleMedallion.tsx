@@ -87,15 +87,17 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
           ? { left: 16.5, top: 15.5, width: 67, height: 60 }
           : { left: 14, top: 13.5, width: 72, height: 68 };
 
-    const haloShadow = isSelected
-      ? 'drop-shadow(0 0 12px rgba(251,191,36,0.95)) drop-shadow(0 6px 14px rgba(0,0,0,0.92))'
+    const ringGlowShadow = isSelected
+      ? '0 0 22px rgba(251,191,36,0.95), 0 8px 20px rgba(0,0,0,0.9)'
       : isValidTarget
-        ? 'drop-shadow(0 0 11px rgba(248,113,113,0.9)) drop-shadow(0 6px 14px rgba(0,0,0,0.92))'
-        : `drop-shadow(0 0 ${Math.round(12 * glowAlpha)}px ${accentColor}${Math.round(
-            glowAlpha * 165
-          )
-            .toString(16)
-            .padStart(2, '0')}) drop-shadow(0 8px 16px rgba(0,0,0,0.92))`;
+        ? '0 0 20px rgba(248,113,113,0.9), 0 8px 20px rgba(0,0,0,0.9)'
+        : glowAlpha > 0
+          ? `0 0 ${Math.round(22 * glowAlpha)}px ${accentColor}${Math.round(
+              glowAlpha * 170
+            )
+              .toString(16)
+              .padStart(2, '0')}, 0 8px 20px rgba(0,0,0,0.88)`
+          : '0 8px 20px rgba(0,0,0,0.88)';
 
     const isSpikedAperture = !customFrameUrl && frameStyle === 'spiked-iron';
     const wingBottomPct = isSpikedAperture ? 8.2 : 8.0;
@@ -112,6 +114,19 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
           height: `${diameterPx}px`,
         }}
       >
+        {/* Outer Halo & Depth Shadow Behind Frame Only (never bleeds inward over Hero portrait) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute z-0 rounded-full"
+          style={{
+            left: `${defaultAperture.left - 4}%`,
+            top: `${defaultAperture.top - 4}%`,
+            width: `${defaultAperture.width + 8}%`,
+            height: `${defaultAperture.height + 8}%`,
+            boxShadow: ringGlowShadow,
+          }}
+        />
+
         {/* Clipped Live Hero Portrait Inside Frame Aperture */}
         <div
           className="absolute z-0 rounded-full overflow-hidden bg-[#090b10]"
@@ -145,22 +160,15 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
               cachedArtMap={cachedArtMap}
               alt={card.name}
               className={
-                !isSpent ? 'animate-card-breathe object-cover' : 'object-cover opacity-85'
+                !isSpent
+                  ? 'animate-card-breathe object-cover object-top brightness-105 contrast-[1.04]'
+                  : 'object-cover object-top brightness-105 contrast-[1.04]'
               }
               artScale={card.artScale}
               artPanX={card.artPanX}
               artPanY={card.artPanY}
             />
           </div>
-
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-full"
-            style={{
-              background:
-                'radial-gradient(circle at 50% 42%, transparent 48%, rgba(6,8,12,0.78) 100%)',
-            }}
-          />
 
           {hitActive && (
             <div
@@ -181,14 +189,13 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
           )}
         </div>
 
-        {/* Sculpted Transparent Hollow Frame Bezel Overlay */}
+        {/* Sculpted Transparent Hollow Frame Bezel Overlay (zero inward drop-shadow blur) */}
         <img
           src={frameOverlayUrl}
           alt=""
           aria-hidden="true"
           referrerPolicy="no-referrer"
           className="pointer-events-none absolute inset-0 z-10 w-full h-full object-contain"
-          style={{ filter: haloShadow }}
         />
 
         {/* Top-Left Element Socket (Rounded-Square Bronze for Player, Orb for Enemy) */}
