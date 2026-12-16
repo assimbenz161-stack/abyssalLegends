@@ -842,22 +842,23 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                       <div className="rounded-md border border-orange-500/40 bg-orange-950/30 px-3 py-2 text-xs text-orange-100 leading-relaxed">
                         <strong>The Extract Z / Z1 / Z2 Standard:</strong> Builds on Extract Y&apos;s{' '}
                         <strong>60fps 24-bit Animated WebP, 6×1 RGBA Strips &amp; WebGL2 compositor</strong>{' '}
-                        with static-frame extended breakouts and toggleable card scene locations.
+                        with static-frame extended breakouts, toggleable card scene locations, and Extract Z3 hold-to-charge Super Power.
                       </div>
                       <div className="space-y-2 text-xs text-[#d6c9b2] leading-relaxed">
                         <div className="font-display text-xs font-bold text-amber-200">
-                          PERMANENT EXTRACT Z / Z1 / Z2 RULES (SAVED IN APP GUIDE):
+                          PERMANENT EXTRACT Z / Z1 / Z2 / Z3 RULES (SAVED IN APP GUIDE):
                         </div>
                         <ul className="text-xs text-[#c8b99f] space-y-2 list-none">
                           <li className="p-2 rounded bg-[#15110d] border border-[#4a3723]">
-                            <strong className="text-amber-300 font-display">Step 1 — 3 Speed-Accurate Action Channels:</strong>
+                            <strong className="text-amber-300 font-display">Step 1 — Speed-Accurate Action Channels &amp; Terrabane Progression:</strong>
                             <p className="mt-0.5 text-[#d6c9b2]">
                               Every card supports 3 independent channels with real click-triggered speed scaling:
                               <strong> (1) Summoning-to-Field</strong> (Terrabane Earth Vortex &amp; Malakor Caldera Eruption),
-                              <strong> (2) Ability Activation</strong> (Terrabane Slot 2 Draw 1 Card at user-tuned speed), and
+                              <strong> (2) Ability Activation</strong> (Draw 1 Card, Super Power, Upgrade Super Power), and
                               <strong> (3) Combat Strike</strong> across Terrabane&apos;s progression:
                               <strong> LVL 1 Sheet XXV</strong>, <strong>LVL 2 Extract Z Hammer Strike</strong>,{' '}
-                              <strong>LVL 3 Extract Z1</strong>, and <strong>LVL 4 Extract Z2</strong>.
+                              <strong>LVL 3 Extract Z1</strong>, <strong>LVL 4 Extract Z2</strong>, and{' '}
+                              <strong>LVL 6 Extract Z2 + Extract Z3 Super Power</strong>.
                             </p>
                           </li>
 
@@ -872,34 +873,32 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                           </li>
 
                           <li className="p-2 rounded bg-[#15110d] border border-[#4a3723]">
-                            <strong className="text-orange-300 font-display">Step 3 — Extract Z2 &amp; Card Location ON / OFF (Terrabane LVL 4):</strong>
+                            <strong className="text-orange-300 font-display">Step 3 — Extract Z2 &amp; Card Location ON / OFF (Terrabane LVL 4 &amp; LVL 6):</strong>
                             <p className="mt-0.5 text-[#d6c9b2]">
                               <strong>Extract Z2</strong> keeps the exact Z1 static-card extended character breakout
                               and adds a <strong>Card Location ON / OFF</strong> switch in{' '}
                               <strong>Action Studio (Step 4 &amp; Step 5)</strong>: turn Location{' '}
-                              <strong>OFF</strong> for <strong>Character Only</strong>, or <strong>ON</strong> (default
-                              on Terrabane LVL 4) to keep the character-removed volcanic/temple scene visible inside the
+                              <strong>OFF</strong> for <strong>Character Only</strong>, or <strong>ON</strong>{' '}
+                              to keep the character-removed volcanic/temple scene visible inside the
                               static card while the warrior leaps out.
                             </p>
                           </li>
 
                           <li className="p-2 rounded bg-[#15110d] border border-[#4a3723]">
-                            <strong className="text-amber-300 font-display">Step 4 — Lossless WebP Extract Engine &amp; Movie Studio:</strong>
+                            <strong className="text-yellow-300 font-display">Step 4 — Extract Z3 Hold-to-Charge Super Power &amp; Upgrade +2s (Terrabane LVL 6):</strong>
                             <p className="mt-0.5 text-[#d6c9b2]">
-                              All built-in strips and loops run in native <strong>24-bit Lossless RGBA WebP</strong>.
-                              Movie Studio includes quick presets for <strong>Extract Z</strong>,{' '}
-                              <strong>Extract Z1</strong>, and <strong>Extract Z2</strong>, slices sheets up to 512px HD,
-                              floods pure `#000000` cleanly, and exports Animated WebP, 6×1 WebP Strips, or WebM.
+                              <strong>Extract Z3</strong> pairs Extract Z2 with two special wheel abilities:{' '}
+                              <strong>Super Power</strong> (hold Left-Click to channel transparent fiery boulders out of Terrabane&apos;s hand) and{' '}
+                              <strong>Upgrade Super Power</strong> (+2s per cast). Start with a <strong>2s</strong> base hold cap (Tier 1 Small Rock Spread), upgrade to <strong>4s</strong> (Tier 2 Upgraded Rock Fire + Adjacent Splash), and upgrade again to <strong>6s</strong> (Tier 3 Full Super Power hitting All Enemies).
                             </p>
                           </li>
 
                           <li className="p-2 rounded bg-[#15110d] border border-[#4a3723]">
-                            <strong className="text-amber-300 font-display">Step 5 — Auto-Saved Presets, Deck Edit Enable Test &amp; Cloud Sync:</strong>
+                            <strong className="text-amber-300 font-display">Step 5 — Lossless WebP Extract Engine, Movie Studio &amp; Deck Enable Test:</strong>
                             <p className="mt-0.5 text-[#d6c9b2]">
-                              In <strong>Action Studio</strong>, every save updates your Character Ability Presets
-                              (including your Location ON/OFF choice). In <strong>Deck Edit</strong>, switch on{' '}
-                              <strong>Enable Test</strong> to add any LVL 1–6 card directly to a deck, browse multi-level
-                              previews, and hide/enable tiers before testing in Battle Mode.
+                              All built-in strips and loops run in native <strong>24-bit Lossless RGBA WebP</strong>.
+                              In <strong>Action Studio</strong>, tune durations and presets; in <strong>Deck Edit</strong>, switch on{' '}
+                              <strong>Enable Test</strong> to add any LVL 1–6 card directly to a deck before testing Extract Z, Z1, Z2, or Z3 in Battle Mode.
                             </p>
                           </li>
                         </ul>

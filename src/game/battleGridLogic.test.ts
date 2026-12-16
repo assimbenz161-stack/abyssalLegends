@@ -4,12 +4,17 @@ import {
   beginNextPlayerTurn,
   CENTER_SLOT_INDEX,
   checkBattleGridVictory,
+  computeSuperPowerStrikeMetrics,
   createInitialBattleGridState,
   findMagneticOpenSlot,
   getCardSummonPowerCost,
+  getSuperPowerTierFromHoldMs,
   getTurnMaxPower,
   getUnitRemainingDrags,
+  getUnitSuperPowerCapMs,
   GRID_SLOT_COUNT,
+  MAX_SUPER_POWER_CAP_MS,
+  MIN_SUPER_POWER_CAP_MS,
   moveOrSwapBoardUnit,
   pickEnemyAttackPair,
   pickEnemySummonHandIndex,
@@ -21,7 +26,7 @@ import {
   summonCardToSlot,
 } from './battleGridLogic';
 import { DEFAULT_TARGET_IMPACTS } from './targetImpactVisuals';
-import { getCardWheelSlots, stepNonEmptyWheelSlot } from './effectVisuals';
+import { clampSlotDurationMs, getCardWheelSlots, stepNonEmptyWheelSlot } from './effectVisuals';
 import { reorderDeckCardIds, roundStat } from './cardLogic';
 import { SEED_CARDS } from '../data/seedCards';
 
@@ -1033,3 +1038,156 @@ test('Reordered deck cards determine exact opening hand (#1-#5) and sequential d
   const turn2 = beginNextPlayerTurn(battle);
   assert.equal(turn2.playerHand[0]?.id, 'card-ironclad-lvl1');
 });
+
+test('Extract Z3 Super Power & Upgrade Super Power scale hold cap (2s -> 4s -> 6s) and rock barrage tiers', () => {
+  assert.equal(clampSlotDurationMs(6000, 'super-power'), MAX_SUPER_POWER_CAP_MS);
+  assert.equal(clampSlotDurationMs(6000, 'burn'), 3000);
+  assert.equal(getSuperPowerTierFromHoldMs(1800), 1);
+  assert.equal(getSuperPowerTierFromHoldMs(2000), 1);
+  assert.equal(getSuperPowerTierFromHoldMs(2200), 2);
+  assert.equal(getSuperPowerTierFromHoldMs(4000), 2);
+  assert.equal(getSuperPowerTierFromHoldMs(4200), 3);
+  assert.equal(getSuperPowerTierFromHoldMs(6000), 3);
+
+  const terrabaneLv6 = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl6')!;
+  const enemyFiller = SEED_CARDS.find((c) => c.id === 'card-malakor-lvl4')!;
+  const baseState = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl6']);
+  const seeded = {
+    ...baseState,
+    enemyBoard: baseState.enemyBoard.map((u, idx) => {
+      if (idx === 0 || idx === 3 || idx === 5) {
+        return {
+          uid: `e-tank-${idx}`,
+          card: enemyFiller,
+          currentHealth: 1000,
+          maxHealth: 1000,
+          attack: enemyFiller.attack,
+          isCommander: false,
+          hasAttacked: false,
+          turnsSurvived: 0,
+        };
+      }
+      if (idx === CENTER_SLOT_INDEX && u) {
+        return { ...u, currentHealth: 1200, maxHealth: 1200 };
+      }
+      return u;
+    }),
+  };
+
+  const heroUnit = seeded.playerBoard[CENTER_SLOT_INDEX]!;
+  assert.equal(heroUnit.card.id, terrabaneLv6.id);
+  assert.equal(getUnitSuperPowerCapMs(heroUnit), MIN_SUPER_POWER_CAP_MS);
+
+  // Attempting to hold 6s before upgrading stays clamped at 2s (Tier 1 single target)
+  const tier1Res = resolveBoardWheelEffectTrigger(
+    seeded,
+    'player',
+    CENTER_SLOT_INDEX,
+    'super-power',
+    false,
+    85,
+    DEFAULT_TARGET_IMPACTS,
+    undefined,
+    SEED_CARDS,
+    6000
+  );
+  assert.equal(tier1Res.triggered, true);
+  assert.equal(tier1Res.superPowerTier, 1);
+  assert.equal(tier1Res.splashEvents?.length ?? 0, 0);
+  const t1Metrics = computeSuperPowerStrikeMetrics(heroUnit.attack, 85, 2000, 1);
+  assert.equal(tier1Res.event?.damage, t1Metrics.primaryDamage);
+  assert.equal(tier1Res.nextState.enemyBoard[3]?.currentHealth, 1000);
+
+  // First Upgrade Super Power -> 4s cap
+  const upg1 = resolveBoardWheelEffectTrigger(
+    seeded,
+    'player',
+    CENTER_SLOT_INDEX,
+    'upgrade-super-power',
+    false,
+    2
+  );
+  assert.equal(upg1.triggered, true);
+  assert.equal(upg1.superPowerCapMs, 4000);
+  assert.equal(getUnitSuperPowerCapMs(upg1.nextState.playerBoard[CENTER_SLOT_INDEX]), 4000);
+
+  const refreshedAfterUpg1 = {
+    ...upg1.nextState,
+    playerBoard: upg1.nextState.playerBoard.map((u, idx) =>
+      idx === CENTER_SLOT_INDEX && u ? { ...u, hasAttacked: false } : u
+    ),
+  };
+
+  // Holding 4s unleashes Tier 2 rock fire + adjacent enemy splash (slots 3 and 5) + burn
+  const tier2Res = resolveBoardWheelEffectTrigger(
+    refreshedAfterUpg1,
+    'player',
+    CENTER_SLOT_INDEX,
+    'super-power',
+    false,
+    85,
+    DEFAULT_TARGET_IMPACTS,
+    undefined,
+    SEED_CARDS,
+    4000
+  );
+  assert.equal(tier2Res.triggered, true);
+  assert.equal(tier2Res.superPowerTier, 2);
+  assert.equal(tier2Res.splashEvents?.length, 2);
+  assert.ok((tier2Res.nextState.enemyBoard[3]?.currentHealth ?? 1000) < 1000);
+  assert.ok((tier2Res.nextState.enemyBoard[5]?.currentHealth ?? 1000) < 1000);
+  assert.equal(tier2Res.nextState.enemyBoard[0]?.currentHealth, 1000);
+  assert.equal(tier2Res.nextState.enemyBoard[CENTER_SLOT_INDEX]?.activeImpacts?.[0]?.effectId, 'burn');
+
+  // Second Upgrade Super Power -> 6s max cap
+  const upg2 = resolveBoardWheelEffectTrigger(
+    refreshedAfterUpg1,
+    'player',
+    CENTER_SLOT_INDEX,
+    'upgrade-super-power',
+    false,
+    2
+  );
+  assert.equal(upg2.triggered, true);
+  assert.equal(upg2.superPowerCapMs, 6000);
+
+  // Third upgrade blocked since 6s is max
+  const upg3Blocked = resolveBoardWheelEffectTrigger(
+    {
+      ...upg2.nextState,
+      playerBoard: upg2.nextState.playerBoard.map((u, idx) =>
+        idx === CENTER_SLOT_INDEX && u ? { ...u, hasAttacked: false } : u
+      ),
+    },
+    'player',
+    CENTER_SLOT_INDEX,
+    'upgrade-super-power',
+    false,
+    2
+  );
+  assert.equal(upg3Blocked.triggered, false);
+
+  // Full 6s hold hits primary + ALL remaining enemies (slots 0, 3, 5)
+  const tier3Res = resolveBoardWheelEffectTrigger(
+    {
+      ...upg2.nextState,
+      playerBoard: upg2.nextState.playerBoard.map((u, idx) =>
+        idx === CENTER_SLOT_INDEX && u ? { ...u, hasAttacked: false } : u
+      ),
+    },
+    'player',
+    CENTER_SLOT_INDEX,
+    'super-power',
+    false,
+    85,
+    DEFAULT_TARGET_IMPACTS,
+    undefined,
+    SEED_CARDS,
+    6000
+  );
+  assert.equal(tier3Res.triggered, true);
+  assert.equal(tier3Res.superPowerTier, 3);
+  assert.equal(tier3Res.splashEvents?.length, 3);
+  assert.ok((tier3Res.nextState.enemyBoard[0]?.currentHealth ?? 1000) < 1000);
+});
+

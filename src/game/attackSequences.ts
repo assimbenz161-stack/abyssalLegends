@@ -637,7 +637,10 @@ export function defaultAttackSequenceForCard(
     if (
       card.id === 'card-terrabane-lvl4' ||
       card.artKey === 'terrabane-lvl4' ||
-      card.name?.toUpperCase() === 'TERRABANE LVL 4'
+      card.name?.toUpperCase() === 'TERRABANE LVL 4' ||
+      card.id === 'card-terrabane-lvl6' ||
+      card.artKey === 'terrabane-lvl6' ||
+      card.name?.toUpperCase() === 'TERRABANE LVL 6'
     ) {
       return TERRABANE_EXTRACT_Z2_ID;
     }

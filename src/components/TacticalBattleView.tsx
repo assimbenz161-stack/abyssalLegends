@@ -19,6 +19,7 @@ import type {
   WheelEffectId,
 } from '../types/game';
 import {
+  MAX_SUPER_POWER_CAP_MS,
   beginNextPlayerTurn,
   checkBattleGridVictory,
   createInitialBattleGridState,
@@ -26,7 +27,9 @@ import {
   findMagneticOpenSlot,
   getCardSummonPowerCost,
   getElementBeamColors,
+  getSuperPowerTierFromHoldMs,
   getUnitRemainingDrags,
+  getUnitSuperPowerCapMs,
   moveOrSwapBoardUnit,
   pickEnemyAttackPair,
   pickEnemySummonHandIndex,
@@ -55,6 +58,7 @@ import { getCardStyleSpec } from '../game/cardForgeStyles';
 import {
   WHEEL_EFFECT_META,
   cardWheelDurationMs,
+  clampSlotDurationMs,
   effectDurationForMode,
   findFirstActiveWheelSlot,
   getCardWheelSlots,
@@ -87,6 +91,8 @@ import { ElementEmblem, RarityGemIcon } from './PowerSocketIcon';
 import { FantasyArt } from './FantasyArt';
 import { GameCard } from './GameCard';
 import { BattleVfxCanvas, type BattleVfxHandle } from './BattleVfxCanvas';
+import { SuperPowerHoldOverlay } from './SuperPowerHoldOverlay';
+import { preloadExtractZ3SuperFrames } from '../game/extractZ3SuperSheet';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import { POWER_SOCKETS } from '../data/powerSockets';
 import { soundEngine } from '../audio/soundEngine';
@@ -807,6 +813,21 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   } | null>(null);
   const bannerNoticeTimerRef = useRef<number | null>(null);
   const bannerNoticeTokenRef = useRef(0);
+  const [superPowerHold, setSuperPowerHold] = useState<{
+    slotIndex: number;
+    unitUid: string;
+    casterName: string;
+    casterAttack: number;
+    baseDamage: number;
+    unitCapMs: number;
+    effectiveMaxHoldMs: number;
+    holdMs: number;
+    launching: boolean;
+    launchProgress: number;
+  } | null>(null);
+  const superPowerRafRef = useRef<number | null>(null);
+  const superPowerLaunchRafRef = useRef<number | null>(null);
+  const superPowerCleanupRef = useRef<(() => void) | null>(null);
 
   const vfxRef = useRef<BattleVfxHandle | null>(null);
   const arenaViewportRef = useRef<HTMLElement | null>(null);
@@ -1045,6 +1066,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       resizeObserver.observe(el);
     }
 
+    preloadExtractZ3SuperFrames();
     const raf = window.requestAnimationFrame(centerArena);
     window.addEventListener('resize', centerArena);
     window.addEventListener('resize', syncViewportSize);
@@ -1060,6 +1082,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       if (handSmallHoverTimerRef.current !== null) clearTimeout(handSmallHoverTimerRef.current);
       if (wheelHideTimerRef.current !== null) clearTimeout(wheelHideTimerRef.current);
       if (wheelTriggerTimerRef.current !== null) clearTimeout(wheelTriggerTimerRef.current);
+      if (superPowerRafRef.current !== null) cancelAnimationFrame(superPowerRafRef.current);
+      if (superPowerLaunchRafRef.current !== null) cancelAnimationFrame(superPowerLaunchRafRef.current);
+      superPowerCleanupRef.current?.();
       Object.values(fieldEffectTimersRef.current).forEach((id) => clearTimeout(id));
       fieldEffectTimersRef.current = {};
     };
@@ -1520,7 +1545,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     slotIndex: number,
     effectId: WheelEffectId,
     durationMs: number,
-    slotValue?: number
+    slotValue?: number,
+    holdDurationMs?: number
   ) => {
     if (phaseRef.current !== 'player' || isPausedRef.current || resultSnapshotRef.current) return;
     const currentGrid = gridRef.current;
@@ -1603,10 +1629,15 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       resolvedAmount,
       activeTargetImpacts,
       combatOptionsRef.current,
-      allCards
+      allCards,
+      holdDurationMs
     );
     if (!res.triggered) {
       releaseAbilityTriggerLock(abilityToken);
+      if (effectId === 'upgrade-super-power' && (res.superPowerCapMs ?? 0) >= MAX_SUPER_POWER_CAP_MS) {
+        showBannerNotice('SUPER POWER MAXED · 6.0S (TIER 3 UNLOCKED)', 'buff');
+        setCombatLog(`⚡ ${unit.card.name} Super Power is ALREADY MAXED at 6.0s (Tier 3)!`);
+      }
       return;
     }
 
@@ -1753,11 +1784,59 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     if (res.event) {
       playHitVfx(res.event, libCard, wheelEffectToModeId(effectId), effectId);
     }
+    if (res.splashEvents && res.splashEvents.length > 0) {
+      for (const splashEv of res.splashEvents) {
+        playHitVfx(splashEv, libCard, wheelEffectToModeId(effectId), effectId);
+      }
+    }
 
     const resetAbilityActiveTimer = window.setTimeout(() => {
       releaseAbilityTriggerLock(abilityToken);
     }, Math.max(750, abilityPlayback.sequenceId !== 'none' ? abilityPlayback.durationMs : 0));
     timeoutsRef.current.push(resetAbilityActiveTimer);
+
+    if (effectId === 'upgrade-super-power') {
+      const nextCap = res.superPowerCapMs ?? 4000;
+      const nextSec = (nextCap / 1000).toFixed(0);
+      soundEngine.playAbility('lightning', nextCap >= MAX_SUPER_POWER_CAP_MS);
+      vfxRef.current?.spawnShockwave(pos.x, pos.y, '#fbbf24');
+      showBannerNotice(`SUPER POWER UPGRADED · ${nextSec}.0S MAX HOLD`, 'buff', 2800);
+      setCombatLog(
+        `⚡ ${unit.card.name} upgraded Super Power hold cap to ${nextSec}.0s (${
+          nextCap >= MAX_SUPER_POWER_CAP_MS ? 'Full Tier 3 unlocked' : 'Tier 2 unlocked'
+        })!`
+      );
+      return;
+    }
+
+    if (effectId === 'super-power') {
+      const primaryEv = res.event;
+      const splashTotal = res.splashEvents?.reduce((sum, ev) => sum + ev.damage, 0) ?? 0;
+      const totalDmg = (primaryEv?.damage ?? 0) + splashTotal;
+      const anyKo = Boolean(primaryEv?.ko || res.splashEvents?.some((ev) => ev.ko));
+      const tierNum = res.superPowerTier ?? 1;
+      const tierLabel =
+        tierNum === 3
+          ? 'TIER 3 FULL SUPER POWER'
+          : tierNum === 2
+            ? 'TIER 2 UPGRADED SUPER POWER'
+            : 'TIER 1 SUPER POWER';
+      soundEngine.playAbility('flame', tierNum >= 2 || anyKo);
+      showBannerNotice(
+        `🔥 ${tierLabel} · DAMAGE: ${totalDmg}${anyKo ? ' (KO!)' : ''}`,
+        'damage',
+        2900
+      );
+      setCombatLog(
+        `🔥 ${unit.card.name} unleashed ${tierLabel} for ${totalDmg} total damage${
+          res.splashEvents?.length ? ` across ${1 + res.splashEvents.length} enemies` : ''
+        }${anyKo ? ' (KO!)' : ''}!`
+      );
+      scheduleTimeout(() => {
+        finishIfEnded(gridRef.current);
+      }, 460);
+      return;
+    }
 
     const shortDetail = meta.formatShortDetail(resolvedAmount);
     const primaryEvent = res.event;
@@ -1786,6 +1865,147 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     scheduleTimeout(() => {
       finishIfEnded(gridRef.current);
     }, 420);
+  };
+
+  const cancelSuperPowerHold = () => {
+    if (superPowerRafRef.current !== null) {
+      cancelAnimationFrame(superPowerRafRef.current);
+      superPowerRafRef.current = null;
+    }
+    if (superPowerLaunchRafRef.current !== null) {
+      cancelAnimationFrame(superPowerLaunchRafRef.current);
+      superPowerLaunchRafRef.current = null;
+    }
+    superPowerCleanupRef.current?.();
+    superPowerCleanupRef.current = null;
+    setSuperPowerHold(null);
+  };
+
+  const startSuperPowerHold = (slotIndex: number, chosenSlotOverride?: CardWheelSlot) => {
+    if (phaseRef.current !== 'player' || isPausedRef.current || resultSnapshotRef.current || introActive) return;
+    if (superPowerRafRef.current !== null || superPowerLaunchRafRef.current !== null) return;
+
+    const unit = gridRef.current.playerBoard[slotIndex];
+    if (!unit || unit.hasAttacked || unit.currentHealth <= 0) return;
+
+    const libCard = cardFromLibrary(unit.card);
+    const superSlot =
+      chosenSlotOverride ??
+      getCardWheelSlots(libCard).find((s) => s.enabled && s.effectId === 'super-power');
+    if (!superSlot || !superSlot.enabled || superSlot.effectId !== 'super-power') return;
+
+    closeHoverImmediately();
+    if (wheelHideTimerRef.current !== null) {
+      clearTimeout(wheelHideTimerRef.current);
+      wheelHideTimerRef.current = null;
+    }
+    if (wheelTriggerTimerRef.current !== null) {
+      clearTimeout(wheelTriggerTimerRef.current);
+      wheelTriggerTimerRef.current = null;
+    }
+    pendingWheelTriggerRef.current = null;
+    setFieldWheel(null);
+
+    const unitCapMs = getUnitSuperPowerCapMs(unit);
+    const stopLimitMs = clampSlotDurationMs(superSlot.durationMs ?? 6000, 'super-power');
+    const effectiveMaxHoldMs = Math.max(500, Math.min(unitCapMs, stopLimitMs));
+    const baseDamage = resolveSlotValue(superSlot, 'super-power');
+
+    soundEngine.playCardOverlay();
+    setSelectedAttackerSlot(null);
+    setCombatLog(
+      `🔥 CHARGING ${unit.card.name} SUPER POWER (Cap ${(effectiveMaxHoldMs / 1000).toFixed(1)}s) — keep holding Left-Click!`
+    );
+
+    const startedAt = performance.now();
+    let lastTier = 1;
+    let released = false;
+
+    setSuperPowerHold({
+      slotIndex,
+      unitUid: unit.uid,
+      casterName: unit.card.name,
+      casterAttack: unit.attack,
+      baseDamage,
+      unitCapMs,
+      effectiveMaxHoldMs,
+      holdMs: 0,
+      launching: false,
+      launchProgress: 0,
+    });
+
+    const finalizeHold = (finalHoldMs: number) => {
+      if (released) return;
+      released = true;
+      if (superPowerRafRef.current !== null) {
+        cancelAnimationFrame(superPowerRafRef.current);
+        superPowerRafRef.current = null;
+      }
+      superPowerCleanupRef.current?.();
+      superPowerCleanupRef.current = null;
+
+      suppressBoardClickRef.current = true;
+      window.setTimeout(() => {
+        suppressBoardClickRef.current = false;
+      }, 180);
+      const blockClick = (clickEv: MouseEvent) => {
+        clickEv.preventDefault();
+        clickEv.stopPropagation();
+        window.removeEventListener('click', blockClick, true);
+      };
+      window.addEventListener('click', blockClick, true);
+      window.setTimeout(() => window.removeEventListener('click', blockClick, true), 240);
+
+      const clampedFinal = Math.max(350, Math.min(effectiveMaxHoldMs, Math.round(finalHoldMs)));
+      const launchStart = performance.now();
+      const launchDuration = 540;
+
+      setSuperPowerHold((cur) =>
+        cur ? { ...cur, holdMs: clampedFinal, launching: true, launchProgress: 0 } : null
+      );
+
+      executeWheelSlotTrigger(slotIndex, 'super-power', clampedFinal, baseDamage, clampedFinal);
+
+      const stepLaunch = () => {
+        const p = Math.min(1, (performance.now() - launchStart) / launchDuration);
+        if (p < 1) {
+          setSuperPowerHold((cur) => (cur ? { ...cur, launchProgress: p } : null));
+          superPowerLaunchRafRef.current = requestAnimationFrame(stepLaunch);
+        } else {
+          superPowerLaunchRafRef.current = null;
+          setSuperPowerHold(null);
+        }
+      };
+      superPowerLaunchRafRef.current = requestAnimationFrame(stepLaunch);
+    };
+
+    const onRelease = () => {
+      finalizeHold(performance.now() - startedAt);
+    };
+    superPowerCleanupRef.current = () => {
+      window.removeEventListener('mouseup', onRelease);
+      window.removeEventListener('blur', onRelease);
+    };
+    window.addEventListener('mouseup', onRelease);
+    window.addEventListener('blur', onRelease);
+
+    const stepHold = () => {
+      if (released) return;
+      const elapsed = performance.now() - startedAt;
+      const clamped = Math.min(effectiveMaxHoldMs, elapsed);
+      const curTier = getSuperPowerTierFromHoldMs(clamped);
+      if (curTier > lastTier) {
+        lastTier = curTier;
+        soundEngine.playAbility('flame', curTier === 3);
+      }
+      setSuperPowerHold((cur) => (cur ? { ...cur, holdMs: clamped } : null));
+      if (elapsed >= effectiveMaxHoldMs) {
+        finalizeHold(effectiveMaxHoldMs);
+        return;
+      }
+      superPowerRafRef.current = requestAnimationFrame(stepHold);
+    };
+    superPowerRafRef.current = requestAnimationFrame(stepHold);
   };
 
   const handleFieldWheelSlotSelect = (
@@ -1928,6 +2148,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
               ? `⇄ FIELD DRAG: ${boardUnit.card.name} (${remaining} drag${remaining === 1 ? '' : 's'} left) — drag to any Player Slot to move/swap!`
               : `⇄ FIELD DRAG: ${boardUnit.card.name} has no drags left this turn.`
           );
+        } else if (chosenEffect === 'super-power') {
+          const capSec = ((getUnitSuperPowerCapMs(boardUnit) ?? 2000) / 1000).toFixed(0);
+          setSelectedAttackerSlot(null);
+          setCombatLog(
+            `🔥 SUPER POWER (${capSec}s Cap) selected on ${boardUnit.card.name} — HOLD Left-Click on card or wheel slot to unleash fiery rocks!`
+          );
         } else {
           setSelectedAttackerSlot(null);
           setCombatLog(
@@ -1950,6 +2176,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   };
 
   const resetMatch = () => {
+    cancelSuperPowerHold();
     timeoutsRef.current.forEach((id) => clearTimeout(id));
     timeoutsRef.current = [];
     if (wheelHideTimerRef.current !== null) {
@@ -2954,6 +3181,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
 
   const handleEndTurn = () => {
     if (phase !== 'player' || isPaused || resultSnapshot) return;
+    cancelSuperPowerHold();
     if (wheelTriggerTimerRef.current !== null) {
       clearTimeout(wheelTriggerTimerRef.current);
       wheelTriggerTimerRef.current = null;
@@ -3792,6 +4020,17 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
               const canMoveIntoEmptySlot =
                 boardDrag !== null && !(idx === 4 && grid.playerBoard[4]?.isCommander);
 
+              const isSuperPowerReadyForTile =
+                Boolean(unit) &&
+                phase === 'player' &&
+                !isPaused &&
+                !resultSnapshot &&
+                !unit!.hasAttacked &&
+                unit!.currentHealth > 0 &&
+                (unitWheelEffects[unit!.uid] === 'super-power' ||
+                  (fieldWheel?.key === unit!.uid &&
+                    getCardWheelSlots(libUnitCard!)[fieldWheel.index]?.effectId === 'super-power'));
+
               return (!introActive && unit && syncedUnit && libUnitCard) ? (
                 <BattleCardTile
                   key={unit.uid}
@@ -3850,7 +4089,15 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   onToggleEffect={() => toggleEffectKey(unit.uid)}
                   onClick={() => handlePlayerBoardCardClick(idx)}
                   onMouseDown={
-                    canDragThisUnit ? (e) => beginBoardDrag(e, idx, syncedUnit) : undefined
+                    isSuperPowerReadyForTile
+                      ? (e) => {
+                          if (e.button !== 0) return;
+                          e.preventDefault();
+                          startSuperPowerHold(idx);
+                        }
+                      : canDragThisUnit
+                        ? (e) => beginBoardDrag(e, idx, syncedUnit)
+                        : undefined
                   }
                   onHoverStart={(el) => {
                     setHoverCardExplain(unit.card.name.toUpperCase());
@@ -3901,6 +4148,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   }
                   onFieldWheelSelectSlot={(slotIdx) =>
                     handleFieldWheelSlotSelect(unit.uid, libUnitCard, 'player', idx, slotIdx)
+                  }
+                  onFieldWheelHoldStartSlot={(slotIdx) =>
+                    startSuperPowerHold(idx, getCardWheelSlots(libUnitCard)[slotIdx])
                   }
                   ariaLabel={`Player ${unit.card.name} in Slot ${idx + 1}, ${unit.currentHealth} Health${
                     unit.hasAttacked ? ' (Acted)' : ' (Ready)'
@@ -4530,6 +4780,42 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           onFinishedRef={handleEnemySummonFinishedRef}
         />
       ))}
+
+      {/* EXTRACT Z3 SUPER POWER HOLD CHARGE & ROCK BARRAGE OVERLAY */}
+      {superPowerHold && (() => {
+        const fromPos = getSlotCenter('player', superPowerHold.slotIndex);
+        let targetEnemyIdx =
+          grid.enemyBoard[superPowerHold.slotIndex] &&
+          grid.enemyBoard[superPowerHold.slotIndex]!.currentHealth > 0
+            ? superPowerHold.slotIndex
+            : -1;
+        if (targetEnemyIdx === -1) {
+          const aliveEnemies = grid.enemyBoard
+            .map((u, idx) => (u && u.currentHealth > 0 ? idx : -1))
+            .filter((idx) => idx !== -1)
+            .sort(
+              (a, b) =>
+                Math.abs(a - superPowerHold.slotIndex) - Math.abs(b - superPowerHold.slotIndex)
+            );
+          targetEnemyIdx = aliveEnemies[0] ?? 4;
+        }
+        const toPos = getSlotCenter('enemy', targetEnemyIdx);
+        return (
+          <SuperPowerHoldOverlay
+            active={!superPowerHold.launching}
+            holdMs={superPowerHold.holdMs}
+            unitCapMs={superPowerHold.unitCapMs}
+            effectiveMaxHoldMs={superPowerHold.effectiveMaxHoldMs}
+            launching={superPowerHold.launching}
+            launchProgress={superPowerHold.launchProgress}
+            fromPos={fromPos}
+            toPos={toPos}
+            casterName={superPowerHold.casterName}
+            baseDamage={superPowerHold.baseDamage}
+            casterAttack={superPowerHold.casterAttack}
+          />
+        );
+      })()}
 
       {/* PAUSE MODAL */}
       {isPaused && !resultSnapshot && !introActive && (

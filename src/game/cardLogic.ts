@@ -38,6 +38,7 @@ export const STORAGE_KEYS = {
   TERRABANE_LVL2_EXTRACT_Z_V1: 'abyssal_legends_terrabane_lvl2_extract_z_v1',
   TERRABANE_LVL3_EXTRACT_Z1_V1: 'abyssal_legends_terrabane_lvl3_extract_z1_v1',
   TERRABANE_LVL4_EXTRACT_Z2_V1: 'abyssal_legends_terrabane_lvl4_extract_z2_v1',
+  TERRABANE_LVL6_EXTRACT_Z3_V1: 'abyssal_legends_terrabane_lvl6_extract_z3_v1',
   LEGACY_VISUAL_ART_STRIP_V1: 'abyssal_legends_legacy_art_strip_v1',
   CORE_CARDS_AND_XXV_CLEANUP_V1: 'abyssal_legends_core_cleanup_xxv_v1',
   MALAKOR_DRAG_ABILITY_V1: 'abyssal_legends_malakor_drag_ability_v1',
@@ -1093,10 +1094,11 @@ export function resetAllCharactersAndApplyCrimsonhornExample(cards: CardData[]):
   });
 }
 
-/** Configure Terrabane with Slot 2 Draw 1 Card, LVL 1 Slot 3 Transform -> LVL 2, and LVL 2 Slot 3 Fury +20% ATK. */
+/** Configure Terrabane with Slot 2 Draw 1 Card, LVL 1 Slot 3 Transform -> LVL 2, LVL 2 Slot 3 Fury +20% ATK, and LVL 6 Extract Z2 + Extract Z3 Super Power & Upgrade. */
 export function applyTerrabaneDrawAbilityExample(card: CardData): CardData {
   const isLvl1 = card.id === 'card-terrabane-lvl1';
   const isLvl2 = card.id === 'card-terrabane-lvl2';
+  const isLvl6 = card.id === 'card-terrabane-lvl6';
   const slots: import('../types/game').CardWheelSlot[] = [
     { slotNumber: 1, effectId: 'strike', enabled: true, durationMs: 1500 },
     { slotNumber: 2, effectId: 'draw', enabled: true, durationMs: 1600, value: 1 },
@@ -1118,8 +1120,24 @@ export function applyTerrabaneDrawAbilityExample(card: CardData): CardData {
             durationMs: 1600,
             value: 20,
           }
-        : { slotNumber: 3, effectId: null, enabled: false, durationMs: 1500 },
-    { slotNumber: 4, effectId: null, enabled: false, durationMs: 1500 },
+        : isLvl6
+          ? {
+              slotNumber: 3,
+              effectId: 'super-power',
+              enabled: true,
+              durationMs: 6000,
+              value: 85,
+            }
+          : { slotNumber: 3, effectId: null, enabled: false, durationMs: 1500 },
+    isLvl6
+      ? {
+          slotNumber: 4,
+          effectId: 'upgrade-super-power',
+          enabled: true,
+          durationMs: 1600,
+          value: 2,
+        }
+      : { slotNumber: 4, effectId: null, enabled: false, durationMs: 1500 },
     { slotNumber: 5, effectId: null, enabled: false, durationMs: 1500 },
   ];
   return {
@@ -1129,6 +1147,15 @@ export function applyTerrabaneDrawAbilityExample(card: CardData): CardData {
     abilitySequence: 'terrabane-ability-draw',
     abilitySpeed: card.abilitySpeed ?? 1.0,
     abilitySmoothness: card.abilitySmoothness ?? 85,
+    ...(isLvl6
+      ? {
+          attackSequence: 'terrabane-extract-z2-strike' as const,
+          attackBreakoutShowLocation:
+            typeof card.attackBreakoutShowLocation === 'boolean'
+              ? card.attackBreakoutShowLocation
+              : true,
+        }
+      : {}),
   };
 }
 
@@ -1185,6 +1212,7 @@ export function loadPersistedCards(): CardData[] {
       localStorage.setItem(STORAGE_KEYS.TERRABANE_LVL2_EXTRACT_Z_V1, '1');
       localStorage.setItem(STORAGE_KEYS.TERRABANE_LVL3_EXTRACT_Z1_V1, '1');
       localStorage.setItem(STORAGE_KEYS.TERRABANE_LVL4_EXTRACT_Z2_V1, '1');
+      localStorage.setItem(STORAGE_KEYS.TERRABANE_LVL6_EXTRACT_Z3_V1, '1');
       localStorage.setItem(STORAGE_KEYS.LEGACY_VISUAL_ART_STRIP_V1, '1');
       localStorage.setItem(STORAGE_KEYS.MALAKOR_DRAG_ABILITY_V1, '1');
       const seededFresh = resetAllCharactersAndApplyCrimsonhornExample(SEED_CARDS).map((c) => {
@@ -1591,6 +1619,28 @@ export function loadPersistedCards(): CardData[] {
         return c;
       });
       localStorage.setItem(STORAGE_KEYS.TERRABANE_LVL4_EXTRACT_Z2_V1, '1');
+    }
+
+    // One-time migration: equip Terrabane LVL 6 with Extract Z2 (Character + Location) + Extract Z3 Super Power & Upgrade Super Power.
+    if (!localStorage.getItem(STORAGE_KEYS.TERRABANE_LVL6_EXTRACT_Z3_V1)) {
+      merged = merged.map((c) => {
+        if (c.isCustom || c.id !== 'card-terrabane-lvl6') {
+          return c;
+        }
+        changed = true;
+        return applyTerrabaneDrawAbilityExample({
+          ...c,
+          attackSequence:
+            !c.attackSequence || c.attackSequence === 'terrabane-hammer-strike'
+              ? ('terrabane-extract-z2-strike' as const)
+              : c.attackSequence,
+          attackBreakoutShowLocation:
+            typeof c.attackBreakoutShowLocation === 'boolean'
+              ? c.attackBreakoutShowLocation
+              : true,
+        });
+      });
+      localStorage.setItem(STORAGE_KEYS.TERRABANE_LVL6_EXTRACT_Z3_V1, '1');
     }
 
     // One-time migration: remove legacy standalone core cards, clear old effect fields, and make Sheet XXV default for Terrabane LVL 1.
@@ -2297,6 +2347,10 @@ export function formatWheelAbilityBanner(params: {
       return { text: `SUMMON BLAST · DAMAGE: ${damage}${koSuffix}`, tone: 'damage' };
     case 'transform':
       return { text: `TRANSFORMATION · EVOLVED!`, tone: 'buff' };
+    case 'super-power':
+      return { text: `SUPER POWER · DAMAGE: ${damage}${koSuffix}`, tone: 'damage' };
+    case 'upgrade-super-power':
+      return { text: `SUPER POWER UPGRADED (+${amount}s MAX HOLD)`, tone: 'buff' };
     case 'strike':
     default:
       return { text: `DAMAGE: ${damage}${koSuffix}`, tone: 'damage' };
@@ -2505,6 +2559,32 @@ export const BUILTIN_CHARACTER_ABILITY_PRESETS: CharacterAbilityPreset[] = [
       { slotNumber: 2, effectId: 'draw', enabled: true, durationMs: 1600, value: 1 },
       { slotNumber: 3, effectId: null, enabled: false, durationMs: 1500 },
       { slotNumber: 4, effectId: null, enabled: false, durationMs: 1500 },
+      { slotNumber: 5, effectId: null, enabled: false, durationMs: 1500 },
+    ],
+    abilitySequence: 'terrabane-ability-draw',
+    abilitySpeed: 1.0,
+    abilitySmoothness: 85,
+    summonSequence: 'terrabane-summon-rise',
+    summonSpeed: 1.0,
+    summonSmoothness: 85,
+    attackSequence: 'terrabane-extract-z2-strike',
+    attackSpeed: 1.0,
+    attackSmoothness: 85,
+    attackBreakoutShowLocation: true,
+    updatedAt: 0,
+    isBuiltIn: true,
+  },
+  {
+    id: 'preset-builtin-terrabane-lvl6',
+    name: 'Terrabane LVL 6 · Extract Z2 & Z3 Super Power',
+    cardId: 'card-terrabane-lvl6',
+    cardName: 'TERRABANE LVL 6',
+    wheelShape: 'octagon',
+    effectSlots: [
+      { slotNumber: 1, effectId: 'strike', enabled: true, durationMs: 1500 },
+      { slotNumber: 2, effectId: 'draw', enabled: true, durationMs: 1600, value: 1 },
+      { slotNumber: 3, effectId: 'super-power', enabled: true, durationMs: 6000, value: 85 },
+      { slotNumber: 4, effectId: 'upgrade-super-power', enabled: true, durationMs: 1600, value: 2 },
       { slotNumber: 5, effectId: null, enabled: false, durationMs: 1500 },
     ],
     abilitySequence: 'terrabane-ability-draw',

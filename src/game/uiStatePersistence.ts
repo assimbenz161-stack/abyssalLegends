@@ -141,6 +141,7 @@ export const TUTORIAL_SHOWCASE_STORAGE_KEY = 'abyssal_tutorial_showcase_v1';
 
 const TUTORIAL_SECTIONS = [
   'extract-z-showcase',
+  'extract-z3-super-power',
   'battlefield-vfx',
   'attack-sequences',
   'movie-studio',
@@ -151,6 +152,7 @@ const TUTORIAL_DEMO_ACTIONS = [
   'terrabane-attack',
   'terrabane-z1',
   'terrabane-z2',
+  'terrabane-z3-super',
   'terrabane-summon',
   'malakor-attack',
   'malakor-summon',

@@ -118,6 +118,16 @@ test('tutorial showcase state persists active section, demo action, and location
     demoAction: 'terrabane-z1',
     showLocation: false,
   });
+  savePersistedTutorialShowcaseState({
+    activeSection: 'extract-z3-super-power',
+    demoAction: 'terrabane-z3-super',
+    showLocation: true,
+  });
+  assert.deepEqual(loadPersistedTutorialShowcaseState(), {
+    activeSection: 'extract-z3-super-power',
+    demoAction: 'terrabane-z3-super',
+    showLocation: true,
+  });
   mem.set(TUTORIAL_SHOWCASE_STORAGE_KEY, '{corrupt');
   assert.deepEqual(loadPersistedTutorialShowcaseState(), {
     activeSection: 'extract-z-showcase',

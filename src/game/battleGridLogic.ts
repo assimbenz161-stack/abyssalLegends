@@ -806,6 +806,66 @@ export function resolveBoardUnitSupportAction(
   };
 }
 
+export const MIN_SUPER_POWER_CAP_MS = 2000;
+export const SUPER_POWER_STEP_MS = 2000;
+export const MAX_SUPER_POWER_CAP_MS = 6000;
+
+export function getUnitSuperPowerCapMs(
+  unit?: Pick<BattleBoardUnit, 'superPowerCapMs'> | null
+): number {
+  const raw = unit?.superPowerCapMs;
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return MIN_SUPER_POWER_CAP_MS;
+  return Math.max(MIN_SUPER_POWER_CAP_MS, Math.min(MAX_SUPER_POWER_CAP_MS, Math.round(raw)));
+}
+
+export function getSuperPowerTierFromHoldMs(holdMs: number): 1 | 2 | 3 {
+  if (holdMs > 4000) return 3;
+  if (holdMs > 2000) return 2;
+  return 1;
+}
+
+export function computeSuperPowerStrikeMetrics(
+  casterAttack: number,
+  baseAmount: number,
+  holdMs: number,
+  elemMult = 1
+): {
+  tier: 1 | 2 | 3;
+  primaryDamage: number;
+  splashDamage: number;
+  splashScope: 'none' | 'adjacent' | 'all';
+} {
+  const clampedHold = Math.max(250, Math.min(MAX_SUPER_POWER_CAP_MS, Math.round(holdMs)));
+  const tier = getSuperPowerTierFromHoldMs(clampedHold);
+  if (tier === 1) {
+    const progress = clampedHold / 2000;
+    const primaryDamage = clampNumber(
+      Math.round(baseAmount * (0.45 + 0.55 * progress) + casterAttack * 0.45 * elemMult),
+      25,
+      450
+    );
+    return { tier: 1, primaryDamage, splashDamage: 0, splashScope: 'none' };
+  }
+  if (tier === 2) {
+    const progress = (clampedHold - 2000) / 2000;
+    const primaryDamage = clampNumber(
+      Math.round(baseAmount * (1.25 + 0.55 * progress) + casterAttack * 0.75 * elemMult),
+      60,
+      750
+    );
+    const splashDamage = clampNumber(Math.round(primaryDamage * 0.5), 25, 420);
+    return { tier: 2, primaryDamage, splashDamage, splashScope: 'adjacent' };
+  }
+  const progress = (clampedHold - 4000) / 2000;
+  const primaryDamage = clampNumber(
+    Math.round(baseAmount * (2.15 + 1.1 * progress) + casterAttack * 1.15 * elemMult),
+    110,
+    1200
+  );
+  const splashDamage = clampNumber(Math.round(primaryDamage * 0.55), 55, 680);
+  return { tier: 3, primaryDamage, splashDamage, splashScope: 'all' };
+}
+
 export function resolveBoardWheelEffectTrigger(
   state: BattleGridState,
   side: 'player' | 'enemy',
@@ -815,12 +875,16 @@ export function resolveBoardWheelEffectTrigger(
   slotValueOverride?: number,
   targetImpacts?: TargetImpactsMap,
   options?: CombatRuleOptions,
-  allCards: CardData[] = SEED_CARDS
+  allCards: CardData[] = SEED_CARDS,
+  holdDurationMs?: number
 ): {
   nextState: BattleGridState;
   triggered: boolean;
   event: GridCombatHitEvent | null;
+  splashEvents?: GridCombatHitEvent[];
   intendedDraw: number;
+  superPowerCapMs?: number;
+  superPowerTier?: 1 | 2 | 3;
 } {
   if (unitSlot < 0 || unitSlot >= GRID_SLOT_COUNT || effectId === 'strike' || effectId === 'drag') {
     return { nextState: state, triggered: false, event: null, intendedDraw: 0 };
@@ -1051,6 +1115,51 @@ export function resolveBoardWheelEffectTrigger(
     };
   }
 
+  if (effectId === 'upgrade-super-power') {
+    const currentCap = getUnitSuperPowerCapMs(caster);
+    if (currentCap >= MAX_SUPER_POWER_CAP_MS) {
+      return {
+        nextState: state,
+        triggered: false,
+        event: null,
+        intendedDraw: 0,
+        superPowerCapMs: currentCap,
+        superPowerTier: 3,
+      };
+    }
+    const stepMs = Math.max(1000, Math.min(4000, Math.round(amount * 1000)));
+    const nextCap = Math.min(MAX_SUPER_POWER_CAP_MS, currentCap + stepMs);
+    const nextTier = getSuperPowerTierFromHoldMs(nextCap);
+    board[unitSlot] = {
+      ...caster,
+      superPowerCapMs: nextCap,
+      hasAttacked: true,
+    };
+
+    return {
+      nextState: {
+        ...state,
+        playerBoard: side === 'player' ? board : state.playerBoard,
+        enemyBoard: side === 'player' ? state.enemyBoard : board,
+      },
+      triggered: true,
+      intendedDraw: 0,
+      superPowerCapMs: nextCap,
+      superPowerTier: nextTier,
+      event: {
+        side,
+        fromSlot: unitSlot,
+        toSlot: unitSlot,
+        damage: 0,
+        mode: 'lightning',
+        label: `${caster.card.name} SUPER POWER ${(nextCap / 1000).toFixed(0)}S`,
+        color: meta.color,
+        secondary: meta.secondary,
+        ko: false,
+      },
+    };
+  }
+
   // Targeted offensive wheel effects: pick opposing or nearest enemy
   let targetSlot = oppBoard[unitSlot] && oppBoard[unitSlot]!.currentHealth > 0 ? unitSlot : -1;
   if (targetSlot === -1) {
@@ -1069,6 +1178,99 @@ export function resolveBoardWheelEffectTrigger(
   const targetSide = side === 'player' ? 'enemy' : 'player';
   const isProtected = isUnitProtectedByHeroesNeverDie(target, targetSlot, targetSide, options);
   const elemMult = getElementalMultiplier(caster.card.element, target.card.element);
+
+  if (effectId === 'super-power') {
+    const unitCapMs = getUnitSuperPowerCapMs(caster);
+    const requestedHold =
+      typeof holdDurationMs === 'number' && Number.isFinite(holdDurationMs)
+        ? holdDurationMs
+        : unitCapMs;
+    const effectiveHoldMs = Math.max(350, Math.min(unitCapMs, Math.round(requestedHold)));
+    const metrics = computeSuperPowerStrikeMetrics(caster.attack, amount, effectiveHoldMs, elemMult);
+
+    const applySuperHit = (slotIdx: number, dmg: number, applyBurn: boolean): GridCombatHitEvent | null => {
+      const opp = oppBoard[slotIdx];
+      if (!opp || opp.currentHealth <= 0) return null;
+      const oppProtected = isUnitProtectedByHeroesNeverDie(opp, slotIdx, targetSide, options);
+      const nextHp = roundStat(
+        oppProtected ? Math.max(1, opp.currentHealth - dmg) : Math.max(0, opp.currentHealth - dmg),
+        0
+      );
+      const hitKo = !oppProtected && nextHp <= 0;
+      if (hitKo) {
+        oppBoard[slotIdx] = null;
+        oppGraveyard.push(opp.card);
+      } else {
+        const updatedOpp: BattleBoardUnit = { ...opp, currentHealth: nextHp };
+        oppBoard[slotIdx] = applyBurn
+          ? attachUnitTargetImpact(updatedOpp, 'burn', caster.card.name, targetImpacts)
+          : updatedOpp;
+      }
+      return {
+        side,
+        fromSlot: unitSlot,
+        toSlot: slotIdx,
+        damage: dmg,
+        mode: 'strike',
+        label:
+          metrics.tier === 3
+            ? `${caster.card.name} FULL SUPER POWER`
+            : metrics.tier === 2
+              ? `${caster.card.name} UPGRADED SUPER POWER`
+              : `${caster.card.name} SUPER POWER`,
+        color: '#f97316',
+        secondary: '#fef08a',
+        ko: hitKo,
+      };
+    };
+
+    const primaryEvent = applySuperHit(targetSlot, metrics.primaryDamage, metrics.tier >= 2)!;
+    const splashTargets: number[] = [];
+    if (metrics.splashScope === 'adjacent') {
+      for (const s of [targetSlot - 1, targetSlot + 1]) {
+        if (s >= 0 && s < GRID_SLOT_COUNT && oppBoard[s] && oppBoard[s]!.currentHealth > 0) {
+          splashTargets.push(s);
+        }
+      }
+    } else if (metrics.splashScope === 'all') {
+      for (let s = 0; s < GRID_SLOT_COUNT; s++) {
+        if (s !== targetSlot && oppBoard[s] && oppBoard[s]!.currentHealth > 0) {
+          splashTargets.push(s);
+        }
+      }
+    }
+
+    const splashEvents: GridCombatHitEvent[] = [];
+    for (const s of splashTargets) {
+      const ev = applySuperHit(s, metrics.splashDamage, metrics.tier === 3);
+      if (ev) splashEvents.push(ev);
+    }
+
+    const totalDmg =
+      primaryEvent.damage + splashEvents.reduce((sum, ev) => sum + ev.damage, 0);
+    const totalKo =
+      (primaryEvent.ko ? 1 : 0) + splashEvents.filter((ev) => ev.ko).length;
+
+    board[unitSlot] = { ...caster, hasAttacked: true };
+
+    return {
+      nextState: {
+        ...state,
+        playerBoard: side === 'player' ? board : oppBoard,
+        enemyBoard: side === 'player' ? oppBoard : board,
+        playerGraveyard: side === 'player' ? state.playerGraveyard : oppGraveyard,
+        enemyGraveyard: side === 'player' ? oppGraveyard : state.enemyGraveyard,
+        totalDamageDealt: state.totalDamageDealt + (side === 'player' ? totalDmg : 0),
+        enemiesDefeated: state.enemiesDefeated + (side === 'player' ? totalKo : 0),
+      },
+      triggered: true,
+      intendedDraw: 0,
+      superPowerCapMs: unitCapMs,
+      superPowerTier: metrics.tier,
+      event: primaryEvent,
+      splashEvents,
+    };
+  }
 
   if (effectId === 'burn' || effectId === 'poison') {
     const damage = clampNumber(Math.round(caster.attack * 0.55 * elemMult) + amount, 10, 700);

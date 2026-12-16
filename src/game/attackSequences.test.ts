@@ -76,6 +76,7 @@ import {
   resolveCardSummonSequenceId,
   saveExtractYPreset,
 } from './attackSequences';
+import { SUPER_POWER_SHEET_URL } from './extractZ3SuperSheet';
 import { SEED_CARDS } from '../data/seedCards';
 
 test('Terrabane attack WebP loop, RGBA strip, and 6-frame sheet assets exist in public assets', () => {
@@ -147,7 +148,7 @@ test('resolveCardAttackSequenceId enables Terrabane Lv1-Lv6 and Malakor v1 by de
         ? TERRABANE_XXV_BREAKOUT_ID
         : lvl === 3
           ? TERRABANE_EXTRACT_Z1_ID
-          : lvl === 4
+          : lvl === 4 || lvl === 6
             ? TERRABANE_EXTRACT_Z2_ID
             : 'terrabane-hammer-strike';
     assert.equal(terrabane.attackSequence, expectedSeq);
@@ -165,10 +166,11 @@ test('resolveCardAttackSequenceId enables Terrabane Lv1-Lv6 and Malakor v1 by de
   assert.equal(resolveCardAttackSequenceId({ id: 'custom-m', artKey: 'malakor-lvl1' }), 'malakor-caldera-strike');
   assert.equal(resolveCardAttackSequenceId({ id: 'card-malakor-lvl2' }), 'none');
 
-  // Legacy saved Terrabane without attackSequence defaults to XXV (LVL 1), Extract Z1 (LVL 3), Extract Z2 (LVL 4), or Extract Z (LVL 2/5/6)
+  // Legacy saved Terrabane without attackSequence defaults to XXV (LVL 1), Extract Z1 (LVL 3), Extract Z2 (LVL 4 & LVL 6), or Extract Z (LVL 2/5)
   assert.equal(resolveCardAttackSequenceId({ id: 'card-terrabane-lvl1' }), TERRABANE_XXV_BREAKOUT_ID);
   assert.equal(resolveCardAttackSequenceId({ id: 'card-terrabane-lvl3' }), TERRABANE_EXTRACT_Z1_ID);
   assert.equal(resolveCardAttackSequenceId({ id: 'card-terrabane-lvl4' }), TERRABANE_EXTRACT_Z2_ID);
+  assert.equal(resolveCardAttackSequenceId({ id: 'card-terrabane-lvl6' }), TERRABANE_EXTRACT_Z2_ID);
   assert.equal(resolveCardAttackSequenceId({ id: 'custom-1', artKey: 'terrabane-lvl2' }), 'terrabane-hammer-strike');
 
   // Explicit 'none' disables it
@@ -503,6 +505,17 @@ test('Extract Z2 on Terrabane LVL 4 keeps card static, toggles scene Location ON
   const resetLvl4 = buildTerrabaneDefaultExtractYCard(lvl4);
   assert.equal(resetLvl4.attackSequence, TERRABANE_EXTRACT_Z2_ID);
   assert.equal(resetLvl4.attackBreakoutShowLocation, true);
+
+  // Terrabane LVL 6 also adopts Extract Z2 + Extract Z3 Super Sheet asset
+  const lvl6 = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl6')!;
+  assert.equal(lvl6.attackSequence, TERRABANE_EXTRACT_Z2_ID);
+  assert.equal(lvl6.attackBreakoutShowLocation, true);
+  assert.equal(resolveCardAttackPlayback(lvl6).sequenceId, TERRABANE_EXTRACT_Z2_ID);
+  assert.equal(resolveCardAttackPlayback(lvl6).showBreakoutLocation, true);
+  assert.equal(SUPER_POWER_SHEET_URL, '/assets/aistudio/image_953d8d59.png');
+  const superSheetDisk = path.join(process.cwd(), 'public', SUPER_POWER_SHEET_URL);
+  assert.ok(fs.existsSync(superSheetDisk), `Missing Extract Z3 Super Sheet at ${superSheetDisk}`);
+  assert.ok(fs.statSync(superSheetDisk).size > 10000);
 });
 
 test('Terrabane and Malakor HD Extract Y summon assets exist on disk and expose 6 stages', () => {

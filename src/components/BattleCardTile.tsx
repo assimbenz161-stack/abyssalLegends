@@ -176,6 +176,8 @@ interface BattleCardTileProps {
   scrollWheelSide?: 'auto' | 'left' | 'right';
   onFieldWheelStep?: (dir: 1 | -1) => void;
   onFieldWheelSelectSlot?: (slotIndex: number) => void;
+  onFieldWheelHoldStartSlot?: (slotIndex: number, e: React.MouseEvent<HTMLButtonElement>) => void;
+  onFieldWheelHoldEndSlot?: (slotIndex: number) => void;
   showHoverNameplate?: boolean;
   /** Let the compact hand-card name plate wrap to two lines instead of truncating. */
   namePlateWrap?: boolean;
@@ -286,6 +288,8 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
   scrollWheelSide = 'auto',
   onFieldWheelStep,
   onFieldWheelSelectSlot,
+  onFieldWheelHoldStartSlot,
+  onFieldWheelHoldEndSlot,
   showHoverNameplate = false,
   namePlateWrap = false,
   clearPortraitPreview = false,
@@ -851,6 +855,8 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
               interactive={Boolean(onFieldWheelSelectSlot)}
               turnsSurvived={turnsSurvived}
               onSelectSlot={onFieldWheelSelectSlot}
+              onHoldStartSlot={onFieldWheelHoldStartSlot}
+              onHoldEndSlot={onFieldWheelHoldEndSlot}
             />
           </div>,
           document.body

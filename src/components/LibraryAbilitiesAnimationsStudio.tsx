@@ -64,7 +64,6 @@ import {
 import {
   DEFAULT_SLOT_DURATION_MS,
   EFFECT_GALLERY_ITEMS,
-  MAX_SLOT_DURATION_MS,
   MIN_SLOT_DURATION_MS,
   WHEEL_EFFECT_META,
   buildEffectTextFromSlots,
@@ -74,10 +73,18 @@ import {
   getSlotRequiredTurns,
   isWheelSlotActive,
   isWheelSlotUnlocked,
+  maxSlotDurationMsForEffect,
   resolveSlotValue,
   stepNonEmptyWheelSlot,
   wheelEffectToModeId,
 } from '../game/effectVisuals';
+import {
+  MAX_SUPER_POWER_CAP_MS,
+  MIN_SUPER_POWER_CAP_MS,
+  computeSuperPowerStrikeMetrics,
+} from '../game/battleGridLogic';
+import { preloadExtractZ3SuperFrames } from '../game/extractZ3SuperSheet';
+import { SuperPowerHoldOverlay } from './SuperPowerHoldOverlay';
 import {
   CARD_ABILITY_SEQUENCE_OPTIONS,
   CARD_ATTACK_SEQUENCE_OPTIONS,
@@ -245,6 +252,7 @@ const FILTER_INPUT_CLASS =
   'bg-[#13100e] border border-[#5b472f] rounded-md px-2.5 py-1.5 text-[11px] text-[#f3ead8] placeholder:text-[#7a6c58] focus:outline-none focus:border-amber-400/80';
 
 const SLOT_DURATION_TICKS_SEC = [0.5, 1.0, 1.5, 2.0, 3.0];
+const SUPER_POWER_DURATION_TICKS_SEC = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
 
 {}
 
@@ -389,11 +397,26 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
   const [stage3dEnabled, setStage3dEnabled] = useState(true);
   const [stage3dTilt, setStage3dTilt] = useState({ rx: 3, ry: -5 });
   const [simTurnsSurvived, setSimTurnsSurvived] = useState<number>(2);
+  const [studioSimSuperCapMs, setStudioSimSuperCapMs] = useState<number>(MIN_SUPER_POWER_CAP_MS);
+  const [studioSuperHold, setStudioSuperHold] = useState<{
+    holdMs: number;
+    unitCapMs: number;
+    effectiveMaxHoldMs: number;
+    baseDamage: number;
+    launching: boolean;
+    launchProgress: number;
+  } | null>(null);
   const [transformedPreviewCard, setTransformedPreviewCard] = useState<CardData | null>(null);
   const [wheelScrollPulseActive, setWheelScrollPulseActive] = useState(false);
   const transformTimerRef = React.useRef<number | null>(null);
   const wheelPulseTimerRef = React.useRef<number | null>(null);
   const wheelStageRef = React.useRef<HTMLDivElement | null>(null);
+  const studioCardAnchorRef = React.useRef<HTMLDivElement | null>(null);
+  const studioEnemyTargetRef = React.useRef<HTMLSpanElement | null>(null);
+  const studioSuperRafRef = React.useRef<number | null>(null);
+  const studioSuperLaunchRafRef = React.useRef<number | null>(null);
+  const studioSuperCleanupRef = React.useRef<(() => void) | null>(null);
+  const suppressStageCardClickRef = React.useRef(false);
   const wheelScrollHandlerRef = React.useRef<(dir: 1 | -1) => void>(() => {});
 
   // Wheel Slots & Shape & Trigger Rule
@@ -549,6 +572,18 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     setStagePaused(false);
     setTransformedPreviewCard(null);
     setWheelScrollPulseActive(false);
+    setStudioSimSuperCapMs(MIN_SUPER_POWER_CAP_MS);
+    if (studioSuperRafRef.current !== null) {
+      cancelAnimationFrame(studioSuperRafRef.current);
+      studioSuperRafRef.current = null;
+    }
+    if (studioSuperLaunchRafRef.current !== null) {
+      cancelAnimationFrame(studioSuperLaunchRafRef.current);
+      studioSuperLaunchRafRef.current = null;
+    }
+    studioSuperCleanupRef.current?.();
+    studioSuperCleanupRef.current = null;
+    setStudioSuperHold(null);
     if (transformTimerRef.current !== null) {
       window.clearTimeout(transformTimerRef.current);
       transformTimerRef.current = null;
@@ -616,6 +651,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
   }, []);
 
   useEffect(() => {
+    preloadExtractZ3SuperFrames();
     return () => {
       if (transformTimerRef.current !== null) {
         window.clearTimeout(transformTimerRef.current);
@@ -623,6 +659,13 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
       if (wheelPulseTimerRef.current !== null) {
         window.clearTimeout(wheelPulseTimerRef.current);
       }
+      if (studioSuperRafRef.current !== null) {
+        cancelAnimationFrame(studioSuperRafRef.current);
+      }
+      if (studioSuperLaunchRafRef.current !== null) {
+        cancelAnimationFrame(studioSuperLaunchRafRef.current);
+      }
+      studioSuperCleanupRef.current?.();
     };
   }, []);
 
@@ -687,7 +730,12 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     ? resolveSlotValue(currentSlot, activeSlotEffectId)
     : 0;
   const activeSlotDurationSec = Number(
-    (clampSlotDurationMs(currentSlot?.durationMs ?? DEFAULT_SLOT_DURATION_MS) / 1000).toFixed(1)
+    (
+      clampSlotDurationMs(
+        currentSlot?.durationMs ?? DEFAULT_SLOT_DURATION_MS,
+        activeSlotEffectId
+      ) / 1000
+    ).toFixed(1)
   );
 
   const resolvedAbilitySpec = useMemo(
@@ -908,7 +956,12 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
             ...slot,
             effectId,
             enabled: true,
-            durationMs: clampSlotDurationMs(slot.durationMs || DEFAULT_SLOT_DURATION_MS),
+            durationMs:
+              effectId === 'super-power'
+                ? slot.effectId === 'super-power'
+                  ? clampSlotDurationMs(slot.durationMs || MAX_SUPER_POWER_CAP_MS, 'super-power')
+                  : MAX_SUPER_POWER_CAP_MS
+                : clampSlotDurationMs(slot.durationMs || DEFAULT_SLOT_DURATION_MS, effectId),
             value: clampSlotValue(effectId, slot.effectId === effectId ? slot.value : undefined),
             ...(effectId === 'transform'
               ? {
@@ -1147,12 +1200,181 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
       );
       return;
     }
+    if (slot.effectId === 'upgrade-super-power') {
+      const stepSec = Math.max(1, Math.min(4, resolveSlotValue(slot, 'upgrade-super-power')));
+      const nextCap = Math.min(MAX_SUPER_POWER_CAP_MS, studioSimSuperCapMs + stepSec * 1000);
+      setStudioSimSuperCapMs(nextCap);
+      setStageMode('ability');
+      setStageReplayToken((t) => t + 1);
+      setStudioNotice(
+        nextCap > studioSimSuperCapMs
+          ? `Upgrade Super Power: stage hold limit expanded to ${(nextCap / 1000).toFixed(0)}s!`
+          : `Super Power stage cap already maxed at ${(nextCap / 1000).toFixed(0)}s!`
+      );
+      return;
+    }
+    if (slot.effectId === 'super-power') {
+      const stopLimitMs = clampSlotDurationMs(
+        slot.durationMs ?? MAX_SUPER_POWER_CAP_MS,
+        'super-power'
+      );
+      const effectiveCap = Math.max(500, Math.min(studioSimSuperCapMs, stopLimitMs));
+      const baseDamage = resolveSlotValue(slot, 'super-power');
+      if (studioSuperRafRef.current !== null || studioSuperLaunchRafRef.current !== null) return;
+      const demoStarted = performance.now();
+      let done = false;
+      setStudioSuperHold({
+        holdMs: 0,
+        unitCapMs: studioSimSuperCapMs,
+        effectiveMaxHoldMs: effectiveCap,
+        baseDamage,
+        launching: false,
+        launchProgress: 0,
+      });
+      const stepDemo = () => {
+        if (done) return;
+        const elapsed = performance.now() - demoStarted;
+        if (elapsed >= effectiveCap) {
+          done = true;
+          studioSuperRafRef.current = null;
+          const launchStart = performance.now();
+          const metrics = computeSuperPowerStrikeMetrics(
+            selectedCard?.attack ?? 62,
+            baseDamage,
+            effectiveCap,
+            1
+          );
+          setStudioSuperHold({
+            holdMs: effectiveCap,
+            unitCapMs: studioSimSuperCapMs,
+            effectiveMaxHoldMs: effectiveCap,
+            baseDamage,
+            launching: true,
+            launchProgress: 0,
+          });
+          setStudioNotice(
+            `Extract Z3 Super Power Tier ${metrics.tier} (${(effectiveCap / 1000).toFixed(1)}s): ${metrics.primaryDamage} DMG${metrics.splashScope !== 'none' ? ` + ${metrics.splashDamage} ${metrics.splashScope.toUpperCase()} ROCKS` : ''}. Hold Left-Click on Super Power to control timing!`
+          );
+          const stepLaunch = () => {
+            const lp = Math.min(1, (performance.now() - launchStart) / 540);
+            if (lp < 1) {
+              setStudioSuperHold((cur) => (cur ? { ...cur, launchProgress: lp } : null));
+              studioSuperLaunchRafRef.current = requestAnimationFrame(stepLaunch);
+            } else {
+              studioSuperLaunchRafRef.current = null;
+              setStudioSuperHold(null);
+            }
+          };
+          studioSuperLaunchRafRef.current = requestAnimationFrame(stepLaunch);
+          return;
+        }
+        setStudioSuperHold((cur) => (cur ? { ...cur, holdMs: elapsed } : null));
+        studioSuperRafRef.current = requestAnimationFrame(stepDemo);
+      };
+      studioSuperRafRef.current = requestAnimationFrame(stepDemo);
+      return;
+    }
     if (slot.effectId === 'strike') {
       setStageMode('attack');
     } else {
       setStageMode('ability');
     }
     setStageReplayToken((t) => t + 1);
+  };
+
+  const startStudioSuperPowerHold = (slotOverride?: CardWheelSlot) => {
+    const targetSlot =
+      slotOverride ??
+      draftSlots[selectedSlotIdx] ??
+      draftSlots.find((s) => isWheelSlotActive(s) && s.effectId === 'super-power');
+    if (!targetSlot || targetSlot.effectId !== 'super-power') return;
+    if (studioSuperRafRef.current !== null || studioSuperLaunchRafRef.current !== null) return;
+
+    preloadExtractZ3SuperFrames();
+    soundEngine.playCardOverlay();
+    const stopLimitMs = clampSlotDurationMs(
+      targetSlot.durationMs ?? MAX_SUPER_POWER_CAP_MS,
+      'super-power'
+    );
+    const effectiveMaxHoldMs = Math.max(500, Math.min(studioSimSuperCapMs, stopLimitMs));
+    const baseDamage = resolveSlotValue(targetSlot, 'super-power');
+    const startedAt = performance.now();
+    let released = false;
+
+    setStudioSuperHold({
+      holdMs: 0,
+      unitCapMs: studioSimSuperCapMs,
+      effectiveMaxHoldMs,
+      baseDamage,
+      launching: false,
+      launchProgress: 0,
+    });
+
+    const finalizeHold = (finalHoldMs: number) => {
+      if (released) return;
+      released = true;
+      if (studioSuperRafRef.current !== null) {
+        cancelAnimationFrame(studioSuperRafRef.current);
+        studioSuperRafRef.current = null;
+      }
+      studioSuperCleanupRef.current?.();
+      studioSuperCleanupRef.current = null;
+
+      suppressStageCardClickRef.current = true;
+      window.setTimeout(() => {
+        suppressStageCardClickRef.current = false;
+      }, 180);
+
+      const clampedFinal = Math.max(350, Math.min(effectiveMaxHoldMs, Math.round(finalHoldMs)));
+      const metrics = computeSuperPowerStrikeMetrics(
+        selectedCard?.attack ?? 62,
+        baseDamage,
+        clampedFinal,
+        1
+      );
+      setStudioNotice(
+        `Extract Z3 Super Power Tier ${metrics.tier} launched (${(clampedFinal / 1000).toFixed(1)}s hold): ${metrics.primaryDamage} DMG${metrics.splashScope !== 'none' ? ` + ${metrics.splashDamage} ${metrics.splashScope.toUpperCase()} ROCKS` : ''}!`
+      );
+      soundEngine.playAbility('flame', metrics.tier === 3);
+
+      const launchStart = performance.now();
+      setStudioSuperHold((cur) =>
+        cur ? { ...cur, holdMs: clampedFinal, launching: true, launchProgress: 0 } : null
+      );
+      const stepLaunch = () => {
+        const p = Math.min(1, (performance.now() - launchStart) / 540);
+        if (p < 1) {
+          setStudioSuperHold((cur) => (cur ? { ...cur, launchProgress: p } : null));
+          studioSuperLaunchRafRef.current = requestAnimationFrame(stepLaunch);
+        } else {
+          studioSuperLaunchRafRef.current = null;
+          setStudioSuperHold(null);
+        }
+      };
+      studioSuperLaunchRafRef.current = requestAnimationFrame(stepLaunch);
+    };
+
+    const onRelease = () => {
+      finalizeHold(performance.now() - startedAt);
+    };
+    studioSuperCleanupRef.current = () => {
+      window.removeEventListener('mouseup', onRelease);
+      window.removeEventListener('blur', onRelease);
+    };
+    window.addEventListener('mouseup', onRelease);
+    window.addEventListener('blur', onRelease);
+
+    const tick = () => {
+      if (released) return;
+      const elapsed = performance.now() - startedAt;
+      if (elapsed >= effectiveMaxHoldMs) {
+        finalizeHold(effectiveMaxHoldMs);
+        return;
+      }
+      setStudioSuperHold((cur) => (cur ? { ...cur, holdMs: elapsed } : null));
+      studioSuperRafRef.current = requestAnimationFrame(tick);
+    };
+    studioSuperRafRef.current = requestAnimationFrame(tick);
   };
 
   const handlePreviewWheelScroll = (dir: 1 | -1) => {
@@ -2152,10 +2374,14 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                   </div>
                 )}
 
-                {/* Trigger Duration */}
+                {/* Trigger Duration (Super Power allows 0.5s - 6.0s hold stop limit) */}
                 <div>
                   <div className="flex items-center justify-between text-[10.5px] font-display font-bold tracking-wider mb-1">
-                    <span className="text-[#c5b396]">ACTIVATION TIMING</span>
+                    <span className="text-[#c5b396]">
+                      {activeSlotEffectId === 'super-power'
+                        ? 'STOP DURATION (HOLD LIMIT)'
+                        : 'ACTIVATION TIMING'}
+                    </span>
                     <span className="text-amber-200 tabular-nums">
                       {activeSlotDurationSec.toFixed(1)}s
                     </span>
@@ -2163,11 +2389,14 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                   <input
                     type="range"
                     min={MIN_SLOT_DURATION_MS / 1000}
-                    max={MAX_SLOT_DURATION_MS / 1000}
+                    max={maxSlotDurationMsForEffect(activeSlotEffectId) / 1000}
                     step={0.1}
                     value={activeSlotDurationSec}
                     onChange={(e) => {
-                      const ms = clampSlotDurationMs(Math.round(Number(e.target.value) * 1000));
+                      const ms = clampSlotDurationMs(
+                        Math.round(Number(e.target.value) * 1000),
+                        activeSlotEffectId
+                      );
                       setDraftSlots((prev) =>
                         prev.map((slot, idx) =>
                           idx === selectedSlotIdx ? { ...slot, durationMs: ms } : slot
@@ -2178,7 +2407,10 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                     className="fantasy-slider w-full cursor-pointer"
                   />
                   <div className="flex items-center justify-between mt-1">
-                    {SLOT_DURATION_TICKS_SEC.map((sec) => {
+                    {(activeSlotEffectId === 'super-power'
+                      ? SUPER_POWER_DURATION_TICKS_SEC
+                      : SLOT_DURATION_TICKS_SEC
+                    ).map((sec) => {
                       const match = Math.abs(activeSlotDurationSec - sec) < 0.06;
                       return (
                         <button
@@ -2186,7 +2418,10 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                           type="button"
                           onClick={() => {
                             soundEngine.playClick();
-                            const ms = clampSlotDurationMs(Math.round(sec * 1000));
+                            const ms = clampSlotDurationMs(
+                              Math.round(sec * 1000),
+                              activeSlotEffectId
+                            );
                             setDraftSlots((prev) =>
                               prev.map((slot, idx) =>
                                 idx === selectedSlotIdx ? { ...slot, durationMs: ms } : slot
@@ -3063,6 +3298,75 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
             </div>
           )}
 
+          {/* Extract Z3 Super Power Cap Simulator & Hold-Left-Click Test Strip */}
+          {draftSlots.some(
+            (s) =>
+              isWheelSlotActive(s) &&
+              (s.effectId === 'super-power' || s.effectId === 'upgrade-super-power')
+          ) && (() => {
+            const superSlot = draftSlots.find(
+              (s) => isWheelSlotActive(s) && s.effectId === 'super-power'
+            );
+            const stopLimitMs = superSlot
+              ? clampSlotDurationMs(superSlot.durationMs ?? MAX_SUPER_POWER_CAP_MS, 'super-power')
+              : MAX_SUPER_POWER_CAP_MS;
+            const effectiveCapSec = (
+              Math.max(500, Math.min(studioSimSuperCapMs, stopLimitMs)) / 1000
+            ).toFixed(1);
+            return (
+              <div className="rounded-lg border border-orange-500/45 bg-[#1b0f08] px-2.5 py-2 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="font-display text-[9.5px] font-bold tracking-wider text-orange-200 uppercase">
+                    EXTRACT Z3 CAP ({(studioSimSuperCapMs / 1000).toFixed(0)}s)
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {[
+                      { cap: 2000, label: '2s Base' },
+                      { cap: 4000, label: '4s +1' },
+                      { cap: 6000, label: '6s Full' },
+                    ].map((opt) => {
+                      const active = studioSimSuperCapMs === opt.cap;
+                      return (
+                        <button
+                          key={opt.cap}
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playClick();
+                            setStudioSimSuperCapMs(opt.cap);
+                          }}
+                          className={`px-1.5 py-0.5 rounded font-display text-[9px] font-bold border cursor-pointer ${
+                            active
+                              ? 'bg-orange-600/80 border-orange-300 text-white'
+                              : 'bg-[#120b07] border-[#4d3521] text-amber-200/75 hover:border-orange-400/70'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                {superSlot && (
+                  <button
+                    type="button"
+                    data-testid="studio-super-power-hold-btn"
+                    onMouseDown={(e) => {
+                      if (e.button !== 0) return;
+                      e.preventDefault();
+                      const spIdx = draftSlots.findIndex((s) => s.effectId === 'super-power');
+                      if (spIdx >= 0) setSelectedSlotIdx(spIdx);
+                      startStudioSuperPowerHold(superSlot);
+                    }}
+                    className="w-full py-1.5 px-2.5 rounded-md border border-orange-400/75 bg-gradient-to-r from-[#5a2208] via-[#7c2d12] to-[#5a2208] hover:brightness-110 font-display text-[10px] font-bold tracking-wider text-amber-100 inline-flex items-center justify-center gap-1.5 cursor-pointer select-none shadow-[0_0_14px_rgba(249,115,22,0.35)]"
+                  >
+                    <Flame className="w-3.5 h-3.5 text-orange-300" />
+                    HOLD LEFT-CLICK · SUPER POWER ({effectiveCapSec}s STOP)
+                  </button>
+                )}
+              </div>
+            );
+          })()}
+
           {/* Live Cavern Stage (Scroll Wheel highlights without scrolling page, Click activates!) */}
           <div
             ref={wheelStageRef}
@@ -3099,7 +3403,10 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
               <span className="absolute top-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-black/60 border border-rose-400/40 font-display text-[8px] font-bold tracking-widest text-rose-200">
                 ENEMY FIELD
               </span>
-              <span className="absolute top-10 left-1/2 -translate-x-1/2 w-16 h-20 rounded-lg border border-dashed border-rose-300/30 bg-black/30 flex items-center justify-center opacity-60">
+              <span
+                ref={studioEnemyTargetRef}
+                className="absolute top-10 left-1/2 -translate-x-1/2 w-16 h-20 rounded-lg border border-dashed border-rose-300/30 bg-black/30 flex items-center justify-center opacity-60"
+              >
                 <Skull className="w-5 h-5 text-rose-200/60" />
               </span>
               <span className="absolute left-0 right-0 top-1/2 h-px bg-amber-200/25" />
@@ -3120,7 +3427,15 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                     : 'none',
                 }}
               >
-                <div className="relative">
+                <div
+                  ref={studioCardAnchorRef}
+                  className="relative"
+                  onMouseDown={(e) => {
+                    if (e.button !== 0 || activeSlotEffectId !== 'super-power' || !currentSlot) return;
+                    e.preventDefault();
+                    startStudioSuperPowerHold(currentSlot);
+                  }}
+                >
                   <BattleCardTile
                     card={transformedPreviewCard ?? previewCardWithDraft}
                     cachedArtMap={cachedArtMap}
@@ -3130,7 +3445,10 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                     maxHealth={(transformedPreviewCard ?? previewCardWithDraft).health}
                     turnsSurvived={simTurnsSurvived}
                     animState={transformedPreviewCard ? 'transform' : 'idle'}
-                    onClick={() => triggerSlotAnimationOnStage(selectedSlotIdx)}
+                    onClick={() => {
+                      if (suppressStageCardClickRef.current) return;
+                      triggerSlotAnimationOnStage(selectedSlotIdx);
+                    }}
                     attackSequenceActive={stageMode === 'attack'}
                     attackSequenceStage={stageMode === 'attack' ? selectedExtractStage : null}
                     attackSequencePaused={stageMode === 'attack' ? stagePaused : false}
@@ -3164,6 +3482,10 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                   interactive
                   turnsSurvived={simTurnsSurvived}
                   onSelectSlot={(idx) => handleWheelSlotClickOnStage(idx)}
+                  onHoldStartSlot={(idx) => {
+                    setSelectedSlotIdx(idx);
+                    startStudioSuperPowerHold(draftSlots[idx]);
+                  }}
                 />
               </div>
             ) : (
@@ -3288,6 +3610,31 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
         />
       )}
 
+      {studioSuperHold && (() => {
+        const srcRect = studioCardAnchorRef.current?.getBoundingClientRect();
+        const dstRect = studioEnemyTargetRef.current?.getBoundingClientRect();
+        const fromPos = srcRect
+          ? { x: srcRect.left + srcRect.width / 2, y: srcRect.top + srcRect.height / 2 }
+          : null;
+        const toPos = dstRect
+          ? { x: dstRect.left + dstRect.width / 2, y: dstRect.top + dstRect.height / 2 }
+          : null;
+        return (
+          <SuperPowerHoldOverlay
+            active={!studioSuperHold.launching}
+            holdMs={studioSuperHold.holdMs}
+            unitCapMs={studioSuperHold.unitCapMs}
+            effectiveMaxHoldMs={studioSuperHold.effectiveMaxHoldMs}
+            launching={studioSuperHold.launching}
+            launchProgress={studioSuperHold.launchProgress}
+            fromPos={fromPos}
+            toPos={toPos}
+            casterName={selectedCard?.name ?? 'TERRABANE LVL 6'}
+            baseDamage={studioSuperHold.baseDamage}
+            casterAttack={selectedCard?.attack ?? 62}
+          />
+        );
+      })()}
     </div>
   );
 };

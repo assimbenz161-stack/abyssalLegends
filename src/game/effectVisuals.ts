@@ -61,6 +61,11 @@ export interface WheelEffectMeta {
 export const DEFAULT_SLOT_DURATION_MS = 1500;
 export const MIN_SLOT_DURATION_MS = 500;
 export const MAX_SLOT_DURATION_MS = 3000;
+export const MAX_SUPER_POWER_DURATION_MS = 6000;
+
+export function maxSlotDurationMsForEffect(effectId?: WheelEffectId | null): number {
+  return effectId === 'super-power' ? MAX_SUPER_POWER_DURATION_MS : MAX_SLOT_DURATION_MS;
+}
 
 export const WHEEL_EFFECT_META: Record<WheelEffectId, WheelEffectMeta> = {
   strike: {
@@ -531,12 +536,70 @@ export const WHEEL_EFFECT_META: Record<WheelEffectId, WheelEffectMeta> = {
     formatEffectTextLine: (v) =>
       v <= 0 ? 'Transform : Evolve Instantly' : `Transform : Survive ${v} ${v === 1 ? 'Turn' : 'Turns'}`,
   },
+  'super-power': {
+    id: 'super-power',
+    label: 'SUPER POWER',
+    modeTitle: 'EXTRACT Z3 · SUPER POWER',
+    shortDetail: '85 DMG (Hold up to 6s)',
+    bannerText: 'SUPER POWER LAUNCHED',
+    color: '#ea580c',
+    secondary: '#fef08a',
+    glow: 'rgba(249, 115, 22, 0.98)',
+    aura: {
+      art: 'radial-gradient(circle at 50% 34%, #fef08a 0%, #f97316 36%, #991b1b 72%, #1c0503 100%)',
+      ring: 'rgba(253,224,71,0.96)',
+      glow: '0 0 32px rgba(249,115,22,0.98), 0 0 76px rgba(220,38,38,0.68)',
+      wash: 'radial-gradient(ellipse at 50% 114%, rgba(251,146,60,0.72) 0%, rgba(220,38,38,0.34) 48%, rgba(220,38,38,0) 78%)',
+    },
+    tweak: {
+      label: 'BASE SUPER POWER DMG',
+      unit: 'DMG',
+      min: 40,
+      max: 200,
+      step: 5,
+      defaultValue: 85,
+      presets: [50, 85, 115, 150, 200],
+    },
+    formatShortDetail: (v) => `${v} Base DMG (Hold 2s–6s)`,
+    formatBannerText: (v) => `SUPER POWER ${v}`,
+    formatEffectTextLine: (v) => `Super Power : ${v} Base DMG (Hold up to 6s)`,
+  },
+  'upgrade-super-power': {
+    id: 'upgrade-super-power',
+    label: 'UPGRADE SUPER POWER',
+    modeTitle: 'UPGRADE SUPER POWER',
+    shortDetail: '+2s Hold Cap (Max 6s)',
+    bannerText: 'SUPER POWER +2s',
+    color: '#f59e0b',
+    secondary: '#fde68a',
+    glow: 'rgba(251, 191, 36, 0.96)',
+    aura: {
+      art: 'radial-gradient(circle at 50% 30%, #fef9c3 0%, #f59e0b 40%, #b45309 74%, #261204 100%)',
+      ring: 'rgba(253,224,71,0.95)',
+      glow: '0 0 28px rgba(245,158,11,0.95), 0 0 68px rgba(249,115,22,0.58)',
+      wash: 'radial-gradient(ellipse at 50% 114%, rgba(253,224,71,0.64) 0%, rgba(245,158,11,0.28) 48%, rgba(245,158,11,0) 76%)',
+    },
+    tweak: {
+      label: 'HOLD CAP BOOST',
+      unit: 's',
+      min: 1,
+      max: 4,
+      step: 1,
+      defaultValue: 2,
+      presets: [1, 2, 3, 4],
+    },
+    formatShortDetail: (v) => `+${v}s Hold Cap (Max 6s)`,
+    formatBannerText: (v) => `SUPER CAP +${v}s`,
+    formatEffectTextLine: (v) => `Upgrade Super Power : +${v}s Hold Cap (Max 6s)`,
+  },
 };
 
 /** All non-strike effects in the game, collected in the Effect Gallery. */
 export const EFFECT_GALLERY_IDS: WheelEffectId[] = [
   'draw',
   'drag',
+  'super-power',
+  'upgrade-super-power',
   'heal',
   'shield',
   'burn',
@@ -557,10 +620,16 @@ export const EFFECT_GALLERY_ITEMS: WheelEffectMeta[] = EFFECT_GALLERY_IDS.map(
   (id) => WHEEL_EFFECT_META[id]
 );
 
-/** Clamp a slot trigger duration in ms into the 0.5s – 3.0s forge slider window. */
-export function clampSlotDurationMs(ms: number | null | undefined): number {
-  if (typeof ms !== 'number' || !Number.isFinite(ms)) return DEFAULT_SLOT_DURATION_MS;
-  return Math.max(MIN_SLOT_DURATION_MS, Math.min(MAX_SLOT_DURATION_MS, Math.round(ms)));
+/** Clamp a slot trigger duration in ms into the slot's allowed slider window (up to 6.0s for Super Power, 3.0s otherwise). */
+export function clampSlotDurationMs(
+  ms: number | null | undefined,
+  effectId?: WheelEffectId | null
+): number {
+  const maxMs = maxSlotDurationMsForEffect(effectId);
+  if (typeof ms !== 'number' || !Number.isFinite(ms)) {
+    return effectId === 'super-power' ? MAX_SUPER_POWER_DURATION_MS : DEFAULT_SLOT_DURATION_MS;
+  }
+  return Math.max(MIN_SLOT_DURATION_MS, Math.min(maxMs, Math.round(ms)));
 }
 
 /** Clamp a per-slot tweaked value into the effect's configured bounds. */
@@ -655,11 +724,13 @@ export function wheelEffectToModeId(effectId: WheelEffectId | null | undefined):
     case 'overcharge':
     case 'draw':
     case 'transform':
+    case 'upgrade-super-power':
       return 'lightning';
     case 'burn':
     case 'fury':
     case 'crit':
     case 'drag':
+    case 'super-power':
     case 'strike':
     default:
       return 'strike';
@@ -716,7 +787,7 @@ export function getCardWheelSlots(
         slotNumber,
         effectId,
         enabled: effectId !== null && slot?.enabled !== false,
-        durationMs: clampSlotDurationMs(slot?.durationMs),
+        durationMs: clampSlotDurationMs(slot?.durationMs, effectId),
         value: clampedValue,
         ...(effectId === 'transform'
           ? {

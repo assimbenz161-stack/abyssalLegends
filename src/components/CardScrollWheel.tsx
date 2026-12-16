@@ -450,6 +450,49 @@ export function WheelEffectGlyph({
         </svg>
       );
 
+    case 'super-power':
+      return (
+        <svg viewBox="0 0 28 28" className="w-[70%] h-[70%]" fill="none">
+          <path
+            d="M4.2 18.4 L11.5 11.4 L9.8 8.8 L19.2 4.6 L23.4 9.8 L19.8 18.6 L16.8 16.9 L9.8 23.6 Z"
+            fill={active ? '#f97316' : '#c2410c'}
+            stroke={active ? '#fef08a' : '#fdba74'}
+            strokeWidth="1.2"
+            strokeLinejoin="round"
+          />
+          <circle
+            cx="17.2"
+            cy="11.2"
+            r="4.2"
+            fill={active ? '#fef08a' : '#fb923c'}
+            stroke="#7c2d12"
+            strokeWidth="1"
+          />
+          <circle cx="7.4" cy="20.6" r="1.6" fill={active ? '#fde047' : '#f97316'} />
+        </svg>
+      );
+
+    case 'upgrade-super-power':
+      return (
+        <svg viewBox="0 0 28 28" className="w-[70%] h-[70%]" fill="none">
+          <path
+            d="M6.4 13.6 L14 6.2 L21.6 13.6"
+            stroke={active ? '#fef08a' : '#fbbf24'}
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M6.4 20.6 L14 13.2 L21.6 20.6"
+            stroke={active ? '#f97316' : '#d97706'}
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="14" cy="22.8" r="2.1" fill={active ? '#fef9c3' : '#f59e0b'} />
+        </svg>
+      );
+
     case 'overcharge':
     case 'lightning':
     default:
@@ -523,6 +566,8 @@ interface CardScrollWheelProps {
   interactive?: boolean;
   turnsSurvived?: number;
   onSelectSlot?: (index: number) => void;
+  onHoldStartSlot?: (index: number, e: React.MouseEvent<HTMLButtonElement>) => void;
+  onHoldEndSlot?: (index: number) => void;
 }
 
 /**
@@ -544,6 +589,8 @@ export const CardScrollWheel: React.FC<CardScrollWheelProps> = ({
   interactive = false,
   turnsSurvived,
   onSelectSlot,
+  onHoldStartSlot,
+  onHoldEndSlot,
 }) => {
   const resolvedSlots: CardWheelSlot[] =
     slots && slots.length === 5
@@ -730,7 +777,27 @@ export const CardScrollWheel: React.FC<CardScrollWheelProps> = ({
               {interactive && onSelectSlot ? (
                 <button
                   type="button"
-                  onClick={() => onSelectSlot(idx)}
+                  onMouseDown={(e) => {
+                    if (e.button !== 0 || !active || !unlocked) return;
+                    if (effectId === 'super-power' && onHoldStartSlot) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onHoldStartSlot(idx, e);
+                    }
+                  }}
+                  onMouseUp={() => {
+                    if (effectId === 'super-power' && onHoldEndSlot) {
+                      onHoldEndSlot(idx);
+                    }
+                  }}
+                  onClick={(e) => {
+                    if (effectId === 'super-power' && onHoldStartSlot) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      return;
+                    }
+                    onSelectSlot(idx);
+                  }}
                   disabled={!active || !unlocked}
                   title={
                     !active
@@ -738,9 +805,11 @@ export const CardScrollWheel: React.FC<CardScrollWheelProps> = ({
                       : !unlocked
                         ? `Slot ${slot.slotNumber}: Locked — Survive ${reqTurns} Turns (${turnsSurvived ?? 0}/${reqTurns})`
                         : meta
-                          ? `Slot ${slot.slotNumber}: ${meta.label} (${meta.formatShortDetail(
-                              resolveSlotValue(slot)
-                            )})`
+                          ? effectId === 'super-power'
+                            ? `Slot ${slot.slotNumber}: ${meta.label} — Hold Left-Click to charge & launch rocks!`
+                            : `Slot ${slot.slotNumber}: ${meta.label} (${meta.formatShortDetail(
+                                resolveSlotValue(slot)
+                              )})`
                           : `Slot ${slot.slotNumber}`
                   }
                   className={

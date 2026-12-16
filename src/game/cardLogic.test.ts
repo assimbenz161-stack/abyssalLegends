@@ -558,6 +558,11 @@ test('all default SEED_CARDS start with zero effects (except Terrabane & Malakor
       assert.equal(card.effectText, 'Draw : 1 Card\nTransform : LVL 2 (Survive 2 Turns)');
     } else if (card.id === 'card-terrabane-lvl2') {
       assert.equal(card.effectText, 'Draw : 1 Card\nFury : +20% Attack Surge');
+    } else if (card.id === 'card-terrabane-lvl6') {
+      assert.equal(
+        card.effectText,
+        'Draw : 1 Card\nSuper Power : 85 Base DMG (Hold up to 6s)\nUpgrade Super Power : +2s Hold Cap (Max 6s)'
+      );
     } else if (card.id.startsWith('card-terrabane-lvl')) {
       assert.equal(card.effectText, 'Draw : 1 Card');
     } else if (card.id === 'card-malakor-lvl1') {
@@ -571,7 +576,7 @@ test('all default SEED_CARDS start with zero effects (except Terrabane & Malakor
     }
     assert.equal(card.drawOnSummon, undefined);
   }
-  assert.equal(EFFECT_GALLERY_ITEMS.length, 16);
+  assert.equal(EFFECT_GALLERY_ITEMS.length, 18);
 
   const bareSlots = getCardWheelSlots({});
   assert.equal(buildEffectTextFromSlots(bareSlots), '');
@@ -3566,3 +3571,76 @@ test('reorderDeckCardIds and reorderDeckCardGroup sort deck draw priority accura
   const bGroupFirst = reorderDeckCardGroup(initial, 1, 0);
   assert.deepEqual(bGroupFirst, ['B', 'B', 'A', 'C', 'D', 'E', 'F']);
 });
+
+test('Terrabane LVL 6 Extract Z2 + Extract Z3 Super Power migration, preset, and wheel banners work cleanly', () => {
+  assert.deepEqual(formatWheelAbilityBanner({ effectId: 'super-power', amount: 85, damage: 240, ko: true }), {
+    text: 'SUPER POWER · DAMAGE: 240 (KO!)',
+    tone: 'damage',
+  });
+  assert.deepEqual(formatWheelAbilityBanner({ effectId: 'upgrade-super-power', amount: 2 }), {
+    text: 'SUPER POWER UPGRADED (+2s MAX HOLD)',
+    tone: 'buff',
+  });
+
+  const lv6Preset = BUILTIN_CHARACTER_ABILITY_PRESETS.find((p) => p.id === 'preset-builtin-terrabane-lvl6');
+  assert.ok(lv6Preset);
+  assert.equal(lv6Preset?.attackSequence, 'terrabane-extract-z2-strike');
+  assert.equal(lv6Preset?.attackBreakoutShowLocation, true);
+  assert.equal(lv6Preset?.effectSlots[2]?.effectId, 'super-power');
+  assert.equal(lv6Preset?.effectSlots[2]?.durationMs, 6000);
+  assert.equal(lv6Preset?.effectSlots[3]?.effectId, 'upgrade-super-power');
+
+  const prevStorage = (globalThis as { localStorage?: unknown }).localStorage;
+  const mem = new Map<string, string>();
+  (globalThis as { localStorage: Storage }).localStorage = {
+    get length() {
+      return mem.size;
+    },
+    clear() {
+      mem.clear();
+    },
+    getItem(k: string) {
+      return mem.has(k) ? mem.get(k)! : null;
+    },
+    key(i: number) {
+      return Array.from(mem.keys())[i] ?? null;
+    },
+    removeItem(k: string) {
+      mem.delete(k);
+    },
+    setItem(k: string, v: string) {
+      mem.set(k, String(v));
+    },
+  };
+
+  try {
+    const staleLv6 = {
+      ...SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl6')!,
+      attackSequence: 'terrabane-hammer-strike' as const,
+      attackBreakoutShowLocation: undefined,
+      effectSlots: [
+        { slotNumber: 1 as const, effectId: 'strike' as const, enabled: true, durationMs: 1500 },
+        { slotNumber: 2 as const, effectId: 'draw' as const, enabled: true, durationMs: 1600, value: 1 },
+        { slotNumber: 3 as const, effectId: null, enabled: false, durationMs: 1500 },
+        { slotNumber: 4 as const, effectId: null, enabled: false, durationMs: 1500 },
+        { slotNumber: 5 as const, effectId: null, enabled: false, durationMs: 1500 },
+      ],
+    };
+    savePersistedCards([staleLv6]);
+    const loaded = loadPersistedCards();
+    const migratedLv6 = loaded.find((c) => c.id === 'card-terrabane-lvl6')!;
+    assert.equal(migratedLv6.attackSequence, 'terrabane-extract-z2-strike');
+    assert.equal(migratedLv6.attackBreakoutShowLocation, true);
+    assert.equal(getCardWheelSlots(migratedLv6)[2]?.effectId, 'super-power');
+    assert.equal(getCardWheelSlots(migratedLv6)[2]?.durationMs, 6000);
+    assert.equal(getCardWheelSlots(migratedLv6)[3]?.effectId, 'upgrade-super-power');
+    assert.equal(mem.get(STORAGE_KEYS.TERRABANE_LVL6_EXTRACT_Z3_V1), '1');
+  } finally {
+    if (prevStorage === undefined) {
+      delete (globalThis as { localStorage?: unknown }).localStorage;
+    } else {
+      (globalThis as { localStorage: unknown }).localStorage = prevStorage;
+    }
+  }
+});
+

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -6,6 +6,7 @@ import {
   Flame,
   Layers,
   Monitor,
+  RotateCcw,
   Sparkles,
   Sword,
   Video,
@@ -14,6 +15,15 @@ import {
 import type { CardData } from '../types/game';
 import { EXTRACT_Y_CATEGORIES } from '../game/battlefieldVfxExtractY';
 import { CardAttackSequenceOverlay } from './CardAttackSequenceOverlay';
+import { SuperPowerHoldOverlay } from './SuperPowerHoldOverlay';
+import { preloadExtractZ3SuperFrames } from '../game/extractZ3SuperSheet';
+import {
+  MAX_SUPER_POWER_CAP_MS,
+  MIN_SUPER_POWER_CAP_MS,
+  SUPER_POWER_STEP_MS,
+  computeSuperPowerStrikeMetrics,
+  getSuperPowerTierFromHoldMs,
+} from '../game/battleGridLogic';
 import {
   MALAKOR_ATTACK_GIF_URL,
   MALAKOR_ATTACK_STAGES,
@@ -39,6 +49,7 @@ import { soundEngine } from '../audio/soundEngine';
 
 export type ExtractTutorialSection =
   | 'extract-z-showcase'
+  | 'extract-z3-super-power'
   | 'battlefield-vfx'
   | 'attack-sequences'
   | 'movie-studio'
@@ -53,8 +64,9 @@ interface TutorialExtractYShowcaseProps {
 }
 
 /**
- * Read-only Extract Z / Z1 / Z2 Masterclass guide. Explains battlefield-frame cinema WebP,
- * Extract Z1 static-card extended breakouts, Extract Z2 toggleable location backdrops, and live demos.
+ * Read-only Extract Z / Z1 / Z2 / Z3 Masterclass guide. Explains battlefield-frame cinema WebP,
+ * Extract Z1 static-card extended breakouts, Extract Z2 toggleable location backdrops,
+ * Extract Z3 hold-to-charge Super Power & Upgrade Super Power (2s -> 4s -> 6s), and live demos.
  */
 export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> = ({
   cards,
@@ -69,6 +81,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
     | 'terrabane-attack'
     | 'terrabane-z1'
     | 'terrabane-z2'
+    | 'terrabane-z3-super'
     | 'terrabane-summon'
     | 'malakor-attack'
     | 'malakor-summon'
@@ -77,6 +90,29 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
     initialShowcaseState.showLocation
   );
 
+  // Interactive Extract Z3 hold-to-charge sandbox state
+  const [z3CapMs, setZ3CapMs] = useState<number>(MAX_SUPER_POWER_CAP_MS);
+  const [z3HoldActive, setZ3HoldActive] = useState(false);
+  const [z3HoldMs, setZ3HoldMs] = useState(0);
+  const [z3Launching, setZ3Launching] = useState(false);
+  const [z3LaunchProgress, setZ3LaunchProgress] = useState(0);
+  const [z3LastStrikeSummary, setZ3LastStrikeSummary] = useState<string | null>(null);
+  const [z3Positions, setZ3Positions] = useState<{
+    fromPos: { x: number; y: number } | null;
+    toPos: { x: number; y: number } | null;
+  }>({ fromPos: null, toPos: null });
+
+  const z3CasterRef = useRef<HTMLDivElement | null>(null);
+  const z3TargetRef = useRef<HTMLDivElement | null>(null);
+  const z3HoldStartRef = useRef(0);
+  const z3HoldMsRef = useRef(0);
+  const z3RafRef = useRef<number | null>(null);
+  const z3LaunchRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    preloadExtractZ3SuperFrames();
+  }, []);
+
   useEffect(() => {
     savePersistedTutorialShowcaseState({
       activeSection,
@@ -84,6 +120,111 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
       showLocation: tutorialShowLocation,
     });
   }, [activeSection, demoAction, tutorialShowLocation]);
+
+  const stopZ3Timers = useCallback(() => {
+    if (z3RafRef.current !== null) {
+      cancelAnimationFrame(z3RafRef.current);
+      z3RafRef.current = null;
+    }
+    if (z3LaunchRafRef.current !== null) {
+      cancelAnimationFrame(z3LaunchRafRef.current);
+      z3LaunchRafRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => stopZ3Timers, [stopZ3Timers]);
+
+  const measureZ3AnchorPositions = useCallback(() => {
+    const casterRect = z3CasterRef.current?.getBoundingClientRect();
+    const targetRect = z3TargetRef.current?.getBoundingClientRect();
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
+    const fromPos = casterRect
+      ? { x: casterRect.left + casterRect.width * 0.5, y: casterRect.top + casterRect.height * 0.52 }
+      : { x: vw * 0.38, y: vh * 0.68 };
+    const toPos = targetRect
+      ? { x: targetRect.left + targetRect.width * 0.5, y: targetRect.top + targetRect.height * 0.5 }
+      : { x: Math.min(vw * 0.78, fromPos.x + 360), y: Math.max(120, fromPos.y - 240) };
+    setZ3Positions({ fromPos, toPos });
+  }, []);
+
+  const releaseZ3Charge = useCallback(() => {
+    if (!z3HoldActive) return;
+    if (z3RafRef.current !== null) {
+      cancelAnimationFrame(z3RafRef.current);
+      z3RafRef.current = null;
+    }
+    const finalHold = Math.max(250, Math.min(z3CapMs, z3HoldMsRef.current));
+    const tier = getSuperPowerTierFromHoldMs(finalHold);
+    const metrics = computeSuperPowerStrikeMetrics(62, 85, finalHold, 1);
+    setZ3HoldActive(false);
+    setZ3Launching(true);
+    setZ3LaunchProgress(0);
+    setZ3LastStrikeSummary(
+      `Tier ${tier} launched at ${(finalHold / 1000).toFixed(1)}s — ${metrics.primaryDamage} DMG${
+        metrics.splashScope === 'adjacent'
+          ? ` + ${metrics.splashDamage} Adj Rocks`
+          : metrics.splashScope === 'all'
+            ? ` + ${metrics.splashDamage} All Enemies`
+            : ''
+      }`
+    );
+    soundEngine.playAbility('flame');
+
+    const launchStart = performance.now();
+    const launchDuration = 520;
+    const tickLaunch = (now: number) => {
+      const p = Math.min(1, (now - launchStart) / launchDuration);
+      setZ3LaunchProgress(p);
+      if (p < 1) {
+        z3LaunchRafRef.current = requestAnimationFrame(tickLaunch);
+      } else {
+        z3LaunchRafRef.current = null;
+        setZ3Launching(false);
+        setZ3LaunchProgress(0);
+        setZ3HoldMs(0);
+        z3HoldMsRef.current = 0;
+      }
+    };
+    z3LaunchRafRef.current = requestAnimationFrame(tickLaunch);
+  }, [z3CapMs, z3HoldActive]);
+
+  useEffect(() => {
+    if (!z3HoldActive) return;
+    const onGlobalPointerUp = () => {
+      releaseZ3Charge();
+    };
+    window.addEventListener('pointerup', onGlobalPointerUp);
+    window.addEventListener('pointercancel', onGlobalPointerUp);
+    return () => {
+      window.removeEventListener('pointerup', onGlobalPointerUp);
+      window.removeEventListener('pointercancel', onGlobalPointerUp);
+    };
+  }, [releaseZ3Charge, z3HoldActive]);
+
+  const startZ3Charge = useCallback(() => {
+    stopZ3Timers();
+    measureZ3AnchorPositions();
+    soundEngine.playClick();
+    setZ3Launching(false);
+    setZ3LaunchProgress(0);
+    setZ3HoldActive(true);
+    setZ3HoldMs(0);
+    z3HoldMsRef.current = 0;
+    z3HoldStartRef.current = performance.now();
+
+    const tickHold = (now: number) => {
+      const elapsed = Math.min(z3CapMs, Math.max(0, now - z3HoldStartRef.current));
+      z3HoldMsRef.current = elapsed;
+      setZ3HoldMs(elapsed);
+      if (elapsed < z3CapMs) {
+        z3RafRef.current = requestAnimationFrame(tickHold);
+      } else {
+        z3RafRef.current = null;
+      }
+    };
+    z3RafRef.current = requestAnimationFrame(tickHold);
+  }, [measureZ3AnchorPositions, stopZ3Timers, z3CapMs]);
 
   const terrabaneCard = useMemo(
     () => cards.find((c) => c.id === 'card-terrabane-lvl1' || c.artKey === 'terrabane-lvl1') ?? cards[0],
@@ -107,6 +248,12 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
       terrabaneLv3Card,
     [cards, terrabaneLv3Card]
   );
+  const terrabaneLv6Card = useMemo(
+    () =>
+      cards.find((c) => c.id === 'card-terrabane-lvl6' || c.artKey === 'terrabane-lvl6') ??
+      terrabaneLv4Card,
+    [cards, terrabaneLv4Card]
+  );
   const z1PreviewCard = useMemo<CardData | null>(
     () =>
       terrabaneLv3Card
@@ -129,13 +276,25 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
         : null,
     [terrabaneLv4Card, tutorialShowLocation]
   );
+  const z3PreviewCard = useMemo<CardData | null>(
+    () =>
+      terrabaneLv6Card
+        ? {
+            ...terrabaneLv6Card,
+            attackSequence: TERRABANE_EXTRACT_Z2_ID,
+            attackBreakoutShowLocation: tutorialShowLocation,
+          }
+        : null,
+    [terrabaneLv6Card, tutorialShowLocation]
+  );
 
   const sectionTabs: { id: ExtractTutorialSection; label: string; icon: React.ReactNode }[] = [
     { id: 'extract-z-showcase', label: '1. EXTRACT Z STANDARD (FIELD FRAME)', icon: <Sword className="w-4 h-4 text-amber-300" /> },
-    { id: 'attack-sequences', label: '2. SUMMON, ABILITY & STRIKE CHANNELS', icon: <Video className="w-4 h-4 text-orange-400" /> },
-    { id: 'battlefield-vfx', label: '3. 6 BATTLEFIELD VFX LAYERS', icon: <Sparkles className="w-4 h-4 text-amber-300" /> },
-    { id: 'movie-studio', label: '4. MOVIE STUDIO WEBP BUILDER', icon: <Film className="w-4 h-4 text-sky-400" /> },
-    { id: 'next-gen-upgrades', label: '5. LVL 2 FURY & WEBGL2 MORPH', icon: <Zap className="w-4 h-4 text-emerald-300" /> },
+    { id: 'extract-z3-super-power', label: '2. EXTRACT Z3 · SUPER POWER', icon: <Flame className="w-4 h-4 text-orange-400" /> },
+    { id: 'attack-sequences', label: '3. SUMMON, ABILITY & STRIKE CHANNELS', icon: <Video className="w-4 h-4 text-amber-300" /> },
+    { id: 'battlefield-vfx', label: '4. 6 BATTLEFIELD VFX LAYERS', icon: <Sparkles className="w-4 h-4 text-amber-300" /> },
+    { id: 'movie-studio', label: '5. MOVIE STUDIO WEBP BUILDER', icon: <Film className="w-4 h-4 text-sky-400" /> },
+    { id: 'next-gen-upgrades', label: '6. LVL 2 FURY & WEBGL2 MORPH', icon: <Zap className="w-4 h-4 text-emerald-300" /> },
   ];
 
   return (
@@ -167,12 +326,13 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
         </div>
 
         <p className="text-xs sm:text-sm text-[#d6c9b2] leading-relaxed">
-          <strong>The Extract Z, Z1 &amp; Z2 Evolution:</strong> <strong>Extract Z</strong> matches the
+          <strong>The Extract Z, Z1, Z2 &amp; Z3 Evolution:</strong> <strong>Extract Z</strong> matches the
           compact battlefield card frame 1:1. <strong>Extract Z1</strong> (Terrabane LVL 3) locks the
-          card <strong>100% static (no card lunge, tilt, or hover motion)</strong> so only the character
-          leaps far outside the border. <strong>Extract Z2</strong> (Terrabane LVL 4) adds a{' '}
-          <strong>Location Backdrop toggle</strong> in Action Studio so you can choose{' '}
-          <strong>Character Only</strong> or <strong>Character + Location</strong> inside the static frame!
+          card <strong>100% static</strong> so only the character leaps outside the border.{' '}
+          <strong>Extract Z2</strong> (Terrabane LVL 4 &amp; LVL 6) adds a{' '}
+          <strong>Location Backdrop toggle</strong> inside the static frame.{' '}
+          <strong>Extract Z3</strong> (Terrabane LVL 6) introduces <strong>Hold-to-Charge Super Power</strong>{' '}
+          + <strong>Upgrade Super Power (+2s)</strong>, scaling fiery rock barrages across 2s, 4s, and 6s!
         </p>
 
         <div className="flex items-start gap-2.5 rounded-lg border border-sky-500/40 bg-sky-950/25 px-3.5 py-2.5">
@@ -239,7 +399,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
           <div className="lg:col-span-7 fantasy-panel rounded-xl p-5 space-y-4">
             <h3 className="font-display text-base font-bold tracking-wider text-[#f5cf87] flex items-center gap-2">
               <Sword className="w-4 h-4 text-amber-400" />
-              EXTRACT Z, EXTRACT Z1 &amp; EXTRACT Z2 RULES
+              EXTRACT Z, Z1, Z2 &amp; Z3 RULES
             </h3>
 
             <div className="space-y-3">
@@ -271,7 +431,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
               <div className="p-3.5 rounded-lg bg-[#140f0b] border border-orange-500/45 space-y-1">
                 <div className="font-display text-xs font-bold text-orange-300 flex items-center gap-2">
                   <span className="w-5 h-5 rounded-full bg-orange-500/20 text-orange-300 flex items-center justify-center text-[10px]">Z2</span>
-                  STATIC CARD + TOGGLEABLE LOCATION BACKDROP (TERRABANE LVL 4)
+                  STATIC CARD + TOGGLEABLE LOCATION BACKDROP (TERRABANE LVL 4 &amp; LVL 6)
                 </div>
                 <p className="text-[11.5px] text-[#d6c9b2] leading-relaxed">
                   <strong>Extract Z2</strong> keeps the exact Z1 static-card extended character breakout and
@@ -281,13 +441,25 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                 </p>
               </div>
 
+              <div className="p-3.5 rounded-lg bg-[#140f0b] border border-amber-400/60 space-y-1">
+                <div className="font-display text-xs font-bold text-yellow-300 flex items-center gap-2">
+                  <span className="w-5 h-5 rounded-full bg-orange-500/25 text-yellow-200 flex items-center justify-center text-[10px]">Z3</span>
+                  HOLD-TO-CHARGE SUPER POWER &amp; UPGRADE +2s (TERRABANE LVL 6)
+                </div>
+                <p className="text-[11.5px] text-[#d6c9b2] leading-relaxed">
+                  <strong>Extract Z3</strong> pairs <strong>Extract Z2</strong> strike breakouts with{' '}
+                  <strong>Super Power</strong> (hold Left-Click to channel transparent fiery boulders directly out of Terrabane&apos;s hand) and{' '}
+                  <strong>Upgrade Super Power</strong> (+2s per cast): start at <strong>2s</strong> (Tier 1 Small Rock Spread), upgrade to <strong>4s</strong> (Tier 2 Upgraded Rock Fire + Adjacent Splash), then upgrade to <strong>6s</strong> (Tier 3 Full Super Power hitting All Enemies).
+                </p>
+              </div>
+
               <div className="p-3.5 rounded-lg bg-[#140f0b] border border-emerald-500/40 space-y-1">
                 <div className="font-display text-xs font-bold text-emerald-300 flex items-center gap-2">
                   <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-300 flex items-center justify-center text-[10px]">✓</span>
                   SPEED SCALING, PURE BLACK (#000000) CUTOUT &amp; DECK ENABLE TEST
                 </div>
                 <p className="text-[11.5px] text-[#d6c9b2] leading-relaxed">
-                  Every Z, Z1, and Z2 sheet uses pure solid black edge-flood extraction + lossless 6×1 RGBA WebP strips with real click-triggered speed scaling across Attack, Summon, and Ability channels. In <strong>Deck Edit</strong>, turn on <strong>Enable Test</strong> to equip any LVL 1–6 card directly and test Extract Z, Z1, or Z2 right in Battle Mode.
+                  Every Z, Z1, Z2, and Z3 sheet uses clean edge-flood cutouts + lossless RGBA WebP/Super-Sheet rendering. In <strong>Deck Edit</strong>, turn on <strong>Enable Test</strong> to equip Terrabane LVL 6 directly and hold-click Super Power right in Battle Mode.
                 </p>
               </div>
             </div>
@@ -302,11 +474,11 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
             </div>
           </div>
 
-          {/* Interactive Live Extract Z / Z1 / Z2 Demo */}
+          {/* Interactive Live Extract Z / Z1 / Z2 / Z3 Demo */}
           <div className="lg:col-span-5 flex flex-col items-center fantasy-panel rounded-xl p-6 space-y-4">
             <div className="w-full flex items-center justify-between">
               <span className="font-display font-bold tracking-wider text-amber-300 text-xs flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" /> LIVE EXTRACT Z / Z1 / Z2 PLAYER
+                <Sparkles className="w-3.5 h-3.5" /> LIVE EXTRACT Z / Z1 / Z2 / Z3 PLAYER
               </span>
               <span className="text-[10px] font-display font-bold text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-500/40">
                 HD 60FPS
@@ -344,6 +516,22 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                 }`}
               >
                 Terrabane LVL 4 (Z2)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playClick();
+                  setDemoAction('terrabane-z3-super');
+                  setTutorialShowLocation(true);
+                }}
+                className={`col-span-2 px-2.5 py-1.5 rounded font-display text-[10px] font-bold tracking-wider cursor-pointer border flex items-center justify-center gap-1.5 ${
+                  demoAction === 'terrabane-z3-super'
+                    ? 'btn-bronze-gold text-yellow-100 border-amber-300 shadow-[0_0_12px_rgba(249,115,22,0.4)]'
+                    : 'bg-[#1b120b] text-orange-300 border-orange-500/45 hover:border-amber-400'
+                }`}
+              >
+                <Flame className="w-3.5 h-3.5 text-orange-400" />
+                Terrabane LVL 6 · Extract Z3 Super Power (Hold-to-Charge)
               </button>
               <button
                 type="button"
@@ -459,6 +647,19 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                     attackSequenceLoop
                   />
                 )}
+                {demoAction === 'terrabane-z3-super' && z3PreviewCard && (
+                  <div ref={z3CasterRef} className="w-full h-full flex items-center justify-center">
+                    <BattleCardTile
+                      card={z3PreviewCard}
+                      cachedArtMap={cachedArtMap}
+                      variant="board"
+                      cardScale={1.25}
+                      currentHealth={z3PreviewCard.health}
+                      maxHealth={z3PreviewCard.health}
+                      attackSequenceActive={false}
+                    />
+                  </div>
+                )}
                 {demoAction === 'terrabane-attack' && (
                   <CardAttackSequenceOverlay
                     mode="attack"
@@ -498,11 +699,48 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
               </div>
             </div>
 
+            {demoAction === 'terrabane-z3-super' && (
+              <div className="w-full space-y-2 rounded-lg border border-orange-500/45 bg-[#150e09] p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-display font-bold text-amber-200">
+                    CAP: {(z3CapMs / 1000).toFixed(0)}s ({z3CapMs === 2000 ? 'Base' : z3CapMs === 4000 ? '+1 Upgrade' : 'Max Upgraded'})
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setZ3CapMs((c) => (c >= MAX_SUPER_POWER_CAP_MS ? MIN_SUPER_POWER_CAP_MS : c + SUPER_POWER_STEP_MS));
+                      }}
+                      className="px-2 py-1 rounded text-[10px] font-display font-bold border border-amber-400/60 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 cursor-pointer flex items-center gap-1"
+                    >
+                      <Zap className="w-3 h-3" />
+                      {z3CapMs >= MAX_SUPER_POWER_CAP_MS ? 'Reset 2s' : 'Upgrade +2s'}
+                    </button>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onPointerDown={startZ3Charge}
+                  className="w-full py-2.5 px-3 rounded-lg font-display text-xs font-bold tracking-wider uppercase cursor-pointer select-none border border-amber-300/80 bg-gradient-to-r from-orange-700 via-amber-600 to-orange-700 text-amber-50 shadow-[0_0_18px_rgba(249,115,22,0.45)] active:scale-[0.99]"
+                >
+                  Hold Left-Click Here · Test Super Power (0–{(z3CapMs / 1000).toFixed(0)}s)
+                </button>
+                {z3LastStrikeSummary && (
+                  <div className="text-[10.5px] text-center text-emerald-300 font-display font-bold">
+                    {z3LastStrikeSummary}
+                  </div>
+                )}
+              </div>
+            )}
+
             <p className="text-center text-[11px] text-[#b8aa93] leading-relaxed">
               {demoAction === 'terrabane-z1' &&
                 'Terrabane LVL 3 Extract Z1: Card stays 100% static while the character leaps far out. Toggle Location ON/OFF above to compare.'}
               {demoAction === 'terrabane-z2' &&
                 'Terrabane LVL 4 Extract Z2: Card stays 100% static with the empty lava cavern scene inside while Crag Titan Terrabane leaps forward.'}
+              {demoAction === 'terrabane-z3-super' &&
+                'Terrabane LVL 6 Extract Z3: Hold Left-Click on the orange Super Power button above to see rocks erupt from his hand across Tier 1 (0-2s), Tier 2 (2-4s), and Tier 3 (4-6s).'}
               {demoAction === 'terrabane-attack' &&
                 'Terrabane Extract Z Field Strike: hammer sweeps outside the frame in 3D and slams the ground.'}
               {demoAction === 'terrabane-summon' &&
@@ -512,6 +750,170 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
               {demoAction === 'malakor-summon' &&
                 'Malakor LVL 1 Extract Z Field Summon: volcanic caldera cracks open beneath the summoning slot.'}
             </p>
+          </div>
+        </div>
+      )}
+
+      {/* ===== 2. EXTRACT Z3 · HOLD-TO-CHARGE SUPER POWER & UPGRADE ===== */}
+      {activeSection === 'extract-z3-super-power' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-7 fantasy-panel rounded-xl p-5 space-y-4">
+            <h3 className="font-display text-base font-bold tracking-wider text-orange-300 flex items-center gap-2">
+              <Flame className="w-4 h-4 text-orange-400" />
+              EXTRACT Z3: SUPER POWER &amp; UPGRADE SUPER POWER (TERRABANE LVL 6)
+            </h3>
+            <p className="text-xs text-[#d6c9b2] leading-relaxed">
+              <strong>Extract Z3</strong> evolves Terrabane LVL 6 with a live interactive{' '}
+              <strong>Hold-to-Charge Ability</strong>: hold Left-Click on <strong>Super Power</strong>{' '}
+              and keep holding to grow glowing fiery rocks directly out of Terrabane&apos;s outstretched
+              hand across the battlefield, then release at any moment to unleash impact!
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="p-3 rounded-lg bg-[#140f0b] border border-amber-500/40 space-y-1">
+                <div className="text-[10px] font-display font-bold text-amber-300">
+                  TIER 1 · 0–2s (BASE CAP)
+                </div>
+                <div className="font-display text-xs font-bold text-[#f5d28c]">
+                  Small Rock Spread
+                </div>
+                <p className="text-[11px] text-[#b8aa93] leading-snug">
+                  Starts with a <strong>2.0s hold cap</strong>. Rapid streams of small fiery rocks
+                  spray out of his hand into the enemy target.
+                </p>
+              </div>
+              <div className="p-3 rounded-lg bg-[#140f0b] border border-orange-500/50 space-y-1">
+                <div className="text-[10px] font-display font-bold text-orange-300">
+                  TIER 2 · 2–4s (+1 UPGRADE)
+                </div>
+                <div className="font-display text-xs font-bold text-orange-200">
+                  Upgraded Rock Fire
+                </div>
+                <p className="text-[11px] text-[#b8aa93] leading-snug">
+                  Cast <strong>Upgrade Super Power</strong> once to raise his hold cap to{' '}
+                  <strong>4.0s</strong>. Rocks enlarge with blazing vortex rings + adjacent splash!
+                </p>
+              </div>
+              <div className="p-3 rounded-lg bg-[#140f0b] border border-yellow-400/60 space-y-1">
+                <div className="text-[10px] font-display font-bold text-yellow-300">
+                  TIER 3 · 4–6s (+2 UPGRADE)
+                </div>
+                <div className="font-display text-xs font-bold text-yellow-200">
+                  Full Super Power!
+                </div>
+                <p className="text-[11px] text-[#b8aa93] leading-snug">
+                  Cast <strong>Upgrade Super Power</strong> a second time to unlock{' '}
+                  <strong>6.0s</strong> and unleash a massive meteor super-charge across all enemies!
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-lg bg-[#120d09] border border-amber-500/35 space-y-2">
+              <div className="font-display text-xs font-bold text-amber-200">
+                HOW TO PLAY &amp; CUSTOMIZE EXTRACT Z3
+              </div>
+              <ul className="text-[11.5px] text-[#d6c9b2] space-y-1.5 list-disc list-inside">
+                <li>
+                  <strong>In Battle:</strong> Equip <strong>Terrabane LVL 6</strong> (or enable{' '}
+                  <strong>Enable Test</strong> in Deck Edit), open his ability wheel, click{' '}
+                  <strong>Upgrade Super Power (+2s)</strong> to expand his charge cap, and{' '}
+                  <strong>hold Left-Click on Super Power</strong>.
+                </li>
+                <li>
+                  <strong>100% Transparent Hero &amp; Rocks:</strong> The upright armored Hero renders cleanly
+                  with glowing magma energy streams and individual transparent boulders — zero dark rectangular boxes.
+                </li>
+                <li>
+                  <strong>In Action Studio:</strong> Select Terrabane LVL 6 and tune{' '}
+                  <strong>Super Power</strong> or <strong>Upgrade Super Power</strong> durations and inspect the Super Sheet frames.
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          {/* Interactive Extract Z3 Sandbox */}
+          <div className="lg:col-span-5 fantasy-panel rounded-xl p-5 space-y-4 border border-orange-500/45">
+            <div className="flex items-center justify-between">
+              <span className="font-display font-bold tracking-wider text-orange-300 text-xs flex items-center gap-1.5">
+                <Flame className="w-4 h-4 text-orange-400" />
+                INTERACTIVE EXTRACT Z3 SANDBOX
+              </span>
+              <span className="text-[10px] font-mono-nums font-bold px-2 py-0.5 rounded bg-orange-950/70 border border-orange-400/40 text-amber-200">
+                CAP: {(z3CapMs / 1000).toFixed(0)}s / 6s
+              </span>
+            </div>
+
+            {/* Enemy Target Anchor + Terrabane LVL 6 Caster Card */}
+            <div className="relative rounded-xl bg-[#090b10] border-2 border-[#5a422a] p-4 flex flex-col items-center gap-4">
+              <div
+                ref={z3TargetRef}
+                className="self-end px-3 py-1.5 rounded-lg border border-rose-500/50 bg-rose-950/40 text-[10px] font-display font-bold tracking-wider text-rose-200 flex items-center gap-1.5"
+              >
+                <Sword className="w-3.5 h-3.5 text-rose-400" />
+                ENEMY TARGET ZONE
+              </div>
+
+              <div ref={z3CasterRef} className="relative z-10 w-[176px] h-[242px] flex items-center justify-center">
+                {z3PreviewCard && (
+                  <BattleCardTile
+                    card={z3PreviewCard}
+                    cachedArtMap={cachedArtMap}
+                    variant="board"
+                    cardScale={1.18}
+                    currentHealth={z3PreviewCard.health}
+                    maxHealth={z3PreviewCard.health}
+                    attackSequenceActive={false}
+                  />
+                )}
+              </div>
+            </div>
+
+            {/* Upgrade + Hold-to-Charge Controls */}
+            <div className="space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playClick();
+                    setZ3CapMs((prev) =>
+                      prev >= MAX_SUPER_POWER_CAP_MS ? MIN_SUPER_POWER_CAP_MS : prev + SUPER_POWER_STEP_MS
+                    );
+                  }}
+                  className="px-3 py-2 rounded-lg font-display text-[11px] font-bold tracking-wider cursor-pointer border border-amber-400/60 bg-[#23160c] text-amber-200 hover:bg-[#2f1d10] flex items-center justify-center gap-1.5"
+                >
+                  {z3CapMs >= MAX_SUPER_POWER_CAP_MS ? (
+                    <>
+                      <RotateCcw className="w-3.5 h-3.5 text-amber-300" /> Reset Cap to 2s
+                    </>
+                  ) : (
+                    <>
+                      <Zap className="w-3.5 h-3.5 text-yellow-300" /> Upgrade Super Power (+2s)
+                    </>
+                  )}
+                </button>
+                <div className="px-3 py-2 rounded-lg border border-[#4a3622] bg-[#120d09] flex items-center justify-center text-[10.5px] font-display font-bold text-[#d6c9b2]">
+                  {z3CapMs === 2000
+                    ? 'Tier 1 Max (2s)'
+                    : z3CapMs === 4000
+                      ? 'Tier 2 Unlocked (4s)'
+                      : 'Full Tier 3 (6s)'}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onPointerDown={startZ3Charge}
+                className="w-full py-3 px-4 rounded-xl font-display text-xs font-extrabold tracking-wider uppercase cursor-pointer select-none border-2 border-amber-300/80 bg-gradient-to-r from-orange-700 via-amber-600 to-orange-700 text-amber-50 shadow-[0_0_24px_rgba(249,115,22,0.5)] hover:brightness-110 active:scale-[0.99]"
+              >
+                Hold Left-Click Here · Charge Super Power (Up to {(z3CapMs / 1000).toFixed(0)}s)
+              </button>
+
+              {z3LastStrikeSummary && (
+                <div className="p-2 rounded-lg bg-emerald-950/50 border border-emerald-500/40 text-center text-[11px] font-display font-bold text-emerald-300">
+                  {z3LastStrikeSummary}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -576,7 +978,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
             <div className="rounded-lg border border-amber-500/40 bg-[#171008] p-3.5 space-y-2">
               <div className="font-display text-xs font-bold text-amber-300 flex items-center gap-1.5 uppercase tracking-wider">
                 <Flame className="w-3.5 h-3.5 text-orange-400" />
-                Terrabane Strike Progression (Z · Z1 · Z2) &amp; Draw Card
+                Terrabane Strike Progression (Z · Z1 · Z2 · Z3) &amp; Abilities
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {[
@@ -589,8 +991,17 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                     spec: cardAttackSequenceSpec(TERRABANE_EXTRACT_Z1_ID),
                   },
                   {
-                    badge: 'LVL 4 · EXTRACT Z2 (LOCATION)',
+                    badge: 'LVL 4 & 6 · EXTRACT Z2 (LOCATION)',
                     spec: cardAttackSequenceSpec(TERRABANE_EXTRACT_Z2_ID),
+                  },
+                  {
+                    badge: 'LVL 6 · EXTRACT Z3 SUPER POWER',
+                    spec: {
+                      id: 'terrabane-z3-super-power',
+                      label: 'SUPER POWER (HOLD 2s→4s→6s)',
+                      subtitle: 'Hold-to-charge rock barrage + Upgrade +2s',
+                      durationMs: 6000,
+                    },
                   },
                   {
                     badge: 'DRAW CARD · EXTRACT Z',
@@ -779,6 +1190,20 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
           </div>
         </div>
       )}
+      {/* Live Extract Z3 Super Power Hold Overlay triggered from Tutorial sandbox */}
+      <SuperPowerHoldOverlay
+        active={z3HoldActive}
+        holdMs={z3HoldMs}
+        unitCapMs={z3CapMs}
+        effectiveMaxHoldMs={z3CapMs}
+        launching={z3Launching}
+        launchProgress={z3LaunchProgress}
+        fromPos={z3Positions.fromPos}
+        toPos={z3Positions.toPos}
+        casterName={terrabaneLv6Card?.name ?? 'TERRABANE LVL 6'}
+        baseDamage={85}
+        casterAttack={terrabaneLv6Card?.attack ?? 62}
+      />
     </div>
   );
 };

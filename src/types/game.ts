@@ -2641,7 +2641,9 @@ export type WheelEffectId =
   | 'crit'
   | 'summon-burst'
   | 'summon-bless'
-  | 'transform';
+  | 'transform'
+  | 'super-power'
+  | 'upgrade-super-power';
 
 export type WheelShapeId = 'hexagon' | 'octagon' | 'circle' | 'diamond' | 'shield';
 
@@ -2981,6 +2983,8 @@ export interface BattleBoardUnit {
   dragsUsedThisTurn?: number;
   /** Continuous Target Impact visuals/DoTs attached to this unit on the field. */
   activeImpacts?: ActiveBoardTargetImpact[];
+  /** Current Extract Z3 Super Power hold duration cap in ms (starts at 2000ms, upgrades 2000 -> 4000 -> 6000). */
+  superPowerCapMs?: number;
 }
 
 export interface BattleGridSnapshot {
