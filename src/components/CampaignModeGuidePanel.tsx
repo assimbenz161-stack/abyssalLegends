@@ -20,10 +20,12 @@ import {
 
 interface CampaignModeGuidePanelProps {
   onOpenCampaign?: () => void;
+  onOpenCampaignArt?: () => void;
 }
 
 export const CampaignModeGuidePanel: React.FC<CampaignModeGuidePanelProps> = ({
   onOpenCampaign,
+  onOpenCampaignArt,
 }) => {
   return (
     <div className="space-y-6">
@@ -41,15 +43,29 @@ export const CampaignModeGuidePanel: React.FC<CampaignModeGuidePanelProps> = ({
           </p>
         </div>
 
-        {onOpenCampaign && (
-          <button
-            type="button"
-            onClick={onOpenCampaign}
-            className="btn-bronze-gold px-5 py-2.5 rounded-lg font-display text-xs sm:text-sm font-bold tracking-wider flex items-center gap-2 cursor-pointer whitespace-nowrap"
-          >
-            <MapIcon className="w-4 h-4 text-amber-200" />
-            Open Campaign Map
-          </button>
+        {(onOpenCampaign || onOpenCampaignArt) && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            {onOpenCampaignArt && (
+              <button
+                type="button"
+                onClick={onOpenCampaignArt}
+                className="btn-bronze-stone px-4 py-2.5 rounded-lg font-display text-xs sm:text-sm font-bold tracking-wider flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <Sparkles className="w-4 h-4 text-amber-300" />
+                Customize Map &amp; Banner Art
+              </button>
+            )}
+            {onOpenCampaign && (
+              <button
+                type="button"
+                onClick={onOpenCampaign}
+                className="btn-bronze-gold px-5 py-2.5 rounded-lg font-display text-xs sm:text-sm font-bold tracking-wider flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <MapIcon className="w-4 h-4 text-amber-200" />
+                Open Campaign Map
+              </button>
+            )}
+          </div>
         )}
       </div>
 

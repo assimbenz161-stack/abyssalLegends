@@ -178,6 +178,7 @@ export default function App() {
     mainCategory: MainCategory;
     artForgeSubTab?: ArtForgeSubTab;
     generalSubTab?: GeneralSubTab;
+    arenaSlotKey?: string;
     key: number;
   }>(() => {
     const tabs = loadPersistedLibrariesTabs();
@@ -1248,6 +1249,15 @@ export default function App() {
             setActiveCampaignStage(null);
             setScreen('title');
           }}
+          onOpenLibraryCampaignArt={() => {
+            setLibrariesNav({
+              mainCategory: 'general',
+              generalSubTab: 'arena-art',
+              arenaSlotKey: 'campaign-top-banner',
+              key: Date.now(),
+            });
+            setScreen('libraries');
+          }}
         />
       )}
 
@@ -1424,6 +1434,7 @@ export default function App() {
           setScreen('libraries');
         }}
         battleMode={screen === 'battle-grid'}
+        cachedArtMap={cachedArtMap}
         backupCounts={{
           decks: battleDecks.decks.length + (battleDecks.enemyDecks?.length ?? 0),
           cards: cards.length,

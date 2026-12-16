@@ -22,13 +22,21 @@ import {
   Zap,
   Shield,
   Save,
+  Crown,
+  Move,
+  Crosshair,
+  RotateCcw,
+  Magnet,
 } from 'lucide-react';
-import type { BackupCategoryId, FullGameBackupFile, GameSettings } from '../types/game';
+import type { BackupCategoryId, FullGameBackupFile, GameSettings, HeroFieldConfig } from '../types/game';
 import {
   DEFAULT_OPTIONS_SECTIONS_OPEN,
   getEffectiveDefaultSettings,
   sanitizeSettings,
 } from '../game/cardLogic';
+import { DEFAULT_HERO_CONFIG, sanitizeHeroConfig } from '../game/heroLogic';
+import { HeroCircleMedallion } from './HeroCircleMedallion';
+import { SEED_CARDS } from '../data/seedCards';
 import { soundEngine } from '../audio/soundEngine';
 
 const FadeSlider: React.FC<{
@@ -112,6 +120,7 @@ export const OPTIONS_SECTION_INDEX: { id: string; title: string; category: strin
   { id: 'sound', title: 'SOUND', category: 'cat-data', keywords: 'sound volume ambient audio mute' },
   { id: 'hand-card-hover', title: 'HAND CARD HOVER', category: 'cat-display', keywords: 'hand hover enlarge preview scale small hover' },
   { id: 'battle-field-sizes', title: 'BATTLE FIELD SIZES', category: 'cat-display', keywords: 'battle field sizes scale slot hero monster hand deck graveyard gap subtitle' },
+  { id: 'hero-adjust', title: 'HERO ADJUST', category: 'cat-display', keywords: 'hero adjust type position power position sizes width height scale commander circular medallion emblem orb socket offset auto magnet no attack unarmed weapon' },
   { id: 'card-preview-timing', title: 'CARD PREVIEW TIMING', category: 'cat-display', keywords: 'card preview timing hover long hover normal preview right click big preview appear disappear fade subtitle rarity' },
   { id: 'fade-options', title: 'FADE OPTIONS', category: 'cat-display', keywords: 'fade preview hand field timing opacity' },
   { id: 'card-display', title: 'CARD TEXT & EFFECT BUTTON', category: 'cat-display', keywords: 'card text subtitle disable subtitle hide subtitle name hand field rarity gem crest effect button overlay terrabane text field card scale hover spent attacked acted disable hover scale' },
@@ -195,6 +204,7 @@ interface OptionsModalProps {
   onOpenLibraries: () => void;
   /** When true, modal is draggable with transparent background for in-battle adjustments */
   battleMode?: boolean;
+  cachedArtMap?: Record<string, string>;
   backupCounts?: BackupCounts;
   onExportBackup?: (selected: Record<BackupCategoryId, boolean>) => FullGameBackupFile;
   onImportBackup?: (
@@ -222,6 +232,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
   onOpenCardForge,
   onOpenLibraries,
   battleMode = false,
+  cachedArtMap,
   backupCounts,
   onExportBackup,
   onImportBackup,
@@ -255,6 +266,61 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
   const [optionsSearch, setOptionsSearch] = useState('');
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const dragStartRef = useRef({ x: 0, y: 0 });
+
+  const [previewHeroSide, setPreviewHeroSide] = useState<'player' | 'enemy'>('player');
+  const [previewFitMode, setPreviewFitMode] = useState<'fit' | 'actual'>('fit');
+  const previewPlayerHeroRef = useRef(
+    SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl1') ?? SEED_CARDS[0]
+  );
+  const previewEnemyHeroRef = useRef(
+    SEED_CARDS.find((c) => c.id === 'card-malakor-lvl1') ?? SEED_CARDS[1] ?? SEED_CARDS[0]
+  );
+
+  const currentHeroConfig: HeroFieldConfig = settings.heroConfig ?? DEFAULT_HERO_CONFIG;
+  const heroScale = currentHeroConfig.heroScale ?? 1.0;
+  const heroWidthScale = currentHeroConfig.heroWidthScale ?? 100;
+  const heroHeightScale = currentHeroConfig.heroHeightScale ?? 100;
+  const heroOffsetX = currentHeroConfig.heroOffsetX ?? 0;
+  const heroOffsetY = currentHeroConfig.heroOffsetY ?? 0;
+  const typeSize = currentHeroConfig.typeSize ?? 100;
+  const typeAutoMagnet = currentHeroConfig.typeAutoMagnet ?? true;
+  const typeOffsetX = currentHeroConfig.typeOffsetX ?? 0;
+  const typeOffsetY = currentHeroConfig.typeOffsetY ?? 0;
+  const powerSize = currentHeroConfig.powerSize ?? 100;
+  const powerAutoMagnet = currentHeroConfig.powerAutoMagnet ?? true;
+  const powerOffsetX = currentHeroConfig.powerOffsetX ?? 0;
+  const powerOffsetY = currentHeroConfig.powerOffsetY ?? 0;
+  const heroNoAttack = currentHeroConfig.heroNoAttack ?? false;
+
+  const updateHeroConfig = (partial: Partial<HeroFieldConfig>) => {
+    const updated = sanitizeHeroConfig({
+      ...currentHeroConfig,
+      ...partial,
+    });
+    onUpdateSettings({
+      ...settings,
+      heroConfig: updated,
+    });
+  };
+
+  const handleResetHeroAdjust = () => {
+    updateHeroConfig({
+      heroScale: 1.0,
+      heroWidthScale: 100,
+      heroHeightScale: 100,
+      heroOffsetX: 0,
+      heroOffsetY: 0,
+      typeSize: 100,
+      typeAutoMagnet: true,
+      typeOffsetX: 0,
+      typeOffsetY: 0,
+      powerSize: 100,
+      powerAutoMagnet: true,
+      powerOffsetX: 0,
+      powerOffsetY: 0,
+      heroNoAttack: false,
+    });
+  };
 
   // Update position to center when opening in battle mode,
   // and follow mouse when scrolling so it doesn't disappear
@@ -1393,6 +1459,660 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                   </div>
                 </div>
               )}
+            </div>
+          </OptionsSection>
+
+          {/* HERO ADJUST Section (adjust Type position/size, Power position/size, Hero dimensions & position) */}
+          <OptionsSection
+            title="HERO ADJUST"
+            icon={<Crown className="w-4 h-4 text-[#e6b96d]" />}
+            isOpen={isSectionOpen('hero-adjust')}
+            hidden={!sectionMatchesSearch('hero-adjust')}
+            onToggle={() => handleToggleSection('hero-adjust')}
+          >
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] leading-relaxed text-[#a99a82]">
+                  Customize Hero Commander scale, width, height, position offsets, and socket emblems (Type &amp; Power).
+                </p>
+                <button
+                  type="button"
+                  onClick={handleResetHeroAdjust}
+                  className="shrink-0 flex items-center gap-1 px-2 py-1 rounded bg-[#1c1510] hover:bg-[#2e2016] border border-[#523d24] text-[#d9ccb4] hover:text-amber-200 text-[10px] font-bold tracking-wider cursor-pointer transition-colors shadow-sm"
+                  title="Reset all Hero adjustments to standard defaults"
+                >
+                  <RotateCcw className="w-3 h-3 text-amber-400" />
+                  RESET HERO ADJUST
+                </button>
+              </div>
+
+              {/* Live Hero Medallion Interactive Preview Box */}
+              <div className="rounded-xl border border-[#483723] bg-gradient-to-b from-[#161210] to-[#0b0908] p-3 shadow-inner">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-1.5">
+                    <Crosshair className="w-3.5 h-3.5 text-amber-400" />
+                    <span className="text-[10px] font-bold tracking-wider text-amber-200">
+                      LIVE HERO PREVIEW
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewHeroSide(previewHeroSide === 'player' ? 'enemy' : 'player')}
+                      className="px-2 py-0.5 rounded border border-[#5a442b] bg-[#1a140f] text-[9px] font-bold text-[#e8dcba] hover:text-amber-300 cursor-pointer transition-colors"
+                    >
+                      {previewHeroSide === 'player' ? '🛡️ PLAYER HERO' : '⚔️ ENEMY HERO'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewFitMode(previewFitMode === 'fit' ? 'actual' : 'fit')}
+                      className="px-2 py-0.5 rounded border border-[#5a442b] bg-[#1a140f] text-[9px] font-bold text-[#e8dcba] hover:text-amber-300 cursor-pointer transition-colors"
+                      title={previewFitMode === 'fit' ? 'Switch to actual scale preview' : 'Switch to fit box preview'}
+                    >
+                      {previewFitMode === 'fit' ? 'FIT PREVIEW' : '1:1 SCALE'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Preview viewport with subtle grid lines */}
+                <div className="relative w-full h-56 rounded-lg overflow-hidden bg-[#090b0e] border border-[#2e2419] flex items-center justify-center select-none shadow-[inset_0_0_24px_rgba(0,0,0,0.85)]">
+                  {/* Subtle crosshair grid */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 opacity-20"
+                    style={{
+                      backgroundImage:
+                        'linear-gradient(to right, rgba(217,155,56,0.3) 1px, transparent 1px), linear-gradient(to bottom, rgba(217,155,56,0.3) 1px, transparent 1px)',
+                      backgroundSize: '24px 24px',
+                    }}
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-1/2 top-0 bottom-0 w-[1px] bg-amber-500/30"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1/2 left-0 right-0 h-[1px] bg-amber-500/30"
+                  />
+
+                  {/* Rendered Hero Medallion */}
+                  <div
+                    className="relative flex items-center justify-center transition-transform duration-75"
+                    style={
+                      previewFitMode === 'fit'
+                        ? {
+                            transform: `scale(${Math.min(1.0, 180 / Math.max(140, 152 * heroScale * Math.max(heroWidthScale / 100, heroHeightScale / 100)))})`,
+                            transformOrigin: 'center center',
+                          }
+                        : {}
+                    }
+                  >
+                    <div
+                      style={{
+                        position: 'relative',
+                        left: `${heroOffsetX}px`,
+                        top: `${heroOffsetY}px`,
+                      }}
+                    >
+                      <HeroCircleMedallion
+                        card={previewHeroSide === 'player' ? previewPlayerHeroRef.current : previewEnemyHeroRef.current}
+                        cachedArtMap={cachedArtMap}
+                        side={previewHeroSide}
+                        heroConfig={currentHeroConfig}
+                        diameterPx={Math.round(152 * heroScale)}
+                        widthPx={Math.round(152 * heroScale * (heroWidthScale / 100))}
+                        heightPx={Math.round(152 * heroScale * (heroHeightScale / 100))}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Status Chips Row */}
+                <div className="flex flex-wrap items-center gap-1.5 mt-2 text-[9px] text-[#a99a82] font-mono-nums">
+                  <span className="px-1.5 py-0.5 rounded bg-[#1f1710] border border-[#3b2a1a] text-amber-200">
+                    Scale: {(heroScale * 100).toFixed(0)}% ({heroScale.toFixed(2)}×)
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-[#1f1710] border border-[#3b2a1a] text-amber-200">
+                    Dimensions: {Math.round(152 * heroScale * (heroWidthScale / 100))} × {Math.round(152 * heroScale * (heroHeightScale / 100))}px
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-[#1f1710] border border-[#3b2a1a] text-amber-200">
+                    Pos: ({heroOffsetX > 0 ? `+${heroOffsetX}` : heroOffsetX}, {heroOffsetY > 0 ? `+${heroOffsetY}` : heroOffsetY})
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-[#1f1710] border border-[#3b2a1a] text-sky-200">
+                    Type: {typeSize}% {typeAutoMagnet ? '🧲 Magnet' : 'Manual'} ({typeOffsetX}, {typeOffsetY})
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-[#1f1710] border border-[#3b2a1a] text-amber-300">
+                    Power: {powerSize}% {powerAutoMagnet ? '🧲 Magnet' : 'Manual'} ({powerOffsetX}, {powerOffsetY})
+                  </span>
+                  <span className={`px-1.5 py-0.5 rounded border ${heroNoAttack ? 'bg-rose-950/50 border-rose-500/40 text-rose-200' : 'bg-[#1f1710] border-[#3b2a1a] text-emerald-200'}`}>
+                    Attack: {heroNoAttack ? 'Hidden (Unarmed)' : 'Active'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Group 0: Hero Weapon / No-Attack Mode */}
+              <div className="p-3 rounded-lg border border-[#382b1d] bg-[#14100c] flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-[11px] font-bold tracking-wider text-amber-300">
+                    HERO NO ATTACK (UNARMED)
+                  </div>
+                  <p className="text-[9.5px] leading-snug text-[#a99a82] mt-0.5">
+                    Hide the Hero&apos;s Attack icon &amp; value when starting unarmed. Future weapon upgrades grant Attack &gt; 0 so it reappears.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={heroNoAttack}
+                  aria-label="Hero No Attack Unarmed"
+                  onClick={() => updateHeroConfig({ heroNoAttack: !heroNoAttack })}
+                  className={`relative inline-flex items-center w-12 h-6 rounded-full border transition-colors cursor-pointer shrink-0 ${
+                    heroNoAttack
+                      ? 'bg-amber-600 border-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.5)]'
+                      : 'bg-[#221c17] border-[#59432d]'
+                  }`}
+                >
+                  <span
+                    className={`inline-block w-4 h-4 rounded-full transition-transform duration-150 ${
+                      heroNoAttack
+                        ? 'translate-x-6 bg-gradient-to-b from-[#fff3c4] to-[#f59e0b]'
+                        : 'translate-x-1 bg-[#837666]'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Group 1: Hero Scale & Proportions */}
+              <div className="p-3 rounded-lg border border-[#382b1d] bg-[#14100c] space-y-3">
+                <div className="flex items-center justify-between border-b border-[#2d2217] pb-1.5">
+                  <span className="text-[11px] font-bold tracking-wider text-amber-300 flex items-center gap-1.5">
+                    <Maximize2 className="w-3.5 h-3.5 text-amber-400" />
+                    HERO SCALE &amp; PROPORTIONS
+                  </span>
+                  <span className="text-[9px] text-[#8e806c]">Capped at 5.0× (500%)</span>
+                </div>
+
+                {/* Overall Hero Scale */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">
+                      OVERALL HERO SCALE
+                    </span>
+                    <span className="font-mono-nums text-[11px] font-bold text-amber-200">
+                      {Math.round(heroScale * 100)}% ({heroScale.toFixed(2)}×)
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.4}
+                    max={5.0}
+                    step={0.05}
+                    value={heroScale}
+                    onChange={(e) => updateHeroConfig({ heroScale: Number(e.target.value) })}
+                    aria-label="Overall Hero Scale"
+                    className="fantasy-slider w-full cursor-pointer"
+                    style={{
+                      background: `linear-gradient(90deg, #e59a34 ${((heroScale - 0.4) / 4.6) * 100}%, #14100d ${((heroScale - 0.4) / 4.6) * 100}%)`,
+                    }}
+                  />
+                  <div className="flex justify-between text-[10px] text-[#a99a82] mt-0.5">
+                    <span>40% (0.4×)</span>
+                    <span>100% (Normal)</span>
+                    <span>250% (Big)</span>
+                    <span>500% (5.0× Max)</span>
+                  </div>
+
+                  {/* Quick Scale Presets */}
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {[
+                      { label: '1.0× Normal', val: 1.0 },
+                      { label: '1.5× Large', val: 1.5 },
+                      { label: '2.0× Double', val: 2.0 },
+                      { label: '3.0× Giant', val: 3.0 },
+                      { label: '4.0× Massive', val: 4.0 },
+                      { label: '5.0× Max', val: 5.0 },
+                    ].map((p) => (
+                      <button
+                        key={p.val}
+                        type="button"
+                        onClick={() => updateHeroConfig({ heroScale: p.val })}
+                        className={`px-2 py-0.5 rounded text-[9px] font-bold tracking-wider border cursor-pointer transition-colors ${
+                          Math.abs(heroScale - p.val) < 0.04
+                            ? 'bg-amber-500/25 border-amber-400 text-amber-200 shadow-sm'
+                            : 'bg-[#1b140e] border-[#443321] text-[#b3a48e] hover:text-amber-200 hover:border-[#63492e]'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Width Size */}
+                <div className="pt-2 border-t border-[#291f14]">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">
+                      HERO WIDTH SIZE
+                    </span>
+                    <span className="font-mono-nums text-[11px] font-bold text-amber-200">
+                      {heroWidthScale}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={40}
+                    max={400}
+                    step={1}
+                    value={heroWidthScale}
+                    onChange={(e) => updateHeroConfig({ heroWidthScale: Number(e.target.value) })}
+                    aria-label="Hero Width Size"
+                    className="fantasy-slider w-full cursor-pointer"
+                    style={{
+                      background: `linear-gradient(90deg, #e59a34 ${((heroWidthScale - 40) / 360) * 100}%, #14100d ${((heroWidthScale - 40) / 360) * 100}%)`,
+                    }}
+                  />
+                  <div className="flex justify-between text-[10px] text-[#a99a82] mt-0.5">
+                    <span>40%</span>
+                    <span>100% (Default)</span>
+                    <span>200%</span>
+                    <span>400%</span>
+                  </div>
+                </div>
+
+                {/* Height Size */}
+                <div className="pt-2 border-t border-[#291f14]">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">
+                      HERO HEIGHT SIZE
+                    </span>
+                    <span className="font-mono-nums text-[11px] font-bold text-amber-200">
+                      {heroHeightScale}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={40}
+                    max={400}
+                    step={1}
+                    value={heroHeightScale}
+                    onChange={(e) => updateHeroConfig({ heroHeightScale: Number(e.target.value) })}
+                    aria-label="Hero Height Size"
+                    className="fantasy-slider w-full cursor-pointer"
+                    style={{
+                      background: `linear-gradient(90deg, #e59a34 ${((heroHeightScale - 40) / 360) * 100}%, #14100d ${((heroHeightScale - 40) / 360) * 100}%)`,
+                    }}
+                  />
+                  <div className="flex justify-between text-[10px] text-[#a99a82] mt-0.5">
+                    <span>40%</span>
+                    <span>100% (Default)</span>
+                    <span>200%</span>
+                    <span>400%</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Group 2: Hero Battlefield Position (Offsets) */}
+              <div className="p-3 rounded-lg border border-[#382b1d] bg-[#14100c] space-y-3">
+                <div className="flex items-center justify-between border-b border-[#2d2217] pb-1.5">
+                  <span className="text-[11px] font-bold tracking-wider text-amber-300 flex items-center gap-1.5">
+                    <Move className="w-3.5 h-3.5 text-amber-400" />
+                    HERO POSITION OFFSETS
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => updateHeroConfig({ heroOffsetX: 0, heroOffsetY: 0 })}
+                    className="px-2 py-0.5 rounded bg-[#1e1610] hover:bg-[#2c1f15] border border-[#483723] text-[9px] font-bold text-[#d9ccb4] hover:text-amber-200 cursor-pointer transition-colors"
+                  >
+                    CENTER (0, 0)
+                  </button>
+                </div>
+
+                {/* Offset X */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">
+                      HORIZONTAL POSITION (X)
+                    </span>
+                    <span className="font-mono-nums text-[11px] font-bold text-amber-200">
+                      {heroOffsetX > 0 ? `+${heroOffsetX}` : heroOffsetX}px
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-250}
+                    max={250}
+                    step={1}
+                    value={heroOffsetX}
+                    onChange={(e) => updateHeroConfig({ heroOffsetX: Number(e.target.value) })}
+                    aria-label="Hero Horizontal Position X"
+                    className="fantasy-slider w-full cursor-pointer"
+                    style={{
+                      background: `linear-gradient(90deg, #e59a34 ${((heroOffsetX - -250) / 500) * 100}%, #14100d ${((heroOffsetX - -250) / 500) * 100}%)`,
+                    }}
+                  />
+                  <div className="flex justify-between text-[10px] text-[#a99a82] mt-0.5">
+                    <span>-250px (Left)</span>
+                    <span>0px (Center)</span>
+                    <span>+250px (Right)</span>
+                  </div>
+                </div>
+
+                {/* Offset Y */}
+                <div className="pt-2 border-t border-[#291f14]">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">
+                      VERTICAL POSITION (Y)
+                    </span>
+                    <span className="font-mono-nums text-[11px] font-bold text-amber-200">
+                      {heroOffsetY > 0 ? `+${heroOffsetY}` : heroOffsetY}px
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-250}
+                    max={250}
+                    step={1}
+                    value={heroOffsetY}
+                    onChange={(e) => updateHeroConfig({ heroOffsetY: Number(e.target.value) })}
+                    aria-label="Hero Vertical Position Y"
+                    className="fantasy-slider w-full cursor-pointer"
+                    style={{
+                      background: `linear-gradient(90deg, #e59a34 ${((heroOffsetY - -250) / 500) * 100}%, #14100d ${((heroOffsetY - -250) / 500) * 100}%)`,
+                    }}
+                  />
+                  <div className="flex justify-between text-[10px] text-[#a99a82] mt-0.5">
+                    <span>-250px (Up)</span>
+                    <span>0px (Center)</span>
+                    <span>+250px (Down)</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Group 3: Type / Element Socket Adjustments */}
+              <div className="p-3 rounded-lg border border-[#382b1d] bg-[#14100c] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2d2217] pb-1.5">
+                  <span className="text-[11px] font-bold tracking-wider text-sky-300 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-sky-400" />
+                    TYPE / ELEMENT EMBLEM (TOP-LEFT)
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateHeroConfig(
+                          typeAutoMagnet
+                            ? { typeAutoMagnet: false }
+                            : { typeAutoMagnet: true, typeOffsetX: 0, typeOffsetY: 0 }
+                        )
+                      }
+                      aria-pressed={typeAutoMagnet}
+                      title="Magnetically lock Type Emblem onto the circular Hero bezel so it scales and tracks with width, height, and size"
+                      className={`flex items-center gap-1 px-2 py-0.5 rounded border text-[9px] font-bold tracking-wider cursor-pointer transition-colors ${
+                        typeAutoMagnet
+                          ? 'bg-sky-500/20 border-sky-400 text-sky-200 shadow-[0_0_10px_rgba(56,189,248,0.28)]'
+                          : 'bg-[#1e1610] border-[#483723] text-[#9c8d76] hover:text-[#e8dcba]'
+                      }`}
+                    >
+                      <Magnet className={`w-3 h-3 ${typeAutoMagnet ? 'text-sky-300' : 'text-[#8e806c]'}`} />
+                      {typeAutoMagnet ? 'AUTO MAGNET ON' : 'AUTO MAGNET OFF'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateHeroConfig({
+                          typeAutoMagnet: true,
+                          typeSize: 100,
+                          typeOffsetX: 0,
+                          typeOffsetY: 0,
+                        })
+                      }
+                      className="px-2 py-0.5 rounded bg-[#1e1610] hover:bg-[#2c1f15] border border-[#483723] text-[9px] font-bold text-[#d9ccb4] hover:text-sky-200 cursor-pointer transition-colors"
+                    >
+                      RESET TYPE
+                    </button>
+                  </div>
+                </div>
+
+                {typeAutoMagnet && (
+                  <p className="text-[9.5px] leading-snug text-sky-200/80 bg-sky-950/35 border border-sky-500/25 rounded px-2 py-1">
+                    Auto Magnet is active — Type socket locks magnetically onto the Hero bezel and tracks any width, height, or scale change. Offsets act as subtle fine-tuning.
+                  </p>
+                )}
+
+                {/* Type Size */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">
+                      TYPE EMBLEM SIZE
+                    </span>
+                    <span className="font-mono-nums text-[11px] font-bold text-sky-300">
+                      {typeSize}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={30}
+                    max={300}
+                    step={1}
+                    value={typeSize}
+                    onChange={(e) => updateHeroConfig({ typeSize: Number(e.target.value) })}
+                    aria-label="Type Emblem Size"
+                    className="fantasy-slider w-full cursor-pointer"
+                    style={{
+                      background: `linear-gradient(90deg, #38bdf8 ${((typeSize - 30) / 270) * 100}%, #14100d ${((typeSize - 30) / 270) * 100}%)`,
+                    }}
+                  />
+                  <div className="flex justify-between text-[10px] text-[#a99a82] mt-0.5">
+                    <span>30%</span>
+                    <span>100% (Default)</span>
+                    <span>200%</span>
+                    <span>300%</span>
+                  </div>
+                </div>
+
+                {/* Type Offset X */}
+                <div className="pt-2 border-t border-[#291f14]">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">
+                      {typeAutoMagnet ? 'TYPE MAGNET FINE-TUNE (X)' : 'TYPE HORIZONTAL OFFSET (X)'}
+                    </span>
+                    <span className="font-mono-nums text-[11px] font-bold text-sky-300">
+                      {typeOffsetX > 0 ? `+${typeOffsetX}` : typeOffsetX}px
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-120}
+                    max={120}
+                    step={1}
+                    value={typeOffsetX}
+                    onChange={(e) => updateHeroConfig({ typeOffsetX: Number(e.target.value) })}
+                    aria-label="Type Horizontal Offset X"
+                    className="fantasy-slider w-full cursor-pointer"
+                    style={{
+                      background: `linear-gradient(90deg, #38bdf8 ${((typeOffsetX - -120) / 240) * 100}%, #14100d ${((typeOffsetX - -120) / 240) * 100}%)`,
+                    }}
+                  />
+                  <div className="flex justify-between text-[10px] text-[#a99a82] mt-0.5">
+                    <span>-120px (Left)</span>
+                    <span>0px</span>
+                    <span>+120px (Right)</span>
+                  </div>
+                </div>
+
+                {/* Type Offset Y */}
+                <div className="pt-2 border-t border-[#291f14]">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">
+                      {typeAutoMagnet ? 'TYPE MAGNET FINE-TUNE (Y)' : 'TYPE VERTICAL OFFSET (Y)'}
+                    </span>
+                    <span className="font-mono-nums text-[11px] font-bold text-sky-300">
+                      {typeOffsetY > 0 ? `+${typeOffsetY}` : typeOffsetY}px
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-120}
+                    max={120}
+                    step={1}
+                    value={typeOffsetY}
+                    onChange={(e) => updateHeroConfig({ typeOffsetY: Number(e.target.value) })}
+                    aria-label="Type Vertical Offset Y"
+                    className="fantasy-slider w-full cursor-pointer"
+                    style={{
+                      background: `linear-gradient(90deg, #38bdf8 ${((typeOffsetY - -120) / 240) * 100}%, #14100d ${((typeOffsetY - -120) / 240) * 100}%)`,
+                    }}
+                  />
+                  <div className="flex justify-between text-[10px] text-[#a99a82] mt-0.5">
+                    <span>-120px (Up)</span>
+                    <span>0px</span>
+                    <span>+120px (Down)</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Group 4: Power Orb Adjustments */}
+              <div className="p-3 rounded-lg border border-[#382b1d] bg-[#14100c] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2d2217] pb-1.5">
+                  <span className="text-[11px] font-bold tracking-wider text-amber-400 flex items-center gap-1.5">
+                    <Zap className="w-3.5 h-3.5 text-amber-400" />
+                    POWER ORB (TOP-RIGHT)
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateHeroConfig(
+                          powerAutoMagnet
+                            ? { powerAutoMagnet: false }
+                            : { powerAutoMagnet: true, powerOffsetX: 0, powerOffsetY: 0 }
+                        )
+                      }
+                      aria-pressed={powerAutoMagnet}
+                      title="Magnetically lock Power Orb onto the circular Hero bezel so it scales and tracks with width, height, and size"
+                      className={`flex items-center gap-1 px-2 py-0.5 rounded border text-[9px] font-bold tracking-wider cursor-pointer transition-colors ${
+                        powerAutoMagnet
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-200 shadow-[0_0_10px_rgba(245,158,11,0.28)]'
+                          : 'bg-[#1e1610] border-[#483723] text-[#9c8d76] hover:text-[#e8dcba]'
+                      }`}
+                    >
+                      <Magnet className={`w-3 h-3 ${powerAutoMagnet ? 'text-amber-300' : 'text-[#8e806c]'}`} />
+                      {powerAutoMagnet ? 'AUTO MAGNET ON' : 'AUTO MAGNET OFF'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateHeroConfig({
+                          powerAutoMagnet: true,
+                          powerSize: 100,
+                          powerOffsetX: 0,
+                          powerOffsetY: 0,
+                        })
+                      }
+                      className="px-2 py-0.5 rounded bg-[#1e1610] hover:bg-[#2c1f15] border border-[#483723] text-[9px] font-bold text-[#d9ccb4] hover:text-amber-200 cursor-pointer transition-colors"
+                    >
+                      RESET POWER
+                    </button>
+                  </div>
+                </div>
+
+                {powerAutoMagnet && (
+                  <p className="text-[9.5px] leading-snug text-amber-200/80 bg-amber-950/35 border border-amber-500/25 rounded px-2 py-1">
+                    Auto Magnet is active — Power orb locks magnetically onto the Hero bezel and tracks any width, height, or scale change. Offsets act as subtle fine-tuning.
+                  </p>
+                )}
+
+                {/* Power Size */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">
+                      POWER ORB SIZE
+                    </span>
+                    <span className="font-mono-nums text-[11px] font-bold text-amber-300">
+                      {powerSize}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={30}
+                    max={300}
+                    step={1}
+                    value={powerSize}
+                    onChange={(e) => updateHeroConfig({ powerSize: Number(e.target.value) })}
+                    aria-label="Power Orb Size"
+                    className="fantasy-slider w-full cursor-pointer"
+                    style={{
+                      background: `linear-gradient(90deg, #f59e0b ${((powerSize - 30) / 270) * 100}%, #14100d ${((powerSize - 30) / 270) * 100}%)`,
+                    }}
+                  />
+                  <div className="flex justify-between text-[10px] text-[#a99a82] mt-0.5">
+                    <span>30%</span>
+                    <span>100% (Default)</span>
+                    <span>200%</span>
+                    <span>300%</span>
+                  </div>
+                </div>
+
+                {/* Power Offset X */}
+                <div className="pt-2 border-t border-[#291f14]">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">
+                      {powerAutoMagnet ? 'POWER MAGNET FINE-TUNE (X)' : 'POWER HORIZONTAL OFFSET (X)'}
+                    </span>
+                    <span className="font-mono-nums text-[11px] font-bold text-amber-300">
+                      {powerOffsetX > 0 ? `+${powerOffsetX}` : powerOffsetX}px
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-120}
+                    max={120}
+                    step={1}
+                    value={powerOffsetX}
+                    onChange={(e) => updateHeroConfig({ powerOffsetX: Number(e.target.value) })}
+                    aria-label="Power Horizontal Offset X"
+                    className="fantasy-slider w-full cursor-pointer"
+                    style={{
+                      background: `linear-gradient(90deg, #f59e0b ${((powerOffsetX - -120) / 240) * 100}%, #14100d ${((powerOffsetX - -120) / 240) * 100}%)`,
+                    }}
+                  />
+                  <div className="flex justify-between text-[10px] text-[#a99a82] mt-0.5">
+                    <span>-120px (Left)</span>
+                    <span>0px</span>
+                    <span>+120px (Right)</span>
+                  </div>
+                </div>
+
+                {/* Power Offset Y */}
+                <div className="pt-2 border-t border-[#291f14]">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">
+                      {powerAutoMagnet ? 'POWER MAGNET FINE-TUNE (Y)' : 'POWER VERTICAL OFFSET (Y)'}
+                    </span>
+                    <span className="font-mono-nums text-[11px] font-bold text-amber-300">
+                      {powerOffsetY > 0 ? `+${powerOffsetY}` : powerOffsetY}px
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-120}
+                    max={120}
+                    step={1}
+                    value={powerOffsetY}
+                    onChange={(e) => updateHeroConfig({ powerOffsetY: Number(e.target.value) })}
+                    aria-label="Power Vertical Offset Y"
+                    className="fantasy-slider w-full cursor-pointer"
+                    style={{
+                      background: `linear-gradient(90deg, #f59e0b ${((powerOffsetY - -120) / 240) * 100}%, #14100d ${((powerOffsetY - -120) / 240) * 100}%)`,
+                    }}
+                  />
+                  <div className="flex justify-between text-[10px] text-[#a99a82] mt-0.5">
+                    <span>-120px (Up)</span>
+                    <span>0px</span>
+                    <span>+120px (Down)</span>
+                  </div>
+                </div>
+              </div>
             </div>
           </OptionsSection>
 

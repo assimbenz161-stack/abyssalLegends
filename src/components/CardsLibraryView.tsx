@@ -20,6 +20,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  Wand2,
   Zap,
 } from 'lucide-react';
 import type {
@@ -49,6 +50,7 @@ import {
   formatStatDisplay,
 } from '../game/cardLogic';
 import { ARENA_FIELD_AND_PILE_PRESETS } from '../game/heroLogic';
+import { extractAutoSolidBackdropFromImageUrl } from '../game/heroFrameExtractor';
 import {
   loadPersistedLibrariesTabs,
   savePersistedLibrariesTabs,
@@ -95,6 +97,7 @@ interface CardsLibraryViewProps {
     mainCategory: MainCategory;
     artForgeSubTab?: ArtForgeSubTab;
     generalSubTab?: GeneralSubTab;
+    arenaSlotKey?: string;
     key: number;
   };
   /** Persisted continuous Target Impact visual/timing map. */
@@ -175,6 +178,48 @@ const ARENA_ART_ASSETS = [
     fallbackUrl: BUNDLED_ART_URLS.menuBg,
     frameAspect: 'aspect-video w-full',
   },
+  {
+    key: 'campaign-top-banner',
+    title: 'Campaign Top Banner',
+    shortLabel: 'Campaign Top',
+    subtitle: 'Panoramic landscape behind Campaign Mode header & Act bar',
+    fallbackUrl: BUNDLED_ART_URLS.campaignTopBanner,
+    frameAspect: 'aspect-video w-full',
+  },
+  {
+    key: 'campaign-map-bg',
+    title: 'Campaign World Map',
+    shortLabel: 'Campaign Map',
+    subtitle: 'World map terrain behind stage nodes & winding golden path',
+    fallbackUrl: BUNDLED_ART_URLS.campaignMapVerdant,
+    frameAspect: 'aspect-video w-full',
+  },
+  {
+    key: 'campaign-stage1-portrait',
+    title: 'Campaign Stage 1 Portrait',
+    shortLabel: 'Stage 1 Monster',
+    subtitle: 'Forest Crossing creature illustration in Current Mission drawer',
+    fallbackUrl: BUNDLED_ART_URLS.campaignStage1Portrait,
+    frameAspect: 'aspect-video w-full',
+  },
+  {
+    key: 'campaign-boss-skull',
+    title: 'Boss Skull Medallion (Extracted)',
+    shortLabel: 'Boss Skull',
+    subtitle: 'Extract Auto transparent horned boss skull map marker',
+    fallbackUrl: BUNDLED_ART_URLS.campaignBossSkullClean,
+    frameAspect: 'aspect-square max-w-[170px]',
+    autoExtractDefault: true,
+  },
+  {
+    key: 'campaign-stage-orb',
+    title: 'Stage Emerald Orb (Extracted)',
+    shortLabel: 'Stage Orb',
+    subtitle: 'Extract Auto transparent emerald crystal rune map node',
+    fallbackUrl: BUNDLED_ART_URLS.campaignStageOrbClean,
+    frameAspect: 'aspect-square max-w-[170px]',
+    autoExtractDefault: true,
+  },
 ] as const;
 
 type ArenaSlotKey = (typeof ARENA_ART_ASSETS)[number]['key'];
@@ -227,6 +272,12 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
     if (initialNavigation.generalSubTab) {
       setGeneralSubTab(initialNavigation.generalSubTab);
     }
+    if (
+      initialNavigation.arenaSlotKey &&
+      ARENA_ART_ASSETS.some((a) => a.key === initialNavigation.arenaSlotKey)
+    ) {
+      setSelectedArenaSlot(initialNavigation.arenaSlotKey as ArenaSlotKey);
+    }
   }, [initialNavigation]);
 
   // Persist the last Libraries tabs so a reload reopens on the same tab.
@@ -238,6 +289,9 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
   const tutorialCardId = 'card-terrabane-lvl1';
   const [regenBusyKey, setRegenBusyKey] = useState<string | null>(null);
   const [regenError, setRegenError] = useState<string | null>(null);
+  const [extractingAutoKey, setExtractingAutoKey] = useState<string | null>(null);
+  const [extractAutoNotice, setExtractAutoNotice] = useState<string | null>(null);
+  const [autoExtractOnStyleApply, setAutoExtractOnStyleApply] = useState<boolean>(false);
   const [selectedArenaSlot, setSelectedArenaSlot] = useState<ArenaSlotKey>('bg-arena');
   const [modifyingAsset, setModifyingAsset] = useState<{
     key: string;
@@ -367,6 +421,83 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
     }
   };
 
+  const handleApplyExtractAutoToSlot = async (
+    slotKey: string,
+    sourceUrl: string,
+    label?: string
+  ) => {
+    if (!onUploadArtKey) return;
+    soundEngine.playClick();
+    setRegenError(null);
+    setExtractAutoNotice(null);
+    setExtractingAutoKey(slotKey);
+    try {
+      const extracted = await extractAutoSolidBackdropFromImageUrl(sourceUrl, {
+        exteriorTolerance: 36,
+        decontaminateEdges: true,
+        maxDimension: 768,
+      });
+      await onUploadArtKey(slotKey, extracted.dataUrl);
+      soundEngine.playCardOverlay();
+      setExtractAutoNotice(
+        `Extract Auto applied cleanly to ${label ?? slotKey} (${extracted.exteriorClearedPixels.toLocaleString()} bg px removed).`
+      );
+    } catch (err) {
+      setRegenError(
+        err instanceof Error ? err.message : 'Extract Auto failed on this image.'
+      );
+    } finally {
+      setExtractingAutoKey(null);
+    }
+  };
+
+  const handleExtractAutoAllStyles = async () => {
+    if (!onUploadArtKey) return;
+    soundEngine.playClick();
+    setRegenError(null);
+    setExtractAutoNotice(null);
+    setExtractingAutoKey('all');
+    try {
+      setAutoExtractOnStyleApply(true);
+      const cutoutTargets: Array<{ key: ArenaSlotKey; label: string }> = [
+        { key: 'campaign-boss-skull', label: 'Boss Skull Medallion' },
+        { key: 'campaign-stage-orb', label: 'Stage Emerald Orb' },
+      ];
+      if (
+        selectedArenaSlot !== 'campaign-boss-skull' &&
+        selectedArenaSlot !== 'campaign-stage-orb'
+      ) {
+        const activeMeta = ARENA_ART_ASSETS.find((a) => a.key === selectedArenaSlot);
+        if (activeMeta) {
+          cutoutTargets.push({ key: activeMeta.key, label: activeMeta.shortLabel });
+        }
+      }
+      let totalCleared = 0;
+      for (const item of cutoutTargets) {
+        const assetMeta = ARENA_ART_ASSETS.find((a) => a.key === item.key);
+        if (!assetMeta) continue;
+        const src = cachedArtMap[item.key] || assetMeta.fallbackUrl;
+        const extracted = await extractAutoSolidBackdropFromImageUrl(src, {
+          exteriorTolerance: 36,
+          decontaminateEdges: true,
+          maxDimension: 768,
+        });
+        await onUploadArtKey(item.key, extracted.dataUrl);
+        totalCleared += extracted.exteriorClearedPixels;
+      }
+      soundEngine.playCardOverlay();
+      setExtractAutoNotice(
+        `Extract Auto enabled across all styles & refreshed ${cutoutTargets.length} slots (${totalCleared.toLocaleString()} bg px stripped).`
+      );
+    } catch (err) {
+      setRegenError(
+        err instanceof Error ? err.message : 'Could not run Extract Auto All Styles.'
+      );
+    } finally {
+      setExtractingAutoKey(null);
+    }
+  };
+
   const handleFileUpload = (key: string, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -376,7 +507,21 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
     reader.onload = async () => {
       if (typeof reader.result === 'string') {
         try {
-          await onUploadArtKey(key, reader.result);
+          const shouldAutoExtract =
+            autoExtractOnStyleApply ||
+            key === 'campaign-boss-skull' ||
+            key === 'campaign-stage-orb';
+          if (shouldAutoExtract) {
+            const extracted = await extractAutoSolidBackdropFromImageUrl(reader.result, {
+              exteriorTolerance: 36,
+              decontaminateEdges: true,
+              maxDimension: 768,
+            });
+            await onUploadArtKey(key, extracted.dataUrl);
+            setExtractAutoNotice(`Uploaded & Extract Auto applied to ${key}.`);
+          } else {
+            await onUploadArtKey(key, reader.result);
+          }
           soundEngine.playCardOverlay();
         } catch {
           setRegenError('Failed to save uploaded artwork.');
@@ -660,7 +805,14 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
 
         {/* ================= GENERAL ARCHIVES → CAMPAIGN MODE ================= */}
         {mainCategory === 'general' && generalSubTab === 'campaign-mode' && (
-          <CampaignModeGuidePanel onOpenCampaign={onOpenCampaign} />
+          <CampaignModeGuidePanel
+            onOpenCampaign={onOpenCampaign}
+            onOpenCampaignArt={() => {
+              soundEngine.playClick();
+              setGeneralSubTab('arena-art');
+              setSelectedArenaSlot('campaign-top-banner');
+            }}
+          />
         )}
 
         {/* ================= GENERAL ARCHIVES → HEROES UPGRADE ================= */}
@@ -1454,14 +1606,44 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
               <div className="fantasy-panel rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h2 className="font-display text-lg font-bold tracking-wider text-[#f5d28c]">
-                    ARENA, FIELD PHOTO, DECK ART &amp; PILE CUSTOMIZER
+                    ARENA, CAMPAIGN MAP, TOP BANNER &amp; PILE CUSTOMIZER
                   </h2>
                   <p className="text-sm text-[#c8b99f]">
-                    Select what you want to change below (Field Photo, Deck Art, Card Backs, or Graveyard Pile), then pick a preset, upload custom art, or regenerate with AI.
+                    Modify Campaign Top Banner, Campaign World Map, Stage 1 Creature, Boss Medallion, Stage Orb, Field Photo, Deck Art, or Card Backs — with Extract Auto across all styles.
                   </p>
                 </div>
-                {regenError && (
-                  <p className="text-xs text-rose-300 font-semibold">{regenError}</p>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <label className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#5f492e] bg-[#120e0b] text-xs font-semibold text-[#e6d7bd] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={autoExtractOnStyleApply}
+                      onChange={(e) => setAutoExtractOnStyleApply(e.target.checked)}
+                      className="accent-amber-400 w-3.5 h-3.5"
+                    />
+                    Auto-Extract All Styles on Apply
+                  </label>
+                  {onUploadArtKey && (
+                    <button
+                      type="button"
+                      disabled={extractingAutoKey !== null}
+                      onClick={() => void handleExtractAutoAllStyles()}
+                      className="btn-bronze-gold px-3.5 py-2 rounded-lg font-display text-xs font-bold tracking-wider flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <Wand2 className="w-3.5 h-3.5" />
+                      {extractingAutoKey === 'all'
+                        ? 'Extracting All...'
+                        : 'Extract Auto All Styles'}
+                    </button>
+                  )}
+                </div>
+                {(regenError || extractAutoNotice) && (
+                  <p
+                    className={`w-full text-xs font-semibold ${
+                      regenError ? 'text-rose-300' : 'text-emerald-300'
+                    }`}
+                  >
+                    {regenError || extractAutoNotice}
+                  </p>
                 )}
               </div>
 
@@ -1469,7 +1651,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
               <div className="fantasy-panel rounded-xl p-5 space-y-5 border border-amber-500/35">
                 <div className="space-y-2">
                   <div className="font-display text-xs font-bold tracking-wider text-[#cbb89a]">
-                    1. SELECT WHAT TO CHANGE
+                    1. SELECT WHAT TO CHANGE (CAMPAIGN BANNER / MAP / ARENA / DECKS)
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {ARENA_ART_ASSETS.map((asset) => {
@@ -1552,6 +1734,26 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                       </button>
 
                       {onUploadArtKey && (
+                        <button
+                          type="button"
+                          disabled={extractingAutoKey !== null}
+                          onClick={() =>
+                            void handleApplyExtractAutoToSlot(
+                              activeSlotAsset.key,
+                              activeResolvedSrc,
+                              activeSlotAsset.shortLabel
+                            )
+                          }
+                          className="btn-bronze-stone px-3 py-2 rounded font-display text-xs font-bold tracking-wider flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <Wand2 className="w-3.5 h-3.5 text-cyan-300" />
+                          {extractingAutoKey === activeSlotAsset.key
+                            ? 'Extracting...'
+                            : 'Extract Auto'}
+                        </button>
+                      )}
+
+                      {onUploadArtKey && (
                         <label className="btn-bronze-stone px-3 py-2 rounded font-display text-xs font-bold tracking-wider flex items-center gap-1.5 cursor-pointer">
                           <Upload className="w-3.5 h-3.5 text-amber-300" />
                           Upload Photo
@@ -1583,52 +1785,93 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
 
                   {/* Right: Selectable Artwork Swatches for This Slot */}
                   <div className="lg:col-span-7 space-y-3">
-                    <div className="font-display text-xs font-bold tracking-wider text-[#cbb89a]">
-                      2. PICK A PRESET ARTWORK FOR {activeSlotAsset.shortLabel.toUpperCase()}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="font-display text-xs font-bold tracking-wider text-[#cbb89a]">
+                        2. PICK A PRESET ARTWORK FOR {activeSlotAsset.shortLabel.toUpperCase()}
+                      </div>
+                      <span className="text-[11px] text-[#9b8d77]">
+                        Click a card to equip, or click Extract Auto to strip solid background
+                      </span>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {matchingPresets.map((preset) => {
                         const isCurrentlyEquipped = activeResolvedSrc === preset.url;
+                        const shouldAutoExtractThis =
+                          autoExtractOnStyleApply ||
+                          Boolean(preset.extractAutoCutout && !preset.url.includes('_clean.png'));
                         return (
-                          <button
+                          <div
                             key={`${activeSlotAsset.key}-${preset.id}`}
-                            type="button"
-                            onClick={async () => {
-                              soundEngine.playClick();
-                              if (preset.url === activeSlotAsset.fallbackUrl && onResetArtKey) {
-                                await onResetArtKey(activeSlotAsset.key);
-                              } else {
-                                await onAssignArtKey?.(activeSlotAsset.key, preset.url);
-                              }
-                            }}
-                            className={`text-left rounded-xl border p-2.5 flex items-center gap-3 cursor-pointer transition-all ${
+                            className={`rounded-xl border p-2.5 flex flex-col gap-2 transition-all ${
                               isCurrentlyEquipped
                                 ? 'bg-[#2a2013] border-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.22)]'
                                 : 'bg-[#110e0c] border-[#4b3a26] hover:border-amber-500/70'
                             }`}
                           >
-                            <div className="w-16 h-16 rounded-lg overflow-hidden border border-[#6e5332] bg-[#090b10] shrink-0">
-                              <img
-                                src={preset.url}
-                                alt={preset.label}
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full object-cover"
-                              />
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="font-display text-xs font-bold text-[#f3ead8] truncate">
-                                  {preset.label}
-                                </span>
-                                {isCurrentlyEquipped && (
-                                  <Check className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                                )}
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                soundEngine.playClick();
+                                if (shouldAutoExtractThis && onUploadArtKey) {
+                                  await handleApplyExtractAutoToSlot(
+                                    activeSlotAsset.key,
+                                    preset.url,
+                                    `${activeSlotAsset.shortLabel} (${preset.label})`
+                                  );
+                                } else if (
+                                  preset.url === activeSlotAsset.fallbackUrl &&
+                                  onResetArtKey
+                                ) {
+                                  await onResetArtKey(activeSlotAsset.key);
+                                } else {
+                                  await onAssignArtKey?.(activeSlotAsset.key, preset.url);
+                                }
+                              }}
+                              className="w-full text-left flex items-center gap-3 cursor-pointer"
+                            >
+                              <div className="w-16 h-16 rounded-lg overflow-hidden border border-[#6e5332] bg-[#090b10] shrink-0">
+                                <img
+                                  src={preset.url}
+                                  alt={preset.label}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover"
+                                />
                               </div>
-                              <p className="text-[11px] text-[#b5a58d] line-clamp-2 mt-0.5">
-                                {preset.description}
-                              </p>
-                            </div>
-                          </button>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-1">
+                                  <span className="font-display text-xs font-bold text-[#f3ead8] truncate">
+                                    {preset.label}
+                                  </span>
+                                  {isCurrentlyEquipped && (
+                                    <Check className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                                  )}
+                                </div>
+                                <p className="text-[11px] text-[#b5a58d] line-clamp-2 mt-0.5">
+                                  {preset.description}
+                                </p>
+                              </div>
+                            </button>
+
+                            {onUploadArtKey && (
+                              <div className="flex items-center justify-end gap-2 pt-1 border-t border-[#3b2d1d]/60">
+                                <button
+                                  type="button"
+                                  disabled={extractingAutoKey !== null}
+                                  onClick={() =>
+                                    void handleApplyExtractAutoToSlot(
+                                      activeSlotAsset.key,
+                                      preset.url,
+                                      `${activeSlotAsset.shortLabel} (${preset.label})`
+                                    )
+                                  }
+                                  className="px-2.5 py-1 rounded bg-[#152126] hover:bg-[#1d323a] border border-cyan-500/45 text-[10px] font-display font-bold tracking-wider text-cyan-200 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                >
+                                  <Wand2 className="w-3 h-3" />
+                                  Extract Auto &amp; Apply
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         );
                       })}
                     </div>

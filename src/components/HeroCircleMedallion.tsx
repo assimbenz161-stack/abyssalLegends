@@ -1,6 +1,11 @@
 import React from 'react';
 import type { CardData, HeroCircleFrameStyle, HeroFieldConfig } from '../types/game';
-import { DEFAULT_HERO_CONFIG, getHeroCircleFrameMeta } from '../game/heroLogic';
+import {
+  DEFAULT_HERO_CONFIG,
+  getHeroCircleFrameMeta,
+  resolveHeroEffectiveAttack,
+  shouldDisplayHeroAttack,
+} from '../game/heroLogic';
 import { formatStatDisplay } from '../game/cardLogic';
 import { FantasyArt } from './FantasyArt';
 import { ElementEmblem, RarityGemIcon } from './PowerSocketIcon';
@@ -16,6 +21,8 @@ interface HeroCircleMedallionProps {
   attackOverride?: number;
   powerOverride?: number;
   diameterPx?: number;
+  widthPx?: number;
+  heightPx?: number;
   isSelected?: boolean;
   isValidTarget?: boolean;
   isSpent?: boolean;
@@ -40,6 +47,8 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
   attackOverride,
   powerOverride,
   diameterPx = 152,
+  widthPx,
+  heightPx,
   isSelected = false,
   isValidTarget = false,
   isSpent = false,
@@ -60,19 +69,36 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
     ? heroConfig.enemyRingColor || frameMeta.defaultRingColor
     : heroConfig.playerRingColor || frameMeta.defaultRingColor;
 
-  const scaleFactor = Math.max(0.75, Math.min(1.4, diameterPx / 152));
+  const resolvedW = widthPx ?? diameterPx;
+  const resolvedH = heightPx ?? diameterPx;
+  const baseScale = Math.min(resolvedW, resolvedH) / 152;
+  const scaleFactor = Math.max(0.4, Math.min(5.0, baseScale));
   const ringThickness = Math.max(2, Math.min(8, heroConfig.ringThickness ?? 4));
   const glowAlpha = Math.max(0, Math.min(1, (heroConfig.glowIntensity ?? 80) / 100));
 
-  const displayAtk = attackOverride ?? card.attack;
+  const typeSizeMultiplier = (heroConfig.typeSize ?? 100) / 100;
+  const typeAutoMagnet = heroConfig.typeAutoMagnet ?? true;
+  const typeOffsetX = heroConfig.typeOffsetX ?? 0;
+  const typeOffsetY = heroConfig.typeOffsetY ?? 0;
+
+  const powerSizeMultiplier = (heroConfig.powerSize ?? 100) / 100;
+  const powerAutoMagnet = heroConfig.powerAutoMagnet ?? true;
+  const powerOffsetX = heroConfig.powerOffsetX ?? 0;
+  const powerOffsetY = heroConfig.powerOffsetY ?? 0;
+
+  const displayAtk =
+    attackOverride !== undefined
+      ? Math.max(0, attackOverride)
+      : resolveHeroEffectiveAttack(card.attack, isEnemy ? undefined : heroConfig);
+  const showHeroAttack = shouldDisplayHeroAttack(displayAtk, true);
   const displayHp = currentHealth ?? card.health;
   const maxHp = maxHealth ?? card.health;
   const displayPower = powerOverride ?? card.power;
   const isDamaged = displayHp < maxHp;
   const isCritical = displayHp <= Math.max(12, Math.round(maxHp * 0.25));
 
-  const orbSize = Math.round(32 * scaleFactor);
-  const emblemSize = Math.round(25 * scaleFactor);
+  const orbSize = Math.max(16, Math.round(33 * scaleFactor * powerSizeMultiplier));
+  const emblemSize = Math.max(12, Math.round(21 * scaleFactor * typeSizeMultiplier));
 
   const customFrameUrl = isEnemy
     ? heroConfig.customEnemyFrameUrl
@@ -104,14 +130,22 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
     const wingInsetPct = isSpikedAperture ? 12.0 : 10.5;
     const wingWidthPct = isSpikedAperture ? 30.0 : 31.0;
 
+    // Exact ring bezel coordinates calibrated from reference screenshot (151x155) & frame apertures
+    const magnetTypeAnchor = isSpikedAperture
+      ? { leftPct: 23.1, topPct: 23.1 }
+      : { leftPct: 22.2, topPct: 21.3 };
+    const magnetPowerAnchor = isSpikedAperture
+      ? { leftPct: 76.9, topPct: 21.5 }
+      : { leftPct: 79.1, topPct: 19.4 };
+
     return (
       <div
         className={`relative flex items-center justify-center select-none ${
           hitActive ? 'animate-card-hit' : ''
         }`}
         style={{
-          width: `${diameterPx}px`,
-          height: `${diameterPx}px`,
+          width: `${resolvedW}px`,
+          height: `${resolvedH}px`,
         }}
       >
         {/* Outer Halo & Depth Shadow Behind Frame Only (never bleeds inward over Hero portrait) */}
@@ -189,13 +223,13 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
           )}
         </div>
 
-        {/* Sculpted Transparent Hollow Frame Bezel Overlay (zero inward drop-shadow blur) */}
+        {/* Sculpted Transparent Hollow Frame Bezel Overlay (object-fill keeps portrait locked 1:1 to aperture at any W/H) */}
         <img
           src={frameOverlayUrl}
           alt=""
           aria-hidden="true"
           referrerPolicy="no-referrer"
-          className="pointer-events-none absolute inset-0 z-10 w-full h-full object-contain"
+          className="pointer-events-none absolute inset-0 z-10 w-full h-full object-fill"
         />
 
         {/* Top-Left Element Socket (Rounded-Square Bronze for Player, Orb for Enemy) */}
@@ -203,72 +237,103 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
           className={`pointer-events-none absolute z-20 flex items-center justify-center p-0.5 shadow-[0_3px_10px_rgba(0,0,0,0.92)] ${
             isEnemy
               ? 'rounded-full border-2 border-[#4f6d82] bg-gradient-to-b from-[#172821] to-[#0d1412]'
-              : 'rounded-[8px] border-2 border-[#b48342] bg-gradient-to-b from-[#2b2015] to-[#120e0b]'
+              : 'rounded-[6px] border-2 border-[#b48342] bg-gradient-to-b from-[#2b2015] to-[#120e0b]'
           }`}
-          style={{
-            top: `${Math.round(8 * scaleFactor)}px`,
-            left: `${Math.round(6 * scaleFactor)}px`,
-            width: `${emblemSize + 5}px`,
-            height: `${emblemSize + 5}px`,
-          }}
+          style={
+            typeAutoMagnet
+              ? {
+                  left: `${magnetTypeAnchor.leftPct}%`,
+                  top: `${magnetTypeAnchor.topPct}%`,
+                  width: `${emblemSize + 4}px`,
+                  height: `${emblemSize + 4}px`,
+                  transform: `translate(-50%, -50%) translate(${Math.round(typeOffsetX * scaleFactor)}px, ${Math.round(typeOffsetY * scaleFactor)}px)`,
+                }
+              : {
+                  top: `${Math.round(8 * scaleFactor)}px`,
+                  left: `${Math.round(6 * scaleFactor)}px`,
+                  width: `${emblemSize + 4}px`,
+                  height: `${emblemSize + 4}px`,
+                  transform: `translate(${Math.round(typeOffsetX * scaleFactor)}px, ${Math.round(typeOffsetY * scaleFactor)}px)`,
+                }
+          }
         >
           <ElementEmblem
             element={card.element}
             secondaryElement={card.secondaryElement}
             shape={card.typeShape}
-            sizePx={emblemSize - 2}
+            sizePx={Math.max(10, emblemSize - 3)}
           />
         </div>
 
         {/* Top-Right Power Medallion Orb */}
         <div
           className="pointer-events-none absolute z-20 rounded-full flex items-center justify-center border-2"
-          style={{
-            top: `${Math.round(5 * scaleFactor)}px`,
-            right: `${Math.round(5 * scaleFactor)}px`,
-            width: `${orbSize}px`,
-            height: `${orbSize}px`,
-            borderColor: isEnemy ? '#60a5fa' : '#fde68a',
-            background: isEnemy
-              ? 'radial-gradient(circle at 35% 30%, #60a5fa 0%, #1e40af 62%, #0f172a 100%)'
-              : 'radial-gradient(circle at 35% 30%, #fde68a 0%, #b45309 62%, #451a03 100%)',
-            boxShadow: isEnemy
-              ? '0 0 12px rgba(59,130,246,0.55), 0 4px 12px rgba(0,0,0,0.92)'
-              : '0 0 14px rgba(251,191,36,0.68), 0 4px 12px rgba(0,0,0,0.92)',
-          }}
+          style={
+            powerAutoMagnet
+              ? {
+                  left: `${magnetPowerAnchor.leftPct}%`,
+                  top: `${magnetPowerAnchor.topPct}%`,
+                  width: `${orbSize}px`,
+                  height: `${orbSize}px`,
+                  transform: `translate(-50%, -50%) translate(${Math.round(powerOffsetX * scaleFactor)}px, ${Math.round(powerOffsetY * scaleFactor)}px)`,
+                  borderColor: isEnemy ? '#60a5fa' : '#fde68a',
+                  background: isEnemy
+                    ? 'radial-gradient(circle at 35% 30%, #60a5fa 0%, #1e40af 62%, #0f172a 100%)'
+                    : 'radial-gradient(circle at 35% 30%, #fde68a 0%, #b45309 62%, #451a03 100%)',
+                  boxShadow: isEnemy
+                    ? '0 0 12px rgba(59,130,246,0.55), 0 4px 12px rgba(0,0,0,0.92)'
+                    : '0 0 14px rgba(251,191,36,0.68), 0 4px 12px rgba(0,0,0,0.92)',
+                }
+              : {
+                  top: `${Math.round(5 * scaleFactor)}px`,
+                  right: `${Math.round(5 * scaleFactor)}px`,
+                  width: `${orbSize}px`,
+                  height: `${orbSize}px`,
+                  transform: `translate(${Math.round(powerOffsetX * scaleFactor)}px, ${Math.round(powerOffsetY * scaleFactor)}px)`,
+                  borderColor: isEnemy ? '#60a5fa' : '#fde68a',
+                  background: isEnemy
+                    ? 'radial-gradient(circle at 35% 30%, #60a5fa 0%, #1e40af 62%, #0f172a 100%)'
+                    : 'radial-gradient(circle at 35% 30%, #fde68a 0%, #b45309 62%, #451a03 100%)',
+                  boxShadow: isEnemy
+                    ? '0 0 12px rgba(59,130,246,0.55), 0 4px 12px rgba(0,0,0,0.92)'
+                    : '0 0 14px rgba(251,191,36,0.68), 0 4px 12px rgba(0,0,0,0.92)',
+                }
+          }
         >
           <span
             className="font-display font-extrabold text-white tabular-nums leading-none drop-shadow"
-            style={{ fontSize: `${Math.max(10, Math.round(12.5 * scaleFactor))}px` }}
+            style={{ fontSize: `${Math.max(10, Math.round(12.5 * scaleFactor * powerSizeMultiplier))}px` }}
           >
             {formatStatDisplay(displayPower)}
           </span>
         </div>
 
-        {/* Bottom-Left Slate Wing Plaque: Attack */}
-        <div
-          className="pointer-events-none absolute z-20 flex items-center justify-center gap-1"
-          style={{
-            left: `${wingInsetPct}%`,
-            width: `${wingWidthPct}%`,
-            bottom: `${wingBottomPct}%`,
-            height: '10.5%',
-          }}
-        >
-          <AttackStatIcon
-            icon={card.attackIcon}
-            color={card.attackIconColor || '#fcd34d'}
-            sizePx={Math.max(10, Math.round(12.5 * scaleFactor))}
-          />
-          <span
-            className={`font-display font-extrabold tabular-nums leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
-              isEnemy ? 'text-emerald-300' : 'text-[#fef3c7]'
-            }`}
-            style={{ fontSize: `${Math.max(10, Math.round(12 * scaleFactor))}px` }}
+        {/* Bottom-Left Slate Wing Plaque: Attack (hidden cleanly when Hero has no attack / unarmed) */}
+        {showHeroAttack && (
+          <div
+            className="pointer-events-none absolute z-20 flex items-center justify-center gap-1"
+            style={{
+              left: `${wingInsetPct}%`,
+              width: `${wingWidthPct}%`,
+              bottom: `${wingBottomPct}%`,
+              height: '10.5%',
+            }}
           >
-            {formatStatDisplay(displayAtk)}
-          </span>
-        </div>
+            <AttackStatIcon
+              icon={card.attackIcon}
+              color={card.attackIconColor || '#fcd34d'}
+              sizePx={Math.max(10, Math.round(12.5 * scaleFactor))}
+            />
+            <span
+              className={`font-display font-extrabold tabular-nums leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
+                isEnemy ? 'text-emerald-300' : 'text-[#fef3c7]'
+              }`}
+              style={{ fontSize: `${Math.max(10, Math.round(12 * scaleFactor))}px` }}
+            >
+              {formatStatDisplay(displayAtk)}
+            </span>
+          </div>
+        )}
 
         {/* Bottom-Center Diamond / Hex Clasp: Rarity Crystal */}
         <div
@@ -285,14 +350,18 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
                 onToggleEffect();
               }}
               aria-label={`Toggle ${card.name} Hero effect`}
-              className="w-5 h-5 rounded-full flex items-center justify-center cursor-pointer hover:scale-110 transition-transform"
+              className="rounded-full flex items-center justify-center cursor-pointer hover:scale-110 transition-transform"
+              style={{
+                width: `${Math.round(20 * scaleFactor)}px`,
+                height: `${Math.round(20 * scaleFactor)}px`,
+              }}
             >
-              <div className="scale-[0.5] origin-center">
+              <div className="origin-center" style={{ transform: `scale(${(0.5 * scaleFactor).toFixed(2)})` }}>
                 <RarityGemIcon rarity={card.rarity} />
               </div>
             </button>
           ) : (
-            <div className="pointer-events-none scale-[0.44] origin-center">
+            <div className="pointer-events-none origin-center" style={{ transform: `scale(${(0.44 * scaleFactor).toFixed(2)})` }}>
               <RarityGemIcon rarity={card.rarity} />
             </div>
           )}
@@ -331,8 +400,8 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
     <div
       className="relative flex items-center justify-center select-none"
       style={{
-        width: `${diameterPx}px`,
-        height: `${diameterPx}px`,
+        width: `${resolvedW}px`,
+        height: `${resolvedH}px`,
       }}
     >
       {/* Perimeter Spikes for Spiked Iron / Solar Crown */}
@@ -340,6 +409,7 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
         <svg
           aria-hidden="true"
           viewBox="0 0 200 200"
+          preserveAspectRatio="none"
           className="pointer-events-none absolute -inset-3 w-[calc(100%+24px)] h-[calc(100%+24px)] z-0"
         >
           {SPIKE_ANGLES.map((deg) => (
@@ -361,6 +431,7 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
         <svg
           aria-hidden="true"
           viewBox="0 0 200 200"
+          preserveAspectRatio="none"
           className="pointer-events-none absolute -inset-1.5 w-[calc(100%+12px)] h-[calc(100%+12px)] z-0"
         >
           <circle
@@ -467,38 +538,64 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
       {/* Top-Left Element Emblem Gem */}
       <div
         className="pointer-events-none absolute z-30 flex items-center justify-center rounded-full bg-[#14110e]/95 border border-[#7c613b] p-0.5 shadow-[0_3px_10px_rgba(0,0,0,0.9)]"
-        style={{
-          top: `${Math.round(4 * scaleFactor)}px`,
-          left: `${Math.round(4 * scaleFactor)}px`,
-          width: `${emblemSize + 4}px`,
-          height: `${emblemSize + 4}px`,
-        }}
+        style={
+          typeAutoMagnet
+            ? {
+                left: '16.5%',
+                top: '16.5%',
+                width: `${emblemSize + 4}px`,
+                height: `${emblemSize + 4}px`,
+                transform: `translate(-50%, -50%) translate(${Math.round(typeOffsetX * scaleFactor)}px, ${Math.round(typeOffsetY * scaleFactor)}px)`,
+              }
+            : {
+                top: `${Math.round(4 * scaleFactor)}px`,
+                left: `${Math.round(4 * scaleFactor)}px`,
+                width: `${emblemSize + 4}px`,
+                height: `${emblemSize + 4}px`,
+                transform: `translate(${Math.round(typeOffsetX * scaleFactor)}px, ${Math.round(typeOffsetY * scaleFactor)}px)`,
+              }
+        }
       >
         <ElementEmblem
           element={card.element}
           secondaryElement={card.secondaryElement}
           shape={card.typeShape}
-          sizePx={emblemSize - 2}
+          sizePx={Math.max(10, emblemSize - 3)}
         />
       </div>
 
       {/* Top-Right Power Medallion Orb */}
       <div
         className="pointer-events-none absolute z-30 rounded-full flex items-center justify-center border-2 shadow-[0_4px_12px_rgba(0,0,0,0.92)]"
-        style={{
-          top: `${Math.round(2 * scaleFactor)}px`,
-          right: `${Math.round(2 * scaleFactor)}px`,
-          width: `${orbSize}px`,
-          height: `${orbSize}px`,
-          borderColor: isEnemy ? '#60a5fa' : '#fde68a',
-          background: isEnemy
-            ? 'radial-gradient(circle at 35% 30%, #60a5fa 0%, #1e40af 62%, #0f172a 100%)'
-            : 'radial-gradient(circle at 35% 30%, #fde68a 0%, #b45309 62%, #451a03 100%)',
-        }}
+        style={
+          powerAutoMagnet
+            ? {
+                left: '83.5%',
+                top: '16.5%',
+                width: `${orbSize}px`,
+                height: `${orbSize}px`,
+                transform: `translate(-50%, -50%) translate(${Math.round(powerOffsetX * scaleFactor)}px, ${Math.round(powerOffsetY * scaleFactor)}px)`,
+                borderColor: isEnemy ? '#60a5fa' : '#fde68a',
+                background: isEnemy
+                  ? 'radial-gradient(circle at 35% 30%, #60a5fa 0%, #1e40af 62%, #0f172a 100%)'
+                  : 'radial-gradient(circle at 35% 30%, #fde68a 0%, #b45309 62%, #451a03 100%)',
+              }
+            : {
+                top: `${Math.round(2 * scaleFactor)}px`,
+                right: `${Math.round(2 * scaleFactor)}px`,
+                width: `${orbSize}px`,
+                height: `${orbSize}px`,
+                transform: `translate(${Math.round(powerOffsetX * scaleFactor)}px, ${Math.round(powerOffsetY * scaleFactor)}px)`,
+                borderColor: isEnemy ? '#60a5fa' : '#fde68a',
+                background: isEnemy
+                  ? 'radial-gradient(circle at 35% 30%, #60a5fa 0%, #1e40af 62%, #0f172a 100%)'
+                  : 'radial-gradient(circle at 35% 30%, #fde68a 0%, #b45309 62%, #451a03 100%)',
+              }
+        }
       >
         <span
           className="font-display font-extrabold text-white tabular-nums leading-none drop-shadow"
-          style={{ fontSize: `${Math.max(10, Math.round(12 * scaleFactor))}px` }}
+          style={{ fontSize: `${Math.max(10, Math.round(12 * scaleFactor * powerSizeMultiplier))}px` }}
         >
           {formatStatDisplay(displayPower)}
         </span>
@@ -512,19 +609,21 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
           borderColor: accentColor,
         }}
       >
-        <span className="inline-flex items-center gap-1">
-          <AttackStatIcon
-            icon={card.attackIcon}
-            color={card.attackIconColor || '#fcd34d'}
-            sizePx={Math.max(10, Math.round(12 * scaleFactor))}
-          />
-          <span
-            className="font-display font-extrabold tabular-nums text-[#fef3c7] leading-none"
-            style={{ fontSize: `${Math.max(10, Math.round(11.5 * scaleFactor))}px` }}
-          >
-            {formatStatDisplay(displayAtk)}
+        {showHeroAttack && (
+          <span className="inline-flex items-center gap-1">
+            <AttackStatIcon
+              icon={card.attackIcon}
+              color={card.attackIconColor || '#fcd34d'}
+              sizePx={Math.max(10, Math.round(12 * scaleFactor))}
+            />
+            <span
+              className="font-display font-extrabold tabular-nums text-[#fef3c7] leading-none"
+              style={{ fontSize: `${Math.max(10, Math.round(11.5 * scaleFactor))}px` }}
+            >
+              {formatStatDisplay(displayAtk)}
+            </span>
           </span>
-        </span>
+        )}
 
         {onToggleEffect && !rarityEffectDisabled ? (
           <button

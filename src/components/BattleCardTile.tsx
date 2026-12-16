@@ -53,6 +53,11 @@ import {
   shouldShowHandCardName,
   type CardSubtitleContext,
 } from '../game/displaySettings';
+import {
+  isCardHero,
+  resolveHeroEffectiveAttack,
+  shouldDisplayHeroAttack,
+} from '../game/heroLogic';
 
 // Every rarity shares one neutral grey frame — rarity is shown by the gem, not by frame color.
 const GREY_FRAME = {
@@ -397,7 +402,25 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
   const elemGlow = ELEMENT_AURA[card.element] || rStyle.glow;
   const displayHp = currentHealth ?? card.health;
   const displayMaxHp = maxHealth ?? card.health;
-  const displayAtk = attackOverride ?? card.attack;
+  const isHero = variant === 'hero';
+  const isSummonedMonster = variant === 'board';
+  const isOnField = isHero || isSummonedMonster;
+
+  // Options → Card Text & Effect Button (applies in hand, field, and all previews)
+  const displaySettings = useCardDisplaySettings();
+  const cardIsHeroIdentity =
+    isHero || isCardHero(card, { heroNames: [...displaySettings.heroNames] } as HeroFieldConfig);
+  const heroUnarmed =
+    ownerSide !== 'enemy' && Boolean(heroConfig?.heroNoAttack ?? displaySettings.heroNoAttack);
+  const displayAtk =
+    attackOverride !== undefined
+      ? heroUnarmed && cardIsHeroIdentity
+        ? 0
+        : Math.max(0, attackOverride)
+      : cardIsHeroIdentity
+      ? resolveHeroEffectiveAttack(card.attack, { heroNoAttack: heroUnarmed })
+      : card.attack;
+  const showHeroAttack = shouldDisplayHeroAttack(displayAtk, cardIsHeroIdentity);
   const displayPower = powerOverride ?? card.power;
   const atkLabel = formatStatDisplay(displayAtk);
   const hpLabel = formatStatDisplay(displayHp);
@@ -409,12 +432,6 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
   const isDamaged = displayHp < displayMaxHp;
   const isCritical = displayHp > 0 && displayHp <= displayMaxHp * 0.35;
 
-  const isHero = variant === 'hero';
-  const isSummonedMonster = variant === 'board';
-  const isOnField = isHero || isSummonedMonster;
-
-  // Options → Card Text & Effect Button (applies in hand, field, and all previews)
-  const displaySettings = useCardDisplaySettings();
   const fieldRarityEffectDisabled = isOnField && isFieldRarityEffectDisabled(displaySettings);
   const rarityEffectDisabled =
     isRarityEffectButtonDisabled(displaySettings) || fieldRarityEffectDisabled;
@@ -460,14 +477,20 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
   const typeOffsetY = Math.round(
     Math.max(-40, Math.min(40, card.typeOffsetY ?? 0)) * offsetScale
   );
+  const heroWidthMultiplier = isHero ? (heroConfig?.heroWidthScale ?? 100) / 100 : 1;
+  const heroHeightMultiplier = isHero ? (heroConfig?.heroHeightScale ?? 100) / 100 : 1;
+  const heroScaleMultiplier = isHero ? (heroConfig?.heroScale ?? 1.0) : 1.0;
+  const heroTileOffsetX = isHero ? (heroConfig?.heroOffsetX ?? 0) : 0;
+  const heroTileOffsetY = isHero ? (heroConfig?.heroOffsetY ?? 0) : 0;
+
   const scale = slotScale * Math.min(1.2, Math.max(0.68, Math.min(cardWidthFactor, cardHeightFactor)));
   const scaledWidth = isHero
-    ? Math.round(BASE_HERO_WIDTH * slotScale * cardWidthFactor)
+    ? Math.round(BASE_HERO_WIDTH * slotScale * cardWidthFactor * heroWidthMultiplier * heroScaleMultiplier)
     : isSummonedMonster
     ? Math.round(BASE_MONSTER_WIDTH * slotScale * cardWidthFactor)
     : Math.round(BASE_HAND_WIDTH * slotScale * cardWidthFactor);
   const scaledHeight = isHero
-    ? Math.round(BASE_HERO_HEIGHT * slotScale * cardHeightFactor)
+    ? Math.round(BASE_HERO_HEIGHT * slotScale * cardHeightFactor * heroHeightMultiplier * heroScaleMultiplier)
     : isSummonedMonster
     ? Math.round(BASE_MONSTER_HEIGHT * slotScale * cardHeightFactor)
     : Math.round(BASE_HAND_HEIGHT * slotScale * cardHeightFactor);
@@ -1170,36 +1193,40 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
                 borderColor: hasCustomFrame ? frameSpec.innerBorderColor : styleSpec.footerBorder,
               }}
             >
-              <div
-                className="relative flex items-center gap-0.5 justify-self-start min-w-0"
-                style={
-                  statAttackOffsetX !== 0 || statAttackOffsetY !== 0
-                    ? {
-                        transform: `translate(${statAttackOffsetX}px, ${statAttackOffsetY}px)`,
-                        zIndex: 20,
-                      }
-                    : undefined
-                }
-              >
-                {showBoardAttackIcon && (
-                  <AttackStatIcon
-                    icon={card.attackIcon}
-                    color={card.attackIconColor}
-                    sizePx={Math.max(7, Math.round(8.5 * scale * attackSizeFactor))}
-                  />
-                )}
-                <span
-                  className={`font-display font-bold tabular-nums tracking-tight leading-none whitespace-nowrap ${
-                    card.attackColor ? '' : 'text-sky-200'
-                  }`}
-                  style={{
-                    fontSize: `${Math.max(5.5, Math.round(9.5 * scale * attackSizeFactor * atkTileFontScale))}px`,
-                    ...(card.attackColor ? { color: card.attackColor } : {}),
-                  }}
+              {showHeroAttack ? (
+                <div
+                  className="relative flex items-center gap-0.5 justify-self-start min-w-0"
+                  style={
+                    statAttackOffsetX !== 0 || statAttackOffsetY !== 0
+                      ? {
+                          transform: `translate(${statAttackOffsetX}px, ${statAttackOffsetY}px)`,
+                          zIndex: 20,
+                        }
+                      : undefined
+                  }
                 >
-                  {atkLabel}
-                </span>
-              </div>
+                  {showBoardAttackIcon && (
+                    <AttackStatIcon
+                      icon={card.attackIcon}
+                      color={card.attackIconColor}
+                      sizePx={Math.max(7, Math.round(8.5 * scale * attackSizeFactor))}
+                    />
+                  )}
+                  <span
+                    className={`font-display font-bold tabular-nums tracking-tight leading-none whitespace-nowrap ${
+                      card.attackColor ? '' : 'text-sky-200'
+                    }`}
+                    style={{
+                      fontSize: `${Math.max(5.5, Math.round(9.5 * scale * attackSizeFactor * atkTileFontScale))}px`,
+                      ...(card.attackColor ? { color: card.attackColor } : {}),
+                    }}
+                  >
+                    {atkLabel}
+                  </span>
+                </div>
+              ) : (
+                <div className="justify-self-start min-w-0" />
+              )}
 
               {card.crestButton && card.crestButton !== 'default' ? (
                 <button
@@ -1531,77 +1558,113 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
 
   // Circular Sculpted Hero Medallion Mode (Center Slot 5 when enabled in Libraries -> Heroes)
   if (isHero && heroConfig?.circleShapeEnabled) {
-    const circleDiameterPx = Math.max(
+    const baseSlotDiameterPx = Math.max(
       96,
       Math.round(152 * slotScale * (heroConfig.circleScale ?? 1))
     );
+    const overallScale = (heroConfig.heroScale ?? 1.0) * (heroConfig.circleScale ?? 1.0);
+    const widthMul = (heroConfig.heroWidthScale ?? 100) / 100;
+    const heightMul = (heroConfig.heroHeightScale ?? 100) / 100;
+    const heroOffsetX = heroConfig.heroOffsetX ?? 0;
+    const heroOffsetY = heroConfig.heroOffsetY ?? 0;
+
+    const baseSizePx = Math.max(
+      60,
+      Math.round(152 * slotScale * overallScale)
+    );
+    const heroWidthPx = Math.max(40, Math.round(baseSizePx * widthMul));
+    const heroHeightPx = Math.max(40, Math.round(baseSizePx * heightMul));
     return (
       <div
-        ref={(el) => {
-          localRef.current = el;
-          tileRef?.(el);
-        }}
-        data-player-slot={dataSlot}
-        data-board-target={boardTargetAttr}
-        onClick={triggerCardClick}
-        onDoubleClick={onDoubleClick}
-        draggable={false}
-        onDragStart={(e) => e.preventDefault()}
-        {...dropHandlers}
-        onContextMenu={(e) => {
-          if (!onContextMenu) return;
-          e.preventDefault();
-          onContextMenu(e);
-        }}
-        onMouseDown={handlePointerDown}
-        onMouseUp={handlePointerUp}
-        onMouseMove={handleMouseMove}
-        onMouseEnter={handleTileMouseEnter}
-        onMouseLeave={handleTileMouseLeave}
-        className={`group/field relative isolate rounded-full select-none cursor-pointer flex items-center justify-center ${animClass} ${
-          isDragOrigin ? 'opacity-45 scale-95' : ''
-        } ${isSelected ? 'scale-[1.06] z-40' : fieldHoverZoom || scrollWheelOpen || activeSequencePlaying ? 'z-50' : fieldHoverScaleDisabled ? '' : 'hover:z-40'}`}
+        className={`relative shrink-0 flex items-center justify-center ${
+          scrollWheelOpen
+            ? 'z-[80]'
+            : isSelected || fieldHoverZoom || activeSequencePlaying
+              ? 'z-50'
+              : fieldHoverScaleDisabled
+                ? 'z-20'
+                : 'z-20 hover:z-40'
+        }`}
         style={{
-          width: `${circleDiameterPx}px`,
-          height: `${circleDiameterPx}px`,
-          ...(scrollWheelOpen ? { zIndex: 80 } : {}),
-          '--card-lunge-duration': `${attackPlayback.lungeDurationMs}ms`,
-          '--card-lunge-ease': attackPlayback.lungeEasing,
-          ...(animDurationMs ? { '--card-slam-duration': `${animDurationMs}ms` } : {}),
-        } as React.CSSProperties}
+          width: `${baseSlotDiameterPx}px`,
+          height: `${baseSlotDiameterPx}px`,
+        }}
       >
         <div
-          className={`relative w-full h-full flex items-center justify-center transition-transform ease-out ${
-            hideStaticCardForSequence ? 'opacity-0' : ''
-          }`}
+          className="absolute"
           style={{
-            transform: card3DTransform,
-            transitionDuration: animTransitionDuration,
-            willChange: fieldHoverZoom || tilt.active ? 'transform' : 'auto',
+            left: `calc(50% + ${heroOffsetX}px)`,
+            top: `calc(50% + ${heroOffsetY}px)`,
+            width: `${heroWidthPx}px`,
+            height: `${heroHeightPx}px`,
+            transform: 'translate(-50%, -50%)',
           }}
         >
-          <HeroCircleMedallion
-            card={card}
-            cachedArtMap={cachedArtMap}
-            side={ownerSide}
-            heroConfig={heroConfig}
-            currentHealth={displayHp}
-            maxHealth={displayMaxHp}
-            attackOverride={displayAtk}
-            powerOverride={displayPower}
-            diameterPx={circleDiameterPx}
-            isSelected={isSelected || dragOverSelf || isBoardDropHighlight}
-            isValidTarget={isValidTarget}
-            isSpent={isSpent}
-            hitActive={hitActive}
-            hidePortraitForBreakout={hideArtworkForBreakout}
-            locationBgUrl={attackPlayback.locationBgUrl}
-            showBreakoutLocation={attackPlayback.showBreakoutLocation}
-            effectOpen={resolvedEffectOpen}
-            onToggleEffect={handleToggleEffectGuarded}
-            rarityEffectDisabled={rarityEffectDisabled}
-          />
-        </div>
+          <div
+            ref={(el) => {
+              localRef.current = el;
+              tileRef?.(el);
+            }}
+            data-player-slot={dataSlot}
+            data-board-target={boardTargetAttr}
+            onClick={triggerCardClick}
+            onDoubleClick={onDoubleClick}
+            draggable={false}
+            onDragStart={(e) => e.preventDefault()}
+            {...dropHandlers}
+            onContextMenu={(e) => {
+              if (!onContextMenu) return;
+              e.preventDefault();
+              onContextMenu(e);
+            }}
+            onMouseDown={handlePointerDown}
+            onMouseUp={handlePointerUp}
+            onMouseMove={handleMouseMove}
+            onMouseEnter={handleTileMouseEnter}
+            onMouseLeave={handleTileMouseLeave}
+            className={`group/field relative isolate w-full h-full rounded-full select-none cursor-pointer flex items-center justify-center ${animClass} ${
+              isDragOrigin ? 'opacity-45 scale-95' : ''
+            } ${isSelected ? 'scale-[1.06]' : ''}`}
+            style={{
+              '--card-lunge-duration': `${attackPlayback.lungeDurationMs}ms`,
+              '--card-lunge-ease': attackPlayback.lungeEasing,
+              ...(animDurationMs ? { '--card-slam-duration': `${animDurationMs}ms` } : {}),
+            } as React.CSSProperties}
+          >
+            <div
+              className={`relative w-full h-full flex items-center justify-center transition-transform ease-out ${
+                hideStaticCardForSequence ? 'opacity-0' : ''
+              }`}
+              style={{
+                transform: card3DTransform,
+                transitionDuration: animTransitionDuration,
+                willChange: fieldHoverZoom || tilt.active ? 'transform' : 'auto',
+              }}
+            >
+              <HeroCircleMedallion
+                card={card}
+                cachedArtMap={cachedArtMap}
+                side={ownerSide}
+                heroConfig={heroConfig}
+                currentHealth={displayHp}
+                maxHealth={displayMaxHp}
+                attackOverride={displayAtk}
+                powerOverride={displayPower}
+                diameterPx={baseSizePx}
+                widthPx={heroWidthPx}
+                heightPx={heroHeightPx}
+                isSelected={isSelected || dragOverSelf || isBoardDropHighlight}
+                isValidTarget={isValidTarget}
+                isSpent={isSpent}
+                hitActive={hitActive}
+                hidePortraitForBreakout={hideArtworkForBreakout}
+                locationBgUrl={attackPlayback.locationBgUrl}
+                showBreakoutLocation={attackPlayback.showBreakoutLocation}
+                effectOpen={resolvedEffectOpen}
+                onToggleEffect={handleToggleEffectGuarded}
+                rarityEffectDisabled={rarityEffectDisabled}
+              />
+            </div>
 
         {attackSequencePlaying && (
           <CardAttackSequenceOverlay
@@ -1706,12 +1769,14 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
             </span>
           </div>
         )}
+          </div>
+        </div>
       </div>
     );
   }
 
   // 3D Hero Centerpiece (Slot 5) & Fanned Hand Cards
-  return (
+  const cardTileNode = (
     <div
       ref={(el) => {
         localRef.current = el;
@@ -1959,39 +2024,43 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
             borderColor: hasCustomFrame ? frameSpec.innerBorderColor : styleSpec.footerBorder,
           }}
         >
-          <div
-            className="relative flex items-center gap-0.5 justify-self-start min-w-0"
-            style={
-              statAttackOffsetX !== 0 || statAttackOffsetY !== 0
-                ? {
-                    transform: `translate(${statAttackOffsetX}px, ${statAttackOffsetY}px)`,
-                    zIndex: 20,
-                  }
-                : undefined
-            }
-          >
-            {showTopRowAttackIcon && (
-              <AttackStatIcon
-                icon={card.attackIcon}
-                color={card.attackIconColor}
-                sizePx={Math.max(8, Math.round((isHero ? 10 : 8.5) * scale * attackSizeFactor))}
-                className={
-                  card.attackIcon || card.attackIconColor
-                    ? ''
-                    : 'hidden xl:block'
-                }
-              />
-            )}
-            <span
-              className="font-display font-bold tabular-nums tracking-tight whitespace-nowrap leading-none"
-              style={{
-                fontSize: `${Math.max(5.5, Math.round((isHero ? 10 : 9.5) * scale * attackSizeFactor * atkTileFontScale))}px`,
-                color: card.attackColor || '#ffffff',
-              }}
+          {showHeroAttack ? (
+            <div
+              className="relative flex items-center gap-0.5 justify-self-start min-w-0"
+              style={
+                statAttackOffsetX !== 0 || statAttackOffsetY !== 0
+                  ? {
+                      transform: `translate(${statAttackOffsetX}px, ${statAttackOffsetY}px)`,
+                      zIndex: 20,
+                    }
+                  : undefined
+              }
             >
-              {atkLabel}
-            </span>
-          </div>
+              {showTopRowAttackIcon && (
+                <AttackStatIcon
+                  icon={card.attackIcon}
+                  color={card.attackIconColor}
+                  sizePx={Math.max(8, Math.round((isHero ? 10 : 8.5) * scale * attackSizeFactor))}
+                  className={
+                    card.attackIcon || card.attackIconColor
+                      ? ''
+                      : 'hidden xl:block'
+                  }
+                />
+              )}
+              <span
+                className="font-display font-bold tabular-nums tracking-tight whitespace-nowrap leading-none"
+                style={{
+                  fontSize: `${Math.max(5.5, Math.round((isHero ? 10 : 9.5) * scale * attackSizeFactor * atkTileFontScale))}px`,
+                  color: card.attackColor || '#ffffff',
+                }}
+              >
+                {atkLabel}
+              </span>
+            </div>
+          ) : (
+            <div className="justify-self-start min-w-0" />
+          )}
 
           {card.crestButton && card.crestButton !== 'default' ? (
             <button
@@ -2338,6 +2407,39 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
       )}
     </div>
   );
+
+  if (isHero) {
+    const baseHeroSlotW = Math.round(BASE_HERO_WIDTH * slotScale * cardWidthFactor);
+    const baseHeroSlotH = Math.round(BASE_HERO_HEIGHT * slotScale * cardHeightFactor);
+    return (
+      <div
+        className={`relative shrink-0 flex items-center justify-center ${
+          scrollWheelOpen
+            ? 'z-[80]'
+            : isSelected || fieldHoverZoom || activeSequencePlaying
+              ? 'z-50'
+              : 'z-20 hover:z-40'
+        }`}
+        style={{
+          width: `${baseHeroSlotW}px`,
+          height: `${baseHeroSlotH}px`,
+        }}
+      >
+        <div
+          className="absolute"
+          style={{
+            left: `calc(50% + ${heroTileOffsetX}px)`,
+            top: `calc(50% + ${heroTileOffsetY}px)`,
+            transform: 'translate(-50%, -50%)',
+          }}
+        >
+          {cardTileNode}
+        </div>
+      </div>
+    );
+  }
+
+  return cardTileNode;
 });
 
 /* Ornate Painted Dragon-Crest Card Back for Enemy Hand */

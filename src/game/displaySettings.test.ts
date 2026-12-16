@@ -30,6 +30,8 @@ test('cardDisplaySettingsFromSettings defaults to showing subtitles with field r
       disableFieldCardHoverScale: true,
       disableRarityEffectInField: false,
       disableRarityEffectButton: true,
+      heroNoAttack: false,
+      heroNames: DEFAULT_CARD_DISPLAY_SETTINGS.heroNames,
     }
   );
 });

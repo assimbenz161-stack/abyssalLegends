@@ -1,4 +1,5 @@
 import type { GameSettings } from '../types/game';
+import { DEFAULT_HERO_NAMES } from './heroLogic';
 
 /**
  * Card-display toggles derived from GameSettings (Options → Card Text & Effect Button).
@@ -12,6 +13,7 @@ import type { GameSettings } from '../types/game';
  *   cannot open or display the effect text overlay (default true)
  * - disableRarityEffectButton: rarity/crest button no longer toggles the effect
  *   overlay anywhere (hand, field, small/normal/big previews)
+ * - heroNoAttack: hides Attack stat & icon on designated Hero cards when unarmed (0 Attack)
  */
 export interface CardDisplaySettings {
   disableSubtitleInHand: boolean;
@@ -20,6 +22,8 @@ export interface CardDisplaySettings {
   disableFieldCardHoverScale: boolean;
   disableRarityEffectInField: boolean;
   disableRarityEffectButton: boolean;
+  heroNoAttack: boolean;
+  heroNames: readonly string[];
 }
 
 export const DEFAULT_CARD_DISPLAY_SETTINGS: CardDisplaySettings = {
@@ -29,6 +33,8 @@ export const DEFAULT_CARD_DISPLAY_SETTINGS: CardDisplaySettings = {
   disableFieldCardHoverScale: false,
   disableRarityEffectInField: true,
   disableRarityEffectButton: false,
+  heroNoAttack: false,
+  heroNames: DEFAULT_HERO_NAMES,
 };
 
 export function cardDisplaySettingsFromSettings(
@@ -44,6 +50,8 @@ export function cardDisplaySettingsFromSettings(
         ? settings.disableRarityEffectInField
         : true,
     disableRarityEffectButton: Boolean(settings?.disableRarityEffectButton),
+    heroNoAttack: Boolean(settings?.heroConfig?.heroNoAttack),
+    heroNames: settings?.heroConfig?.heroNames ?? DEFAULT_HERO_NAMES,
   };
 }
 

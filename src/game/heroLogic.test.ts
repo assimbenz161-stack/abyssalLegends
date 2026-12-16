@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 import { SEED_CARDS } from '../data/seedCards.ts';
 import { sanitizeSettings, DEFAULT_SETTINGS } from './cardLogic.ts';
 import {
+  ARENA_FIELD_AND_PILE_PRESETS,
   DEFAULT_HERO_CONFIG,
   DEFAULT_HERO_NAMES,
   buildCharacterFamilySummaries,
   getCardCharacterBaseName,
   isCardHero,
+  resolveHeroEffectiveAttack,
   sanitizeHeroConfig,
+  shouldDisplayHeroAttack,
 } from './heroLogic.ts';
 
 test('default hero roster designates only a curated few characters as Heroes', () => {
@@ -89,4 +92,106 @@ test('sanitizeSettings preserves and normalizes heroConfig', () => {
   );
   assert.equal(sanitized.heroConfig?.customEnemyFrameUrl, 'data:image/png;base64,iVBORw0KGgo=');
   assert.ok((sanitized.heroConfig?.heroNames.length ?? 0) >= 1);
+});
+
+test('sanitizeHeroConfig normalizes hero dimensions, scale, and type/power adjustments with safe bounds', () => {
+  const custom = sanitizeHeroConfig({
+    ...DEFAULT_HERO_CONFIG,
+    heroScale: 4.5,
+    heroWidthScale: 280,
+    heroHeightScale: 320,
+    heroOffsetX: 85,
+    heroOffsetY: -45,
+    typeSize: 180,
+    typeOffsetX: -25,
+    typeOffsetY: 15,
+    powerSize: 220,
+    powerOffsetX: 30,
+    powerOffsetY: -10,
+  });
+
+  assert.equal(custom.heroScale, 4.5);
+  assert.equal(custom.heroWidthScale, 280);
+  assert.equal(custom.heroHeightScale, 320);
+  assert.equal(custom.heroOffsetX, 85);
+  assert.equal(custom.heroOffsetY, -45);
+  assert.equal(custom.typeSize, 180);
+  assert.equal(custom.typeOffsetX, -25);
+  assert.equal(custom.typeOffsetY, 15);
+  assert.equal(custom.powerSize, 220);
+  assert.equal(custom.powerOffsetX, 30);
+  assert.equal(custom.powerOffsetY, -10);
+
+  // Clamping test
+  const clamped = sanitizeHeroConfig({
+    ...DEFAULT_HERO_CONFIG,
+    heroScale: 99.0, // should clamp to 5.0
+    heroWidthScale: 1000, // should clamp to 400
+    heroHeightScale: 10, // should clamp to 40
+    heroOffsetX: 500, // should clamp to 300
+    heroOffsetY: -500, // should clamp to -300
+    typeSize: 500, // should clamp to 300
+    powerSize: 5, // should clamp to 30
+  });
+
+  assert.equal(clamped.heroScale, 5.0);
+  assert.equal(clamped.heroWidthScale, 400);
+  assert.equal(clamped.heroHeightScale, 40);
+  assert.equal(clamped.heroOffsetX, 300);
+  assert.equal(clamped.heroOffsetY, -300);
+  assert.equal(clamped.typeSize, 300);
+  assert.equal(clamped.powerSize, 30);
+  assert.equal(DEFAULT_HERO_CONFIG.typeAutoMagnet, true);
+  assert.equal(DEFAULT_HERO_CONFIG.powerAutoMagnet, true);
+  assert.equal(clamped.typeAutoMagnet, true);
+  assert.equal(clamped.powerAutoMagnet, true);
+
+  const manualMagnet = sanitizeHeroConfig({
+    ...DEFAULT_HERO_CONFIG,
+    typeAutoMagnet: false,
+    powerAutoMagnet: false,
+  });
+  assert.equal(manualMagnet.typeAutoMagnet, false);
+  assert.equal(manualMagnet.powerAutoMagnet, false);
+});
+
+test('heroNoAttack zeroes base hero attack until weapons grant bonus attack and hides hero attack display', () => {
+  assert.equal(DEFAULT_HERO_CONFIG.heroNoAttack, false);
+  const unarmed = sanitizeHeroConfig({
+    ...DEFAULT_HERO_CONFIG,
+    heroNoAttack: true,
+  });
+  assert.equal(unarmed.heroNoAttack, true);
+
+  assert.equal(resolveHeroEffectiveAttack(13, unarmed, 0), 0);
+  assert.equal(shouldDisplayHeroAttack(0, true), false);
+  assert.equal(shouldDisplayHeroAttack(0, false), true);
+
+  // Future weapon equipped adds weaponAttackBonus -> attack reappears!
+  const armedWithWeapon = resolveHeroEffectiveAttack(13, unarmed, 7);
+  assert.equal(armedWithWeapon, 7);
+  assert.equal(shouldDisplayHeroAttack(armedWithWeapon, true), true);
+
+  // Standard armed hero without heroNoAttack preserves base + weapon attack
+  assert.equal(resolveHeroEffectiveAttack(13, DEFAULT_HERO_CONFIG, 5), 18);
+});
+
+test('ARENA_FIELD_AND_PILE_PRESETS includes campaign banner, map, stage orb, and boss skull targets', () => {
+  const topBannerPresets = ARENA_FIELD_AND_PILE_PRESETS.filter((p) =>
+    p.targetKeys.includes('campaign-top-banner')
+  );
+  const mapPresets = ARENA_FIELD_AND_PILE_PRESETS.filter((p) =>
+    p.targetKeys.includes('campaign-map-bg')
+  );
+  const skullPresets = ARENA_FIELD_AND_PILE_PRESETS.filter((p) =>
+    p.targetKeys.includes('campaign-boss-skull')
+  );
+  const orbPresets = ARENA_FIELD_AND_PILE_PRESETS.filter((p) =>
+    p.targetKeys.includes('campaign-stage-orb')
+  );
+
+  assert.ok(topBannerPresets.length >= 4);
+  assert.ok(mapPresets.length >= 4);
+  assert.ok(skullPresets.length >= 2);
+  assert.ok(orbPresets.length >= 1);
 });

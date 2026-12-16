@@ -3001,6 +3001,34 @@ export interface HeroFieldConfig {
   customPlayerFrameUrl?: string;
   /** Optional transparent PNG overlay extracted for the Enemy Hero Circle Frame. */
   customEnemyFrameUrl?: string;
+  /** Overall Hero size multiplier (0.4 to 5.0, default 1.0). Allows scaling up dramatically. */
+  heroScale?: number;
+  /** Width size percentage of the Hero (40% to 400%, default 100). */
+  heroWidthScale?: number;
+  /** Height size percentage of the Hero (40% to 400%, default 100). */
+  heroHeightScale?: number;
+  /** Horizontal position offset in px for Hero (-300 to 300, default 0). */
+  heroOffsetX?: number;
+  /** Vertical position offset in px for Hero (-300 to 300, default 0). */
+  heroOffsetY?: number;
+  /** Size percentage for Top-Left Element/Type emblem (30% to 300%, default 100). */
+  typeSize?: number;
+  /** Automatically snap Type emblem magnetically onto the circular Hero ring bezel. */
+  typeAutoMagnet?: boolean;
+  /** Horizontal position offset in px for Top-Left Element/Type emblem (-150 to 150, default 0). */
+  typeOffsetX?: number;
+  /** Vertical position offset in px for Top-Left Element/Type emblem (-150 to 150, default 0). */
+  typeOffsetY?: number;
+  /** Size percentage for Top-Right Power orb (30% to 300%, default 100). */
+  powerSize?: number;
+  /** Automatically snap Power orb magnetically onto the circular Hero ring bezel. */
+  powerAutoMagnet?: boolean;
+  /** Horizontal position offset in px for Top-Right Power orb (-150 to 150, default 0). */
+  powerOffsetX?: number;
+  /** Vertical position offset in px for Top-Right Power orb (-150 to 150, default 0). */
+  powerOffsetY?: number;
+  /** When true, Hero Commanders start unarmed with 0 Attack (Attack icon & value disappear until a weapon grants Attack > 0). */
+  heroNoAttack?: boolean;
 }
 
 export interface BattleStatsSnapshot {

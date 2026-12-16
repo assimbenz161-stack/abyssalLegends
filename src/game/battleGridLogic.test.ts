@@ -1191,3 +1191,42 @@ test('Extract Z3 Super Power & Upgrade Super Power scale hold cap (2s -> 4s -> 6
   assert.ok((tier3Res.nextState.enemyBoard[0]?.currentHealth ?? 1000) < 1000);
 });
 
+test('heroNoAttack zeroes player commander attack, blocks unarmed strike, and still allows utility abilities', () => {
+  const unarmedState = createInitialBattleGridState(
+    SEED_CARDS,
+    ['card-terrabane-lvl1'],
+    undefined,
+    undefined,
+    { heroNoAttack: true }
+  );
+
+  const playerHero = unarmedState.playerBoard[CENTER_SLOT_INDEX];
+  assert.ok(playerHero);
+  assert.equal(playerHero?.attack, 0);
+  // Enemy boss keeps its own attack unless enemy card itself has 0 attack
+  assert.ok((unarmedState.enemyBoard[CENTER_SLOT_INDEX]?.attack ?? 0) > 0);
+
+  // Unarmed basic strike is blocked
+  const strikeRes = resolveBoardUnitAttack(
+    unarmedState,
+    'player',
+    CENTER_SLOT_INDEX,
+    CENTER_SLOT_INDEX,
+    'strike'
+  );
+  assert.equal(strikeRes.event, null);
+  assert.equal(strikeRes.nextState.playerBoard[CENTER_SLOT_INDEX]?.hasAttacked, false);
+
+  // Utility wheel abilities (like shield) remain usable
+  const shieldRes = resolveBoardWheelEffectTrigger(
+    unarmedState,
+    'player',
+    CENTER_SLOT_INDEX,
+    'shield'
+  );
+  assert.equal(shieldRes.triggered, true);
+  assert.ok(
+    (shieldRes.nextState.playerBoard[CENTER_SLOT_INDEX]?.currentHealth ?? 0) >
+      (playerHero?.currentHealth ?? 0)
+  );
+});

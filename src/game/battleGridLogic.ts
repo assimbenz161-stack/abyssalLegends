@@ -196,7 +196,8 @@ export function createInitialBattleGridState(
   allCards: CardData[],
   chosenHeroIds: string[],
   battleDeck?: BattleDeckInput | null,
-  enemyBattleDeck?: BattleDeckInput | null
+  enemyBattleDeck?: BattleDeckInput | null,
+  options?: { heroNoAttack?: boolean }
 ): BattleGridState {
   const fallbackCard = allCards[0];
   const heroCards = chosenHeroIds
@@ -224,7 +225,11 @@ export function createInitialBattleGridState(
   const enemyBoard: (BattleBoardUnit | null)[] = Array(GRID_SLOT_COUNT).fill(null);
 
   // Place initial Hero & Enemy Commander in Center Slot 5 (index 4)
-  playerBoard[CENTER_SLOT_INDEX] = createBoardUnit(primaryHero, 'p-cmd-0', true);
+  const playerHeroUnit = createBoardUnit(primaryHero, 'p-cmd-0', true);
+  if (options?.heroNoAttack) {
+    playerHeroUnit.attack = 0;
+  }
+  playerBoard[CENTER_SLOT_INDEX] = playerHeroUnit;
   enemyBoard[CENTER_SLOT_INDEX] = createBoardUnit(enemyCommander, 'e-cmd-0', true);
 
   // Build Player reserve deck -> draw 5 into hand -> rest stays in DECK.
@@ -622,6 +627,10 @@ export function resolveBoardUnitAttack(
 
   const mode: EffectModeId =
     modeOverride ?? attacker.card.attackMode ?? 'strike';
+  // Unarmed Heroes / 0-attack units cannot perform basic physical strikes until equipped with a weapon/buff
+  if (attacker.attack <= 0 && mode === 'strike' && (!wheelEffectOverride || wheelEffectOverride === 'strike')) {
+    return { nextState: state, event: null };
+  }
   const elemMult = getElementalMultiplier(attacker.card.element, defender.card.element);
   const rawBase = Math.round(attacker.attack * 0.62 * elemMult);
   const modeFactor =

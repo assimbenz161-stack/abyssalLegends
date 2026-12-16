@@ -32,6 +32,20 @@ export const DEFAULT_HERO_CONFIG: HeroFieldConfig = {
   circleScale: 1.0,
   fieldDividerStyle: 'sleek-plus',
   stonePedestalSlots: true,
+  heroScale: 1.0,
+  heroWidthScale: 100,
+  heroHeightScale: 100,
+  heroOffsetX: 0,
+  heroOffsetY: 0,
+  typeSize: 100,
+  typeAutoMagnet: true,
+  typeOffsetX: 0,
+  typeOffsetY: 0,
+  powerSize: 100,
+  powerAutoMagnet: true,
+  powerOffsetX: 0,
+  powerOffsetY: 0,
+  heroNoAttack: false,
 };
 
 export interface HeroCircleFramePresetMeta {
@@ -189,6 +203,36 @@ export function isCardHero(
   return heroNames.some((name) => normalizeCharacterName(name) === baseName);
 }
 
+/**
+ * Resolves a Hero's effective attack value. When `heroConfig.heroNoAttack` is enabled,
+ * the Hero starts unarmed (0 attack) and only gains attack from future equipped weapons
+ * (`weaponAttackBonus > 0`).
+ */
+export function resolveHeroEffectiveAttack(
+  baseAttack: number,
+  heroConfig?: Pick<HeroFieldConfig, 'heroNoAttack'> | null,
+  weaponAttackBonus = 0
+): number {
+  const safeBase = Number.isFinite(baseAttack) ? Math.max(0, baseAttack) : 0;
+  const safeBonus = Number.isFinite(weaponAttackBonus) ? Math.max(0, weaponAttackBonus) : 0;
+  if (heroConfig?.heroNoAttack) {
+    return safeBonus;
+  }
+  return safeBase + safeBonus;
+}
+
+/**
+ * Returns false when a Hero has 0 attack so the Attack icon & stat disappear cleanly
+ * until a weapon upgrade grants attack > 0.
+ */
+export function shouldDisplayHeroAttack(
+  effectiveAttack: number,
+  isHero = true
+): boolean {
+  if (!isHero) return true;
+  return Number.isFinite(effectiveAttack) && effectiveAttack > 0;
+}
+
 export function sanitizeHeroConfig(raw: unknown): HeroFieldConfig {
   const parsed = raw && typeof raw === 'object' ? (raw as Partial<HeroFieldConfig>) : {};
   const rawNames = Array.isArray(parsed.heroNames)
@@ -257,45 +301,128 @@ export function sanitizeHeroConfig(raw: unknown): HeroFieldConfig {
     customEnemyFrameUrl: isSafeFrameUrl(parsed.customEnemyFrameUrl)
       ? parsed.customEnemyFrameUrl.trim()
       : undefined,
+    heroScale: Number(clamp(parsed.heroScale, DEFAULT_HERO_CONFIG.heroScale ?? 1.0, 0.4, 5.0).toFixed(2)),
+    heroWidthScale: Math.round(clamp(parsed.heroWidthScale, DEFAULT_HERO_CONFIG.heroWidthScale ?? 100, 40, 400)),
+    heroHeightScale: Math.round(clamp(parsed.heroHeightScale, DEFAULT_HERO_CONFIG.heroHeightScale ?? 100, 40, 400)),
+    heroOffsetX: Math.round(clamp(parsed.heroOffsetX, DEFAULT_HERO_CONFIG.heroOffsetX ?? 0, -300, 300)),
+    heroOffsetY: Math.round(clamp(parsed.heroOffsetY, DEFAULT_HERO_CONFIG.heroOffsetY ?? 0, -300, 300)),
+    typeSize: Math.round(clamp(parsed.typeSize, DEFAULT_HERO_CONFIG.typeSize ?? 100, 30, 300)),
+    typeAutoMagnet:
+      typeof parsed.typeAutoMagnet === 'boolean'
+        ? parsed.typeAutoMagnet
+        : DEFAULT_HERO_CONFIG.typeAutoMagnet ?? true,
+    typeOffsetX: Math.round(clamp(parsed.typeOffsetX, DEFAULT_HERO_CONFIG.typeOffsetX ?? 0, -150, 150)),
+    typeOffsetY: Math.round(clamp(parsed.typeOffsetY, DEFAULT_HERO_CONFIG.typeOffsetY ?? 0, -150, 150)),
+    powerSize: Math.round(clamp(parsed.powerSize, DEFAULT_HERO_CONFIG.powerSize ?? 100, 30, 300)),
+    powerAutoMagnet:
+      typeof parsed.powerAutoMagnet === 'boolean'
+        ? parsed.powerAutoMagnet
+        : DEFAULT_HERO_CONFIG.powerAutoMagnet ?? true,
+    powerOffsetX: Math.round(clamp(parsed.powerOffsetX, DEFAULT_HERO_CONFIG.powerOffsetX ?? 0, -150, 150)),
+    powerOffsetY: Math.round(clamp(parsed.powerOffsetY, DEFAULT_HERO_CONFIG.powerOffsetY ?? 0, -150, 150)),
+    heroNoAttack:
+      typeof parsed.heroNoAttack === 'boolean'
+        ? parsed.heroNoAttack
+        : DEFAULT_HERO_CONFIG.heroNoAttack ?? false,
   };
 }
+
+export type ArenaAndCampaignSlotKey =
+  | 'bg-arena'
+  | 'bg-menu'
+  | 'deck-player'
+  | 'deck-enemy'
+  | 'card-back'
+  | 'card-back-enemy'
+  | 'graveyard-pile'
+  | 'campaign-top-banner'
+  | 'campaign-map-bg'
+  | 'campaign-stage1-portrait'
+  | 'campaign-boss-skull'
+  | 'campaign-stage-orb';
 
 export interface ArenaArtPresetOption {
   id: string;
   label: string;
   description: string;
   url: string;
-  targetKeys: Array<'bg-arena' | 'bg-menu' | 'deck-player' | 'deck-enemy' | 'card-back' | 'card-back-enemy' | 'graveyard-pile'>;
+  targetKeys: ArenaAndCampaignSlotKey[];
+  /** True when the asset is an isolated emblem/orb suited for transparent Extract Auto cutouts. */
+  extractAutoCutout?: boolean;
 }
 
 export const ARENA_FIELD_AND_PILE_PRESETS: ArenaArtPresetOption[] = [
+  {
+    id: 'campaign-forest-volcano-banner',
+    label: 'Campaign Forest-to-Volcano Banner',
+    description: 'Default wide emerald woodland to volcanic citadel top campaign banner.',
+    url: BUNDLED_ART_URLS.campaignTopBanner,
+    targetKeys: ['campaign-top-banner', 'bg-arena', 'bg-menu'],
+  },
+  {
+    id: 'campaign-verdant-wilds-map',
+    label: 'Act I: Verdant Wilds Map',
+    description: 'Hand-painted forest ruins, stone bridge river & eastern magma rift world map.',
+    url: BUNDLED_ART_URLS.campaignMapVerdant,
+    targetKeys: ['campaign-map-bg', 'campaign-top-banner', 'bg-arena'],
+  },
+  {
+    id: 'campaign-scorched-chasm-map',
+    label: 'Act II: Scorched Chasm Map',
+    description: 'Volcanic obsidian ridge, glowing lava river & chained fortress world map.',
+    url: BUNDLED_ART_URLS.campaignMapScorched,
+    targetKeys: ['campaign-map-bg', 'campaign-top-banner', 'bg-arena'],
+  },
+  {
+    id: 'campaign-stage1-fiend',
+    label: 'Stage 1: Forest Crossing Fiend',
+    description: 'Extracted horned woodland guardian illustration for Stage 1 preview.',
+    url: BUNDLED_ART_URLS.campaignStage1Portrait,
+    targetKeys: ['campaign-stage1-portrait', 'bg-arena'],
+  },
+  {
+    id: 'campaign-boss-skull-medallion',
+    label: 'Boss Skull Medallion (Extracted)',
+    description: 'Extract Auto transparent horned demon skull node emblem.',
+    url: BUNDLED_ART_URLS.campaignBossSkullClean,
+    targetKeys: ['campaign-boss-skull', 'graveyard-pile', 'campaign-stage-orb'],
+    extractAutoCutout: true,
+  },
+  {
+    id: 'campaign-stage-orb-medallion',
+    label: 'Emerald Stage Orb (Extracted)',
+    description: 'Extract Auto transparent bronze-ring emerald rune stage orb.',
+    url: BUNDLED_ART_URLS.campaignStageOrbClean,
+    targetKeys: ['campaign-stage-orb', 'campaign-boss-skull'],
+    extractAutoCutout: true,
+  },
   {
     id: 'cavern-arena',
     label: 'Obsidian Cavern Arena',
     description: 'Default dark stone battlefield with rim-lit torches.',
     url: BUNDLED_ART_URLS.arenaBg,
-    targetKeys: ['bg-arena', 'bg-menu'],
+    targetKeys: ['bg-arena', 'bg-menu', 'campaign-top-banner', 'campaign-map-bg'],
   },
   {
     id: 'volcanic-caldera',
     label: 'Volcanic Caldera Sanctuary',
     description: 'Molten basalt temple floor from Terrabane LVL 4.',
     url: '/assets/aistudio/terrabane_lvl4_location_bg.jpg',
-    targetKeys: ['bg-arena', 'bg-menu'],
+    targetKeys: ['bg-arena', 'bg-menu', 'campaign-top-banner', 'campaign-map-bg'],
   },
   {
     id: 'ancient-monolith-ruins',
     label: 'Ancient Monolith Ruins',
     description: 'Weathered carved sanctuary grounds from Terrabane LVL 3.',
     url: '/assets/aistudio/terrabane_lvl3_location_bg.jpg',
-    targetKeys: ['bg-arena', 'bg-menu'],
+    targetKeys: ['bg-arena', 'bg-menu', 'campaign-top-banner', 'campaign-map-bg'],
   },
   {
     id: 'dragon-backdrop',
     label: 'Crystal-Horned Dragon',
     description: 'Main menu obsidian dragon artwork.',
     url: BUNDLED_ART_URLS.menuBg,
-    targetKeys: ['bg-menu', 'bg-arena'],
+    targetKeys: ['bg-menu', 'bg-arena', 'campaign-top-banner', 'campaign-map-bg'],
   },
   {
     id: 'sapphire-deck',
@@ -323,6 +450,7 @@ export const ARENA_FIELD_AND_PILE_PRESETS: ArenaArtPresetOption[] = [
     label: 'Gothic Skull Tomb',
     description: 'Carved stone skull receptacle for Graveyard or dark decks.',
     url: BUNDLED_ART_URLS.graveyardPile,
-    targetKeys: ['graveyard-pile', 'deck-enemy', 'card-back-enemy'],
+    targetKeys: ['graveyard-pile', 'deck-enemy', 'card-back-enemy', 'campaign-boss-skull'],
+    extractAutoCutout: true,
   },
 ];

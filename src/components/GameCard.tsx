@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Shield, Flame, Skull, Biohazard, Zap } from 'lucide-react';
-import type { CardData, RarityTier, StatusState } from '../types/game';
+import type { CardData, HeroFieldConfig, RarityTier, StatusState } from '../types/game';
 import { FantasyArt } from './FantasyArt';
 import {
   CrestButtonEmblem,
@@ -25,6 +25,11 @@ import {
   shouldShowCardSubtitle,
   type CardSubtitleContext,
 } from '../game/displaySettings';
+import {
+  isCardHero,
+  resolveHeroEffectiveAttack,
+  shouldDisplayHeroAttack,
+} from '../game/heroLogic';
 
 export type SocketLayoutMode = 'none' | 'bottom' | 'left' | 'right';
 
@@ -205,9 +210,20 @@ export const GameCard: React.FC<GameCardProps> = ({
     setTilt({ rx: 0, ry: 0, sx: 50, sy: 50, active: false });
   };
 
+  const cardIsHeroIdentity = isCardHero(card, {
+    heroNames: [...displaySettings.heroNames],
+  } as HeroFieldConfig);
   const displayHealth = currentHealth !== undefined ? currentHealth : card.health;
   const displayMaxHealth = maxHealth !== undefined ? maxHealth : card.health;
-  const displayAttack = attackOverride ?? card.attack;
+  const displayAttack =
+    attackOverride !== undefined
+      ? displaySettings.heroNoAttack && cardIsHeroIdentity
+        ? 0
+        : Math.max(0, attackOverride)
+      : cardIsHeroIdentity
+      ? resolveHeroEffectiveAttack(card.attack, { heroNoAttack: displaySettings.heroNoAttack })
+      : card.attack;
+  const showHeroAttack = shouldDisplayHeroAttack(displayAttack, cardIsHeroIdentity);
   const attackLabel = formatStatDisplay(displayAttack);
   const healthLabel = formatStatDisplay(displayHealth);
   const isDamaged = displayHealth < displayMaxHealth;
@@ -744,46 +760,50 @@ export const GameCard: React.FC<GameCardProps> = ({
                     borderColor: hasCustomFrame ? frameSpec.innerBorderColor : styleSpec.footerBorder,
                   }}
                 >
-                  <div
-                    className={`relative flex items-center justify-self-start min-w-0 ${
-                      compact ? 'gap-1' : 'gap-1.5'
-                    } ${
-                      styleSpec.statWellStyle === 'pill'
-                        ? `${compact ? 'px-1.5' : 'px-2'} py-0.5 rounded-full border border-[#4c515c] bg-[#14161b]`
-                        : styleSpec.statWellStyle === 'chamfered'
-                        ? `${compact ? 'px-1.5' : 'px-2'} py-0.5 border border-[#4c515c] bg-[#14161b]`
-                        : ''
-                    }`}
-                    style={{
-                      ...(styleSpec.statWellStyle === 'chamfered'
-                        ? {
-                            clipPath:
-                              'polygon(5px 0%, 100% 0%, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0% 100%, 0% 5px)',
-                          }
-                        : {}),
-                      ...(attackOffsetX !== 0 || attackOffsetY !== 0
-                        ? {
-                            transform: `translate(${attackOffsetX}px, ${attackOffsetY}px)`,
-                            zIndex: 20,
-                          }
-                        : {}),
-                    }}
-                  >
-                    <AttackStatIcon
-                      icon={card.attackIcon}
-                      color={card.attackIconColor}
-                      sizePx={attackIconPx}
-                    />
+                  {showHeroAttack ? (
                     <div
-                      className="font-display font-bold tabular-nums whitespace-nowrap leading-none"
+                      className={`relative flex items-center justify-self-start min-w-0 ${
+                        compact ? 'gap-1' : 'gap-1.5'
+                      } ${
+                        styleSpec.statWellStyle === 'pill'
+                          ? `${compact ? 'px-1.5' : 'px-2'} py-0.5 rounded-full border border-[#4c515c] bg-[#14161b]`
+                          : styleSpec.statWellStyle === 'chamfered'
+                          ? `${compact ? 'px-1.5' : 'px-2'} py-0.5 border border-[#4c515c] bg-[#14161b]`
+                          : ''
+                      }`}
                       style={{
-                        fontSize: `${attackTextPx}px`,
-                        color: card.attackColor || '#ffffff',
+                        ...(styleSpec.statWellStyle === 'chamfered'
+                          ? {
+                              clipPath:
+                                'polygon(5px 0%, 100% 0%, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0% 100%, 0% 5px)',
+                            }
+                          : {}),
+                        ...(attackOffsetX !== 0 || attackOffsetY !== 0
+                          ? {
+                              transform: `translate(${attackOffsetX}px, ${attackOffsetY}px)`,
+                              zIndex: 20,
+                            }
+                          : {}),
                       }}
                     >
-                      {attackLabel}
+                      <AttackStatIcon
+                        icon={card.attackIcon}
+                        color={card.attackIconColor}
+                        sizePx={attackIconPx}
+                      />
+                      <div
+                        className="font-display font-bold tabular-nums whitespace-nowrap leading-none"
+                        style={{
+                          fontSize: `${attackTextPx}px`,
+                          color: card.attackColor || '#ffffff',
+                        }}
+                      >
+                        {attackLabel}
+                      </div>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="justify-self-start min-w-0" />
+                  )}
 
                   {/* Beveled Rarity Crest or Custom Sculpted Crest Button */}
                   {hasCustomCrestButton && card.crestButton ? (
@@ -941,58 +961,62 @@ export const GameCard: React.FC<GameCardProps> = ({
                     borderColor: hasCustomFrame ? frameSpec.innerBorderColor : styleSpec.footerBorder,
                   }}
                 >
-                  {/* Bottom-Left: ATTACK (0-1000) */}
-                  <div
-                    className="relative flex items-center gap-1.5 justify-self-start min-w-0"
-                    style={
-                      attackOffsetX !== 0 || attackOffsetY !== 0
-                        ? {
-                            transform: `translate(${attackOffsetX}px, ${attackOffsetY}px)`,
-                            zIndex: 20,
-                          }
-                        : undefined
-                    }
-                  >
-                    <AttackStatIcon
-                      icon={card.attackIcon}
-                      color={card.attackIconColor}
-                      sizePx={attackIconPx}
-                    />
-                    <div className="min-w-0">
-                      <div
-                        className={`text-[8px] font-semibold tracking-normal leading-none ${
-                          isFrostveilStyle || isVoltreaverStyle || isTidemirStyle || isAstralonStyle || isKryovexStyle || isVoltcaliberStyle || isRiftwardenStyle || isGlaciermawStyle || isKenjiraStyle || isThalassorStyle || isChelonarStyle || isKitsaraStyle || isNepharaStyle || isNerionStyle || isKarkinosStyle || isAerissaStyle || isAlarionStyle
-                            ? 'text-sky-200/85'
-                            : isZephyraStyle || isSylphoraStyle || isRavennaStyle || isZafiraStyle
-                            ? 'text-teal-200/85'
-                            : isGravehowlStyle || isDuskweaverStyle || isUmbrisStyle || isNyxarisStyle || isVeilwingStyle || isMorgathaStyle || isArachneaStyle || isValseiraStyle || isVexholdStyle || isNoctuaStyle || isMedusaraStyle || isVektisStyle
-                            ? 'text-violet-200/85'
-                            : isIronvowStyle || isValorisStyle || isAureliusStyle || isBasaltionStyle || isSolarionStyle || isKairozenStyle || isLuminaraStyle || isCelestaraStyle || isSekharaStyle || isSomniaStyle || isPrismalStyle
-                            ? 'text-amber-200/90'
-                            : isPyresoulStyle || isDrakosStyle || isMalakorStyle || isCindermawStyle || isVantaStyle || isHalvorStyle || isGorokanStyle || isAntlerjackStyle || isLokomarStyle || isKhimaraStyle || isBorinStyle || isIgnissaStyle
-                            ? 'text-orange-200/90'
-                            : isBlightfangStyle || isVorgrimStyle || isThornguardStyle || isPlaguebornStyle || isUrsarionStyle || isMyceliaStyle || isUrosStyle || isElkarionStyle || isBristlebackStyle || isPetrissStyle || isAelianaStyle
-                            ? 'text-emerald-200/85'
-                            : isCrimsonhornStyle || isVesperionStyle || isLilithraStyle || isMalacharStyle
-                            ? 'text-rose-200/85'
-                            : isIroncladStyle
-                            ? 'text-slate-300/90'
-                            : 'text-amber-200/80'
-                        }`}
-                      >
-                        ATTACK:
-                      </div>
-                      <div
-                        className="font-display font-bold tabular-nums whitespace-nowrap leading-tight"
-                        style={{
-                          fontSize: `${classicAttackTextPx}px`,
-                          color: card.attackColor || '#ffffff',
-                        }}
-                      >
-                        {attackLabel}
+                  {/* Bottom-Left: ATTACK (hidden cleanly when Hero has 0 attack / unarmed) */}
+                  {showHeroAttack ? (
+                    <div
+                      className="relative flex items-center gap-1.5 justify-self-start min-w-0"
+                      style={
+                        attackOffsetX !== 0 || attackOffsetY !== 0
+                          ? {
+                              transform: `translate(${attackOffsetX}px, ${attackOffsetY}px)`,
+                              zIndex: 20,
+                            }
+                          : undefined
+                      }
+                    >
+                      <AttackStatIcon
+                        icon={card.attackIcon}
+                        color={card.attackIconColor}
+                        sizePx={attackIconPx}
+                      />
+                      <div className="min-w-0">
+                        <div
+                          className={`text-[8px] font-semibold tracking-normal leading-none ${
+                            isFrostveilStyle || isVoltreaverStyle || isTidemirStyle || isAstralonStyle || isKryovexStyle || isVoltcaliberStyle || isRiftwardenStyle || isGlaciermawStyle || isKenjiraStyle || isThalassorStyle || isChelonarStyle || isKitsaraStyle || isNepharaStyle || isNerionStyle || isKarkinosStyle || isAerissaStyle || isAlarionStyle
+                              ? 'text-sky-200/85'
+                              : isZephyraStyle || isSylphoraStyle || isRavennaStyle || isZafiraStyle
+                              ? 'text-teal-200/85'
+                              : isGravehowlStyle || isDuskweaverStyle || isUmbrisStyle || isNyxarisStyle || isVeilwingStyle || isMorgathaStyle || isArachneaStyle || isValseiraStyle || isVexholdStyle || isNoctuaStyle || isMedusaraStyle || isVektisStyle
+                              ? 'text-violet-200/85'
+                              : isIronvowStyle || isValorisStyle || isAureliusStyle || isBasaltionStyle || isSolarionStyle || isKairozenStyle || isLuminaraStyle || isCelestaraStyle || isSekharaStyle || isSomniaStyle || isPrismalStyle
+                              ? 'text-amber-200/90'
+                              : isPyresoulStyle || isDrakosStyle || isMalakorStyle || isCindermawStyle || isVantaStyle || isHalvorStyle || isGorokanStyle || isAntlerjackStyle || isLokomarStyle || isKhimaraStyle || isBorinStyle || isIgnissaStyle
+                              ? 'text-orange-200/90'
+                              : isBlightfangStyle || isVorgrimStyle || isThornguardStyle || isPlaguebornStyle || isUrsarionStyle || isMyceliaStyle || isUrosStyle || isElkarionStyle || isBristlebackStyle || isPetrissStyle || isAelianaStyle
+                              ? 'text-emerald-200/85'
+                              : isCrimsonhornStyle || isVesperionStyle || isLilithraStyle || isMalacharStyle
+                              ? 'text-rose-200/85'
+                              : isIroncladStyle
+                              ? 'text-slate-300/90'
+                              : 'text-amber-200/80'
+                          }`}
+                        >
+                          ATTACK:
+                        </div>
+                        <div
+                          className="font-display font-bold tabular-nums whitespace-nowrap leading-tight"
+                          style={{
+                            fontSize: `${classicAttackTextPx}px`,
+                            color: card.attackColor || '#ffffff',
+                          }}
+                        >
+                          {attackLabel}
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="justify-self-start min-w-0" />
+                  )}
 
                   {/* Bottom-Center: Custom Crest Button or Clickable Small Rarity Gem */}
                   {hasCustomCrestButton && card.crestButton ? (

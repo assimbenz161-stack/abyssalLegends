@@ -357,7 +357,7 @@ export const LibraryHeroesPanel: React.FC<LibraryHeroesPanelProps> = ({
           </div>
 
           {/* Primary Toggles */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <button
               type="button"
               onClick={() => {
@@ -410,6 +410,24 @@ export const LibraryHeroesPanel: React.FC<LibraryHeroesPanelProps> = ({
               <div className="font-display text-xs font-bold">FIELD SLOTS</div>
               <div className="text-[11px] text-[#c8b99f] mt-0.5">
                 {heroConfig.stonePedestalSlots ? 'Carved Stone Pedestals' : 'Standard Rune Grid'}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                updateHeroConfig({ heroNoAttack: !heroConfig.heroNoAttack });
+              }}
+              className={`p-3 rounded-lg border text-left cursor-pointer transition-all ${
+                heroConfig.heroNoAttack
+                  ? 'bg-[#2b1718] border-rose-400 text-rose-100'
+                  : 'bg-[#120f0d] border-[#4b3a26] text-[#bfb097] hover:border-amber-400/60'
+              }`}
+            >
+              <div className="font-display text-xs font-bold">HERO ATTACK</div>
+              <div className="text-[11px] text-[#c8b99f] mt-0.5">
+                {heroConfig.heroNoAttack ? 'No Attack (Unarmed)' : 'Base Attack Shown'}
               </div>
             </button>
           </div>

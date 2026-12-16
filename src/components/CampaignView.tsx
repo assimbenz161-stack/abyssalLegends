@@ -9,6 +9,7 @@ import {
   Lock,
   Map as MapIcon,
   Package,
+  Palette,
   Shield,
   Skull,
   Swords,
@@ -52,6 +53,7 @@ interface CampaignViewProps {
   onOpenPack: (packId: string) => CardData[] | null;
   onStartStageBattle: (stage: CampaignStageDefinition) => void;
   onReturnToMenu: () => void;
+  onOpenLibraryCampaignArt?: () => void;
 }
 
 /** Coordinates (%) along the winding fantasy path for the 10 nodes in any 10-stage tier. */
@@ -79,6 +81,7 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
   onOpenPack,
   onStartStageBattle,
   onReturnToMenu,
+  onOpenLibraryCampaignArt,
 }) => {
   const [activeTab, setActiveTab] = useState<CampaignSidebarTab>(initialTab);
   const selectedStageDef = useMemo(
@@ -123,9 +126,20 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
     : null;
 
   const isScorchedTheme = viewedAct.actNumber >= 2;
-  const mapBackdropUrl = isScorchedTheme
-    ? '/assets/aistudio/terrabane_lvl4_location_bg.jpg'
-    : '/assets/aistudio/terrabane_lvl3_location_bg.jpg';
+  const topBannerUrl =
+    cachedArtMap['campaign-top-banner'] || BUNDLED_ART_URLS.campaignTopBanner;
+  const mapBackdropUrl =
+    cachedArtMap['campaign-map-bg'] ||
+    (isScorchedTheme
+      ? BUNDLED_ART_URLS.campaignMapScorched
+      : BUNDLED_ART_URLS.campaignMapVerdant);
+  const stage1PortraitUrl =
+    cachedArtMap['campaign-stage1-portrait'] ||
+    BUNDLED_ART_URLS.campaignStage1Portrait;
+  const bossSkullUrl =
+    cachedArtMap['campaign-boss-skull'] || BUNDLED_ART_URLS.campaignBossSkullClean;
+  const stageOrbUrl =
+    cachedArtMap['campaign-stage-orb'] || BUNDLED_ART_URLS.campaignStageOrbClean;
   const packArtUrl = cachedArtMap['card-back'] || BUNDLED_ART_URLS.cardBack;
 
   const handleSelectAct = (actNum: number) => {
@@ -174,15 +188,21 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
 
   return (
     <div className="min-h-[100dvh] w-full bg-[#080a0f] text-[#f3ead8] flex flex-col overflow-x-hidden">
-      {/* TOP ATMOSPHERIC HEADER BANNER (Matches Reference) */}
+      {/* TOP ATMOSPHERIC HEADER BANNER (Extract Auto Top Banner Artwork) */}
       <header className="relative border-b-2 border-[#6e5332] bg-[#0e0c0b] overflow-hidden">
-        {/* Dual-tone Atmospheric Landscape Glow Strip behind Header */}
+        <img
+          src={topBannerUrl}
+          alt=""
+          aria-hidden="true"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover object-center opacity-75 pointer-events-none"
+        />
         <div
           aria-hidden="true"
-          className="absolute inset-0 pointer-events-none opacity-45"
+          className="absolute inset-0 pointer-events-none"
           style={{
             background:
-              'radial-gradient(ellipse 35% 95% at 12% 30%, rgba(16, 185, 129, 0.32), transparent 72%), radial-gradient(ellipse 38% 95% at 88% 35%, rgba(234, 88, 12, 0.34), transparent 72%), linear-gradient(180deg, rgba(16,14,12,0.45) 0%, rgba(11,10,9,0.96) 100%)',
+              'linear-gradient(180deg, rgba(10,12,15,0.42) 0%, rgba(10,11,13,0.72) 55%, rgba(9,10,13,0.95) 100%), radial-gradient(ellipse 65% 85% at 50% 25%, rgba(8,10,14,0.35), rgba(8,10,14,0.72))',
           }}
         />
 
@@ -428,6 +448,17 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
             ENEMY DECK PREVIEW
           </button>
 
+          {onOpenLibraryCampaignArt && (
+            <button
+              type="button"
+              onClick={onOpenLibraryCampaignArt}
+              className="flex-1 lg:flex-none px-4 py-3 rounded-lg border-2 border-[#6a5234] bg-gradient-to-b from-[#231d17] to-[#15110e] hover:border-amber-400/80 text-[#dfd1ba] font-display text-xs font-extrabold tracking-wider flex items-center gap-2.5 cursor-pointer whitespace-nowrap shadow-[0_8px_18px_rgba(0,0,0,0.65)]"
+            >
+              <Palette className="w-4 h-4 text-amber-300 shrink-0" />
+              MAP &amp; BANNER ART
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onReturnToMenu}
@@ -445,16 +476,20 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
               {/* CENTER PARCHMENT-BORDERED WORLD MAP */}
               <div className="xl:col-span-8 rounded-xl border-[3px] border-[#5f4729] bg-gradient-to-br from-[#a98e64] via-[#8b6f47] to-[#634c2f] p-2.5 sm:p-3.5 shadow-[0_24px_60px_rgba(0,0,0,0.88)] flex flex-col">
                 <div className="relative flex-1 min-h-[500px] sm:min-h-[560px] rounded-md overflow-hidden border-2 border-[#3c2d1b] bg-[#121614] shadow-[inset_0_0_32px_rgba(0,0,0,0.85)]">
-                  {/* Subtle Painted Location Backdrop blended into Map Terrain */}
+                  {/* Extracted Painted World Map Terrain Backdrop */}
                   <img
                     src={mapBackdropUrl}
-                    alt=""
-                    aria-hidden="true"
+                    alt={`${viewedAct.subtitle} campaign map`}
                     referrerPolicy="no-referrer"
-                    className="absolute inset-0 w-full h-full object-cover opacity-25 mix-blend-luminosity pointer-events-none"
+                    className="absolute inset-0 w-full h-full object-cover object-center opacity-95 pointer-events-none"
+                  />
+                  {/* Subtle atmospheric depth vignette so labels & path pop cleanly */}
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_at_center,transparent_48%,rgba(8,10,12,0.52)_100%)]"
                   />
 
-                  {/* Scenic Illustrated Terrain SVG (Verdant Wilds vs Scorched Chasm) */}
+                  {/* Route Trail & Iron Chain Overlay SVG */}
                   <svg
                     viewBox="0 0 1000 560"
                     preserveAspectRatio="none"
@@ -462,32 +497,6 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
                     aria-hidden="true"
                   >
                     <defs>
-                      <linearGradient id="mapSkyGrad" x1="0" y1="0" x2="1" y2="1">
-                        <stop
-                          offset="0%"
-                          stopColor={isScorchedTheme ? '#241413' : '#1b2e21'}
-                        />
-                        <stop
-                          offset="55%"
-                          stopColor={isScorchedTheme ? '#201313' : '#263827'}
-                        />
-                        <stop
-                          offset="100%"
-                          stopColor={isScorchedTheme ? '#180e0e' : '#1d1614'}
-                        />
-                      </linearGradient>
-                      <linearGradient id="mapRiverGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop
-                          offset="0%"
-                          stopColor={isScorchedTheme ? '#fb923c' : '#7dd3fc'}
-                          stopOpacity="0.65"
-                        />
-                        <stop
-                          offset="100%"
-                          stopColor={isScorchedTheme ? '#dc2626' : '#0284c7'}
-                          stopOpacity="0.45"
-                        />
-                      </linearGradient>
                       <filter id="glowTrail" x="-20%" y="-20%" width="140%" height="140%">
                         <feGaussianBlur stdDeviation="4" result="blur" />
                         <feMerge>
@@ -497,110 +506,13 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
                       </filter>
                     </defs>
 
-                    <rect width="1000" height="560" fill="url(#mapSkyGrad)" opacity="0.88" />
-
-                    {/* Distant Mountain Ridge Horizon */}
-                    <path
-                      d="M0 115 L95 70 L205 110 L330 62 L465 102 L610 58 L750 108 L885 52 L1000 95 L1000 0 L0 0 Z"
-                      fill={isScorchedTheme ? '#180f10' : '#16221c'}
-                      opacity="0.85"
-                    />
-
-                    {/* Forest Canopy / Crag Plateaus on Left & Center */}
-                    <ellipse
-                      cx="145"
-                      cy="245"
-                      rx="160"
-                      ry="135"
-                      fill={isScorchedTheme ? '#2d1916' : '#1e3522'}
-                      opacity="0.65"
-                    />
-                    <ellipse
-                      cx="350"
-                      cy="380"
-                      rx="185"
-                      ry="120"
-                      fill={isScorchedTheme ? '#291614' : '#263d25'}
-                      opacity="0.55"
-                    />
-
-                    {/* Winding Central River or Magma Chasm */}
-                    <path
-                      d="M 485 35 C 540 165, 425 300, 515 560 L 570 560 C 480 300, 580 165, 520 35 Z"
-                      fill="url(#mapRiverGrad)"
-                    />
-                    {/* Ancient Stone Bridge crossing the River */}
-                    <rect
-                      x="475"
-                      y="246"
-                      width="72"
-                      height="24"
-                      rx="4"
-                      transform="rotate(-14 510 258)"
-                      fill="#5a5247"
-                      stroke="#91836e"
-                      strokeWidth="2"
-                    />
-
-                    {/* Stone Ruins & Forgotten Outpost Silhouettes */}
-                    <g opacity="0.72" fill="#3a3834" stroke="#686054" strokeWidth="1.5">
-                      <rect x="255" y="102" width="38" height="44" rx="2" />
-                      <rect x="300" y="114" width="22" height="32" rx="2" />
-                      <rect x="385" y="155" width="46" height="36" rx="2" />
-                    </g>
-
-                    {/* Hunter Palisade & Tents (Upper Mid-Right) */}
-                    <g opacity="0.75">
-                      <ellipse
-                        cx="640"
-                        cy="132"
-                        rx="68"
-                        ry="34"
-                        fill="#352a1e"
-                        stroke="#73583a"
-                        strokeWidth="3"
-                      />
-                      <polygon points="622,125 640,98 658,125" fill="#8b6944" />
-                      <polygon points="655,132 670,108 685,132" fill="#775838" />
-                    </g>
-
-                    {/* Eastern Volcanic Scorched Border & Chained Citadel Zone */}
-                    <path
-                      d="M 745 0 L 1000 0 L 1000 560 L 705 560 C 745 410, 720 215, 745 0 Z"
-                      fill={isScorchedTheme ? '#24100f' : '#251513'}
-                      opacity="0.76"
-                    />
-                    {/* Lava fissure glow on lower right */}
-                    <path
-                      d="M 795 560 C 835 470, 865 420, 910 345 L 938 355 C 895 435, 865 480, 835 560 Z"
-                      fill="#ea580c"
-                      opacity="0.45"
-                    />
-
-                    {/* Boss Citadel Silhouette (Top Right) */}
-                    <g opacity="0.82">
-                      <polygon points="845,195 865,118 885,195" fill="#1e1b20" />
-                      <polygon points="880,202 910,85 940,202" fill="#272228" />
-                      <polygon points="930,195 950,125 970,195" fill="#1e1b20" />
-                      <rect
-                        x="835"
-                        y="190"
-                        width="138"
-                        height="58"
-                        rx="4"
-                        fill="#171418"
-                        stroke="#5b472f"
-                        strokeWidth="2"
-                      />
-                    </g>
-
                     {/* Heavy Iron Chains leading to Citadel & Next Act */}
                     <path
                       d="M 650 436 L 875 245 M 650 436 L 895 445 M 875 245 L 895 445"
-                      stroke="#6d6862"
+                      stroke="#78716a"
                       strokeWidth="5"
                       strokeDasharray="12 7"
-                      opacity="0.8"
+                      opacity="0.85"
                     />
 
                     {/* Glowing Golden Winding Trail connecting Nodes 1..10 */}
@@ -612,7 +524,7 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
                       strokeDasharray="9 8"
                       strokeLinecap="round"
                       filter="url(#glowTrail)"
-                      opacity="0.88"
+                      opacity="0.92"
                     />
                   </svg>
 
@@ -653,21 +565,24 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
                             }}
                             className="relative w-[178px] sm:w-[196px] rounded-lg border-2 border-amber-300 bg-gradient-to-b from-[#163638]/95 via-[#0f2326]/95 to-[#0a1417]/95 px-3 pt-4 pb-2.5 text-center shadow-[0_0_28px_rgba(34,211,238,0.52)] cursor-pointer"
                           >
-                            {/* Top Glowing Node Crest */}
-                            <div
-                              className={`absolute -top-4 left-1/2 -translate-x-1/2 w-8 h-8 rounded-full border-2 flex items-center justify-center shadow-lg ${
-                                isDefeated
-                                  ? 'bg-[#173624] border-emerald-400 text-emerald-200'
-                                  : 'bg-gradient-to-b from-cyan-400 to-teal-600 border-amber-300 text-[#05181c] shadow-[0_0_14px_rgba(34,211,238,0.85)]'
-                              }`}
-                            >
-                              {isDefeated ? (
-                                <Check className="w-4 h-4" />
-                              ) : (
-                                <span className="font-mono-nums text-xs font-black">
-                                  {stage.stageNumber}
-                                </span>
-                              )}
+                            {/* Top Extracted Rune Orb Crest */}
+                            <div className="absolute -top-5 left-1/2 -translate-x-1/2 w-10 h-10 flex items-center justify-center">
+                              <img
+                                src={stageOrbUrl}
+                                alt=""
+                                aria-hidden="true"
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-contain drop-shadow-[0_0_10px_rgba(34,211,238,0.8)]"
+                              />
+                              <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                                {isDefeated ? (
+                                  <Check className="w-4 h-4 text-emerald-100 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]" />
+                                ) : (
+                                  <span className="font-mono-nums text-[11px] font-black text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+                                    {stage.stageNumber}
+                                  </span>
+                                )}
+                              </span>
                             </div>
 
                             <div className="font-display text-[11px] font-extrabold tracking-wider text-[#f3cf88] leading-tight">
@@ -712,48 +627,69 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
                             isSelected ? 'scale-105' : 'hover:scale-105'
                           } transition-transform duration-150`}
                         >
-                          {/* Node Medallion (Boss Skull or Stage Orb) */}
-                          <div
-                            className={`${
-                              isBoss
-                                ? 'w-12 h-12 sm:w-14 sm:h-14'
-                                : 'w-9 h-9 sm:w-10 sm:h-10'
-                            } rounded-full border-2 flex items-center justify-center shadow-xl transition-colors ${
-                              isBoss
-                                ? isDefeated
-                                  ? 'bg-[#1a3324] border-emerald-400 text-emerald-200'
+                          {/* Extracted Auto Medallion (Horns & Orbs float cleanly without square clipping) */}
+                          {isBoss && !isDefeated ? (
+                            <div
+                              className={`relative w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center transition-transform ${
+                                isSelected
+                                  ? 'drop-shadow-[0_0_16px_rgba(251,191,36,0.92)] scale-110'
                                   : isUnlocked
-                                    ? 'bg-gradient-to-b from-[#4a1914] to-[#230c0b] border-amber-300 text-amber-200 shadow-[0_0_24px_rgba(245,158,11,0.65)]'
-                                    : 'bg-gradient-to-b from-[#2b1a16] to-[#171112] border-[#8b6b42] text-[#d6a968]'
-                                : isCurrentFrontier
-                                  ? 'bg-[#14353d] border-cyan-300 text-cyan-100 shadow-[0_0_20px_rgba(34,211,238,0.6)]'
-                                  : isDefeated
-                                    ? 'bg-[#173222] border-emerald-400 text-emerald-200'
-                                    : isUnlocked
-                                      ? 'bg-[#2a2117] border-amber-400 text-amber-100'
-                                      : 'bg-[#171d18]/90 border-[#5e6e58] text-[#b4c7af]'
-                            } ${
-                              isSelected
-                                ? 'ring-2 ring-amber-300 ring-offset-2 ring-offset-[#121614]'
-                                : ''
-                            }`}
-                          >
-                            {isDefeated ? (
+                                    ? 'drop-shadow-[0_0_12px_rgba(245,158,11,0.75)]'
+                                    : 'opacity-90 drop-shadow-[0_6px_12px_rgba(0,0,0,0.9)]'
+                              }`}
+                            >
+                              <img
+                                src={bossSkullUrl}
+                                alt=""
+                                aria-hidden="true"
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-contain pointer-events-none"
+                              />
+                            </div>
+                          ) : !isDefeated && !isBoss ? (
+                            <div
+                              className={`relative w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center transition-transform ${
+                                isSelected
+                                  ? 'drop-shadow-[0_0_14px_rgba(251,191,36,0.9)] scale-110'
+                                  : isCurrentFrontier
+                                    ? 'drop-shadow-[0_0_14px_rgba(52,211,153,0.85)]'
+                                    : !isUnlocked
+                                      ? 'opacity-85 drop-shadow-[0_4px_8px_rgba(0,0,0,0.85)]'
+                                      : 'drop-shadow-[0_0_10px_rgba(52,211,153,0.6)]'
+                              }`}
+                            >
+                              <img
+                                src={stageOrbUrl}
+                                alt=""
+                                aria-hidden="true"
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-contain pointer-events-none"
+                              />
+                              <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                                {stage.stageType === 'ally' && isUnlocked ? (
+                                  <Users className="w-4 h-4 text-amber-100 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]" />
+                                ) : (
+                                  <span className="font-mono-nums text-[11px] font-black text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.98)]">
+                                    {stage.stageNumber}
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+                          ) : (
+                            <div
+                              className={`${
+                                isBoss
+                                  ? 'w-12 h-12 sm:w-14 sm:h-14'
+                                  : 'w-9 h-9 sm:w-10 sm:h-10'
+                              } rounded-full border-2 flex items-center justify-center shadow-xl bg-[#173222] border-emerald-400 text-emerald-200 ${
+                                isSelected
+                                  ? 'ring-2 ring-amber-300 ring-offset-2 ring-offset-[#121614]'
+                                  : ''
+                              }`}
+                            >
                               <Check className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-300" />
-                            ) : isBoss ? (
-                              <Skull className="w-6 h-6 sm:w-7 sm:h-7 text-amber-300" />
-                            ) : !isUnlocked ? (
-                              <span className="font-mono-nums text-[11px] font-bold opacity-80">
-                                {stage.stageNumber}
-                              </span>
-                            ) : stage.stageType === 'ally' ? (
-                              <Users className="w-4 h-4 text-amber-200" />
-                            ) : (
-                              <span className="font-mono-nums text-xs font-extrabold">
-                                {stage.stageNumber}
-                              </span>
-                            )}
-                          </div>
+                            </div>
+                          )}
 
                           {/* Crisp Plaque Label under Node */}
                           <div
@@ -821,37 +757,65 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
                     </h2>
                   </div>
 
-                  {/* Enemy / Boss Portrait Slot (Empty until user assigns!) */}
+                  {/* Enemy / Boss Portrait Slot (Stage 1 extracted Forest Crossing creature; other stages empty until assigned) */}
                   <div className="relative rounded-lg border-2 border-[#6e5536] bg-[#0a0d12] overflow-hidden shadow-inner">
-                    <img
-                      src={mapBackdropUrl}
-                      alt=""
-                      aria-hidden="true"
-                      referrerPolicy="no-referrer"
-                      className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none"
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="absolute inset-0 bg-gradient-to-t from-[#080a0f] via-[#080a0f]/55 to-transparent pointer-events-none"
-                    />
                     {selectedStageDef.enemyAssigned && selectedStageDef.enemyHeroId ? (
-                      <div className="relative z-10 py-10 px-4 text-center text-sm font-bold text-amber-200">
-                        Assigned Boss:{' '}
-                        {allCards.find((c) => c.id === selectedStageDef.enemyHeroId)?.name ??
-                          selectedStageDef.enemyHeroId}
+                      <>
+                        <img
+                          src={mapBackdropUrl}
+                          alt=""
+                          aria-hidden="true"
+                          referrerPolicy="no-referrer"
+                          className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-0 bg-gradient-to-t from-[#080a0f] via-[#080a0f]/55 to-transparent pointer-events-none"
+                        />
+                        <div className="relative z-10 py-10 px-4 text-center text-sm font-bold text-amber-200">
+                          Assigned Boss:{' '}
+                          {allCards.find((c) => c.id === selectedStageDef.enemyHeroId)?.name ??
+                            selectedStageDef.enemyHeroId}
+                        </div>
+                      </>
+                    ) : selectedStageDef.stageNumber === 1 ? (
+                      <div className="relative h-36 sm:h-40 w-full">
+                        <img
+                          src={stage1PortraitUrl}
+                          alt={`Stage 1 ${selectedStageDef.title} guardian`}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover object-center"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-0 bg-gradient-to-t from-[#080a0f]/80 via-transparent to-transparent pointer-events-none"
+                        />
                       </div>
                     ) : (
-                      <div className="relative z-10 py-7 px-4 flex flex-col items-center justify-center text-center gap-1.5">
-                        <div className="w-14 h-14 rounded-full border-2 border-dashed border-[#8a6d45] bg-[#10141c]/90 flex items-center justify-center shadow-lg">
-                          <Skull className="w-7 h-7 text-[#bfa376]" />
+                      <>
+                        <img
+                          src={mapBackdropUrl}
+                          alt=""
+                          aria-hidden="true"
+                          referrerPolicy="no-referrer"
+                          className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-0 bg-gradient-to-t from-[#080a0f] via-[#080a0f]/55 to-transparent pointer-events-none"
+                        />
+                        <div className="relative z-10 py-7 px-4 flex flex-col items-center justify-center text-center gap-1.5">
+                          <div className="w-14 h-14 rounded-full border-2 border-dashed border-[#8a6d45] bg-[#10141c]/90 flex items-center justify-center shadow-lg">
+                            <Skull className="w-7 h-7 text-[#bfa376]" />
+                          </div>
+                          <div className="font-display text-xs font-extrabold tracking-wider text-[#efe0c4]">
+                            BOSS / CHARACTER SLOT EMPTY
+                          </div>
+                          <p className="text-[11px] text-[#c2b298] max-w-[260px]">
+                            Kept unassigned until you specify which boss and enemy cards belong to Stage {selectedStageDef.stageNumber}.
+                          </p>
                         </div>
-                        <div className="font-display text-xs font-extrabold tracking-wider text-[#efe0c4]">
-                          BOSS / CHARACTER SLOT EMPTY
-                        </div>
-                        <p className="text-[11px] text-[#c2b298] max-w-[260px]">
-                          Kept unassigned until you specify which boss and enemy cards belong to Stage {selectedStageDef.stageNumber}.
-                        </p>
-                      </div>
+                      </>
                     )}
                   </div>
 

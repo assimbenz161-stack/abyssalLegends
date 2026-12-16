@@ -1985,6 +1985,7 @@ export const DEFAULT_OPTIONS_SECTIONS_OPEN: Record<string, boolean> = {
   sound: false,
   'hand-card-hover': false,
   'battle-field-sizes': false,
+  'hero-adjust': false,
   'card-preview-timing': false,
   'fade-options': false,
   'speed-draw-card': false,

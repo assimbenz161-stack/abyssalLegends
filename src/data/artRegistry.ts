@@ -14,6 +14,12 @@ export const BUNDLED_ART_URLS = {
   gravehowlEvolveSheet: '/src/assets/images/gravehowl_evolve_sheet_1797143633383.jpg',
   ironvowEvolveSheet: '/src/assets/images/ironvow_evolve_sheet_1797143634495.jpg',
   pyresoulEvolveSheet: '/src/assets/images/pyresoul_evolve_sheet_1797143634177.jpg',
+  campaignTopBanner: '/src/assets/images/campaign_top_banner_default_1797445284143.jpg',
+  campaignMapVerdant: '/src/assets/images/campaign_map_verdant_wilds_1797445285246.jpg',
+  campaignMapScorched: '/src/assets/images/campaign_map_scorched_chasm_1797445285171.jpg',
+  campaignStage1Portrait: '/assets/aistudio/campaign_stage1_forest_crossing.png',
+  campaignBossSkullClean: '/assets/aistudio/campaign_boss_skull_clean.png',
+  campaignStageOrbClean: '/assets/aistudio/campaign_stage_orb_clean.png',
 } as const;
 
 export const BUNDLED_CARD_ART: Partial<Record<ArtPresetKey, string>> = {
@@ -569,6 +575,31 @@ export const AI_ART_PROMPTS: Record<string, { prompt: string; aspectRatio: '1:1'
     aspectRatio: '3:4',
     prompt:
       'Gothic dark fantasy graveyard stone slab with carved granite filigree, a sculpted silver skull emblem, and faint violet underworld mist wisps',
+  },
+  'campaign-top-banner': {
+    aspectRatio: '16:9',
+    prompt:
+      'Dark fantasy wide panoramic header landscape transitioning seamlessly from misty emerald-cyan enchanted forest spirits on the left into jagged volcanic obsidian peaks and glowing molten magma rivers on the right, atmospheric moody painting, no text or UI',
+  },
+  'campaign-map-bg': {
+    aspectRatio: '16:9',
+    prompt:
+      'Hand-painted top-down isometric dark fantasy world campaign region map showing ancient mossy stone ruins and watchtower in verdant forest on the left, winding turquoise river with stone bridge through the center, and wooden palisade camp beside a glowing volcanic magma chasm on the right, clean map terrain with no UI or text',
+  },
+  'campaign-stage1-portrait': {
+    aspectRatio: '16:9',
+    prompt:
+      'Dark fantasy menacing horned mossy forest troll fiend emerging from misty emerald woodland, glowing pale eyes, painted card mission illustration, no text',
+  },
+  'campaign-boss-skull': {
+    aspectRatio: '1:1',
+    prompt:
+      'Ornate dark fantasy horned iron-and-bronze demon skull medallion with blazing fiery amber eye sockets on a pure solid #000000 black background for clean transparent cutout',
+  },
+  'campaign-stage-orb': {
+    aspectRatio: '1:1',
+    prompt:
+      'Ornate hammered antique bronze circular runic node frame housing a luminous emerald-green crackling energy crystal orb on a pure solid #000000 black background for clean transparent cutout',
   },
   'shadow-fiend': {
     aspectRatio: '1:1',

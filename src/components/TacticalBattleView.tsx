@@ -675,7 +675,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         cardIds: enemyBattleDeckCardIds,
         testMode: enemyBattleDeckTestMode,
         exactDeckOnly: enemyExactDeckOnly,
-      }
+      },
+      { heroNoAttack: Boolean(settings.heroConfig?.heroNoAttack) }
     )
   );
   const [phase, setPhase] = useState<'player' | 'enemy'>('player');
@@ -2270,7 +2271,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         cardIds: enemyBattleDeckCardIds,
         testMode: enemyBattleDeckTestMode,
         exactDeckOnly: enemyExactDeckOnly,
-      }
+      },
+      { heroNoAttack: Boolean(settings.heroConfig?.heroNoAttack) }
     );
     setGrid(nextGrid);
     setPhase('player');
@@ -2595,8 +2597,29 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       return;
     }
     const activeMode = getUnitActiveMode(attacker.uid, attacker.card);
+    const effectiveAttackerAtk =
+      attacker.isCommander && settings.heroConfig?.heroNoAttack ? 0 : attacker.attack;
+    if (
+      effectiveAttackerAtk <= 0 &&
+      activeMode === 'strike' &&
+      (!activeWheelEffect || activeWheelEffect === 'strike')
+    ) {
+      setCombatLog(
+        `${attacker.card.name} has no Attack (unarmed) — equip a weapon upgrade in future updates or scroll to a utility ability.`
+      );
+      return;
+    }
+    const gridForAttack =
+      effectiveAttackerAtk !== attacker.attack
+        ? {
+            ...currentGrid,
+            playerBoard: currentGrid.playerBoard.map((u, i) =>
+              i === attackerSlot && u ? { ...u, attack: effectiveAttackerAtk } : u
+            ),
+          }
+        : currentGrid;
     const res = resolveBoardUnitAttack(
-      currentGrid,
+      gridForAttack,
       'player',
       attackerSlot,
       targetSlot,

@@ -3078,6 +3078,7 @@ test('DEFAULT_OPTIONS_SECTIONS_OPEN collapses every options panel by default, mi
     'sound',
     'hand-card-hover',
     'battle-field-sizes',
+    'hero-adjust',
     'card-preview-timing',
     'fade-options',
     'speed-draw-card',
