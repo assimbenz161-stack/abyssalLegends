@@ -6,10 +6,12 @@ import type {
   CardWheelSlot,
   EffectModeId,
   ElementType,
+  HeroFieldConfig,
   RarityTier,
   WheelEffectId,
 } from '../types/game';
 import { FantasyArt } from './FantasyArt';
+import { HeroCircleMedallion } from './HeroCircleMedallion';
 import {
   CrestButtonEmblem,
   ElementEmblem,
@@ -229,6 +231,8 @@ interface BattleCardTileProps {
   abilityVfxTitle?: string;
   abilityVfxPrimaryColor?: string;
   abilityVfxSecondaryColor?: string;
+  /** Optional circular Hero medallion & ring customization config (Slot 5 Heroes). */
+  heroConfig?: HeroFieldConfig;
 }
 
 export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function BattleCardTile({
@@ -322,6 +326,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
   abilityVfxTitle,
   abilityVfxPrimaryColor,
   abilityVfxSecondaryColor,
+  heroConfig,
 }) {
   const localRef = useRef<HTMLDivElement | null>(null);
   const [summonRevealed, setSummonRevealed] = useState(false);
@@ -1524,6 +1529,195 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
     );
   }
 
+  // Circular Sculpted Hero Medallion Mode (Center Slot 5 when enabled in Libraries -> Heroes)
+  if (isHero && heroConfig?.circleShapeEnabled) {
+    const circleDiameterPx = Math.max(
+      96,
+      Math.round(152 * slotScale * (heroConfig.circleScale ?? 1))
+    );
+    return (
+      <div
+        ref={(el) => {
+          localRef.current = el;
+          tileRef?.(el);
+        }}
+        data-player-slot={dataSlot}
+        data-board-target={boardTargetAttr}
+        onClick={triggerCardClick}
+        onDoubleClick={onDoubleClick}
+        draggable={false}
+        onDragStart={(e) => e.preventDefault()}
+        {...dropHandlers}
+        onContextMenu={(e) => {
+          if (!onContextMenu) return;
+          e.preventDefault();
+          onContextMenu(e);
+        }}
+        onMouseDown={handlePointerDown}
+        onMouseUp={handlePointerUp}
+        onMouseMove={handleMouseMove}
+        onMouseEnter={handleTileMouseEnter}
+        onMouseLeave={handleTileMouseLeave}
+        className={`group/field relative isolate rounded-full select-none cursor-pointer flex items-center justify-center ${animClass} ${
+          isDragOrigin ? 'opacity-45 scale-95' : ''
+        } ${
+          isSelected
+            ? 'scale-[1.06] z-40'
+            : fieldHoverZoom || scrollWheelOpen || activeSequencePlaying
+            ? 'z-50'
+            : fieldHoverScaleDisabled
+            ? ''
+            : 'hover:z-40'
+        } ${isSpent ? 'opacity-80 saturate-[0.78]' : ''}`}
+        style={{
+          width: `${circleDiameterPx}px`,
+          height: `${circleDiameterPx}px`,
+          ...(scrollWheelOpen ? { zIndex: 80 } : {}),
+          '--card-lunge-duration': `${attackPlayback.lungeDurationMs}ms`,
+          '--card-lunge-ease': attackPlayback.lungeEasing,
+          ...(animDurationMs ? { '--card-slam-duration': `${animDurationMs}ms` } : {}),
+        } as React.CSSProperties}
+      >
+        <div
+          className={`relative w-full h-full flex items-center justify-center transition-transform ease-out ${
+            hideStaticCardForSequence ? 'opacity-0' : ''
+          }`}
+          style={{
+            transform: card3DTransform,
+            transitionDuration: animTransitionDuration,
+            willChange: fieldHoverZoom || tilt.active ? 'transform' : 'auto',
+          }}
+        >
+          <HeroCircleMedallion
+            card={card}
+            cachedArtMap={cachedArtMap}
+            side={ownerSide}
+            heroConfig={heroConfig}
+            currentHealth={displayHp}
+            maxHealth={displayMaxHp}
+            attackOverride={displayAtk}
+            powerOverride={displayPower}
+            diameterPx={circleDiameterPx}
+            isSelected={isSelected || dragOverSelf || isBoardDropHighlight}
+            isValidTarget={isValidTarget}
+            isSpent={isSpent}
+            hitActive={hitActive}
+            hidePortraitForBreakout={hideArtworkForBreakout}
+            locationBgUrl={attackPlayback.locationBgUrl}
+            showBreakoutLocation={attackPlayback.showBreakoutLocation}
+            effectOpen={resolvedEffectOpen}
+            onToggleEffect={handleToggleEffectGuarded}
+            rarityEffectDisabled={rarityEffectDisabled}
+          />
+        </div>
+
+        {attackSequencePlaying && (
+          <CardAttackSequenceOverlay
+            mode="attack"
+            sequenceId={resolvedAttackSequenceId}
+            stageNumber={attackSequenceStage}
+            paused={attackSequencePaused}
+            replayKey={attackSequenceReplayKey}
+            showStageBadge={showAttackSequenceStageBadge}
+            speed={attackPlayback.speed}
+            smoothness={attackPlayback.smoothness}
+            customStripUrl={attackPlayback.stripUrl}
+            customFrameCount={attackPlayback.frameCount}
+            customGifUrl={attackPlayback.gifUrl}
+            boxWidthPct={attackPlayback.boxWidthPct}
+            boxHeightPct={attackPlayback.boxHeightPct}
+            centerLeftPct={attackPlayback.centerLeftPct}
+            centerTopPct={attackPlayback.centerTopPct}
+            loop={attackSequenceLoop}
+            onReadyChange={setSequenceWebpReady}
+            usePortal={false}
+          />
+        )}
+
+        {summonSequencePlaying && (
+          <CardAttackSequenceOverlay
+            mode="summon"
+            sequenceId={resolvedSummonSequenceId}
+            stageNumber={summonSequenceStage}
+            paused={summonSequencePaused}
+            replayKey={summonSequenceReplayKey}
+            showStageBadge={showSummonSequenceStageBadge}
+            speed={summonPlayback.speed}
+            smoothness={summonPlayback.smoothness}
+            customStripUrl={summonPlayback.stripUrl}
+            customFrameCount={summonPlayback.frameCount}
+            customGifUrl={summonPlayback.gifUrl}
+            boxWidthPct={summonPlayback.boxWidthPct}
+            boxHeightPct={summonPlayback.boxHeightPct}
+            centerLeftPct={summonPlayback.centerLeftPct}
+            centerTopPct={summonPlayback.centerTopPct}
+            loop={summonSequenceLoop}
+            onPhaseChange={handleSummonPhaseChange}
+            onReadyChange={setSequenceWebpReady}
+            usePortal={false}
+          />
+        )}
+
+        {abilitySequencePlaying && (
+          <CardAttackSequenceOverlay
+            mode="ability"
+            sequenceId={resolvedAbilitySequenceId}
+            stageNumber={abilitySequenceStage}
+            paused={abilitySequencePaused}
+            replayKey={abilitySequenceReplayKey}
+            showStageBadge={showAbilitySequenceStageBadge}
+            speed={abilityPlayback.speed}
+            smoothness={abilityPlayback.smoothness}
+            customStripUrl={abilityPlayback.stripUrl}
+            customFrameCount={abilityPlayback.frameCount}
+            customGifUrl={abilityPlayback.gifUrl}
+            boxWidthPct={abilityPlayback.boxWidthPct}
+            boxHeightPct={abilityPlayback.boxHeightPct}
+            centerLeftPct={abilityPlayback.centerLeftPct}
+            centerTopPct={abilityPlayback.centerTopPct}
+            loop={abilitySequenceLoop}
+            onReadyChange={setSequenceWebpReady}
+            usePortal={false}
+          />
+        )}
+
+        {(() => {
+          const badgeEffect =
+            activeWheelEffect && activeWheelEffect !== 'strike'
+              ? activeWheelEffect
+              : selectedWheelBadgeEffect && selectedWheelBadgeEffect !== 'strike'
+              ? selectedWheelBadgeEffect
+              : null;
+          if (!badgeEffect || scrollWheelOpen) return null;
+          return (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-3.5 top-1/2 -translate-y-1/2 z-30 scale-[0.82] drop-shadow-[0_0_10px_rgba(249,115,22,0.75)]"
+            >
+              <WheelEffectBadge effectId={badgeEffect} size="sm" />
+            </div>
+          );
+        })()}
+        {wheelLayer}
+
+        {!scrollWheelOpen && showHoverNameplate && (
+          <div
+            className={`pointer-events-none opacity-0 group-hover/field:opacity-100 transition-opacity duration-150 absolute left-1/2 -translate-x-1/2 ${
+              ownerSide === 'enemy' ? '-bottom-8' : '-top-7'
+            } z-50 px-2 py-0.5 rounded bg-[#14100d]/95 border border-amber-400/75 shadow-lg whitespace-nowrap`}
+          >
+            <span
+              className="font-display text-[8.5px] font-bold tracking-wide text-[#f8e7c2]"
+              style={card.nameColor ? { color: card.nameColor } : undefined}
+            >
+              {card.name}
+            </span>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   // 3D Hero Centerpiece (Slot 5) & Fanned Hand Cards
   return (
     <div
@@ -2208,6 +2402,8 @@ export const EmptyBoardSlot: React.FC<{
   onDropCard?: (e: React.DragEvent<HTMLButtonElement>) => void;
   monsterSlotScale?: number;
   heroSlotScale?: number;
+  stonePedestalSlots?: boolean;
+  circleHeroShape?: boolean;
 }> = memo(function EmptyBoardSlot({
   slotNumber,
   side,
@@ -2220,27 +2416,37 @@ export const EmptyBoardSlot: React.FC<{
   onDropCard,
   monsterSlotScale = 1.0,
   heroSlotScale = 1.0,
+  stonePedestalSlots = false,
+  circleHeroShape = false,
 }) {
   const [dragOver, setDragOver] = useState(false);
   const canInteract = canSummonHere || dropMode !== 'none';
   const isHot = dragOver || isHoveredDropTarget;
+  const useCircleHeroSlot = isCenterHeroSlot && circleHeroShape;
 
   // Scale empty slot to match filled card dimensions so the layout stays
   // consistent as monsters are summoned into empty slots.
-  const slotWidth = isCenterHeroSlot
+  const circleDiameter = Math.round(152 * heroSlotScale);
+  const slotWidth = useCircleHeroSlot
+    ? circleDiameter
+    : isCenterHeroSlot
     ? Math.round(BASE_HERO_WIDTH * heroSlotScale)
     : Math.round(BASE_MONSTER_WIDTH * monsterSlotScale);
-  const slotHeight = isCenterHeroSlot
+  const slotHeight = useCircleHeroSlot
+    ? circleDiameter
+    : isCenterHeroSlot
     ? Math.round(BASE_HERO_HEIGHT * heroSlotScale)
     : Math.round(BASE_MONSTER_HEIGHT * monsterSlotScale);
 
   const innerRune = (
     <div
-      className={`relative rounded-[10px] p-1 sm:p-1.5 transition-all duration-100 flex items-center justify-center shrink-0 ${
+      className={`relative ${useCircleHeroSlot ? 'rounded-full' : 'rounded-[10px]'} p-1 sm:p-1.5 transition-all duration-100 flex items-center justify-center shrink-0 ${
         isHot
           ? 'bg-gradient-to-b from-[#543c22] to-[#261b10] border-2 border-amber-200 shadow-[0_6px_0_#1c140e,0_0_28px_rgba(253,224,71,0.9),inset_0_2px_12px_rgba(251,191,36,0.35)] -translate-y-1.5 scale-[1.06]'
           : canInteract
           ? 'bg-gradient-to-b from-[#342619] to-[#1b140e] border-2 border-amber-300/95 shadow-[0_5px_0_#1a140f,0_0_18px_rgba(251,191,36,0.48),inset_0_4px_14px_rgba(0,0,0,0.85)] hover:-translate-y-1 hover:scale-[1.03]'
+          : stonePedestalSlots
+          ? 'bg-gradient-to-b from-[#2f2b27] to-[#171513] border-2 border-[#5b5349]/90 shadow-[0_5px_0_#100e0d,inset_0_4px_14px_rgba(0,0,0,0.92),0_10px_18px_rgba(0,0,0,0.8)]'
           : 'bg-gradient-to-b from-[#292019] to-[#130f0c] border-2 border-[#6e5437]/90 shadow-[0_5px_0_#120e0b,inset_0_5px_14px_rgba(0,0,0,0.92),0_10px_18px_rgba(0,0,0,0.78)]'
       }`}
       style={{
@@ -2249,22 +2455,37 @@ export const EmptyBoardSlot: React.FC<{
       } as React.CSSProperties}
     >
       {/* Corner Bronze Studs */}
-      <span className="pointer-events-none absolute top-1 left-1 w-1 h-1 rounded-full bg-amber-300/70" />
-      <span className="pointer-events-none absolute top-1 right-1 w-1 h-1 rounded-full bg-amber-300/70" />
-      <span className="pointer-events-none absolute bottom-1 left-1 w-1 h-1 rounded-full bg-amber-300/70" />
-      <span className="pointer-events-none absolute bottom-1 right-1 w-1 h-1 rounded-full bg-amber-300/70" />
+      {!useCircleHeroSlot && (
+        <>
+          <span className="pointer-events-none absolute top-1 left-1 w-1 h-1 rounded-full bg-amber-300/70" />
+          <span className="pointer-events-none absolute top-1 right-1 w-1 h-1 rounded-full bg-amber-300/70" />
+          <span className="pointer-events-none absolute bottom-1 left-1 w-1 h-1 rounded-full bg-amber-300/70" />
+          <span className="pointer-events-none absolute bottom-1 right-1 w-1 h-1 rounded-full bg-amber-300/70" />
+        </>
+      )}
 
       <div
-        className="w-full h-full rounded-[6px] border border-[#56412b]/90 flex flex-col items-center justify-center gap-1 shadow-[inset_0_3px_12px_rgba(0,0,0,0.92)]"
+        className={`relative overflow-hidden w-full h-full ${
+          useCircleHeroSlot ? 'rounded-full' : 'rounded-[6px]'
+        } border ${
+          stonePedestalSlots ? 'border-[#4a4239]/90' : 'border-[#56412b]/90'
+        } flex flex-col items-center justify-center gap-1 shadow-[inset_0_3px_12px_rgba(0,0,0,0.92)]`}
         style={{
-          background:
-            'radial-gradient(circle at 50% 45%, rgba(46,36,26,0.72) 0%, rgba(16,13,11,0.92) 85%)',
+          background: stonePedestalSlots
+            ? 'radial-gradient(circle at 50% 45%, rgba(56,50,44,0.68) 0%, rgba(19,17,15,0.96) 85%)'
+            : 'radial-gradient(circle at 50% 45%, rgba(46,36,26,0.72) 0%, rgba(16,13,11,0.92) 85%)',
         }}
       >
+        {stonePedestalSlots && !useCircleHeroSlot && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-1 rounded-[4px] border border-[#6e6150]/45"
+          />
+        )}
         <svg
           viewBox="0 0 60 60"
           className={`w-7 h-7 sm:w-9 sm:h-9 transition-opacity ${
-            canInteract || isHot ? 'opacity-95' : 'opacity-65'
+            canInteract || isHot ? 'opacity-95' : stonePedestalSlots ? 'opacity-50' : 'opacity-65'
           }`}
         >
           <circle
@@ -2272,13 +2493,13 @@ export const EmptyBoardSlot: React.FC<{
             cy="30"
             r="22"
             fill="none"
-            stroke={canInteract || isHot ? '#fbbf24' : '#967547'}
+            stroke={canInteract || isHot ? '#fbbf24' : stonePedestalSlots ? '#8d7f6c' : '#967547'}
             strokeWidth="1.4"
           />
           <polygon
             points="30,8 36,24 52,30 36,36 30,52 24,36 8,30 24,24"
             fill="none"
-            stroke={canInteract || isHot ? '#fde68a' : '#b88f55'}
+            stroke={canInteract || isHot ? '#fde68a' : stonePedestalSlots ? '#a6967f' : '#b88f55'}
             strokeWidth="1.5"
           />
           <rect
@@ -2287,7 +2508,7 @@ export const EmptyBoardSlot: React.FC<{
             width="26"
             height="26"
             fill="none"
-            stroke={canInteract || isHot ? '#fbbf24' : '#85663b'}
+            stroke={canInteract || isHot ? '#fbbf24' : stonePedestalSlots ? '#766959' : '#85663b'}
             strokeWidth="1.1"
           />
         </svg>

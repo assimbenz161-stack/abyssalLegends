@@ -25,7 +25,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { BattleDeckEntry, BattleDecksState, CardData, ElementType, RarityTier } from '../types/game';
+import type { BattleDeckEntry, BattleDecksState, CardData, ElementType, HeroFieldConfig, RarityTier } from '../types/game';
 import {
   MAX_BATTLE_DECK_COPIES,
   MAX_BATTLE_DECK_SIZE,
@@ -38,6 +38,7 @@ import {
   reorderDeckCardGroup,
   reorderDeckCardIds,
 } from '../game/cardLogic';
+import { DEFAULT_HERO_CONFIG, isCardHero } from '../game/heroLogic';
 import {
   WHEEL_EFFECT_META,
   getCardWheelSlots,
@@ -60,6 +61,7 @@ interface BattleDeckBuilderViewProps {
   cards: CardData[];
   cachedArtMap: Record<string, string>;
   battleDecks: BattleDecksState;
+  heroConfig?: HeroFieldConfig;
   onPersist: (state: BattleDecksState) => void;
   onBack: () => void;
   onEnterBattle: (state: BattleDecksState) => void;
@@ -103,6 +105,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
   cards,
   cachedArtMap,
   battleDecks,
+  heroConfig = DEFAULT_HERO_CONFIG,
   onPersist,
   onBack,
   onEnterBattle,
@@ -177,6 +180,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
   const [viewMode, setViewMode] = useState<VaultViewMode>('grid');
   const [cardDensity, setCardDensity] = useState<CardDensity>('M');
   const [inDeckOnly, setInDeckOnly] = useState(false);
+  const [heroesOnly, setHeroesOnly] = useState(false);
   const [levelPreview, setLevelPreview] = useState<{ title: string; cards: CardData[] } | null>(null);
 
   const [deckTrayMode, setDeckTrayMode] = useState<'order' | 'stacks'>('order');
@@ -329,6 +333,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     const list = cards.filter((c) => {
       const lvl = getCardLevelNumber(c);
       if (enabledLevels[lvl] === false) return false;
+      if (heroesOnly && !isCardHero(c, heroConfig)) return false;
       if (inDeckOnly && (deckCounts.get(c.id) ?? 0) === 0 && c.id !== leadHeroId) return false;
       if (elementFilter !== 'ALL' && c.element !== elementFilter) return false;
       if (rarityFilter !== 'ALL' && c.rarity !== rarityFilter) return false;
@@ -360,6 +365,8 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
   }, [
     cards,
     enabledLevels,
+    heroesOnly,
+    heroConfig,
     inDeckOnly,
     deckCounts,
     leadHeroId,
@@ -417,7 +424,8 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     attackMin !== '0' ||
     attackMax !== '1000' ||
     !allLevelsEnabled ||
-    inDeckOnly;
+    inDeckOnly ||
+    heroesOnly;
 
   const clearFilters = () => {
     soundEngine.playClick();
@@ -431,6 +439,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     setAttackMax('1000');
     setEnabledLevels({ 1: true, 2: true, 3: true, 4: true, 5: true, 6: true });
     setInDeckOnly(false);
+    setHeroesOnly(false);
   };
 
   const toggleLevel = (lvl: number) => {
@@ -651,10 +660,16 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     soundEngine.playClick();
     const fallbackLead =
       teamMode === 'enemy'
-        ? cards.find((c) => c.id === 'card-malakor-lvl1' || c.id === 'card-crimsonhorn-lvl1')?.id ??
+        ? cards.find((c) => (c.id === 'card-malakor-lvl1' || c.id === 'card-crimsonhorn-lvl1') && isCardHero(c, heroConfig))?.id ??
+          cards.find((c) => isCardHero(c, heroConfig) && !isEvolutionLockedTier(c))?.id ??
+          cards.find((c) => isCardHero(c, heroConfig))?.id ??
           cards[0]?.id ??
           ''
-        : cards.find((c) => c.id === 'card-terrabane-lvl1')?.id ?? cards[0]?.id ?? '';
+        : cards.find((c) => c.id === 'card-terrabane-lvl1' && isCardHero(c, heroConfig))?.id ??
+          cards.find((c) => isCardHero(c, heroConfig) && !isEvolutionLockedTier(c))?.id ??
+          cards.find((c) => isCardHero(c, heroConfig))?.id ??
+          cards[0]?.id ??
+          '';
     const entry: BattleDeckEntry = makeDeckEntry(
       `${teamMode === 'enemy' ? 'ENEMY LEGION' : 'NEW DECK'} ${decks.length + 1}`,
       fallbackLead,
@@ -997,6 +1012,13 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
   };
 
   const setLead = (card: CardData, forceAllow = false) => {
+    if (!isCardHero(card, heroConfig)) {
+      soundEngine.playClick();
+      setNotice(
+        `${card.name} is a Non-Hero unit — only designated Heroes can lead Slot 5 (manage in Libraries → Heroes).`
+      );
+      return;
+    }
     if (!testMode && !forceAllow && isEvolutionLockedTier(card)) {
       soundEngine.playClick();
       setNotice(
@@ -1489,6 +1511,23 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                 ))}
               </div>
 
+              {/* Heroes Only filter */}
+              <button
+                type="button"
+                data-testid="deck-filter-heroes-only"
+                aria-pressed={heroesOnly}
+                onClick={() => { soundEngine.playClick(); setHeroesOnly((v) => !v); }}
+                title="Show only characters designated as Heroes in Libraries → Heroes"
+                className={`px-2.5 py-1 rounded-md border text-[9.5px] font-display font-bold tracking-wider inline-flex items-center gap-1 cursor-pointer ${
+                  heroesOnly
+                    ? 'bg-amber-400/25 border-amber-300 text-amber-200'
+                    : 'bg-[#1d1813] border-[#5b472f] text-[#b8aa93] hover:border-amber-400/60'
+                }`}
+              >
+                <Crown className="w-3 h-3" />
+                HEROES ONLY
+              </button>
+
               {/* In Deck Only filter */}
               <button
                 type="button"
@@ -1575,6 +1614,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
           const renderVaultCard = (card: CardData) => {
             const count = deckCounts.get(card.id) ?? 0;
             const isLead = leadHeroId === card.id;
+            const heroEligible = isCardHero(card, heroConfig);
             const lvl = getCardLevelNumber(card);
             const rawEvoLocked = isEvolutionLockedTier(card);
             const evoLocked = rawEvoLocked && !testMode;
@@ -1617,24 +1657,31 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                     onHoverStart={(el) => setInspect({ card, rect: el.getBoundingClientRect() })}
                     onHoverEnd={() => setInspect(null)}
                   />
-                  {/* Level or Lead indicator */}
-                  {isLead ? (
-                    <span className="pointer-events-none absolute -top-1.5 -left-1.5 z-10 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-500 to-amber-300 text-[#241a0c] font-display text-[8px] font-black flex items-center gap-0.5 border border-amber-100 shadow-[0_2px_8px_rgba(0,0,0,0.8)] tracking-wider">
-                      <Crown className="w-2.5 h-2.5 fill-current" /> LEAD {lvl > 1 ? `L${lvl}` : ''}
-                    </span>
-                  ) : evoLocked ? (
-                    <span className="pointer-events-none absolute -top-1.5 -left-1.5 z-10 px-1.5 py-0.5 rounded-full bg-[#17131a]/95 border border-slate-400/70 text-slate-200 font-display text-[7.5px] font-extrabold flex items-center gap-0.5 shadow-md tracking-wider">
-                      <Lock className="w-2.5 h-2.5 text-amber-300" /> LVL {lvl}
-                    </span>
-                  ) : rawEvoLocked && testMode ? (
-                    <span className="pointer-events-none absolute -top-1.5 -left-1.5 z-10 px-1.5 py-0.5 rounded-full bg-cyan-950/95 border border-cyan-400/80 text-cyan-200 font-display text-[7.5px] font-extrabold flex items-center gap-0.5 shadow-md tracking-wider">
-                      <FlaskConical className="w-2.5 h-2.5 text-cyan-300" /> LVL {lvl}
-                    </span>
-                  ) : hasEvoPack ? (
-                    <span className="pointer-events-none absolute -top-1.5 -left-1.5 z-10 px-1.5 py-0.5 rounded-full bg-[#102133]/95 border border-sky-400/80 text-sky-200 font-display text-[7.5px] font-extrabold flex items-center gap-0.5 shadow-md tracking-wider">
-                      <Layers className="w-2.5 h-2.5 text-sky-300" /> L1→{evoPack.length}
-                    </span>
-                  ) : null}
+                  {/* Level, Hero, or Lead indicator */}
+                  <div className="pointer-events-none absolute -top-1.5 -left-1.5 z-10 flex items-center gap-1">
+                    {isLead ? (
+                      <span className="px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-500 to-amber-300 text-[#241a0c] font-display text-[8px] font-black flex items-center gap-0.5 border border-amber-100 shadow-[0_2px_8px_rgba(0,0,0,0.8)] tracking-wider">
+                        <Crown className="w-2.5 h-2.5 fill-current" /> LEAD {lvl > 1 ? `L${lvl}` : ''}
+                      </span>
+                    ) : evoLocked ? (
+                      <span className="px-1.5 py-0.5 rounded-full bg-[#17131a]/95 border border-slate-400/70 text-slate-200 font-display text-[7.5px] font-extrabold flex items-center gap-0.5 shadow-md tracking-wider">
+                        <Lock className="w-2.5 h-2.5 text-amber-300" /> LVL {lvl}
+                      </span>
+                    ) : rawEvoLocked && testMode ? (
+                      <span className="px-1.5 py-0.5 rounded-full bg-cyan-950/95 border border-cyan-400/80 text-cyan-200 font-display text-[7.5px] font-extrabold flex items-center gap-0.5 shadow-md tracking-wider">
+                        <FlaskConical className="w-2.5 h-2.5 text-cyan-300" /> LVL {lvl}
+                      </span>
+                    ) : hasEvoPack ? (
+                      <span className="px-1.5 py-0.5 rounded-full bg-[#102133]/95 border border-sky-400/80 text-sky-200 font-display text-[7.5px] font-extrabold flex items-center gap-0.5 shadow-md tracking-wider">
+                        <Layers className="w-2.5 h-2.5 text-sky-300" /> L1→{evoPack.length}
+                      </span>
+                    ) : null}
+                    {heroEligible && !isLead && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-[#2a1d0b]/95 border border-amber-400/80 text-amber-200 font-display text-[7px] font-black shadow-md tracking-wider">
+                        HERO
+                      </span>
+                    )}
+                  </div>
 
                   {/* In-deck count badge */}
                   {count > 0 && (
@@ -1643,25 +1690,33 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                     </span>
                   )}
 
-                  {/* Set Lead Hero */}
+                  {/* Set Lead Hero (designated Heroes only) */}
                   <button
                     type="button"
-                    disabled={evoLocked}
+                    disabled={evoLocked || !heroEligible}
                     onClick={(e) => { e.stopPropagation(); setLead(card); }}
-                    aria-label={`Set ${card.name} as Lead Hero`}
+                    aria-label={
+                      heroEligible
+                        ? `Set ${card.name} as Lead Hero`
+                        : `${card.name} is a Non-Hero unit (Deck only)`
+                    }
                     title={
-                      evoLocked
-                        ? 'Evolution tiers (LVL 2–6) locked — click ENABLE TEST to test directly'
-                        : isLead
-                          ? 'Current Lead Hero'
-                          : 'Set as Lead Hero'
+                      !heroEligible
+                        ? `${card.name} is a Non-Hero unit — only designated Heroes can lead Slot 5 (manage in Libraries → Heroes)`
+                        : evoLocked
+                          ? 'Evolution tiers (LVL 2–6) locked — click ENABLE TEST to test directly'
+                          : isLead
+                            ? 'Current Lead Hero'
+                            : 'Set as Lead Hero'
                     }
                     className={`absolute -bottom-1.5 -right-1.5 z-10 w-6 h-6 rounded-full flex items-center justify-center border shadow transition-colors ${
-                      evoLocked
-                        ? 'bg-black/65 border-slate-600/60 text-slate-500 cursor-not-allowed'
-                        : isLead
-                          ? 'bg-amber-400 border-amber-200 text-[#241a0c] ring-2 ring-amber-300/80 shadow-[0_0_12px_rgba(251,191,36,0.8)] cursor-pointer'
-                          : 'bg-black/75 border-amber-400/60 text-amber-300 hover:bg-amber-400 hover:text-[#241a0c] cursor-pointer'
+                      !heroEligible
+                        ? 'bg-black/55 border-[#3f3529] text-[#5e5446] opacity-40 cursor-not-allowed'
+                        : evoLocked
+                          ? 'bg-black/65 border-slate-600/60 text-slate-500 cursor-not-allowed'
+                          : isLead
+                            ? 'bg-amber-400 border-amber-200 text-[#241a0c] ring-2 ring-amber-300/80 shadow-[0_0_12px_rgba(251,191,36,0.8)] cursor-pointer'
+                            : 'bg-black/75 border-amber-400/60 text-amber-300 hover:bg-amber-400 hover:text-[#241a0c] cursor-pointer'
                     }`}
                   >
                     <Crown className="w-3.5 h-3.5" />
@@ -1998,21 +2053,30 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                             </button>
                           </div>
                         )}
-                        <button
-                          type="button"
-                          disabled={locked}
-                          onClick={() => setLead(tierCard)}
-                          className={`w-full py-1 rounded font-display text-[9.5px] font-bold tracking-wider inline-flex items-center justify-center gap-1 border cursor-pointer ${
-                            locked
-                              ? 'border-[#33281d] bg-[#13100d] text-[#6d6253] cursor-not-allowed'
-                              : isLead
-                                ? 'bg-amber-400 border-amber-200 text-[#241a0c]'
-                                : 'border-amber-500/50 bg-[#1f1811] text-amber-200 hover:bg-amber-500/20'
-                          }`}
-                        >
-                          <Crown className="w-3 h-3" />
-                          {isLead ? 'CURRENT LEAD HERO' : `SET LVL ${lvl} AS LEAD`}
-                        </button>
+                        {(() => {
+                          const tierIsHero = isCardHero(tierCard, heroConfig);
+                          return (
+                            <button
+                              type="button"
+                              disabled={locked || !tierIsHero}
+                              onClick={() => setLead(tierCard)}
+                              className={`w-full py-1 rounded font-display text-[9.5px] font-bold tracking-wider inline-flex items-center justify-center gap-1 border cursor-pointer ${
+                                locked || !tierIsHero
+                                  ? 'border-[#33281d] bg-[#13100d] text-[#6d6253] cursor-not-allowed'
+                                  : isLead
+                                    ? 'bg-amber-400 border-amber-200 text-[#241a0c]'
+                                    : 'border-amber-500/50 bg-[#1f1811] text-amber-200 hover:bg-amber-500/20'
+                              }`}
+                            >
+                              <Crown className="w-3 h-3" />
+                              {isLead
+                                ? 'CURRENT LEAD HERO'
+                                : !tierIsHero
+                                  ? 'NON-HERO (DECK ONLY)'
+                                  : `SET LVL ${lvl} AS LEAD`}
+                            </button>
+                          );
+                        })()}
                       </div>
                     </div>
                   );
@@ -2107,7 +2171,11 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                 onMouseEnter={(e) => setInspect({ card: leadCard, rect: e.currentTarget.getBoundingClientRect() })}
                 onMouseLeave={() => setInspect(null)}
               >
-                <div className="relative w-[64px] h-[88px] rounded-md overflow-hidden border-2 border-amber-400/80 group-hover:border-amber-300 shrink-0 transition-colors shadow-md">
+                <div
+                  className={`relative shrink-0 overflow-hidden border-2 border-amber-400/80 group-hover:border-amber-300 transition-colors shadow-md ${
+                    heroConfig.circleShapeEnabled ? 'w-[70px] h-[70px] rounded-full' : 'w-[64px] h-[88px] rounded-md'
+                  }`}
+                >
                   <FantasyArt artKey={leadCard.artKey} customArtUrl={leadCard.customArtUrl} cachedArtMap={cachedArtMap} alt={leadCard.name} />
                   <span
                     className="absolute top-0.5 right-0.5 min-w-5 h-5 px-1 rounded-full flex items-center justify-center border border-amber-300 font-display text-[9px] font-extrabold text-white tabular-nums"
@@ -2121,7 +2189,12 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                   <div className="text-[9px] font-mono-nums text-[#b8aa93]">
                     ATK {leadCard.attack} · HP {leadCard.health}
                   </div>
-                  <div className="text-[8px] text-[#8a7d6a] truncate">{leadCard.element}</div>
+                  <div className="text-[8px] text-[#8a7d6a] truncate flex items-center gap-1">
+                    <span>{leadCard.element}</span>
+                    {!isCardHero(leadCard, heroConfig) && (
+                      <span className="text-rose-300 font-bold">· NON-HERO</span>
+                    )}
+                  </div>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"

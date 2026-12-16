@@ -11,6 +11,7 @@ export const DECK_BUILDER_TAB_STORAGE_KEY = 'abyssal_deck_builder_tab_v1';
 
 const APP_SCREENS = [
   'title',
+  'campaign',
   'battle',
   'battle-grid',
   'deck-edit-select',
@@ -46,7 +47,14 @@ export function savePersistedAppScreen(screen: string): void {
 
 export interface PersistedLibrariesTabs {
   mainCategory: 'art-forge' | 'general';
-  generalSubTab: 'tutorial' | 'all' | 'arena-art' | 'deleted' | 'story-codex';
+  generalSubTab:
+    | 'tutorial'
+    | 'all'
+    | 'heroes'
+    | 'arena-art'
+    | 'deleted'
+    | 'story-codex'
+    | 'campaign-mode';
   artForgeSubTab: 'abilities-animations' | 'card-forge' | 'movie' | 'combat-rules';
 }
 
@@ -66,9 +74,11 @@ export function loadPersistedLibrariesTabs(): PersistedLibrariesTabs {
       mainCategory: parsed.mainCategory === 'general' ? 'general' : 'art-forge',
       generalSubTab:
         parsed.generalSubTab === 'tutorial' ||
+        parsed.generalSubTab === 'heroes' ||
         parsed.generalSubTab === 'arena-art' ||
         parsed.generalSubTab === 'deleted' ||
-        parsed.generalSubTab === 'story-codex'
+        parsed.generalSubTab === 'story-codex' ||
+        parsed.generalSubTab === 'campaign-mode'
           ? parsed.generalSubTab
           : 'all',
       artForgeSubTab:

@@ -3,6 +3,9 @@ import type {
   AppScreen,
   BackupCategoryId,
   BattleDecksState,
+  CampaignDeck,
+  CampaignStageDefinition,
+  CampaignState,
   CardData,
   DeletedArchiveItem,
   ExtractYPreset,
@@ -87,6 +90,14 @@ import {
 } from './components/CardsLibraryView';
 import { BattleDeckBuilderView } from './components/BattleDeckBuilderView';
 import { TacticalBattleView } from './components/TacticalBattleView';
+import { CampaignView, type CampaignSidebarTab } from './components/CampaignView';
+import {
+  completeCampaignStage,
+  loadPersistedCampaignState,
+  openCampaignPack,
+  resolveCampaignEnemyDeckInput,
+  savePersistedCampaignState,
+} from './game/campaignLogic';
 
 export default function App() {
   const [cards, setCards] = useState<CardData[]>(() => loadPersistedCards());
@@ -116,6 +127,14 @@ export default function App() {
   const [presetsSyncNonce, setPresetsSyncNonce] = useState(0);
   const [cachedArtMap, setCachedArtMap] = useState<Record<string, string>>({});
   const [artCacheReady, setArtCacheReady] = useState(false);
+
+  const [campaignState, setCampaignState] = useState<CampaignState>(() =>
+    loadPersistedCampaignState(loadPersistedCards())
+  );
+  const [campaignInitialTab, setCampaignInitialTab] = useState<CampaignSidebarTab>('map');
+  const [activeCampaignStage, setActiveCampaignStage] =
+    useState<CampaignStageDefinition | null>(null);
+  const [campaignVictorySummary, setCampaignVictorySummary] = useState<string | null>(null);
 
   // Firebase Cloud Save Sync state
   const [cloudUser, setCloudUser] = useState<CloudUserSummary | null>(null);
@@ -1098,9 +1117,57 @@ export default function App() {
     savePersistedBattleDecks(state);
   };
 
+  const handleUpdateCampaignState = useCallback((next: CampaignState) => {
+    setCampaignState(next);
+    savePersistedCampaignState(next);
+  }, []);
+
+  const handleSelectCampaignStage = useCallback(
+    (stageNumber: number) => {
+      setCampaignState((prev) => {
+        const next: CampaignState = { ...prev, selectedStage: stageNumber };
+        savePersistedCampaignState(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleUpdateCampaignDeck = useCallback((nextDeck: CampaignDeck) => {
+    setCampaignState((prev) => {
+      const next: CampaignState = { ...prev, campaignDeck: nextDeck };
+      savePersistedCampaignState(next);
+      return next;
+    });
+  }, []);
+
+  const handleOpenCampaignPack = useCallback(
+    (packId: string): CardData[] | null => {
+      let revealed: CardData[] | null = null;
+      setCampaignState((prev) => {
+        const outcome = openCampaignPack(prev, packId, cardsRef.current);
+        if (!outcome) return prev;
+        revealed = outcome.revealedCards;
+        savePersistedCampaignState(outcome.nextState);
+        return outcome.nextState;
+      });
+      return revealed;
+    },
+    []
+  );
+
   const equippedBattleDeck = battleDecks.decks[battleDecks.equippedIndex];
   const equippedEnemyDeck =
     battleDecks.enemyDecks?.[battleDecks.enemyEquippedIndex ?? 0];
+  const campaignEnemyDeckInput = activeCampaignStage
+    ? resolveCampaignEnemyDeckInput(
+        activeCampaignStage,
+        cards,
+        campaignState.campaignDeck.leadHeroId
+      )
+    : null;
+  // Keep linter aware of helper availability if needed
+  void handleUpdateCampaignState;
 
   if (!artCacheReady) {
     return (
@@ -1121,14 +1188,26 @@ export default function App() {
         <MainMenu
           adminActivated={settings.adminActivated}
           chosenHeroCount={chosenHeroIds.length}
+          unopenedPacksCount={campaignState.unopenedPacks.length}
           menuBackgroundUrl={cachedArtMap['bg-menu']}
+          cardBackUrl={cachedArtMap['card-back']}
           cloudUser={cloudUser}
           cloudSyncStatus={cloudSyncStatus}
           onCloudSignIn={() => void handleCloudSignIn()}
           onStartPlay={() => {
+            setActiveCampaignStage(null);
+            setCampaignVictorySummary(null);
             soundEngine.playModalOpen();
             enterFullscreenOnPlay();
             setScreen('battle-grid');
+          }}
+          onStartCampaign={() => {
+            setCampaignInitialTab('map');
+            setScreen('campaign');
+          }}
+          onOpenPacks={() => {
+            setCampaignInitialTab('rewards');
+            setScreen('campaign');
           }}
           onDeckEdit={() => setScreen('battle-deck-edit')}
           onOpenOptions={() => {
@@ -1144,6 +1223,30 @@ export default function App() {
               key: Date.now(),
             });
             setScreen('libraries');
+          }}
+        />
+      )}
+
+      {screen === 'campaign' && (
+        <CampaignView
+          key={`campaign-${campaignInitialTab}`}
+          campaignState={campaignState}
+          allCards={cards}
+          cachedArtMap={cachedArtMap}
+          heroConfig={settings.heroConfig}
+          initialTab={campaignInitialTab}
+          onSelectStage={handleSelectCampaignStage}
+          onUpdateCampaignDeck={handleUpdateCampaignDeck}
+          onOpenPack={handleOpenCampaignPack}
+          onStartStageBattle={(stage) => {
+            setActiveCampaignStage(stage);
+            setCampaignVictorySummary(null);
+            enterFullscreenOnPlay();
+            setScreen('battle-grid');
+          }}
+          onReturnToMenu={() => {
+            setActiveCampaignStage(null);
+            setScreen('title');
           }}
         />
       )}
@@ -1177,6 +1280,12 @@ export default function App() {
             setTargetImpacts(next);
             savePersistedTargetImpacts(next);
           }}
+          onOpenCampaign={() => {
+            setCampaignInitialTab('map');
+            setScreen('campaign');
+          }}
+          settings={settings}
+          onUpdateSettings={handleUpdateSettings}
         />
       )}
 
@@ -1185,9 +1294,12 @@ export default function App() {
           cards={cards}
           cachedArtMap={cachedArtMap}
           battleDecks={battleDecks}
+          heroConfig={settings.heroConfig}
           onPersist={handlePersistBattleDecks}
           onBack={() => setScreen('title')}
           onEnterBattle={(state) => {
+            setActiveCampaignStage(null);
+            setCampaignVictorySummary(null);
             enterFullscreenOnPlay();
             handlePersistBattleDecks(state);
             setScreen('battle-grid');
@@ -1198,25 +1310,93 @@ export default function App() {
       {screen === 'battle-grid' && (
         <TacticalBattleView
           key={[
-            equippedBattleDeck
-              ? `${equippedBattleDeck.leadHeroId}|${equippedBattleDeck.testMode ? 'test' : 'evo'}|${equippedBattleDeck.cardIds.join(',')}`
-              : 'default-battle-deck',
-            equippedEnemyDeck
-              ? `${equippedEnemyDeck.leadHeroId}|${equippedEnemyDeck.testMode ? 'test' : 'evo'}|${equippedEnemyDeck.cardIds.join(',')}`
-              : 'default-enemy-deck',
+            activeCampaignStage
+              ? `campaign-s${activeCampaignStage.stageNumber}|${campaignState.campaignDeck.leadHeroId ?? 'none'}|${campaignState.campaignDeck.cardIds.join(',')}`
+              : equippedBattleDeck
+                ? `${equippedBattleDeck.leadHeroId}|${equippedBattleDeck.testMode ? 'test' : 'evo'}|${equippedBattleDeck.cardIds.join(',')}`
+                : 'default-battle-deck',
+            activeCampaignStage
+              ? `campaign-enemy-${activeCampaignStage.stageNumber}`
+              : equippedEnemyDeck
+                ? `${equippedEnemyDeck.leadHeroId}|${equippedEnemyDeck.testMode ? 'test' : 'evo'}|${equippedEnemyDeck.cardIds.join(',')}`
+                : 'default-enemy-deck',
           ].join('::')}
           allCards={cards}
           chosenHeroIds={chosenHeroIds}
-          battleDeckCardIds={equippedBattleDeck?.cardIds}
-          battleLeadHeroId={equippedBattleDeck?.leadHeroId}
-          battleDeckTestMode={equippedBattleDeck?.testMode}
-          enemyBattleDeckCardIds={equippedEnemyDeck?.cardIds}
-          enemyBattleLeadHeroId={equippedEnemyDeck?.leadHeroId}
-          enemyBattleDeckTestMode={equippedEnemyDeck?.testMode}
+          battleDeckCardIds={
+            activeCampaignStage
+              ? campaignState.campaignDeck.cardIds
+              : equippedBattleDeck?.cardIds
+          }
+          battleLeadHeroId={
+            activeCampaignStage
+              ? campaignState.campaignDeck.leadHeroId
+              : equippedBattleDeck?.leadHeroId
+          }
+          battleDeckTestMode={
+            activeCampaignStage ? false : equippedBattleDeck?.testMode
+          }
+          exactDeckOnly={Boolean(activeCampaignStage)}
+          enemyBattleDeckCardIds={
+            activeCampaignStage
+              ? campaignEnemyDeckInput?.cardIds
+              : equippedEnemyDeck?.cardIds
+          }
+          enemyBattleLeadHeroId={
+            activeCampaignStage
+              ? campaignEnemyDeckInput?.leadHeroId
+              : equippedEnemyDeck?.leadHeroId
+          }
+          enemyBattleDeckTestMode={
+            activeCampaignStage ? false : equippedEnemyDeck?.testMode
+          }
+          enemyExactDeckOnly={Boolean(activeCampaignStage)}
+          campaignStageLabel={
+            activeCampaignStage
+              ? `CAMPAIGN · STAGE ${activeCampaignStage.stageNumber}: ${activeCampaignStage.title}`
+              : undefined
+          }
+          campaignRewardSummary={campaignVictorySummary}
+          exitButtonLabel={activeCampaignStage ? 'Return to Campaign' : 'Main Menu'}
+          onCampaignBattleComplete={(snap) => {
+            if (!activeCampaignStage || !snap.victory) return;
+            const outcome = completeCampaignStage(
+              campaignState,
+              activeCampaignStage.stageNumber
+            );
+            setCampaignState(outcome.nextState);
+            savePersistedCampaignState(outcome.nextState);
+            setCampaignVictorySummary(
+              `+${outcome.packsAwarded.length} Card Pack${
+                outcome.packsAwarded.length > 1 ? 's' : ''
+              } · +${outcome.goldAwarded} Gold${
+                outcome.unlockedNextStage
+                  ? ` · Stage ${outcome.unlockedNextStage} Unlocked`
+                  : ''
+              }`
+            );
+          }}
+          onOpenCampaignPacks={
+            activeCampaignStage
+              ? () => {
+                  setActiveCampaignStage(null);
+                  setCampaignInitialTab('rewards');
+                  setScreen('campaign');
+                }
+              : undefined
+          }
           cachedArtMap={cachedArtMap}
           settings={settings}
           targetImpacts={targetImpacts}
-          onExitToMenu={() => setScreen('title')}
+          onExitToMenu={() => {
+            if (activeCampaignStage) {
+              setActiveCampaignStage(null);
+              setCampaignInitialTab('map');
+              setScreen('campaign');
+            } else {
+              setScreen('title');
+            }
+          }}
           onOpenSettings={() => setOptionsOpen(true)}
           onGameStateChange={(state) => {
             document.body.dataset.state = state;

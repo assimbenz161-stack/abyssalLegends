@@ -2795,6 +2795,7 @@ export type BattlefieldVfxConfigMap = Record<BattlefieldVfxCategoryId, Battlefie
 
 export type AppScreen =
   | 'title'
+  | 'campaign'
   | 'battle'
   | 'battle-grid'
   | 'deck-edit-select'
@@ -2958,8 +2959,44 @@ export interface GameSettings {
    * The button renders inert and the effect overlay stays closed. Default false.
    */
   disableRarityEffectButton?: boolean;
+  /** Hero roster & circular battlefield Hero frame customization (Libraries -> Heroes). */
+  heroConfig?: HeroFieldConfig;
   /** Open/closed state of each collapsible Options block, saved by block id. */
   optionsSectionsOpen: Record<string, boolean>;
+}
+
+export type HeroCircleFrameStyle =
+  | 'gilded-bronze'
+  | 'spiked-iron'
+  | 'runic-obsidian'
+  | 'emerald-grove'
+  | 'solar-crown';
+
+export type FieldDividerStyle = 'sleek-plus' | 'carved-rune';
+
+export interface HeroFieldConfig {
+  /** Normalized base character names (uppercase, without LVL suffix) allowed to be Lead Heroes. */
+  heroNames: string[];
+  /** Render center Slot 5 Heroes on the battlefield as circular medallions. */
+  circleShapeEnabled: boolean;
+  /** Outer sculpted ring style for Player Hero Circle. */
+  playerFrameStyle: HeroCircleFrameStyle;
+  /** Outer sculpted ring style for Enemy Hero Circle. */
+  enemyFrameStyle: HeroCircleFrameStyle;
+  /** Custom hex accent ring color for Player Hero Circle. */
+  playerRingColor: string;
+  /** Custom hex accent ring color for Enemy Hero Circle. */
+  enemyRingColor: string;
+  /** Ring border thickness in px (2 - 8). */
+  ringThickness: number;
+  /** Outer aura glow intensity (0 - 100). */
+  glowIntensity: number;
+  /** Diameter scale factor for circular Hero medallions (0.8 - 1.35). */
+  circleScale: number;
+  /** Horizontal divider look between Enemy and Player rows ('sleek-plus' or 'carved-rune'). */
+  fieldDividerStyle: FieldDividerStyle;
+  /** Carved dark-stone pedestal slots for empty board positions (1-4 & 6-9). */
+  stonePedestalSlots: boolean;
 }
 
 export interface BattleStatsSnapshot {
@@ -3066,3 +3103,79 @@ export interface FullGameBackupFile {
   customArt?: Record<string, string>;
   customCardBackKeys?: string[];
 }
+
+export type CampaignStageType = 'skirmish' | 'ally' | 'boss' | 'final-boss';
+
+export type CampaignActTheme =
+  | 'verdant'
+  | 'scorched'
+  | 'frost'
+  | 'swamp'
+  | 'abyss'
+  | 'shadow'
+  | 'ash'
+  | 'wastes'
+  | 'bloodfire'
+  | 'throne';
+
+export interface CampaignActDefinition {
+  actNumber: number;
+  title: string;
+  subtitle: string;
+  startStage: number;
+  endStage: number;
+  theme: CampaignActTheme;
+}
+
+export interface CampaignStageDefinition {
+  stageNumber: number;
+  actNumber: number;
+  title: string;
+  description: string;
+  stageType: CampaignStageType;
+  enemyLevel: number;
+  /** Assigned boss/enemy hero card id, or null while awaiting boss assignment. */
+  enemyHeroId: string | null;
+  /** Assigned enemy deck card ids (max 10), or empty while awaiting assignment. */
+  enemyCardIds: string[];
+  enemyAssigned: boolean;
+  rewardPacks: number;
+  rewardGold: number;
+  rewardNote: string;
+  rewardHeroUnlockId?: string | null;
+}
+
+export interface CampaignPack {
+  id: string;
+  sourceStage: number;
+  label: string;
+  cardCount: 3;
+  earnedAt: number;
+}
+
+export interface CampaignOpenedPackRecord {
+  packId: string;
+  openedAt: number;
+  cardIds: string[];
+}
+
+export interface CampaignDeck {
+  /** Selected lead hero id; null when empty. */
+  leadHeroId: string | null;
+  /** Strictly capped at 10 cards max; starts empty ([]). */
+  cardIds: string[];
+}
+
+export interface CampaignState {
+  highestUnlockedStage: number;
+  defeatedStages: number[];
+  selectedStage: number;
+  gold: number;
+  unopenedPacks: CampaignPack[];
+  totalPacksEarned: number;
+  openedHistory: CampaignOpenedPackRecord[];
+  /** Card IDs unlocked through campaign packs or mission rewards. */
+  unlockedCardIds: string[];
+  campaignDeck: CampaignDeck;
+}
+

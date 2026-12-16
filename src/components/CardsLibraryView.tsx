@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
+  Check,
+  Crown,
   Edit3,
   Film,
   Grid,
@@ -25,6 +27,7 @@ import type {
   DeletedArchiveItem,
   ElementType,
   ForgePreset,
+  GameSettings,
   RarityTier,
   TargetImpactsMap,
 } from '../types/game';
@@ -35,10 +38,17 @@ import { LibraryAbilitiesAnimationsStudio } from './LibraryAbilitiesAnimationsSt
 import { LibraryMovieStudio } from './LibraryMovieStudio';
 import { TutorialExtractYShowcase } from './TutorialExtractYShowcase';
 import { StoryAndExtractZCodex } from './StoryAndExtractZCodex';
+import { CampaignModeGuidePanel } from './CampaignModeGuidePanel';
+import { LibraryHeroesPanel } from './LibraryHeroesPanel';
 import { AI_ART_PROMPTS, BUNDLED_ART_URLS } from '../data/artRegistry';
 import { soundEngine } from '../audio/soundEngine';
 import { getCardStyleSpec } from '../game/cardForgeStyles';
-import { computeEvolutionStatProgression, formatStatDisplay } from '../game/cardLogic';
+import {
+  DEFAULT_SETTINGS,
+  computeEvolutionStatProgression,
+  formatStatDisplay,
+} from '../game/cardLogic';
+import { ARENA_FIELD_AND_PILE_PRESETS } from '../game/heroLogic';
 import {
   loadPersistedLibrariesTabs,
   savePersistedLibrariesTabs,
@@ -90,56 +100,84 @@ interface CardsLibraryViewProps {
   /** Persisted continuous Target Impact visual/timing map. */
   targetImpacts?: TargetImpactsMap;
   onUpdateTargetImpacts?: (next: TargetImpactsMap) => void;
+  /** Opens Campaign Mode map from General Archives -> Campaign Mode. */
+  onOpenCampaign?: () => void;
+  /** Game settings & updater (used by General Archives -> Heroes upgrade studio). */
+  settings?: GameSettings;
+  onUpdateSettings?: (next: GameSettings) => void;
 }
 
 export type MainCategory = 'art-forge' | 'general';
-export type GeneralSubTab = 'tutorial' | 'all' | 'arena-art' | 'deleted' | 'story-codex';
+export type GeneralSubTab =
+  | 'tutorial'
+  | 'all'
+  | 'heroes'
+  | 'arena-art'
+  | 'deleted'
+  | 'story-codex'
+  | 'campaign-mode';
 export type ArtForgeSubTab = 'abilities-animations' | 'card-forge' | 'movie' | 'combat-rules';
 
 const ARENA_ART_ASSETS = [
   {
-    key: 'card-back',
-    title: 'Card Back',
-    subtitle: 'Opponent hand & face-down dragon crest card back',
-    fallbackUrl: BUNDLED_ART_URLS.cardBack,
-    frameAspect: 'aspect-[3/4] max-w-[170px]',
-  },
-  {
-    key: 'deck-enemy',
-    title: 'Enemy Deck Pile',
-    subtitle: 'Charred ironwood & fiery amber opponent deck crest',
-    fallbackUrl: BUNDLED_ART_URLS.deckEnemy,
-    frameAspect: 'aspect-[3/4] max-w-[170px]',
-  },
-  {
-    key: 'deck-player',
-    title: 'Player Deck Pile',
-    subtitle: 'Weathered bronze & luminous sapphire rune deck crest',
-    fallbackUrl: BUNDLED_ART_URLS.deckPlayer,
-    frameAspect: 'aspect-[3/4] max-w-[170px]',
-  },
-  {
-    key: 'graveyard-pile',
-    title: 'Graveyard Tomb',
-    subtitle: 'Gothic carved skull stone slab with dark violet mist',
-    fallbackUrl: BUNDLED_ART_URLS.graveyardPile,
-    frameAspect: 'aspect-[3/4] max-w-[170px]',
-  },
-  {
     key: 'bg-arena',
-    title: 'Battlefield Cavern Backdrop',
+    title: 'Field Photo (Battlefield Backdrop)',
+    shortLabel: 'Field Photo',
     subtitle: 'Dark underground arena stone floor & rim-lit cavern',
     fallbackUrl: BUNDLED_ART_URLS.arenaBg,
     frameAspect: 'aspect-video w-full',
   },
   {
+    key: 'deck-player',
+    title: 'Player Deck Art',
+    shortLabel: 'Player Deck Art',
+    subtitle: 'Weathered bronze & luminous sapphire rune deck crest',
+    fallbackUrl: BUNDLED_ART_URLS.deckPlayer,
+    frameAspect: 'aspect-[3/4] max-w-[170px]',
+  },
+  {
+    key: 'deck-enemy',
+    title: 'Enemy Deck Art',
+    shortLabel: 'Enemy Deck Art',
+    subtitle: 'Charred ironwood & fiery amber opponent deck crest',
+    fallbackUrl: BUNDLED_ART_URLS.deckEnemy,
+    frameAspect: 'aspect-[3/4] max-w-[170px]',
+  },
+  {
+    key: 'card-back',
+    title: 'Player Card Back',
+    shortLabel: 'Player Card Back',
+    subtitle: 'Face-down dragon crest card back for Player hand & deck',
+    fallbackUrl: BUNDLED_ART_URLS.cardBack,
+    frameAspect: 'aspect-[3/4] max-w-[170px]',
+  },
+  {
+    key: 'card-back-enemy',
+    title: 'Enemy Card Back',
+    shortLabel: 'Enemy Card Back',
+    subtitle: 'Opponent hand & face-down card back artwork',
+    fallbackUrl: BUNDLED_ART_URLS.cardBack,
+    frameAspect: 'aspect-[3/4] max-w-[170px]',
+  },
+  {
+    key: 'graveyard-pile',
+    title: 'Graveyard Tomb',
+    shortLabel: 'Graveyard Pile',
+    subtitle: 'Gothic carved skull stone slab with dark violet mist',
+    fallbackUrl: BUNDLED_ART_URLS.graveyardPile,
+    frameAspect: 'aspect-[3/4] max-w-[170px]',
+  },
+  {
     key: 'bg-menu',
     title: 'Main Menu Dragon Backdrop',
+    shortLabel: 'Menu Backdrop',
     subtitle: 'Title screen crystal-horned shadow beast artwork',
     fallbackUrl: BUNDLED_ART_URLS.menuBg,
     frameAspect: 'aspect-video w-full',
   },
 ] as const;
+
+type ArenaSlotKey = (typeof ARENA_ART_ASSETS)[number]['key'];
 
 export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
   cards,
@@ -166,6 +204,9 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
   initialNavigation,
   targetImpacts: targetImpactsProp,
   onUpdateTargetImpacts,
+  onOpenCampaign,
+  settings = DEFAULT_SETTINGS,
+  onUpdateSettings,
 }) => {
   const [mainCategory, setMainCategory] = useState<MainCategory>(
     () => initialNavigation?.mainCategory ?? loadPersistedLibrariesTabs().mainCategory
@@ -197,6 +238,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
   const tutorialCardId = 'card-terrabane-lvl1';
   const [regenBusyKey, setRegenBusyKey] = useState<string | null>(null);
   const [regenError, setRegenError] = useState<string | null>(null);
+  const [selectedArenaSlot, setSelectedArenaSlot] = useState<ArenaSlotKey>('bg-arena');
   const [modifyingAsset, setModifyingAsset] = useState<{
     key: string;
     title: string;
@@ -380,8 +422,12 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                 ? 'Extract Z Masterclass, Card Anatomy & Battle VFX Tutorial Guide'
                 : mainCategory === 'general' && generalSubTab === 'story-codex'
                 ? 'Story & Extract Z Codex'
+                : mainCategory === 'general' && generalSubTab === 'campaign-mode'
+                ? 'Campaign Mode — Rules, Rewards, Actions & Upgrade Steps'
+                : mainCategory === 'general' && generalSubTab === 'heroes'
+                ? 'Heroes Upgrade — Circular Battlefield Frame & Hero Roster'
                 : mainCategory === 'general' && generalSubTab === 'arena-art'
-                ? 'Arena & Pile Artwork Customization'
+                ? 'Arena & Pile Artwork — Select Field Photo, Deck Art & Card Backs'
                 : mainCategory === 'general' && generalSubTab === 'deleted'
                 ? `Deleted Stuff Archive (${deletedItems.length})`
                 : 'Battle Mode Archive & Collection'}
@@ -461,6 +507,18 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
             </button>
             <button
               type="button"
+              onClick={() => setGeneralSubTab('campaign-mode')}
+              className={`px-4 py-1.5 rounded font-display text-xs font-bold tracking-wider flex items-center gap-2 cursor-pointer transition-all ${
+                generalSubTab === 'campaign-mode'
+                  ? 'btn-bronze-gold text-amber-100 shadow'
+                  : 'btn-bronze-stone text-[#cfc2ab]'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5 text-amber-300" />
+              CAMPAIGN MODE
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 soundEngine.playClick();
                 setGeneralSubTab('tutorial');
@@ -473,6 +531,21 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
             >
               <BookOpen className="w-3.5 h-3.5" />
               TUTORIAL GUIDE
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                setGeneralSubTab('heroes');
+              }}
+              className={`px-4 py-1.5 rounded font-display text-xs font-bold tracking-wider flex items-center gap-2 cursor-pointer transition-all ${
+                generalSubTab === 'heroes'
+                  ? 'btn-bronze-gold text-amber-100 shadow'
+                  : 'btn-bronze-stone text-[#cfc2ab]'
+              }`}
+            >
+              <Crown className="w-3.5 h-3.5 text-amber-300" />
+              HEROES
             </button>
             <button
               type="button"
@@ -582,6 +655,21 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
               setMainCategory('art-forge');
               setArtForgeSubTab(subTab);
             }}
+          />
+        )}
+
+        {/* ================= GENERAL ARCHIVES → CAMPAIGN MODE ================= */}
+        {mainCategory === 'general' && generalSubTab === 'campaign-mode' && (
+          <CampaignModeGuidePanel onOpenCampaign={onOpenCampaign} />
+        )}
+
+        {/* ================= GENERAL ARCHIVES → HEROES UPGRADE ================= */}
+        {mainCategory === 'general' && generalSubTab === 'heroes' && (
+          <LibraryHeroesPanel
+            cards={cards}
+            cachedArtMap={cachedArtMap}
+            settings={settings}
+            onUpdateSettings={(next) => onUpdateSettings?.(next)}
           />
         )}
 
@@ -1351,114 +1439,140 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
         )}
 
         {/* ================= GENERAL ARCHIVES → ARENA & PILE ARTWORK ================= */}
-        {mainCategory === 'general' && generalSubTab === 'arena-art' && (
-          <div className="space-y-6">
-            <div className="fantasy-panel rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h2 className="font-display text-lg font-bold tracking-wider text-[#f5d28c]">
-                  ARENA, CARD BACK, DECK &amp; GRAVEYARD ARTWORK
-                </h2>
-                <p className="text-sm text-[#c8b99f]">
-                  Regenerate dark-fantasy illustrations via Gemini AI or upload custom artwork stored locally across sessions.
-                </p>
+        {mainCategory === 'general' && generalSubTab === 'arena-art' && (() => {
+          const activeSlotAsset =
+            ARENA_ART_ASSETS.find((a) => a.key === selectedArenaSlot) ?? ARENA_ART_ASSETS[0];
+          const activeResolvedSrc =
+            cachedArtMap[activeSlotAsset.key] || activeSlotAsset.fallbackUrl;
+          const activeIsCustom = Boolean(cachedArtMap[activeSlotAsset.key]);
+          const matchingPresets = ARENA_FIELD_AND_PILE_PRESETS.filter((preset) =>
+            preset.targetKeys.includes(activeSlotAsset.key)
+          );
+
+          return (
+            <div className="space-y-6">
+              <div className="fantasy-panel rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h2 className="font-display text-lg font-bold tracking-wider text-[#f5d28c]">
+                    ARENA, FIELD PHOTO, DECK ART &amp; PILE CUSTOMIZER
+                  </h2>
+                  <p className="text-sm text-[#c8b99f]">
+                    Select what you want to change below (Field Photo, Deck Art, Card Backs, or Graveyard Pile), then pick a preset, upload custom art, or regenerate with AI.
+                  </p>
+                </div>
+                {regenError && (
+                  <p className="text-xs text-rose-300 font-semibold">{regenError}</p>
+                )}
               </div>
-              {regenError && (
-                <p className="text-xs text-rose-300 font-semibold">{regenError}</p>
-              )}
-            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {ARENA_ART_ASSETS.map((asset) => {
-                const isCustomCached = Boolean(cachedArtMap[asset.key]);
-                const resolvedSrc = cachedArtMap[asset.key] || asset.fallbackUrl;
-                const isBusy = regenBusyKey === asset.key;
-
-                return (
-                  <div
-                    key={asset.key}
-                    className="fantasy-panel rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-4"
-                  >
-                    <div className="space-y-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <h3 className="font-display text-base font-bold tracking-wider text-[#f3cf88]">
-                            {asset.title}
-                          </h3>
-                          <p className="text-xs text-[#b5a58d]">{asset.subtitle}</p>
-                        </div>
-                        <span
-                          className={`shrink-0 px-2 py-0.5 rounded text-[10px] font-bold border ${
-                            isCustomCached
-                              ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40'
-                              : 'bg-[#1a1612] text-[#b9a78e] border-[#5f4a2e]'
+              {/* Interactive Target Selector + Active Swatch Editor */}
+              <div className="fantasy-panel rounded-xl p-5 space-y-5 border border-amber-500/35">
+                <div className="space-y-2">
+                  <div className="font-display text-xs font-bold tracking-wider text-[#cbb89a]">
+                    1. SELECT WHAT TO CHANGE
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {ARENA_ART_ASSETS.map((asset) => {
+                      const isSelected = asset.key === selectedArenaSlot;
+                      return (
+                        <button
+                          key={`selector-${asset.key}`}
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playClick();
+                            setSelectedArenaSlot(asset.key);
+                          }}
+                          className={`px-3.5 py-2 rounded-lg font-display text-xs font-bold tracking-wider cursor-pointer border transition-all ${
+                            isSelected
+                              ? 'bg-[#362614] border-amber-400 text-amber-100 shadow-[0_0_12px_rgba(251,191,36,0.28)]'
+                              : 'bg-[#120f0c] border-[#4b3a26] text-[#bfb097] hover:border-amber-500/60 hover:text-amber-100'
                           }`}
                         >
-                          {isCustomCached ? 'Cached Custom' : 'Bundled'}
-                        </span>
-                      </div>
+                          {asset.shortLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
-                      <div className="flex items-center justify-center rounded-lg bg-[#090b10] border border-[#4a3a26] p-3 min-h-[190px]">
-                        <div
-                          className={`relative overflow-hidden rounded-lg border-2 border-[#7b603b] shadow-[0_12px_26px_rgba(0,0,0,0.8)] ${asset.frameAspect}`}
-                        >
-                          <img
-                            src={resolvedSrc}
-                            alt={asset.title}
-                            className="w-full h-full object-cover"
-                          />
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start pt-2 border-t border-[#4a3926]/60">
+                  {/* Left: Active Preview */}
+                  <div className="lg:col-span-5 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="font-display text-sm font-bold text-[#f5cf87]">
+                          {activeSlotAsset.title}
                         </div>
+                        <div className="text-xs text-[#b5a58d]">
+                          {activeSlotAsset.subtitle}
+                        </div>
+                      </div>
+                      <span
+                        className={`shrink-0 px-2 py-0.5 rounded text-[10px] font-bold border ${
+                          activeIsCustom
+                            ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40'
+                            : 'bg-[#1a1612] text-[#b9a78e] border-[#5f4a2e]'
+                        }`}
+                      >
+                        {activeIsCustom ? 'Custom Active' : 'Bundled Default'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-center rounded-xl bg-[#090b10] border border-[#4a3a26] p-4 min-h-[210px]">
+                      <div
+                        className={`relative overflow-hidden rounded-lg border-2 border-amber-400/70 shadow-[0_12px_28px_rgba(0,0,0,0.85)] ${activeSlotAsset.frameAspect}`}
+                      >
+                        <img
+                          src={activeResolvedSrc}
+                          alt={activeSlotAsset.title}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        disabled={isBusy}
+                        disabled={regenBusyKey === activeSlotAsset.key}
                         onClick={() => {
                           soundEngine.playClick();
-                          if (asset.key === 'card-back') {
-                            setAssigningCardBack({
-                              key: 'card-back',
-                              title: 'Card Backs Collection',
-                              src: resolvedSrc,
-                            });
-                          } else {
-                            setModifyingAsset({
-                              key: asset.key,
-                              title: asset.title,
-                              prompt: AI_ART_PROMPTS[asset.key]?.prompt || asset.subtitle,
-                            });
-                          }
+                          setModifyingAsset({
+                            key: activeSlotAsset.key,
+                            title: activeSlotAsset.title,
+                            prompt:
+                              AI_ART_PROMPTS[activeSlotAsset.key]?.prompt ||
+                              activeSlotAsset.subtitle,
+                          });
                         }}
-                        className="flex-1 min-w-[130px] btn-bronze-gold px-3 py-2 rounded font-display text-xs font-bold tracking-wider flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        className="flex-1 btn-bronze-gold px-3 py-2 rounded font-display text-xs font-bold tracking-wider flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
-                        {isBusy ? 'Painting AI...' : asset.key === 'card-back' ? 'Card Backs Collection' : 'Modify Artwork'}
+                        {regenBusyKey === activeSlotAsset.key ? 'Painting AI...' : 'AI Paint Custom'}
                       </button>
 
                       {onUploadArtKey && (
                         <label className="btn-bronze-stone px-3 py-2 rounded font-display text-xs font-bold tracking-wider flex items-center gap-1.5 cursor-pointer">
                           <Upload className="w-3.5 h-3.5 text-amber-300" />
-                          Upload
+                          Upload Photo
                           <input
                             type="file"
                             accept="image/*"
-                            aria-label={`Upload custom art for ${asset.title}`}
-                            onChange={(e) => handleFileUpload(asset.key, e)}
+                            aria-label={`Upload photo for ${activeSlotAsset.title}`}
+                            onChange={(e) => handleFileUpload(activeSlotAsset.key, e)}
                             className="sr-only"
                           />
                         </label>
                       )}
 
-                      {isCustomCached && onResetArtKey && (
+                      {activeIsCustom && onResetArtKey && (
                         <button
                           type="button"
                           onClick={() => {
                             soundEngine.playClick();
-                            void onResetArtKey(asset.key);
+                            void onResetArtKey(activeSlotAsset.key);
                           }}
-                          aria-label={`Reset ${asset.title} art to default`}
-                          className="btn-bronze-crimson px-2.5 py-2 rounded text-xs font-bold flex items-center gap-1 cursor-pointer"
+                          className="btn-bronze-crimson px-3 py-2 rounded text-xs font-bold flex items-center gap-1 cursor-pointer"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           Reset
@@ -1466,11 +1580,182 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                       )}
                     </div>
                   </div>
-                );
-              })}
+
+                  {/* Right: Selectable Artwork Swatches for This Slot */}
+                  <div className="lg:col-span-7 space-y-3">
+                    <div className="font-display text-xs font-bold tracking-wider text-[#cbb89a]">
+                      2. PICK A PRESET ARTWORK FOR {activeSlotAsset.shortLabel.toUpperCase()}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {matchingPresets.map((preset) => {
+                        const isCurrentlyEquipped = activeResolvedSrc === preset.url;
+                        return (
+                          <button
+                            key={`${activeSlotAsset.key}-${preset.id}`}
+                            type="button"
+                            onClick={async () => {
+                              soundEngine.playClick();
+                              if (preset.url === activeSlotAsset.fallbackUrl && onResetArtKey) {
+                                await onResetArtKey(activeSlotAsset.key);
+                              } else {
+                                await onAssignArtKey?.(activeSlotAsset.key, preset.url);
+                              }
+                            }}
+                            className={`text-left rounded-xl border p-2.5 flex items-center gap-3 cursor-pointer transition-all ${
+                              isCurrentlyEquipped
+                                ? 'bg-[#2a2013] border-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.22)]'
+                                : 'bg-[#110e0c] border-[#4b3a26] hover:border-amber-500/70'
+                            }`}
+                          >
+                            <div className="w-16 h-16 rounded-lg overflow-hidden border border-[#6e5332] bg-[#090b10] shrink-0">
+                              <img
+                                src={preset.url}
+                                alt={preset.label}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover"
+                              />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="font-display text-xs font-bold text-[#f3ead8] truncate">
+                                  {preset.label}
+                                </span>
+                                {isCurrentlyEquipped && (
+                                  <Check className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                                )}
+                              </div>
+                              <p className="text-[11px] text-[#b5a58d] line-clamp-2 mt-0.5">
+                                {preset.description}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* All Arena & Pile Slots Overview Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {ARENA_ART_ASSETS.map((asset) => {
+                  const isCustomCached = Boolean(cachedArtMap[asset.key]);
+                  const resolvedSrc = cachedArtMap[asset.key] || asset.fallbackUrl;
+                  const isBusy = regenBusyKey === asset.key;
+                  const isFocused = selectedArenaSlot === asset.key;
+
+                  return (
+                    <div
+                      key={asset.key}
+                      onClick={() => setSelectedArenaSlot(asset.key)}
+                      className={`fantasy-panel rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-4 cursor-pointer transition-all ${
+                        isFocused ? 'ring-2 ring-amber-400/75' : 'hover:border-amber-500/60'
+                      }`}
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <h3 className="font-display text-base font-bold tracking-wider text-[#f3cf88]">
+                              {asset.title}
+                            </h3>
+                            <p className="text-xs text-[#b5a58d]">{asset.subtitle}</p>
+                          </div>
+                          <span
+                            className={`shrink-0 px-2 py-0.5 rounded text-[10px] font-bold border ${
+                              isCustomCached
+                                ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40'
+                                : 'bg-[#1a1612] text-[#b9a78e] border-[#5f4a2e]'
+                            }`}
+                          >
+                            {isCustomCached ? 'Cached Custom' : 'Bundled'}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-center rounded-lg bg-[#090b10] border border-[#4a3a26] p-3 min-h-[190px]">
+                          <div
+                            className={`relative overflow-hidden rounded-lg border-2 border-[#7b603b] shadow-[0_12px_26px_rgba(0,0,0,0.8)] ${asset.frameAspect}`}
+                          >
+                            <img
+                              src={resolvedSrc}
+                              alt={asset.title}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            soundEngine.playClick();
+                            if (asset.key === 'card-back' || asset.key === 'card-back-enemy') {
+                              setAssigningCardBack({
+                                key: asset.key,
+                                title: asset.title,
+                                src: resolvedSrc,
+                              });
+                            } else {
+                              setModifyingAsset({
+                                key: asset.key,
+                                title: asset.title,
+                                prompt: AI_ART_PROMPTS[asset.key]?.prompt || asset.subtitle,
+                              });
+                            }
+                          }}
+                          className="flex-1 min-w-[130px] btn-bronze-gold px-3 py-2 rounded font-display text-xs font-bold tracking-wider flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          {isBusy
+                            ? 'Painting AI...'
+                            : asset.key === 'card-back' || asset.key === 'card-back-enemy'
+                            ? 'Assign / Modify'
+                            : 'Modify Artwork'}
+                        </button>
+
+                        {onUploadArtKey && (
+                          <label
+                            onClick={(e) => e.stopPropagation()}
+                            className="btn-bronze-stone px-3 py-2 rounded font-display text-xs font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Upload className="w-3.5 h-3.5 text-amber-300" />
+                            Upload
+                            <input
+                              type="file"
+                              accept="image/*"
+                              aria-label={`Upload custom art for ${asset.title}`}
+                              onChange={(e) => handleFileUpload(asset.key, e)}
+                              className="sr-only"
+                            />
+                          </label>
+                        )}
+
+                        {isCustomCached && onResetArtKey && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              soundEngine.playClick();
+                              void onResetArtKey(asset.key);
+                            }}
+                            aria-label={`Reset ${asset.title} art to default`}
+                            className="btn-bronze-crimson px-2.5 py-2 rounded text-xs font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            Reset
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* ================= ART & ARENA FORGE -> UNIFIED ABILITIES & ANIMATIONS STUDIO ================= */}
         {mainCategory === 'art-forge' && artForgeSubTab === 'abilities-animations' && (

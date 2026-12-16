@@ -188,6 +188,8 @@ export interface BattleDeckInput {
   cardIds?: string[];
   /** When true, evolved LVL 2–6 cards in cardIds are kept in the battle deck. */
   testMode?: boolean;
+  /** When true (Campaign Mode), keep the exact cardIds list (even 0–10 cards) without padding up to 25. */
+  exactDeckOnly?: boolean;
 }
 
 export function createInitialBattleGridState(
@@ -242,7 +244,9 @@ export function createInitialBattleGridState(
     .map((c) => ({ ...c, sockets: [...c.sockets] }));
 
   let fullPlayerPool: CardData[];
-  if (battleDeckCards.length >= 6) {
+  if (battleDeck?.exactDeckOnly) {
+    fullPlayerPool = battleDeckCards;
+  } else if (battleDeckCards.length >= 6) {
     fullPlayerPool = battleDeckCards;
     // Pad tiny decks up to a playable 25-card pool by cycling the playable card collection
     let padCursor = 0;
@@ -271,7 +275,9 @@ export function createInitialBattleGridState(
     .map((c) => ({ ...c, sockets: [...c.sockets] }));
 
   let fullEnemyPool: CardData[];
-  if (customEnemyDeckCards.length >= 6) {
+  if (enemyBattleDeck?.exactDeckOnly) {
+    fullEnemyPool = customEnemyDeckCards;
+  } else if (customEnemyDeckCards.length >= 6) {
     fullEnemyPool = customEnemyDeckCards;
     let padCursor = 0;
     while (fullEnemyPool.length < 25 && enemyPoolSource.length > 0) {

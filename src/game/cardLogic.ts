@@ -1,6 +1,7 @@
 import { POWER_SOCKETS } from '../data/powerSockets';
 import { DEFAULT_CHOSEN_HERO_IDS, SEED_CARDS } from '../data/seedCards';
 import { buildEffectTextFromSlots, getCardWheelSlots } from './effectVisuals';
+import { DEFAULT_HERO_CONFIG, sanitizeHeroConfig } from './heroLogic';
 import type {
   BattleDecksState,
   CardData,
@@ -2069,6 +2070,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   disableFieldCardHoverScale: false,
   disableRarityEffectInField: true,
   disableRarityEffectButton: false,
+  heroConfig: { ...DEFAULT_HERO_CONFIG, heroNames: [...DEFAULT_HERO_CONFIG.heroNames] },
   optionsSectionsOpen: { ...DEFAULT_OPTIONS_SECTIONS_OPEN },
 };
 
@@ -2249,6 +2251,7 @@ export function sanitizeSettings(input: unknown): GameSettings {
           ? parsed.disableRarityEffectInField
           : true,
       disableRarityEffectButton: Boolean(parsed.disableRarityEffectButton),
+      heroConfig: sanitizeHeroConfig(parsed.heroConfig),
       optionsSectionsOpen: loadOptionsSectionsOpen(parsed.optionsSectionsOpen),
   };
 }

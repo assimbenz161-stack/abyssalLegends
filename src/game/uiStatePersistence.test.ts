@@ -34,6 +34,8 @@ test('app screen persists and invalid values fall back to null', () => {
   savePersistedAppScreen('libraries');
   assert.equal(mem.get(APP_SCREEN_STORAGE_KEY), 'libraries');
   assert.equal(loadPersistedAppScreen(), 'libraries');
+  savePersistedAppScreen('campaign');
+  assert.equal(loadPersistedAppScreen(), 'campaign');
   mem.set(APP_SCREEN_STORAGE_KEY, 'not-a-screen');
   assert.equal(loadPersistedAppScreen(), null);
   savePersistedAppScreen('battle-grid');
@@ -59,13 +61,23 @@ test('libraries tabs persist with safe defaults on corrupt data', () => {
   });
   savePersistedLibrariesTabs({
     mainCategory: 'general',
-    generalSubTab: 'story-codex',
+    generalSubTab: 'campaign-mode',
     artForgeSubTab: 'movie',
   });
   assert.deepEqual(loadPersistedLibrariesTabs(), {
     mainCategory: 'general',
-    generalSubTab: 'story-codex',
+    generalSubTab: 'campaign-mode',
     artForgeSubTab: 'movie',
+  });
+  savePersistedLibrariesTabs({
+    mainCategory: 'general',
+    generalSubTab: 'heroes',
+    artForgeSubTab: 'abilities-animations',
+  });
+  assert.deepEqual(loadPersistedLibrariesTabs(), {
+    mainCategory: 'general',
+    generalSubTab: 'heroes',
+    artForgeSubTab: 'abilities-animations',
   });
   mem.set(LIBRARIES_TABS_STORAGE_KEY, '{not json');
   assert.deepEqual(loadPersistedLibrariesTabs(), {

@@ -54,6 +54,7 @@ import {
   formatWheelAbilityBanner,
   getExplainBannerText,
 } from '../game/cardLogic';
+import { DEFAULT_HERO_CONFIG } from '../game/heroLogic';
 import { getCardStyleSpec } from '../game/cardForgeStyles';
 import {
   WHEEL_EFFECT_META,
@@ -104,10 +105,17 @@ interface TacticalBattleViewProps {
   battleDeckCardIds?: string[];
   battleLeadHeroId?: string | null;
   battleDeckTestMode?: boolean;
+  exactDeckOnly?: boolean;
   /** Equipped Enemy Battle Deck (customizes opponent commander & draw deck). */
   enemyBattleDeckCardIds?: string[];
   enemyBattleLeadHeroId?: string | null;
   enemyBattleDeckTestMode?: boolean;
+  enemyExactDeckOnly?: boolean;
+  campaignStageLabel?: string;
+  campaignRewardSummary?: string | null;
+  onCampaignBattleComplete?: (snapshot: BattleGridSnapshot) => void;
+  onOpenCampaignPacks?: () => void;
+  exitButtonLabel?: string;
   cachedArtMap: Record<string, string>;
   settings: GameSettings;
   targetImpacts?: TargetImpactsMap;
@@ -634,9 +642,16 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   battleDeckCardIds,
   battleLeadHeroId,
   battleDeckTestMode,
+  exactDeckOnly,
   enemyBattleDeckCardIds,
   enemyBattleLeadHeroId,
   enemyBattleDeckTestMode,
+  enemyExactDeckOnly,
+  campaignStageLabel,
+  campaignRewardSummary,
+  onCampaignBattleComplete,
+  onOpenCampaignPacks,
+  exitButtonLabel = 'Main Menu',
   cachedArtMap,
   settings,
   targetImpacts: targetImpactsProp,
@@ -653,11 +668,13 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         leadHeroId: battleLeadHeroId,
         cardIds: battleDeckCardIds,
         testMode: battleDeckTestMode,
+        exactDeckOnly,
       },
       {
         leadHeroId: enemyBattleLeadHeroId,
         cardIds: enemyBattleDeckCardIds,
         testMode: enemyBattleDeckTestMode,
+        exactDeckOnly: enemyExactDeckOnly,
       }
     )
   );
@@ -667,6 +684,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const [introPhase, setIntroPhase] = useState<'fadein' | 'portraits' | 'transform' | 'summon'>('fadein');
   const [heroRevealActive, setHeroRevealActive] = useState(false);
   const [resultSnapshot, setResultSnapshot] = useState<BattleGridSnapshot | null>(null);
+  const campaignReportedRef = useRef(false);
 
   const [selectedHandIdx, setSelectedHandIdx] = useState<number | null>(null);
   const [dragSource, setDragSource] = useState<
@@ -2245,17 +2263,20 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         leadHeroId: battleLeadHeroId,
         cardIds: battleDeckCardIds,
         testMode: battleDeckTestMode,
+        exactDeckOnly,
       },
       {
         leadHeroId: enemyBattleLeadHeroId,
         cardIds: enemyBattleDeckCardIds,
         testMode: enemyBattleDeckTestMode,
+        exactDeckOnly: enemyExactDeckOnly,
       }
     );
     setGrid(nextGrid);
     setPhase('player');
     setIsPaused(false);
     setResultSnapshot(null);
+    campaignReportedRef.current = false;
     setInspectedCardPreview(null);
     setInspectGraveyard(null);
     setDrawFlights([]);
@@ -2292,15 +2313,22 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     const check = checkBattleGridVictory(stateToCheck, combatOptionsRef.current);
     if (!check.finished) return false;
     closeHoverImmediately();
-    if (check.victory) soundEngine.playVictory();
-    else soundEngine.playDefeat();
-    setResultSnapshot({
+    if (!campaignStageLabel) {
+      if (check.victory) soundEngine.playVictory();
+      else soundEngine.playDefeat();
+    }
+    const snap: BattleGridSnapshot = {
       turns: stateToCheck.turnNumber,
       totalDamageDealt: stateToCheck.totalDamageDealt,
       unitsSummoned: stateToCheck.unitsSummoned,
       enemiesDefeated: stateToCheck.enemiesDefeated,
       victory: check.victory,
-    });
+    };
+    setResultSnapshot(snap);
+    if (!campaignReportedRef.current) {
+      campaignReportedRef.current = true;
+      onCampaignBattleComplete?.(snap);
+    }
     return true;
   };
 
@@ -3940,6 +3968,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   onFieldWheelStep={(dir) =>
                     handleFieldCardWheelStep(unit.uid, cardFromLibrary(unit.card), dir, 'enemy', idx)
                   }
+                  heroConfig={idx === 4 ? (settings.heroConfig ?? DEFAULT_HERO_CONFIG) : undefined}
                   ariaLabel={`Enemy ${unit.card.name} in Slot ${idx + 1}, ${unit.currentHealth} Health`}
                 />
               ) : (
@@ -3955,6 +3984,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     isCenterHeroSlot={idx === 4}
                     monsterSlotScale={settings.monsterSlotScale}
                     heroSlotScale={settings.heroSlotScale}
+                    stonePedestalSlots={(settings.heroConfig ?? DEFAULT_HERO_CONFIG).stonePedestalSlots}
+                    circleHeroShape={(settings.heroConfig ?? DEFAULT_HERO_CONFIG).circleShapeEnabled}
                     isDraggingActive={isDraggingActive}
                   />
                 </div>
@@ -3968,43 +3999,74 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             aria-hidden="true"
             className="relative w-full max-w-[1320px] h-6 sm:h-7 flex items-center justify-center pointer-events-none select-none"
           >
-            {/* Cracked Stone Horizon Ledge & Glowing Runic Seam */}
-            <div
-              className="absolute inset-x-2 h-[3px] rounded-full"
-              style={{
-                background:
-                  'linear-gradient(90deg, transparent 0%, rgba(168,125,68,0.45) 14%, rgba(245,185,66,0.75) 50%, rgba(168,125,68,0.45) 86%, transparent 100%)',
-                boxShadow: '0 0 14px rgba(245,158,11,0.35)',
-              }}
-            />
-            <div
-              className="absolute inset-x-10 h-[10px] opacity-70"
-              style={{
-                background:
-                  'linear-gradient(180deg, rgba(20,16,13,0) 0%, rgba(18,14,11,0.88) 50%, rgba(20,16,13,0) 100%)',
-              }}
-            />
-            {/* Flanking Stone Rune Accents */}
-            <span className="absolute left-6 w-3 h-[2px] bg-amber-500/40" />
-            <span className="absolute right-6 w-3 h-[2px] bg-amber-500/40" />
-
-            {/* Center Carved Battlefield Rune Medallion between Hero Slots */}
-            <div
-              className={`relative z-10 w-9 h-9 rounded-full flex items-center justify-center border-2 transition-all duration-200 ${
-                selectedAttackerSlot !== null
-                  ? 'border-amber-300 bg-[#2d1f14] shadow-[0_0_20px_rgba(251,191,36,0.75)] scale-110'
-                  : 'border-[#8f6c3f] bg-[#1a1511] shadow-[0_4px_14px_rgba(0,0,0,0.9)]'
-              }`}
-            >
-              <svg viewBox="0 0 36 36" className="w-6 h-6">
-                <circle cx="18" cy="18" r="14" fill="none" stroke="#c89a54" strokeWidth="1.1" opacity="0.7" />
-                <polygon
-                  points="18,5 21,15 31,18 21,21 18,31 15,21 5,18 15,15"
-                  fill={selectedAttackerSlot !== null ? '#fbbf24' : '#b78947'}
-                  opacity="0.9"
+            {(settings.heroConfig ?? DEFAULT_HERO_CONFIG).fieldDividerStyle === 'sleek-plus' ? (
+              <>
+                <div
+                  className="absolute inset-x-4 h-[1.5px] rounded-full"
+                  style={{
+                    background:
+                      'linear-gradient(90deg, transparent 0%, rgba(168,125,68,0.4) 14%, rgba(226,180,96,0.8) 50%, rgba(168,125,68,0.4) 86%, transparent 100%)',
+                    boxShadow: '0 0 10px rgba(245,158,11,0.22)',
+                  }}
                 />
-              </svg>
-            </div>
+                <div
+                  className={`relative z-10 w-7 h-7 rounded-full flex items-center justify-center border transition-all duration-200 ${
+                    selectedAttackerSlot !== null
+                      ? 'border-amber-300 bg-[#2d1f14] text-amber-300 shadow-[0_0_18px_rgba(251,191,36,0.75)] scale-110'
+                      : 'border-[#c89a54] bg-[#14110e] text-[#e8c67c] shadow-[0_4px_12px_rgba(0,0,0,0.9)]'
+                  }`}
+                >
+                  <svg viewBox="0 0 24 24" className="w-3.5 h-3.5">
+                    <path
+                      d="M12 5v14M5 12h14"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </div>
+              </>
+            ) : (
+              <>
+                {/* Cracked Stone Horizon Ledge & Glowing Runic Seam */}
+                <div
+                  className="absolute inset-x-2 h-[3px] rounded-full"
+                  style={{
+                    background:
+                      'linear-gradient(90deg, transparent 0%, rgba(168,125,68,0.45) 14%, rgba(245,185,66,0.75) 50%, rgba(168,125,68,0.45) 86%, transparent 100%)',
+                    boxShadow: '0 0 14px rgba(245,158,11,0.35)',
+                  }}
+                />
+                <div
+                  className="absolute inset-x-10 h-[10px] opacity-70"
+                  style={{
+                    background:
+                      'linear-gradient(180deg, rgba(20,16,13,0) 0%, rgba(18,14,11,0.88) 50%, rgba(20,16,13,0) 100%)',
+                  }}
+                />
+                {/* Flanking Stone Rune Accents */}
+                <span className="absolute left-6 w-3 h-[2px] bg-amber-500/40" />
+                <span className="absolute right-6 w-3 h-[2px] bg-amber-500/40" />
+
+                {/* Center Carved Battlefield Rune Medallion between Hero Slots */}
+                <div
+                  className={`relative z-10 w-9 h-9 rounded-full flex items-center justify-center border-2 transition-all duration-200 ${
+                    selectedAttackerSlot !== null
+                      ? 'border-amber-300 bg-[#2d1f14] shadow-[0_0_20px_rgba(251,191,36,0.75)] scale-110'
+                      : 'border-[#8f6c3f] bg-[#1a1511] shadow-[0_4px_14px_rgba(0,0,0,0.9)]'
+                  }`}
+                >
+                  <svg viewBox="0 0 36 36" className="w-6 h-6">
+                    <circle cx="18" cy="18" r="14" fill="none" stroke="#c89a54" strokeWidth="1.1" opacity="0.7" />
+                    <polygon
+                      points="18,5 21,15 31,18 21,21 18,31 15,21 5,18 15,15"
+                      fill={selectedAttackerSlot !== null ? '#fbbf24' : '#b78947'}
+                      opacity="0.9"
+                    />
+                  </svg>
+                </div>
+              </>
+            )}
           </div>
 
           {/* PLAYER ROW (9 SLOTS) */}
@@ -4180,6 +4242,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   onFieldWheelHoldStartSlot={(slotIdx) =>
                     startSuperPowerHold(idx, getCardWheelSlots(libUnitCard)[slotIdx])
                   }
+                  heroConfig={idx === 4 ? (settings.heroConfig ?? DEFAULT_HERO_CONFIG) : undefined}
                   ariaLabel={`Player ${unit.card.name} in Slot ${idx + 1}, ${unit.currentHealth} Health${
                     unit.hasAttacked ? ' (Acted)' : ' (Ready)'
                   }`}
@@ -4205,6 +4268,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     dropMode={canMoveIntoEmptySlot && canMoveBoard ? 'move' : canSummon ? 'summon' : 'none'}
                     monsterSlotScale={settings.monsterSlotScale}
                     heroSlotScale={settings.heroSlotScale}
+                    stonePedestalSlots={(settings.heroConfig ?? DEFAULT_HERO_CONFIG).stonePedestalSlots}
+                    circleHeroShape={(settings.heroConfig ?? DEFAULT_HERO_CONFIG).circleShapeEnabled}
                     isDraggingActive={isDraggingActive}
                     isHoveredDropTarget={
                       handDrag?.hoverSlot === idx || (canMoveIntoEmptySlot && boardDrag?.hoverSlot === idx)
@@ -4904,7 +4969,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                 className="w-full btn-bronze-stone py-2.5 rounded-lg font-display text-sm font-bold tracking-wider flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Home className="w-4 h-4" />
-                Main Menu
+                {exitButtonLabel}
               </button>
             </div>
           </div>
@@ -4928,13 +4993,26 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
               )}
             </div>
 
-            <h2
-              className={`font-display text-3xl font-extrabold tracking-widest ${
-                resultSnapshot.victory ? 'text-amber-300' : 'text-rose-400'
-              }`}
-            >
-              {resultSnapshot.victory ? 'VICTORY' : 'DEFEATED'}
-            </h2>
+            <div>
+              {campaignStageLabel && (
+                <div className="text-[11px] font-display font-bold tracking-[0.18em] text-[#d6c29d] mb-1">
+                  {campaignStageLabel}
+                </div>
+              )}
+              <h2
+                className={`font-display text-3xl font-extrabold tracking-widest ${
+                  resultSnapshot.victory ? 'text-amber-300' : 'text-rose-400'
+                }`}
+              >
+                {resultSnapshot.victory ? 'VICTORY' : 'DEFEATED'}
+              </h2>
+            </div>
+
+            {campaignStageLabel && resultSnapshot.victory && campaignRewardSummary && (
+              <div className="rounded-lg border border-amber-400/50 bg-[#1c150e] px-4 py-3 text-xs font-semibold text-amber-200">
+                {campaignRewardSummary}
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-3 text-left">
               <div className="fantasy-inset rounded-lg p-3">
@@ -4964,18 +5042,29 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             </div>
 
             <div className="flex flex-col sm:flex-row gap-3 pt-1">
-              <button
-                type="button"
-                data-start="true"
-                onClick={() => {
-                  soundEngine.playClick();
-                  resetMatch();
-                }}
-                className="flex-1 btn-bronze-orange py-3 rounded-lg font-display text-sm font-bold tracking-wider text-white cursor-pointer flex items-center justify-center gap-2"
-              >
-                <Swords className="w-4 h-4" />
-                Play Again
-              </button>
+              {campaignStageLabel && resultSnapshot.victory && onOpenCampaignPacks ? (
+                <button
+                  type="button"
+                  data-start="true"
+                  onClick={onOpenCampaignPacks}
+                  className="flex-1 btn-bronze-orange py-3 rounded-lg font-display text-sm font-bold tracking-wider text-white cursor-pointer flex items-center justify-center gap-2"
+                >
+                  Open Reward Pack
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  data-start="true"
+                  onClick={() => {
+                    soundEngine.playClick();
+                    resetMatch();
+                  }}
+                  className="flex-1 btn-bronze-orange py-3 rounded-lg font-display text-sm font-bold tracking-wider text-white cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <Swords className="w-4 h-4" />
+                  Play Again
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -4984,7 +5073,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                 }}
                 className="flex-1 btn-bronze-stone py-3 rounded-lg font-display text-sm font-bold tracking-wider cursor-pointer"
               >
-                Main Menu
+                {exitButtonLabel}
               </button>
             </div>
           </div>

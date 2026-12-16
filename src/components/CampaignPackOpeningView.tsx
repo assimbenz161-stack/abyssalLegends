@@ -1,0 +1,331 @@
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft, Package, Sparkles } from 'lucide-react';
+import type { CampaignPack, CardData, RarityTier } from '../types/game';
+import { BUNDLED_ART_URLS } from '../data/artRegistry';
+import { GameCard } from './GameCard';
+import { getCardStyleSpec } from '../game/cardForgeStyles';
+
+interface CampaignPackOpeningViewProps {
+  unopenedPacks: CampaignPack[];
+  unlockedCardIds: string[];
+  allCards: CardData[];
+  cachedArtMap: Record<string, string>;
+  onOpenPack: (packId: string) => CardData[] | null;
+  onReturnToCampaign: () => void;
+}
+
+const RARITY_GLOW: Record<
+  RarityTier,
+  { border: string; glow: string; badge: string; label: string }
+> = {
+  COMMON: {
+    border: 'border-slate-400/70',
+    glow: 'shadow-[0_0_24px_rgba(148,163,184,0.35)]',
+    badge: 'text-slate-200 bg-slate-800/90 border-slate-500/60',
+    label: 'COMMON',
+  },
+  UNCOMMON: {
+    border: 'border-emerald-400/80',
+    glow: 'shadow-[0_0_28px_rgba(52,211,153,0.45)]',
+    badge: 'text-emerald-200 bg-emerald-950/90 border-emerald-500/60',
+    label: 'UNCOMMON',
+  },
+  RARE: {
+    border: 'border-sky-400/85',
+    glow: 'shadow-[0_0_30px_rgba(56,189,248,0.5)]',
+    badge: 'text-sky-200 bg-sky-950/90 border-sky-400/60',
+    label: 'RARE',
+  },
+  EPIC: {
+    border: 'border-purple-400/90',
+    glow: 'shadow-[0_0_36px_rgba(192,132,252,0.65)]',
+    badge: 'text-purple-200 bg-purple-950/90 border-purple-400/70',
+    label: 'EPIC',
+  },
+  LEGENDARY: {
+    border: 'border-amber-300',
+    glow: 'shadow-[0_0_44px_rgba(251,191,36,0.75)]',
+    badge: 'text-amber-200 bg-amber-950/90 border-amber-400/80',
+    label: 'LEGENDARY',
+  },
+};
+
+export const CampaignPackOpeningView: React.FC<CampaignPackOpeningViewProps> = ({
+  unopenedPacks,
+  unlockedCardIds,
+  allCards,
+  cachedArtMap,
+  onOpenPack,
+  onReturnToCampaign,
+}) => {
+  const [revealedCards, setRevealedCards] = useState<CardData[] | null>(null);
+  const [openedPackLabel, setOpenedPackLabel] = useState<string | null>(null);
+  const [revealStage, setRevealStage] = useState<'idle' | 'bursting' | 'revealed'>('idle');
+
+  useEffect(() => {
+    if (revealStage !== 'bursting') return;
+    const timer = window.setTimeout(() => {
+      setRevealStage('revealed');
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [revealStage]);
+
+  const cardBackSrc = cachedArtMap['card-back'] || BUNDLED_ART_URLS.cardBack;
+
+  const handleTriggerOpen = (packId: string, label: string) => {
+    const cards = onOpenPack(packId);
+    if (!cards || cards.length === 0) return;
+    setOpenedPackLabel(label);
+    setRevealedCards(cards);
+    setRevealStage('bursting');
+  };
+
+  return (
+    <div className="relative rounded-xl border border-[#5b472f] bg-[#0d1117] overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.85)]">
+      {/* Subtle Dungeon Chamber Stone Backdrop */}
+      <div
+        className="absolute inset-0 opacity-25 bg-cover bg-center pointer-events-none"
+        style={{ backgroundImage: `url(${cachedArtMap['bg-arena'] || BUNDLED_ART_URLS.arenaBg})` }}
+      />
+      <div className="absolute inset-0 bg-gradient-to-b from-[#0b0e13]/85 via-[#0f141c]/80 to-[#090b10]/95 pointer-events-none" />
+
+      <div className="relative z-10 p-5 sm:p-7 space-y-6">
+        {/* Top Banner */}
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#5b472f]/70 pb-4">
+          <div>
+            <div className="font-display text-lg sm:text-2xl font-bold tracking-[0.14em] text-[#f3cf88]">
+              ABYSSAL LEGENDS — PACK OPENING
+            </div>
+            <p className="text-xs sm:text-sm text-[#c8b99f] mt-0.5">
+              {revealStage === 'revealed' && revealedCards
+                ? `PACK REVEALED · ${revealedCards.length} CARDS ACQUIRED (${openedPackLabel ?? 'Campaign Pack'})`
+                : unopenedPacks.length > 0
+                  ? 'Select a reserve pack on the shelf or click Open Next Pack to unseal 3 cards.'
+                  : 'Defeat campaign stages to earn new 3-card reward packs.'}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onReturnToCampaign}
+            className="btn-bronze-gold px-5 py-2.5 rounded-lg font-display text-xs sm:text-sm font-bold tracking-wider text-amber-100 flex items-center gap-2 cursor-pointer whitespace-nowrap"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            RETURN TO CAMPAIGN
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          {/* Left Column: Reserve Packs Shelf + Talking Skull Pedestal */}
+          <div className="lg:col-span-4 flex flex-col justify-between gap-5">
+            <div className="fantasy-panel rounded-xl p-4 sm:p-5 space-y-4">
+              <div className="text-center border-b border-[#5b472f]/60 pb-2.5">
+                <div className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
+                  RESERVE PACKS
+                </div>
+                <div className="text-[11px] text-[#b8aa93]">(3 CARDS EACH)</div>
+              </div>
+
+              {unopenedPacks.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-[#4d3c28] bg-[#0a0d12]/80 py-8 px-4 text-center space-y-2">
+                  <Package className="w-8 h-8 text-[#7a6850] mx-auto" />
+                  <div className="text-xs font-semibold text-[#c8b99f]">
+                    No Reserve Packs Remaining
+                  </div>
+                  <p className="text-[11px] text-[#8f806b]">
+                    Win a battle on the Campaign Map to earn your next 3-card pack.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-4 gap-2 p-2.5 rounded-lg bg-[#16120e] border border-[#6c5334] shadow-inner">
+                    {unopenedPacks.slice(0, 8).map((pack) => (
+                      <button
+                        key={pack.id}
+                        type="button"
+                        onClick={() => handleTriggerOpen(pack.id, pack.label)}
+                        title={`Open ${pack.label}`}
+                        className="group relative aspect-[3/4] rounded-md overflow-hidden border border-amber-400/60 hover:border-amber-300 transition-transform duration-150 hover:-translate-y-1 cursor-pointer shadow-lg"
+                      >
+                        <img
+                          src={cardBackSrc}
+                          alt={pack.label}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                        <div className="absolute inset-0 bg-amber-400/0 group-hover:bg-amber-400/15 transition-colors" />
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleTriggerOpen(unopenedPacks[0].id, unopenedPacks[0].label)
+                    }
+                    className="w-full btn-bronze-orange py-3 rounded-lg font-display text-xs sm:text-sm font-bold tracking-wider text-white flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Sparkles className="w-4 h-4 text-amber-200" />
+                    OPEN NEXT PACK ({unopenedPacks[0].label})
+                  </button>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between text-xs pt-1 border-t border-[#4b3a27]/60 text-[#d8c8ae]">
+                <span className="font-display tracking-wider">PACKS REMAINING:</span>
+                <span className="font-mono-nums font-bold text-amber-300 text-sm">
+                  {unopenedPacks.length}
+                </span>
+              </div>
+            </div>
+
+            {/* Skull Companion + Speech Bubble matching Pack Opening Art */}
+            <div className="fantasy-panel rounded-xl p-4 flex items-center gap-4">
+              <div className="relative w-20 h-20 shrink-0 rounded-xl bg-[#12161f] border border-[#5b472f] flex items-center justify-center overflow-hidden">
+                <svg viewBox="0 0 80 80" className="w-16 h-16" aria-hidden="true">
+                  <ellipse cx="40" cy="70" rx="24" ry="5" fill="#090b10" opacity="0.7" />
+                  <path
+                    d="M22 36 C22 18, 58 18, 58 36 C58 46, 52 50, 50 56 L50 63 L30 63 L30 56 C28 50, 22 46, 22 36 Z"
+                    fill="#d8ccb4"
+                    stroke="#6b5c46"
+                    strokeWidth="2"
+                  />
+                  <circle cx="32" cy="37" r="6" fill="#181512" />
+                  <circle cx="48" cy="37" r="6" fill="#181512" />
+                  <circle cx="32" cy="37" r="2.6" fill="#facc15" />
+                  <circle cx="48" cy="37" r="2.6" fill="#facc15" />
+                  <path d="M38 45 L40 41 L42 45 Z" fill="#181512" />
+                  <path
+                    d="M33 56 L33 62 M37.5 56 L37.5 62 M42.5 56 L42.5 62 M47 56 L47 62"
+                    stroke="#5a4d3c"
+                    strokeWidth="1.6"
+                  />
+                </svg>
+              </div>
+              <div className="flex-1 rounded-lg bg-[#e9dec6] text-[#241a10] px-4 py-2.5 border border-[#8e6e43] shadow-md">
+                <div className="font-display text-sm font-bold">
+                  {revealStage === 'revealed'
+                    ? 'Nice pull! Check Deck Edit!'
+                    : unopenedPacks.length > 0
+                      ? 'Hi! Good luck!'
+                      : 'Win a stage for more packs!'}
+                </div>
+                <div className="text-[11px] text-[#5c462e] mt-0.5">
+                  Unlocked Pool: <strong className="tabular-nums">{unlockedCardIds.length}</strong> cards
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Right/Center Column: 3-Slot Rune Altar */}
+          <div className="lg:col-span-8 fantasy-panel rounded-xl p-5 sm:p-6 flex flex-col justify-between gap-6">
+            <div className="text-center">
+              <div className="font-display text-base sm:text-lg font-bold tracking-[0.18em] text-[#f3cf88]">
+                {revealStage === 'revealed'
+                  ? 'PACK REVEALED · 3 CARDS ACQUIRED'
+                  : 'RUNE SUMMONING ALTAR'}
+              </div>
+              <p className="text-xs text-[#b8aa93] mt-1">
+                Every pack unseals 3 cards into your Campaign Pool (usable under the 10-Card Deck Limit).
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 items-end justify-items-center py-2">
+              {[0, 1, 2].map((slotIdx) => {
+                const card = revealedCards?.[slotIdx] ?? null;
+                const style = card ? RARITY_GLOW[card.rarity] : null;
+                const isCenter = slotIdx === 1;
+                return (
+                  <div
+                    key={`pack-slot-${slotIdx}`}
+                    className={`w-full max-w-[230px] flex flex-col items-center gap-3 transition-all duration-200 ${
+                      revealStage === 'bursting'
+                        ? 'scale-95 opacity-70'
+                        : 'scale-100 opacity-100'
+                    } ${isCenter ? 'sm:-translate-y-2' : ''}`}
+                  >
+                    {card && style ? (
+                      <div
+                        className={`rounded-xl p-1.5 border-2 ${style.border} ${style.glow} bg-[#11151d] transition-transform duration-200`}
+                      >
+                        <div className="scale-[0.86] origin-top -mb-10">
+                          <GameCard
+                            card={card}
+                            cachedArtMap={cachedArtMap}
+                            socketLayout="none"
+                            showPowerLabel={
+                              getCardStyleSpec(card.cardStyle).layout === 'crest-bar'
+                            }
+                          />
+                        </div>
+                        <div className="pt-2 pb-1 text-center">
+                          <span
+                            className={`inline-block px-2.5 py-0.5 rounded border text-[10px] font-display font-bold tracking-widest ${style.badge}`}
+                          >
+                            {style.label}
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="w-full aspect-[3/4] max-w-[190px] rounded-xl border-2 border-dashed border-[#5c4830] bg-[#0b0e14]/80 flex flex-col items-center justify-center p-4 text-center gap-2">
+                        <img
+                          src={cardBackSrc}
+                          alt={`Slot ${slotIdx + 1}`}
+                          referrerPolicy="no-referrer"
+                          className="w-20 aspect-[3/4] rounded-md object-cover opacity-35 border border-[#7c613d]"
+                        />
+                        <span className="text-[11px] text-[#9b8b73]">
+                          Awaiting Pack Unseal
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Stone Pedestal Label */}
+                    <div className="w-full rounded-lg border border-[#7a5d38] bg-gradient-to-b from-[#2b2218] to-[#17120c] py-2 px-3 text-center shadow-inner">
+                      <span className="font-display text-xs font-bold tracking-[0.18em] text-[#e7c47a]">
+                        SLOT {slotIdx + 1}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Recently Acquired Pool Strip */}
+            <div className="border-t border-[#4b3a27]/70 pt-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-[#c8b99f]">
+                Campaign Collection Unlocked:{' '}
+                <strong className="text-amber-200 tabular-nums">
+                  {unlockedCardIds.length}
+                </strong>{' '}
+                cards
+                {unlockedCardIds.length > 0 && (
+                  <span className="text-[#96866f]">
+                    {' '}
+                    (
+                    {unlockedCardIds
+                      .slice(0, 4)
+                      .map((id) => allCards.find((c) => c.id === id)?.name ?? id)
+                      .join(', ')}
+                    {unlockedCardIds.length > 4 ? ` +${unlockedCardIds.length - 4} more` : ''})
+                  </span>
+                )}
+              </div>
+              {unopenedPacks.length > 0 && revealStage === 'revealed' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleTriggerOpen(unopenedPacks[0].id, unopenedPacks[0].label)
+                  }
+                  className="btn-bronze-orange px-4 py-2 rounded-lg font-display text-xs font-bold tracking-wider text-white cursor-pointer"
+                >
+                  Open Another Pack ({unopenedPacks.length} Left)
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
