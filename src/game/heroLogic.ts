@@ -44,30 +44,39 @@ export interface HeroCircleFramePresetMeta {
   glowRgba: string;
   hasSpikes: boolean;
   hasRunes: boolean;
+  overlayImageUrl?: string;
+  apertureInsetsPct?: { left: number; top: number; width: number; height: number };
 }
+
+export const PLAYER_HERO_CIRCLE_FRAME_URL = '/assets/aistudio/player_hero_circle_frame_clean.png';
+export const ENEMY_HERO_CIRCLE_FRAME_URL = '/assets/aistudio/enemy_hero_circle_frame_clean.png';
 
 export const HERO_CIRCLE_FRAME_PRESETS: HeroCircleFramePresetMeta[] = [
   {
     id: 'gilded-bronze',
-    label: 'Gilded Bronze',
-    description: 'Sculpted warm bronze ring with golden power seal and hammered studs.',
+    label: 'Player Antique Bronze',
+    description: 'Sculpted hammered bronze ring with runes, cardinal diamonds & bottom stat wings.',
     defaultRingColor: '#d99b38',
     bezelGradient: 'linear-gradient(155deg, #f3cd7a 0%, #9b6a27 45%, #472e11 100%)',
     innerRingColor: '#f6d58e',
     glowRgba: 'rgba(245, 179, 66, 0.52)',
     hasSpikes: false,
     hasRunes: true,
+    overlayImageUrl: PLAYER_HERO_CIRCLE_FRAME_URL,
+    apertureInsetsPct: { left: 14, top: 14, width: 72, height: 69 },
   },
   {
     id: 'spiked-iron',
-    label: 'Spiked Iron',
-    description: 'Boss-forged obsidian steel ring with radial perimeter spikes.',
+    label: 'Enemy Spiked Iron',
+    description: 'Boss-forged spiked gunmetal ring with twin horns, hex clasp & slate wing plaques.',
     defaultRingColor: '#7c8ba1',
     bezelGradient: 'linear-gradient(155deg, #b8c4d4 0%, #4b5565 45%, #181c23 100%)',
     innerRingColor: '#9fb0c7',
     glowRgba: 'rgba(94, 234, 212, 0.45)',
     hasSpikes: true,
     hasRunes: false,
+    overlayImageUrl: ENEMY_HERO_CIRCLE_FRAME_URL,
+    apertureInsetsPct: { left: 16.5, top: 16.5, width: 67, height: 59 },
   },
   {
     id: 'runic-obsidian',
@@ -216,6 +225,10 @@ export function sanitizeHeroConfig(raw: unknown): HeroFieldConfig {
       ? Math.max(min, Math.min(max, val))
       : fallback;
 
+  const isSafeFrameUrl = (v: unknown): v is string =>
+    typeof v === 'string' &&
+    (/^\//.test(v.trim()) || /^https?:\/\//i.test(v.trim()) || /^data:image\//i.test(v.trim()));
+
   return {
     heroNames: rawNames,
     circleShapeEnabled:
@@ -238,6 +251,12 @@ export function sanitizeHeroConfig(raw: unknown): HeroFieldConfig {
       typeof parsed.stonePedestalSlots === 'boolean'
         ? parsed.stonePedestalSlots
         : DEFAULT_HERO_CONFIG.stonePedestalSlots,
+    customPlayerFrameUrl: isSafeFrameUrl(parsed.customPlayerFrameUrl)
+      ? parsed.customPlayerFrameUrl.trim()
+      : undefined,
+    customEnemyFrameUrl: isSafeFrameUrl(parsed.customEnemyFrameUrl)
+      ? parsed.customEnemyFrameUrl.trim()
+      : undefined,
   };
 }
 

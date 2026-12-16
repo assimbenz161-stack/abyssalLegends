@@ -2997,6 +2997,10 @@ export interface HeroFieldConfig {
   fieldDividerStyle: FieldDividerStyle;
   /** Carved dark-stone pedestal slots for empty board positions (1-4 & 6-9). */
   stonePedestalSlots: boolean;
+  /** Optional transparent PNG overlay extracted for the Player Hero Circle Frame. */
+  customPlayerFrameUrl?: string;
+  /** Optional transparent PNG overlay extracted for the Enemy Hero Circle Frame. */
+  customEnemyFrameUrl?: string;
 }
 
 export interface BattleStatsSnapshot {

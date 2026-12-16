@@ -9,6 +9,11 @@ import {
 import type { CardAttackSequenceId } from '../types/game';
 import { EXTRACT_Z3_HERO_URL } from './extractZ3SuperSheet';
 import { computeSuperPowerStrikeMetrics } from './battleGridLogic';
+import { HERO_FRAME_SOLID_BACKDROP_PROMPT } from './heroFrameExtractor';
+import {
+  ENEMY_HERO_CIRCLE_FRAME_URL,
+  PLAYER_HERO_CIRCLE_FRAME_URL,
+} from './heroLogic';
 
 export interface ParsedExtractAutoQuery {
   raw: string;
@@ -262,6 +267,9 @@ export function buildExtractAutoProfile(
     }
   }
 
+  const isHeroCircleFrame =
+    /(hero\s+circle\s+frame|player\s+hero\s+frame|enemy\s+hero\s+frame|circle\s+frame)/i.test(cleanName);
+  const isEnemyFrameQuery = /enemy|boss|spiked/i.test(cleanName);
   const isTerrabane = /terrabane/i.test(cleanName) || card?.artKey?.includes('terrabane');
   const isMalakor = /malakor/i.test(cleanName) || card?.artKey?.includes('malakor');
 
@@ -276,16 +284,22 @@ export function buildExtractAutoProfile(
         ? TERRABANE_LVL3_LOCATION_BG_URL
         : TERRABANE_LVL4_LOCATION_BG_URL;
 
-  const locationName = isTerrabane
-    ? parsedTier >= 4
-      ? 'Caldera Rift Cavern'
-      : 'Rune Cavern Floor'
-    : `${cleanName} Elemental Sanctum`;
+  const locationName = isHeroCircleFrame
+    ? 'Obsidian Battlefield Pedestal'
+    : isTerrabane
+      ? parsedTier >= 4
+        ? 'Caldera Rift Cavern'
+        : 'Rune Cavern Floor'
+      : `${cleanName} Elemental Sanctum`;
 
   // Determine hero asset & palm emission coordinates
-  const heroImageUrl = isTerrabane
-    ? EXTRACT_Z3_HERO_URL
-    : card?.customArtUrl || `/assets/aistudio/terrabane_lvl4_location_bg.jpg`;
+  const heroImageUrl = isHeroCircleFrame
+    ? isEnemyFrameQuery
+      ? ENEMY_HERO_CIRCLE_FRAME_URL
+      : PLAYER_HERO_CIRCLE_FRAME_URL
+    : isTerrabane
+      ? EXTRACT_Z3_HERO_URL
+      : card?.customArtUrl || `/assets/aistudio/terrabane_lvl4_location_bg.jpg`;
 
   // Palm at 827, 396 on 1024x1024 canvas (80.7%, 38.6%)
   const palmCoords = {
@@ -309,34 +323,39 @@ export function buildExtractAutoProfile(
   const t3Metrics = computeSuperPowerStrikeMetrics(baseAtk, baseDmg, 6000, 1);
 
   // Theme description
-  const themeDescription =
-    isTerrabane
+  const themeDescription = isHeroCircleFrame
+    ? 'Transparent hollow circular Hero bezel extracted cleanly via dual exterior + interior flood-fill over live battlefield portraits & sculpted wing stat plaques.'
+    : isTerrabane
       ? 'Volcanic Obsidian Colossus wielding molten magma fury, curved helm horns, flame crown, twin feathered fire wings, and orbiting basalt boulders.'
       : isMalakor
         ? 'Infernal Forge Behemoth wielding twin molten mauls, basalt plate armor, and caldera rift eruptions.'
         : `${cleanName} (${element.toUpperCase()} Tier ${parsedTier} ${role}) wielding primal ${element} force.`;
 
   // Prompt Blueprint generation adhering strictly to the 3 Golden Rules
-  const z3HeroPrompt = [
-    `Full-body AAA dark fantasy character sprite of ${cleanName} (Tier ${parsedTier} ${role}),`,
-    `matching obsidian volcanic armor, curved helmet horns, blazing elemental crown, glowing molten chest fissure,`,
-    `spiked pauldrons, twin flame wings, and orbiting runic stones.`,
-    `GOLDEN RULE 1: Solid #000000 pure black canvas background, completely flat with zero gradient, zero smoke haze, zero floor shadow.`,
-    `GOLDEN RULE 2: Centered full-body from head horns down to both armored boots with generous >= 15% empty margin on all four edges so horn tips and wings never touch canvas boundaries.`,
-    `GOLDEN RULE 3: Explicit intact two-hand anatomy: viewer-left arm held in a ready defensive guard with clenched armored gauntlet fist; viewer-right arm extended outward with open five-fingered hand and glowing casting palm facing outward.`,
-    `Lossless high-detail AAA game character sprite, 1024x1024, pure #000000 backdrop for edge-flood transparency.`,
-  ].join(' ');
+  const z3HeroPrompt = isHeroCircleFrame
+    ? HERO_FRAME_SOLID_BACKDROP_PROMPT
+    : [
+        `Full-body AAA dark fantasy character sprite of ${cleanName} (Tier ${parsedTier} ${role}),`,
+        `matching obsidian volcanic armor, curved helmet horns, blazing elemental crown, glowing molten chest fissure,`,
+        `spiked pauldrons, twin flame wings, and orbiting runic stones.`,
+        `GOLDEN RULE 1: Solid #000000 pure black canvas background, completely flat with zero gradient, zero smoke haze, zero floor shadow.`,
+        `GOLDEN RULE 2: Centered full-body from head horns down to both armored boots with generous >= 15% empty margin on all four edges so horn tips and wings never touch canvas boundaries.`,
+        `GOLDEN RULE 3: Explicit intact two-hand anatomy: viewer-left arm held in a ready defensive guard with clenched armored gauntlet fist; viewer-right arm extended outward with open five-fingered hand and glowing casting palm facing outward.`,
+        `Lossless high-detail AAA game character sprite, 1024x1024, pure #000000 backdrop for edge-flood transparency.`,
+      ].join(' ');
 
-  const zActionSheetPrompt = [
-    `6-stage action animation sprite sheet of ${cleanName} on solid #000000 pure black background.`,
-    `Frame 1: Ready combat stance inside battlefield frame.`,
-    `Frame 2: Vaulting clean outward beyond card boundary in 3D.`,
-    `Frame 3: Sweeping weapon arc with blazing elemental trails in front of card.`,
-    `Frame 4: Ground smash impact detonating shockwaves.`,
-    `Frame 5: Basalt shards and glowing embers radiating outward.`,
-    `Frame 6: Landing cleanly back into static card frame.`,
-    `Solid #000000 background, zero border collision, perfect edge-flood alpha cutout.`,
-  ].join(' ');
+  const zActionSheetPrompt = isHeroCircleFrame
+    ? HERO_FRAME_SOLID_BACKDROP_PROMPT
+    : [
+        `6-stage action animation sprite sheet of ${cleanName} on solid #000000 pure black background.`,
+        `Frame 1: Ready combat stance inside battlefield frame.`,
+        `Frame 2: Vaulting clean outward beyond card boundary in 3D.`,
+        `Frame 3: Sweeping weapon arc with blazing elemental trails in front of card.`,
+        `Frame 4: Ground smash impact detonating shockwaves.`,
+        `Frame 5: Basalt shards and glowing embers radiating outward.`,
+        `Frame 6: Landing cleanly back into static card frame.`,
+        `Solid #000000 background, zero border collision, perfect edge-flood alpha cutout.`,
+      ].join(' ');
 
   const z2LocationScenePrompt = [
     `Empty cinematic fantasy environment scene of ${locationName}, completely character-free.`,
@@ -444,12 +463,12 @@ export function buildExtractAutoProfile(
 }
 
 export const POPULAR_EXTRACT_AUTO_COMMANDS = [
+  'extract auto "player hero circle frame"',
+  'extract auto "enemy hero circle frame"',
   'extract auto "terrabane lvl 6"',
   'extract auto "malakor"',
   'extract auto "ember drake"',
   'extract auto "shadow fiend"',
   'extract auto "solar valkyrie"',
   'extract auto "frost colossus"',
-  'extract auto "ironclad warrior"',
-  'extract auto "blightfang"',
 ] as const;

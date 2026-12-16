@@ -71,8 +71,254 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
   const isDamaged = displayHp < maxHp;
   const isCritical = displayHp <= Math.max(12, Math.round(maxHp * 0.25));
 
-  const orbSize = Math.round(30 * scaleFactor);
-  const emblemSize = Math.round(24 * scaleFactor);
+  const orbSize = Math.round(32 * scaleFactor);
+  const emblemSize = Math.round(25 * scaleFactor);
+
+  const customFrameUrl = isEnemy
+    ? heroConfig.customEnemyFrameUrl
+    : heroConfig.customPlayerFrameUrl;
+  const frameOverlayUrl = customFrameUrl || frameMeta.overlayImageUrl;
+
+  if (frameOverlayUrl) {
+    const defaultAperture =
+      !customFrameUrl && frameMeta.apertureInsetsPct
+        ? frameMeta.apertureInsetsPct
+        : isEnemy
+          ? { left: 16.5, top: 15.5, width: 67, height: 60 }
+          : { left: 14, top: 13.5, width: 72, height: 68 };
+
+    const haloShadow = isSelected
+      ? 'drop-shadow(0 0 12px rgba(251,191,36,0.95)) drop-shadow(0 6px 14px rgba(0,0,0,0.92))'
+      : isValidTarget
+        ? 'drop-shadow(0 0 11px rgba(248,113,113,0.9)) drop-shadow(0 6px 14px rgba(0,0,0,0.92))'
+        : `drop-shadow(0 0 ${Math.round(12 * glowAlpha)}px ${accentColor}${Math.round(
+            glowAlpha * 165
+          )
+            .toString(16)
+            .padStart(2, '0')}) drop-shadow(0 8px 16px rgba(0,0,0,0.92))`;
+
+    const isSpikedAperture = !customFrameUrl && frameStyle === 'spiked-iron';
+    const wingBottomPct = isSpikedAperture ? 8.2 : 8.0;
+    const wingInsetPct = isSpikedAperture ? 12.0 : 10.5;
+    const wingWidthPct = isSpikedAperture ? 30.0 : 31.0;
+
+    return (
+      <div
+        className={`relative flex items-center justify-center select-none ${
+          hitActive ? 'animate-card-hit' : ''
+        }`}
+        style={{
+          width: `${diameterPx}px`,
+          height: `${diameterPx}px`,
+        }}
+      >
+        {/* Clipped Live Hero Portrait Inside Frame Aperture */}
+        <div
+          className="absolute z-0 rounded-full overflow-hidden bg-[#090b10]"
+          style={{
+            left: `${defaultAperture.left}%`,
+            top: `${defaultAperture.top}%`,
+            width: `${defaultAperture.width}%`,
+            height: `${defaultAperture.height}%`,
+          }}
+        >
+          {hidePortraitForBreakout && showBreakoutLocation && locationBgUrl && (
+            <img
+              src={locationBgUrl}
+              alt=""
+              aria-hidden="true"
+              referrerPolicy="no-referrer"
+              className="pointer-events-none absolute inset-0 w-full h-full object-cover"
+            />
+          )}
+
+          <div
+            className={
+              hidePortraitForBreakout
+                ? 'w-full h-full opacity-0 transition-opacity duration-75'
+                : 'w-full h-full'
+            }
+          >
+            <FantasyArt
+              artKey={card.artKey}
+              customArtUrl={card.customArtUrl}
+              cachedArtMap={cachedArtMap}
+              alt={card.name}
+              className={
+                !isSpent ? 'animate-card-breathe object-cover' : 'object-cover opacity-85'
+              }
+              artScale={card.artScale}
+              artPanX={card.artPanX}
+              artPanY={card.artPanY}
+            />
+          </div>
+
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 rounded-full"
+            style={{
+              background:
+                'radial-gradient(circle at 50% 42%, transparent 48%, rgba(6,8,12,0.78) 100%)',
+            }}
+          />
+
+          {hitActive && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 rounded-full animate-hit-flash bg-gradient-to-b from-white/70 via-rose-500/60 to-red-700/70"
+            />
+          )}
+
+          {effectOpen && (
+            <div className="absolute inset-2 rounded-full bg-[#100d15]/92 border border-amber-400/70 flex flex-col items-center justify-center p-3 text-center z-20">
+              <div className="font-display text-[9px] font-bold tracking-wider text-amber-300 mb-0.5">
+                {card.name}
+              </div>
+              <p className="text-[9px] text-[#f3ead8] leading-snug line-clamp-4">
+                {card.effectText?.trim() || 'Hero Commander'}
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* Sculpted Transparent Hollow Frame Bezel Overlay */}
+        <img
+          src={frameOverlayUrl}
+          alt=""
+          aria-hidden="true"
+          referrerPolicy="no-referrer"
+          className="pointer-events-none absolute inset-0 z-10 w-full h-full object-contain"
+          style={{ filter: haloShadow }}
+        />
+
+        {/* Top-Left Element Socket (Rounded-Square Bronze for Player, Orb for Enemy) */}
+        <div
+          className={`pointer-events-none absolute z-20 flex items-center justify-center p-0.5 shadow-[0_3px_10px_rgba(0,0,0,0.92)] ${
+            isEnemy
+              ? 'rounded-full border-2 border-[#4f6d82] bg-gradient-to-b from-[#172821] to-[#0d1412]'
+              : 'rounded-[8px] border-2 border-[#b48342] bg-gradient-to-b from-[#2b2015] to-[#120e0b]'
+          }`}
+          style={{
+            top: `${Math.round(8 * scaleFactor)}px`,
+            left: `${Math.round(6 * scaleFactor)}px`,
+            width: `${emblemSize + 5}px`,
+            height: `${emblemSize + 5}px`,
+          }}
+        >
+          <ElementEmblem
+            element={card.element}
+            secondaryElement={card.secondaryElement}
+            shape={card.typeShape}
+            sizePx={emblemSize - 2}
+          />
+        </div>
+
+        {/* Top-Right Power Medallion Orb */}
+        <div
+          className="pointer-events-none absolute z-20 rounded-full flex items-center justify-center border-2"
+          style={{
+            top: `${Math.round(5 * scaleFactor)}px`,
+            right: `${Math.round(5 * scaleFactor)}px`,
+            width: `${orbSize}px`,
+            height: `${orbSize}px`,
+            borderColor: isEnemy ? '#60a5fa' : '#fde68a',
+            background: isEnemy
+              ? 'radial-gradient(circle at 35% 30%, #60a5fa 0%, #1e40af 62%, #0f172a 100%)'
+              : 'radial-gradient(circle at 35% 30%, #fde68a 0%, #b45309 62%, #451a03 100%)',
+            boxShadow: isEnemy
+              ? '0 0 12px rgba(59,130,246,0.55), 0 4px 12px rgba(0,0,0,0.92)'
+              : '0 0 14px rgba(251,191,36,0.68), 0 4px 12px rgba(0,0,0,0.92)',
+          }}
+        >
+          <span
+            className="font-display font-extrabold text-white tabular-nums leading-none drop-shadow"
+            style={{ fontSize: `${Math.max(10, Math.round(12.5 * scaleFactor))}px` }}
+          >
+            {formatStatDisplay(displayPower)}
+          </span>
+        </div>
+
+        {/* Bottom-Left Slate Wing Plaque: Attack */}
+        <div
+          className="pointer-events-none absolute z-20 flex items-center justify-center gap-1"
+          style={{
+            left: `${wingInsetPct}%`,
+            width: `${wingWidthPct}%`,
+            bottom: `${wingBottomPct}%`,
+            height: '10.5%',
+          }}
+        >
+          <AttackStatIcon
+            icon={card.attackIcon}
+            color={card.attackIconColor || '#fcd34d'}
+            sizePx={Math.max(10, Math.round(12.5 * scaleFactor))}
+          />
+          <span
+            className={`font-display font-extrabold tabular-nums leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
+              isEnemy ? 'text-emerald-300' : 'text-[#fef3c7]'
+            }`}
+            style={{ fontSize: `${Math.max(10, Math.round(12 * scaleFactor))}px` }}
+          >
+            {formatStatDisplay(displayAtk)}
+          </span>
+        </div>
+
+        {/* Bottom-Center Diamond / Hex Clasp: Rarity Crystal */}
+        <div
+          className="absolute z-20 left-1/2 -translate-x-1/2 flex items-center justify-center"
+          style={{
+            bottom: isSpikedAperture ? '7.5%' : '5.5%',
+          }}
+        >
+          {onToggleEffect && !rarityEffectDisabled ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleEffect();
+              }}
+              aria-label={`Toggle ${card.name} Hero effect`}
+              className="w-5 h-5 rounded-full flex items-center justify-center cursor-pointer hover:scale-110 transition-transform"
+            >
+              <div className="scale-[0.5] origin-center">
+                <RarityGemIcon rarity={card.rarity} />
+              </div>
+            </button>
+          ) : (
+            <div className="pointer-events-none scale-[0.44] origin-center">
+              <RarityGemIcon rarity={card.rarity} />
+            </div>
+          )}
+        </div>
+
+        {/* Bottom-Right Slate Wing Plaque: Health */}
+        <div
+          className="pointer-events-none absolute z-20 flex items-center justify-center gap-1"
+          style={{
+            right: `${wingInsetPct}%`,
+            width: `${wingWidthPct}%`,
+            bottom: `${wingBottomPct}%`,
+            height: '10.5%',
+          }}
+        >
+          <span
+            className={`font-display font-extrabold tabular-nums leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
+              isCritical ? 'text-red-400' : isDamaged ? 'text-amber-300' : 'text-[#fef3c7]'
+            }`}
+            style={{ fontSize: `${Math.max(10, Math.round(12 * scaleFactor))}px` }}
+          >
+            {formatStatDisplay(displayHp)}
+          </span>
+          <HealthStatIcon
+            icon={card.healthIcon}
+            color={card.healthIconColor || '#f87171'}
+            sizePx={Math.max(10, Math.round(12.5 * scaleFactor))}
+            isCritical={isCritical}
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -153,6 +399,7 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
               src={locationBgUrl}
               alt=""
               aria-hidden="true"
+              referrerPolicy="no-referrer"
               className="pointer-events-none absolute inset-0 w-full h-full object-cover"
             />
           )}

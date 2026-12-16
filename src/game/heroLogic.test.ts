@@ -73,6 +73,8 @@ test('sanitizeSettings preserves and normalizes heroConfig', () => {
       playerRingColor: '#22c55e',
       enemyRingColor: '#94a3b8',
       stonePedestalSlots: false,
+      customPlayerFrameUrl: '/assets/aistudio/player_hero_circle_frame_clean.png',
+      customEnemyFrameUrl: 'data:image/png;base64,iVBORw0KGgo=',
     },
   });
 
@@ -81,5 +83,10 @@ test('sanitizeSettings preserves and normalizes heroConfig', () => {
   assert.equal(sanitized.heroConfig?.playerRingColor, '#22c55e');
   assert.equal(sanitized.heroConfig?.enemyRingColor, '#94a3b8');
   assert.equal(sanitized.heroConfig?.stonePedestalSlots, false);
+  assert.equal(
+    sanitized.heroConfig?.customPlayerFrameUrl,
+    '/assets/aistudio/player_hero_circle_frame_clean.png'
+  );
+  assert.equal(sanitized.heroConfig?.customEnemyFrameUrl, 'data:image/png;base64,iVBORw0KGgo=');
   assert.ok((sanitized.heroConfig?.heroNames.length ?? 0) >= 1);
 });

@@ -122,3 +122,12 @@ test('POPULAR_EXTRACT_AUTO_COMMANDS contains valid prompt presets', () => {
     assert.ok(cmd.startsWith('extract auto '));
   }
 });
+
+test('buildExtractAutoProfile handles hero circle frame commands cleanly', () => {
+  const playerFrameProfile = buildExtractAutoProfile('extract auto "player hero circle frame"', []);
+  assert.ok(playerFrameProfile.extractZ3.heroImageUrl.includes('player_hero_circle_frame_clean.png'));
+  assert.ok(playerFrameProfile.prompts.z3HeroPrompt.includes('HOLLOW empty center'));
+
+  const enemyFrameProfile = buildExtractAutoProfile('extract auto "enemy hero circle frame"', []);
+  assert.ok(enemyFrameProfile.extractZ3.heroImageUrl.includes('enemy_hero_circle_frame_clean.png'));
+});

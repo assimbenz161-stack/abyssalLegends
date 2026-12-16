@@ -1,14 +1,20 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  Copy,
   Crown,
+  Download,
+  Image as ImageIcon,
   RotateCcw,
   Search,
   Shield,
   Sliders,
   Sparkles,
+  Trash2,
+  Upload,
   UserMinus,
   UserPlus,
+  Wand2,
 } from 'lucide-react';
 import type {
   CardData,
@@ -19,10 +25,17 @@ import type {
 import {
   DEFAULT_HERO_CONFIG,
   DEFAULT_HERO_NAMES,
+  ENEMY_HERO_CIRCLE_FRAME_URL,
   HERO_CIRCLE_FRAME_PRESETS,
+  PLAYER_HERO_CIRCLE_FRAME_URL,
   buildCharacterFamilySummaries,
   normalizeCharacterName,
 } from '../game/heroLogic';
+import {
+  HERO_FRAME_SOLID_BACKDROP_PROMPT,
+  extractHeroCircleFrameFromImageUrl,
+  type BrowserHeroFrameCutoutOutput,
+} from '../game/heroFrameExtractor';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import { soundEngine } from '../audio/soundEngine';
 import { HeroCircleMedallion } from './HeroCircleMedallion';
@@ -45,6 +58,17 @@ export const LibraryHeroesPanel: React.FC<LibraryHeroesPanelProps> = ({
 
   const [charSearch, setCharSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | 'heroes' | 'non-heroes'>('all');
+
+  // Extract Auto: Hero Circle Frame interactive cutout state
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [sourceFrameUrl, setSourceFrameUrl] = useState<string>(PLAYER_HERO_CIRCLE_FRAME_URL);
+  const [extTolerance, setExtTolerance] = useState<number>(12);
+  const [cenTolerance, setCenTolerance] = useState<number>(15);
+  const [centerYRatio, setCenterYRatio] = useState<number>(0.44);
+  const [cutoutResult, setCutoutResult] = useState<BrowserHeroFrameCutoutOutput | null>(null);
+  const [cutoutBusy, setCutoutBusy] = useState<boolean>(false);
+  const [cutoutNotice, setCutoutNotice] = useState<string>('');
+  const [copiedPrompt, setCopiedPrompt] = useState<boolean>(false);
 
   const updateHeroConfig = (patch: Partial<HeroFieldConfig>) => {
     onUpdateSettings({
@@ -131,7 +155,59 @@ export const LibraryHeroesPanel: React.FC<LibraryHeroesPanelProps> = ({
       circleScale: DEFAULT_HERO_CONFIG.circleScale,
       fieldDividerStyle: DEFAULT_HERO_CONFIG.fieldDividerStyle,
       stonePedestalSlots: DEFAULT_HERO_CONFIG.stonePedestalSlots,
+      customPlayerFrameUrl: undefined,
+      customEnemyFrameUrl: undefined,
     });
+  };
+
+  const runExtractAutoFrameCutout = async (
+    targetSrc = sourceFrameUrl,
+    extTol = extTolerance,
+    cenTol = cenTolerance,
+    cyRatio = centerYRatio
+  ) => {
+    setCutoutBusy(true);
+    setCutoutNotice('');
+    try {
+      const output = await extractHeroCircleFrameFromImageUrl(targetSrc, {
+        exteriorTolerance: extTol,
+        centerTolerance: cenTol,
+        centerYRatio: cyRatio,
+        decontaminateEdges: true,
+        maxDimension: 512,
+      });
+      setCutoutResult(output);
+      setCutoutNotice(
+        `Extracted ${output.width}×${output.height} transparent PNG (${output.exteriorKind} backdrop + hollow center).`
+      );
+    } catch (err) {
+      setCutoutNotice(
+        err instanceof Error ? err.message : 'Unable to extract transparent frame PNG.'
+      );
+    } finally {
+      setCutoutBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    void runExtractAutoFrameCutout(sourceFrameUrl, extTolerance, cenTolerance, centerYRatio);
+    // Run initial preview once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleFrameFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!dataUrl) return;
+      soundEngine.playClick();
+      setSourceFrameUrl(dataUrl);
+      void runExtractAutoFrameCutout(dataUrl, extTolerance, cenTolerance, centerYRatio);
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
   const arenaPreviewBg = cachedArtMap['bg-arena'] || BUNDLED_ART_URLS.arenaBg;
@@ -478,6 +554,285 @@ export const LibraryHeroesPanel: React.FC<LibraryHeroesPanelProps> = ({
                 className="w-full accent-amber-400 cursor-pointer"
               />
             </label>
+          </div>
+
+          {(heroConfig.customPlayerFrameUrl || heroConfig.customEnemyFrameUrl) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#1d160e] border border-amber-500/45 text-xs text-amber-200">
+              <span>
+                Custom extracted PNG active:{' '}
+                {heroConfig.customPlayerFrameUrl ? 'Player Frame' : ''}{' '}
+                {heroConfig.customPlayerFrameUrl && heroConfig.customEnemyFrameUrl ? '·' : ''}{' '}
+                {heroConfig.customEnemyFrameUrl ? 'Enemy Frame' : ''}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playClick();
+                  updateHeroConfig({
+                    customPlayerFrameUrl: undefined,
+                    customEnemyFrameUrl: undefined,
+                  });
+                }}
+                className="px-2.5 py-1 rounded bg-[#2c1918] border border-rose-500/50 text-rose-200 hover:bg-rose-900/50 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <Trash2 className="w-3 h-3" />
+                Clear Custom PNGs
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Section 1B: Extract Auto Hero Circle Frame Studio (Solid Backdrop -> Transparent PNG) */}
+      <div className="fantasy-panel rounded-xl p-5 space-y-4 border border-amber-500/45">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#5b472f]/60 pb-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <Wand2 className="w-4 h-4 text-amber-300" />
+              <h3 className="font-display text-sm sm:text-base font-bold tracking-wider text-[#f5d28c]">
+                EXTRACT AUTO: HERO CIRCLE FRAME (TRANSPARENT CUTOUT)
+              </h3>
+            </div>
+            <p className="text-xs text-[#c8b99f] max-w-3xl">
+              Upload any generated hollow frame on a solid black or white backdrop. Extract Auto strips both the outer background and inner portrait hole into a transparent PNG overlay while keeping portraits and stats live.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleFrameFileUpload}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                setSourceFrameUrl(PLAYER_HERO_CIRCLE_FRAME_URL);
+                void runExtractAutoFrameCutout(
+                  PLAYER_HERO_CIRCLE_FRAME_URL,
+                  extTolerance,
+                  cenTolerance,
+                  centerYRatio
+                );
+              }}
+              className="btn-bronze-stone px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <ImageIcon className="w-3.5 h-3.5 text-amber-300" />
+              Player Bronze Frame
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                setSourceFrameUrl(ENEMY_HERO_CIRCLE_FRAME_URL);
+                void runExtractAutoFrameCutout(
+                  ENEMY_HERO_CIRCLE_FRAME_URL,
+                  extTolerance,
+                  cenTolerance,
+                  centerYRatio
+                );
+              }}
+              className="btn-bronze-stone px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <ImageIcon className="w-3.5 h-3.5 text-sky-300" />
+              Enemy Iron Frame
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="btn-bronze-gold px-3.5 py-1.5 rounded-lg font-display text-xs font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Upload Frame Photo
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Source vs Transparent Cutout Checkerboard */}
+          <div className="lg:col-span-6 grid grid-cols-2 gap-3">
+            <div className="fantasy-inset rounded-lg p-3 space-y-2 text-center">
+              <div className="text-[11px] font-display font-bold tracking-wider text-[#cfc1aa]">
+                SOURCE FRAME
+              </div>
+              <div className="aspect-square rounded-lg bg-[#0b0a0c] border border-[#473826] flex items-center justify-center p-2 overflow-hidden">
+                <img
+                  src={sourceFrameUrl}
+                  alt="Source Hero frame"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+            </div>
+
+            <div className="fantasy-inset rounded-lg p-3 space-y-2 text-center">
+              <div className="text-[11px] font-display font-bold tracking-wider text-emerald-300">
+                TRANSPARENT CUTOUT
+              </div>
+              <div
+                className="aspect-square rounded-lg border border-emerald-500/45 flex items-center justify-center p-2 overflow-hidden"
+                style={{
+                  backgroundImage:
+                    'linear-gradient(45deg, #1b1d24 25%, transparent 25%), linear-gradient(-45deg, #1b1d24 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #1b1d24 75%), linear-gradient(-45deg, transparent 75%, #1b1d24 75%)',
+                  backgroundSize: '18px 18px',
+                  backgroundPosition: '0 0, 0 9px, 9px -9px, -9px 0',
+                  backgroundColor: '#2b2f3a',
+                }}
+              >
+                {cutoutResult?.dataUrl ? (
+                  <img
+                    src={cutoutResult.dataUrl}
+                    alt="Extracted transparent Hero frame"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-contain"
+                  />
+                ) : (
+                  <span className="text-xs text-[#b9ab94]">Extracting…</span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Sliders, Apply Actions, & Best-Practice Prompt */}
+          <div className="lg:col-span-6 space-y-3.5">
+            <div className="fantasy-inset rounded-lg p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <label className="space-y-1 block">
+                <div className="flex justify-between text-[11px] text-[#dfd1ba]">
+                  <span className="font-display font-bold">OUTER CUT</span>
+                  <span className="font-mono-nums text-amber-300">{extTolerance}</span>
+                </div>
+                <input
+                  type="range"
+                  min={4}
+                  max={45}
+                  step={1}
+                  value={extTolerance}
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    setExtTolerance(next);
+                    void runExtractAutoFrameCutout(sourceFrameUrl, next, cenTolerance, centerYRatio);
+                  }}
+                  className="w-full accent-amber-400 cursor-pointer"
+                />
+              </label>
+
+              <label className="space-y-1 block">
+                <div className="flex justify-between text-[11px] text-[#dfd1ba]">
+                  <span className="font-display font-bold">HOLE CUT</span>
+                  <span className="font-mono-nums text-amber-300">{cenTolerance}</span>
+                </div>
+                <input
+                  type="range"
+                  min={4}
+                  max={45}
+                  step={1}
+                  value={cenTolerance}
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    setCenTolerance(next);
+                    void runExtractAutoFrameCutout(sourceFrameUrl, extTolerance, next, centerYRatio);
+                  }}
+                  className="w-full accent-amber-400 cursor-pointer"
+                />
+              </label>
+
+              <label className="space-y-1 block">
+                <div className="flex justify-between text-[11px] text-[#dfd1ba]">
+                  <span className="font-display font-bold">CENTER Y</span>
+                  <span className="font-mono-nums text-amber-300">{centerYRatio.toFixed(2)}</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.35}
+                  max={0.55}
+                  step={0.01}
+                  value={centerYRatio}
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    setCenterYRatio(next);
+                    void runExtractAutoFrameCutout(sourceFrameUrl, extTolerance, cenTolerance, next);
+                  }}
+                  className="w-full accent-amber-400 cursor-pointer"
+                />
+              </label>
+            </div>
+
+            {cutoutNotice && (
+              <div className="text-[11px] text-emerald-300 font-medium px-1">
+                {cutoutBusy ? 'Processing cutout…' : cutoutNotice}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={!cutoutResult?.dataUrl || cutoutBusy}
+                onClick={() => {
+                  if (!cutoutResult?.dataUrl) return;
+                  soundEngine.playClick();
+                  updateHeroConfig({
+                    circleShapeEnabled: true,
+                    customPlayerFrameUrl: cutoutResult.dataUrl,
+                  });
+                }}
+                className="btn-bronze-gold px-3 py-1.5 rounded-lg text-xs font-display font-bold tracking-wider cursor-pointer disabled:opacity-50"
+              >
+                Apply to Player Frame
+              </button>
+
+              <button
+                type="button"
+                disabled={!cutoutResult?.dataUrl || cutoutBusy}
+                onClick={() => {
+                  if (!cutoutResult?.dataUrl) return;
+                  soundEngine.playClick();
+                  updateHeroConfig({
+                    circleShapeEnabled: true,
+                    customEnemyFrameUrl: cutoutResult.dataUrl,
+                  });
+                }}
+                className="px-3 py-1.5 rounded-lg text-xs font-display font-bold tracking-wider border border-sky-400/60 bg-[#182334] text-sky-100 hover:bg-[#22324a] cursor-pointer disabled:opacity-50"
+              >
+                Apply to Enemy Frame
+              </button>
+
+              {cutoutResult?.dataUrl && (
+                <a
+                  href={cutoutResult.dataUrl}
+                  download="hero-circle-frame-transparent.png"
+                  className="btn-bronze-stone px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Download PNG
+                </a>
+              )}
+            </div>
+
+            <div className="rounded-lg border border-[#544028] bg-[#120e0a] p-3 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-display text-[11px] font-bold tracking-wider text-amber-300">
+                  BEST AI GENERATION TRICK (EMPTY RING + SOLID BACKDROP)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(HERO_FRAME_SOLID_BACKDROP_PROMPT);
+                    setCopiedPrompt(true);
+                    setTimeout(() => setCopiedPrompt(false), 1800);
+                  }}
+                  className="px-2 py-0.5 rounded border border-amber-500/40 bg-[#221910] text-[10.5px] font-bold text-amber-200 hover:border-amber-300 flex items-center gap-1 cursor-pointer"
+                >
+                  <Copy className="w-3 h-3" />
+                  {copiedPrompt ? 'Copied!' : 'Copy Prompt'}
+                </button>
+              </div>
+              <p className="text-[11px] text-[#bfb097] leading-relaxed">
+                Generate an <strong className="text-[#f3ead8]">empty hollow bezel ring</strong> with pure solid <code className="text-amber-200">#FFFFFF</code> outside bright bronze (or <code className="text-amber-200">#000000</code> black for iron), zero portrait inside, and zero baked numbers—then Extract Auto cuts out both outer backdrop and center opening cleanly.
+              </p>
+            </div>
           </div>
         </div>
       </div>
