@@ -119,12 +119,12 @@ test('tutorial showcase state persists active section, demo action, and location
     showLocation: false,
   });
   savePersistedTutorialShowcaseState({
-    activeSection: 'extract-z3-super-power',
+    activeSection: 'extract-auto',
     demoAction: 'terrabane-z3-super',
     showLocation: true,
   });
   assert.deepEqual(loadPersistedTutorialShowcaseState(), {
-    activeSection: 'extract-z3-super-power',
+    activeSection: 'extract-auto',
     demoAction: 'terrabane-z3-super',
     showLocation: true,
   });

@@ -186,10 +186,13 @@ export const AttackPreviewModal: React.FC<AttackPreviewModalProps> = ({
                 </span>
               )}
               {attackSeqSpec.id !== 'none' && (
-                <span className="px-2 py-0.5 rounded bg-orange-500/15 border border-orange-400/50 font-display text-[10px] font-bold tracking-wider text-orange-200">
-                  {attackSeqSpec.label}
+                <span className="text-[10px] font-display font-bold tracking-wider text-orange-300">
+                  · {attackSeqSpec.label}
                 </span>
               )}
+              <span className="text-[10px] font-display font-bold tracking-wider text-amber-200/80">
+                · {attackPlayback.showBreakoutLocation ? 'Location ON' : 'Location OFF'}
+              </span>
             </div>
             <p className="text-[11px] text-[#cbb89a] mt-0.5">
               <strong className="text-amber-200">{attackerCard.name}</strong> attacks{' '}
@@ -289,7 +292,7 @@ export const AttackPreviewModal: React.FC<AttackPreviewModalProps> = ({
                   cardScale={0.86}
                   currentHealth={attackerCard.health}
                   maxHealth={attackerCard.health}
-                  animState={isAttacking ? 'lunge-up' : 'idle'}
+                  animState={isAttacking && !attackPlayback.keepCardStatic ? 'lunge-up' : 'idle'}
                   attackSequenceActive={isSequencePlaying && attackSeqSpec.id !== 'none'}
                   attackSequenceReplayKey={seqReplayKey}
                   ariaLabel={`Attacking unit ${attackerCard.name}`}

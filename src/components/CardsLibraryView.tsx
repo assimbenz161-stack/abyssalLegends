@@ -76,6 +76,8 @@ interface CardsLibraryViewProps {
   onSaveCard?: (card: CardData) => void;
   /** Adds a card to the equipped battle deck. */
   onAddToBattleDeck?: (cardId: string) => boolean;
+  /** Saves card settings, adds #1 first x4 to equipped battle deck, and starts Battle. */
+  onPlayWithCard?: (card: CardData) => void;
   equippedBattleDeckName?: string;
   equippedBattleDeckCount?: number;
   /** Optional external navigation trigger (e.g. opening directly to Card Forge). */
@@ -157,6 +159,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
   onReplaceAllCards,
   onSaveCard,
   onAddToBattleDeck,
+  onPlayWithCard,
   equippedBattleDeckName,
   equippedBattleDeckCount,
   initialNavigation,
@@ -579,6 +582,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
             <TutorialExtractYShowcase
               cards={cards}
               cachedArtMap={cachedArtMap}
+              onUpdateCard={onUpdateCard}
               onNavigateToArtForge={(subTab) => {
                 setMainCategory('art-forge');
                 setArtForgeSubTab(subTab);
@@ -1470,6 +1474,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
             onUpdateTargetImpacts={onUpdateTargetImpacts}
             externalPresetsSyncKey={externalPresetsSyncKey}
             onPresetsChanged={onPresetsChanged}
+            onPlayWithCard={onPlayWithCard}
           />
         )}
 

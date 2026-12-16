@@ -1,26 +1,40 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCcw, Sparkles, X } from 'lucide-react';
+import { Flame, RotateCcw, Sparkles, X } from 'lucide-react';
 import type {
   AttackArtId,
   CardData,
   CardWheelSlot,
   EffectModeId,
+  TargetImpactConfig,
   VisualArtId,
   WheelEffectId,
 } from '../types/game';
 import { BattleCardTile } from './BattleCardTile';
 import { BattleVfxCanvas, type BattleVfxHandle } from './BattleVfxCanvas';
 import { CardScrollWheel } from './CardScrollWheel';
+import { SuperPowerHoldOverlay } from './SuperPowerHoldOverlay';
 import {
   WHEEL_EFFECT_META,
   clampSlotDurationMs,
   getCardWheelSlots,
+  getSlotRequiredTurns,
+  isWheelSlotUnlocked,
   modeIdToWheelEffect,
   resolveSlotValue,
   stepNonEmptyWheelSlot,
   visualArtOptionById,
 } from '../game/effectVisuals';
+import {
+  MAX_SUPER_POWER_CAP_MS,
+  MIN_SUPER_POWER_CAP_MS,
+  computeSuperPowerStrikeMetrics,
+  getSuperPowerTierFromHoldMs,
+} from '../game/battleGridLogic';
+import { getDefaultNextEvolutionCard } from '../game/cardLogic';
+import { preloadExtractZ3SuperFrames } from '../game/extractZ3SuperSheet';
 import { attackArtSpec } from '../game/attackVisuals';
+import { resolveCardAbilityPlayback } from '../game/attackSequences';
+import { SEED_CARDS } from '../data/seedCards';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import { soundEngine } from '../audio/soundEngine';
 
@@ -42,6 +56,14 @@ interface EffectPreviewModalProps {
   hideAura?: boolean;
   /** Trigger duration in ms (0.5s – 3.0s, or null for infinite). */
   durationMs?: number | null;
+  /** Optional card catalog for resolving enemy targets & evolution morph cards. */
+  enemyCards?: CardData[];
+  /** Simulated turns survived for Transform lock/unlock detection. */
+  initialSimTurns?: number;
+  /** Simulated Super Power hold cap in ms (2000 / 4000 / 6000). */
+  initialSuperCapMs?: number;
+  /** Active target impact DoT configuration when offensive status effects are previewed. */
+  activeImpactConfig?: TargetImpactConfig;
   cachedArtMap: Record<string, string>;
   onClose: () => void;
 }
@@ -56,13 +78,7 @@ const OFFENSIVE_EFFECTS = new Set<WheelEffectId>([
   'fury',
   'strike',
   'summon-burst',
-]);
-
-const PROTECTIVE_EFFECTS = new Set<WheelEffectId>([
-  'shield',
-  'thorns',
-  'heal',
-  'summon-bless',
+  'super-power',
 ]);
 
 export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
@@ -75,16 +91,48 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
   attackArtId,
   hideAura = false,
   durationMs,
+  enemyCards = SEED_CARDS,
+  initialSimTurns = 2,
+  initialSuperCapMs = MIN_SUPER_POWER_CAP_MS,
+  activeImpactConfig,
   cachedArtMap,
   onClose,
 }) => {
   const [animTriggerToken, setAnimTriggerToken] = useState(0);
   const [arenaShake, setArenaShake] = useState(false);
+  const [simTurns, setSimTurns] = useState<number>(initialSimTurns);
+  const [simSuperCapMs, setSimSuperCapMs] = useState<number>(initialSuperCapMs);
+  const [transformedCard, setTransformedCard] = useState<CardData | null>(null);
+  const [stageNotice, setStageNotice] = useState<string | null>(null);
+  const [modalSuperHold, setModalSuperHold] = useState<{
+    holdMs: number;
+    unitCapMs: number;
+    effectiveMaxHoldMs: number;
+    baseDamage: number;
+    launching: boolean;
+    launchProgress: number;
+  } | null>(null);
+
+  const defaultEnemy = useMemo(
+    () =>
+      enemyCards.find((c) => c.id === 'card-malakor-lvl1' && c.id !== card.id) ??
+      enemyCards.find((c) => c.id === 'card-crimsonhorn-lvl1' && c.id !== card.id) ??
+      enemyCards.find((c) => c.id !== card.id) ??
+      card,
+    [enemyCards, card]
+  );
+  const [enemyHp, setEnemyHp] = useState(defaultEnemy.health);
+  const [enemyHit, setEnemyHit] = useState(false);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const slotRef = useRef<HTMLDivElement | null>(null);
+  const cardAnchorRef = useRef<HTMLDivElement | null>(null);
+  const enemyAnchorRef = useRef<HTMLDivElement | null>(null);
   const vfxRef = useRef<BattleVfxHandle | null>(null);
   const timersRef = useRef<number[]>([]);
+  const superRafRef = useRef<number | null>(null);
+  const superLaunchRafRef = useRef<number | null>(null);
+  const superCleanupRef = useRef<(() => void) | null>(null);
 
   const resolvedSlots = useMemo(
     () => (slots && slots.length === 5 ? slots : getCardWheelSlots(card)),
@@ -108,6 +156,11 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
     }
   }, [activeSlotIndex]);
 
+  useEffect(() => {
+    setEnemyHp(defaultEnemy.health);
+    setTransformedCard(null);
+  }, [defaultEnemy.id, defaultEnemy.health, card.id]);
+
   const activeSlotObj = resolvedSlots[previewSlotIdx];
   const resolvedEffectId: WheelEffectId =
     activeSlotObj?.enabled && activeSlotObj.effectId
@@ -118,14 +171,14 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
   const resolvedWheelIndex = previewSlotIdx;
 
   const slotValue = resolveSlotValue(resolvedSlots[resolvedWheelIndex], resolvedEffectId);
-  const bannerText = effectMeta.formatBannerText(slotValue);
   const detailLabel = effectMeta.formatShortDetail(slotValue);
 
   const effectiveDurationMs =
     durationMs === null
       ? null
       : clampSlotDurationMs(
-          durationMs ?? resolvedSlots[resolvedWheelIndex]?.durationMs ?? 1500
+          durationMs ?? resolvedSlots[resolvedWheelIndex]?.durationMs ?? 1500,
+          resolvedEffectId
         );
   const durationLabel =
     effectiveDurationMs === null
@@ -140,131 +193,285 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
       ? attackArtSpec(attackArtId, card.element)
       : null;
 
+  const abilityPlayback = useMemo(() => resolveCardAbilityPlayback(card), [card]);
   const stageGlowColor = attackSpec ? attackSpec.beamColor : effectMeta.color;
 
-  const footerVisualLabel = hideAura
-    ? 'Extract Y Trigger Only'
-    : visualArtId !== undefined
-    ? chosenArtOption?.label ?? 'EXTRACT Y'
-    : 'EXTRACT Y';
+  const footerVisualLabel =
+    resolvedEffectId === 'super-power'
+      ? 'Extract Z3 Super Power'
+      : resolvedEffectId === 'transform'
+        ? 'WebGL2 Evolution Morph'
+        : abilityPlayback.sequenceId !== 'none'
+          ? 'Extract Y 60fps Ability'
+          : hideAura
+            ? 'Ability Impact Trigger'
+            : visualArtId !== undefined
+              ? chosenArtOption?.label ?? 'EXTRACT Y'
+              : 'EXTRACT Y';
 
   const clearTimers = useCallback(() => {
     timersRef.current.forEach((id) => window.clearTimeout(id));
     timersRef.current = [];
   }, []);
 
-  const playEffectAnimation = useCallback(() => {
-    clearTimers();
-    setAnimTriggerToken((t) => t + 1);
-    setArenaShake(false);
+  const stopSuperHold = useCallback(() => {
+    if (superRafRef.current !== null) {
+      cancelAnimationFrame(superRafRef.current);
+      superRafRef.current = null;
+    }
+    if (superLaunchRafRef.current !== null) {
+      cancelAnimationFrame(superLaunchRafRef.current);
+      superLaunchRafRef.current = null;
+    }
+    superCleanupRef.current?.();
+    superCleanupRef.current = null;
+    setModalSuperHold(null);
+  }, []);
 
-    const schedule = (fn: () => void, ms: number) => {
-      const id = window.setTimeout(fn, ms);
-      timersRef.current.push(id);
-    };
+  const startModalSuperPowerHold = useCallback(
+    (slotOverride?: CardWheelSlot) => {
+      const spSlot =
+        slotOverride ??
+        resolvedSlots[resolvedWheelIndex] ??
+        resolvedSlots.find((s) => s.enabled && s.effectId === 'super-power');
+      if (!spSlot || spSlot.effectId !== 'super-power') return;
+      if (superRafRef.current !== null || superLaunchRafRef.current !== null) return;
 
-    const triggerVfx = () => {
-      const stageEl = stageRef.current;
-      const slotEl = slotRef.current;
-      if (!stageEl || !slotEl || !vfxRef.current) return;
+      preloadExtractZ3SuperFrames();
+      soundEngine.playCardOverlay();
+      setEnemyHp(defaultEnemy.health);
 
-      const stageRect = stageEl.getBoundingClientRect();
-      const slotRect = slotEl.getBoundingClientRect();
-      const cx = slotRect.left - stageRect.left + slotRect.width * 0.5;
-      const cy = slotRect.top - stageRect.top + slotRect.height * 0.5;
-
-      const color = attackSpec ? attackSpec.beamColor : effectMeta.color;
-      const secondary = attackSpec ? attackSpec.beamSecondary : effectMeta.secondary;
-
-      const vfxType =
-        resolvedEffectId === 'heal' ||
-        resolvedEffectId === 'shield' ||
-        resolvedEffectId === 'thorns' ||
-        resolvedEffectId === 'summon-bless'
-          ? 'shield'
-          : resolvedEffectId === 'overcharge' || resolvedEffectId === 'draw'
-          ? 'lightning'
-          : resolvedEffectId === 'curse' || resolvedEffectId === 'summon-burst'
-          ? 'skull'
-          : resolvedEffectId === 'poison'
-          ? 'poison'
-          : resolvedEffectId === 'drain'
-          ? 'void'
-          : resolvedEffectId === 'blood'
-          ? 'blood'
-          : resolvedEffectId === 'crit'
-          ? 'slash'
-          : 'flame';
-
-      soundEngine.playAbility(
-        attackSpec ? attackSpec.vfxType : vfxType,
-        resolvedEffectId === 'overcharge' || resolvedEffectId === 'crit'
+      const stopLimitMs = clampSlotDurationMs(
+        spSlot.durationMs ?? MAX_SUPER_POWER_CAP_MS,
+        'super-power'
       );
-      vfxRef.current.spawnShockwave(cx, cy, secondary);
+      const effectiveMaxHoldMs = Math.max(500, Math.min(simSuperCapMs, stopLimitMs));
+      const baseDamage = resolveSlotValue(spSlot, 'super-power');
+      const startedAt = performance.now();
+      let lastTier = 1;
+      let released = false;
 
-      if (resolvedEffectId === 'curse' || resolvedEffectId === 'drain' || resolvedEffectId === 'summon-burst') {
-        vfxRef.current.triggerBeam({
-          fromX: cx,
-          fromY: cy - 52,
-          toX: cx,
-          toY: cy,
-          beamColor: color,
-          beamSecondary: secondary,
-          vfxType: resolvedEffectId === 'drain' ? 'void' : 'skull',
-          spawnSkulls: true,
-        });
-      } else if (resolvedEffectId === 'overcharge') {
-        vfxRef.current.triggerBeam({
-          fromX: cx,
-          fromY: cy - 95,
-          toX: cx,
-          toY: cy,
-          beamColor: color,
-          beamSecondary: secondary,
-          vfxType: 'lightning',
-          isCrit: true,
-        });
-      } else if (
-        resolvedEffectId === 'burn' ||
-        resolvedEffectId === 'fury' ||
-        resolvedEffectId === 'poison' ||
-        resolvedEffectId === 'blood'
-      ) {
-        vfxRef.current.triggerBeam({
-          fromX: cx,
-          fromY: cy - 82,
-          toX: cx,
-          toY: cy,
-          beamColor: color,
-          beamSecondary: secondary,
-          vfxType:
-            resolvedEffectId === 'poison'
-              ? 'poison'
-              : resolvedEffectId === 'blood'
-              ? 'blood'
-              : 'flame',
-        });
-      } else if (resolvedEffectId === 'crit' || resolvedEffectId === 'strike') {
-        vfxRef.current.triggerBeam({
-          fromX: cx - 50,
-          fromY: cy - 60,
-          toX: cx,
-          toY: cy,
-          beamColor: color,
-          beamSecondary: secondary,
-          vfxType: attackSpec ? attackSpec.vfxType : 'slash',
-          isCrit: resolvedEffectId === 'crit',
+      setModalSuperHold({
+        holdMs: 0,
+        unitCapMs: simSuperCapMs,
+        effectiveMaxHoldMs,
+        baseDamage,
+        launching: false,
+        launchProgress: 0,
+      });
+
+      const finalizeHold = (finalHoldMs: number) => {
+        if (released) return;
+        released = true;
+        if (superRafRef.current !== null) {
+          cancelAnimationFrame(superRafRef.current);
+          superRafRef.current = null;
+        }
+        superCleanupRef.current?.();
+        superCleanupRef.current = null;
+
+        const clampedFinal = Math.max(350, Math.min(effectiveMaxHoldMs, Math.round(finalHoldMs)));
+        const metrics = computeSuperPowerStrikeMetrics(card.attack, baseDamage, clampedFinal, 1);
+        soundEngine.playAbility('flame', metrics.tier >= 2);
+        setEnemyHp(Math.max(0, defaultEnemy.health - metrics.primaryDamage));
+        setEnemyHit(true);
+        setArenaShake(true);
+        window.setTimeout(() => setEnemyHit(false), 320);
+        window.setTimeout(() => setArenaShake(false), 280);
+        setStageNotice(
+          `Extract Z3 Tier ${metrics.tier} (${(clampedFinal / 1000).toFixed(1)}s): -${metrics.primaryDamage} DMG${
+            metrics.splashScope !== 'none' ? ` + ${metrics.splashDamage} ${metrics.splashScope.toUpperCase()} ROCKS` : ''
+          }`
+        );
+
+        const launchStart = performance.now();
+        setModalSuperHold((cur) =>
+          cur ? { ...cur, holdMs: clampedFinal, launching: true, launchProgress: 0 } : null
+        );
+        const stepLaunch = () => {
+          const p = Math.min(1, (performance.now() - launchStart) / 540);
+          if (p < 1) {
+            setModalSuperHold((cur) => (cur ? { ...cur, launchProgress: p } : null));
+            superLaunchRafRef.current = requestAnimationFrame(stepLaunch);
+          } else {
+            superLaunchRafRef.current = null;
+            setModalSuperHold(null);
+          }
+        };
+        superLaunchRafRef.current = requestAnimationFrame(stepLaunch);
+      };
+
+      const onRelease = () => finalizeHold(performance.now() - startedAt);
+      superCleanupRef.current = () => {
+        window.removeEventListener('mouseup', onRelease);
+        window.removeEventListener('blur', onRelease);
+      };
+      window.addEventListener('mouseup', onRelease);
+      window.addEventListener('blur', onRelease);
+
+      const step = () => {
+        if (released) return;
+        const elapsed = performance.now() - startedAt;
+        const clamped = Math.min(effectiveMaxHoldMs, elapsed);
+        const curTier = getSuperPowerTierFromHoldMs(clamped);
+        if (curTier > lastTier) {
+          lastTier = curTier;
+          soundEngine.playAbility('flame', curTier === 3);
+        }
+        setModalSuperHold((cur) => (cur ? { ...cur, holdMs: clamped } : null));
+        if (elapsed >= effectiveMaxHoldMs) {
+          finalizeHold(effectiveMaxHoldMs);
+          return;
+        }
+        superRafRef.current = requestAnimationFrame(step);
+      };
+      superRafRef.current = requestAnimationFrame(step);
+    },
+    [resolvedSlots, resolvedWheelIndex, defaultEnemy.health, simSuperCapMs, card.attack]
+  );
+
+  const playEffectAnimation = useCallback(
+    (overrideSlotIdx?: number) => {
+      clearTimers();
+      const targetIdx = overrideSlotIdx ?? resolvedWheelIndex;
+      const targetSlot = resolvedSlots[targetIdx];
+      const effId: WheelEffectId =
+        targetSlot?.enabled && targetSlot.effectId ? targetSlot.effectId : resolvedEffectId;
+
+      const schedule = (fn: () => void, ms: number) => {
+        const id = window.setTimeout(fn, ms);
+        timersRef.current.push(id);
+      };
+
+      if (effId === 'transform') {
+        if (!isWheelSlotUnlocked(targetSlot, simTurns)) {
+          const req = getSlotRequiredTurns(targetSlot);
+          setStageNotice(`Locked until Turn ${req + 1} (${simTurns}/${req}T) — select T${req + 1} above.`);
+          return;
+        }
+        const evoTarget =
+          (targetSlot?.targetCardId
+            ? enemyCards.find((c) => c.id === targetSlot.targetCardId)
+            : undefined) ?? getDefaultNextEvolutionCard(card, enemyCards);
+        if (evoTarget) {
+          soundEngine.playVictory();
+          setTransformedCard(evoTarget);
+          setStageNotice(`Evolution Morph: ${card.name} → ${evoTarget.name}`);
+          schedule(() => setTransformedCard(null), 1750);
+          return;
+        }
+      }
+
+      if (effId === 'upgrade-super-power') {
+        const stepSec = Math.max(1, Math.min(4, resolveSlotValue(targetSlot, 'upgrade-super-power')));
+        setSimSuperCapMs((cur) => {
+          const next = Math.min(MAX_SUPER_POWER_CAP_MS, cur + stepSec * 1000);
+          setStageNotice(`Super Power cap upgraded to ${(next / 1000).toFixed(0)}.0s!`);
+          return next;
         });
       }
 
-      setArenaShake(true);
-      schedule(() => setArenaShake(false), 260);
-    };
+      if (effId === 'super-power') {
+        setStageNotice('Hold Left-Click on card, wheel node, or Hold button below to charge Super Power!');
+        return;
+      }
 
-    schedule(triggerVfx, 140);
-  }, [clearTimers, effectMeta.color, effectMeta.secondary, resolvedEffectId, attackSpec]);
+      setTransformedCard(null);
+      setAnimTriggerToken((t) => t + 1);
+      setArenaShake(false);
+      setEnemyHp(defaultEnemy.health);
+
+      const triggerVfx = () => {
+        const stageEl = stageRef.current;
+        const slotEl = cardAnchorRef.current ?? slotRef.current;
+        if (!stageEl || !slotEl || !vfxRef.current) return;
+
+        const stageRect = stageEl.getBoundingClientRect();
+        const slotRect = slotEl.getBoundingClientRect();
+        const cx = slotRect.left - stageRect.left + slotRect.width * 0.5;
+        const cy = slotRect.top - stageRect.top + slotRect.height * 0.5;
+
+        const enemyEl = enemyAnchorRef.current;
+        const enemyRect = enemyEl?.getBoundingClientRect();
+        const ex = enemyRect ? enemyRect.left - stageRect.left + enemyRect.width * 0.5 : cx;
+        const ey = enemyRect ? enemyRect.top - stageRect.top + enemyRect.height * 0.5 : cy - 110;
+
+        const effMeta = WHEEL_EFFECT_META[effId];
+        const color = attackSpec ? attackSpec.beamColor : effMeta.color;
+        const secondary = attackSpec ? attackSpec.beamSecondary : effMeta.secondary;
+
+        const vfxType =
+          effId === 'heal' || effId === 'shield' || effId === 'thorns' || effId === 'summon-bless'
+            ? 'shield'
+            : effId === 'overcharge' || effId === 'draw'
+              ? 'lightning'
+              : effId === 'curse' || effId === 'summon-burst'
+                ? 'skull'
+                : effId === 'poison'
+                  ? 'poison'
+                  : effId === 'drain'
+                    ? 'void'
+                    : effId === 'blood'
+                      ? 'blood'
+                      : effId === 'crit' || effId === 'strike'
+                        ? 'slash'
+                        : 'flame';
+
+        soundEngine.playAbility(
+          attackSpec ? attackSpec.vfxType : vfxType,
+          effId === 'overcharge' || effId === 'crit'
+        );
+        vfxRef.current.spawnShockwave(cx, cy, secondary);
+
+        const hitsEnemy = OFFENSIVE_EFFECTS.has(effId);
+        if (hitsEnemy && enemyEl) {
+          vfxRef.current.triggerBeam({
+            fromX: cx,
+            fromY: cy,
+            toX: ex,
+            toY: ey,
+            beamColor: color,
+            beamSecondary: secondary,
+            vfxType: attackSpec ? attackSpec.vfxType : vfxType,
+            isCrit: effId === 'crit' || effId === 'overcharge',
+            spawnSkulls: effId === 'curse' || effId === 'drain' || effId === 'summon-burst',
+          });
+          const amt = resolveSlotValue(targetSlot, effId);
+          const dmg = Math.max(15, Math.round(card.attack * 0.65) + (effId === 'strike' ? 0 : amt));
+          schedule(() => {
+            setEnemyHit(true);
+            setEnemyHp(Math.max(0, defaultEnemy.health - dmg));
+            schedule(() => setEnemyHit(false), 320);
+          }, 220);
+        }
+
+        setArenaShake(true);
+        schedule(() => setArenaShake(false), 260);
+      };
+
+      schedule(triggerVfx, 140);
+    },
+    [
+      clearTimers,
+      resolvedWheelIndex,
+      resolvedSlots,
+      resolvedEffectId,
+      simTurns,
+      enemyCards,
+      card,
+      defaultEnemy.health,
+      attackSpec,
+    ]
+  );
 
   useEffect(() => {
+    if (resolvedEffectId === 'super-power' || resolvedEffectId === 'transform') {
+      setAnimTriggerToken((t) => t + 1);
+      return () => {
+        clearTimers();
+        stopSuperHold();
+      };
+    }
     playEffectAnimation();
     const repeatEvery = Math.max(2400, (effectiveDurationMs ?? 1500) + 1200);
     const interval = window.setInterval(() => {
@@ -273,8 +480,9 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
     return () => {
       window.clearInterval(interval);
       clearTimers();
+      stopSuperHold();
     };
-  }, [playEffectAnimation, clearTimers, effectiveDurationMs]);
+  }, [playEffectAnimation, clearTimers, stopSuperHold, effectiveDurationMs, resolvedEffectId]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -285,39 +493,38 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
   }, [onClose]);
 
   const arenaBg = cachedArtMap['bg-arena'] || BUNDLED_ART_URLS.arenaBg;
-  const isOffensive = OFFENSIVE_EFFECTS.has(resolvedEffectId);
-  const isProtective = PROTECTIVE_EFFECTS.has(resolvedEffectId);
+  const showEnemyTarget = OFFENSIVE_EFFECTS.has(resolvedEffectId);
+  const superSlot = resolvedSlots.find((s) => s.enabled && s.effectId === 'super-power');
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/82 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
-      aria-label={`Effect preview: ${effectMeta.label}`}
+      aria-label={`Full Stage Preview: ${effectMeta.label}`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="relative w-full max-w-[560px] fantasy-panel rounded-xl p-4 sm:p-5 text-[#f3ead8] shadow-[0_24px_70px_rgba(0,0,0,0.95)] border border-[#8e6f43]">
+      <div className="relative w-full max-w-[600px] fantasy-panel rounded-xl p-4 sm:p-5 text-[#f3ead8] shadow-[0_24px_70px_rgba(0,0,0,0.95)] border border-[#8e6f43]">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 mb-3">
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <Sparkles className="w-4 h-4 text-amber-400" />
               <h3 className="font-display text-sm sm:text-base font-bold tracking-wider text-[#f5cf87]">
-                EFFECT TRIGGER PREVIEW
+                FULL STAGE PREVIEW · {effectMeta.modeTitle}
               </h3>
-              <span className="px-2.5 py-0.5 rounded bg-amber-400/15 border border-amber-400/45 font-display text-[10px] font-bold tracking-wider text-amber-200 uppercase">
-                {effectMeta.modeTitle}
-              </span>
             </div>
             <p className="text-[11px] text-[#cbb89a] mt-0.5">
-              <strong className="text-amber-200">{card.name}</strong> executing{' '}
+              <strong className="text-amber-200">{card.name}</strong> ·{' '}
               <strong className="text-amber-300">
                 {effectMeta.label} ({detailLabel})
               </strong>{' '}
-              · DURATION:{' '}
-              <span className="text-[#f3ead8] font-semibold">{durationLabel}</span>
+              · {durationLabel}
+              {activeImpactConfig && (resolvedEffectId === 'burn' || resolvedEffectId === 'poison' || resolvedEffectId === 'curse')
+                ? ` · DoT ${activeImpactConfig.speed.toFixed(1)}x`
+                : ''}
             </p>
           </div>
           <button
@@ -330,6 +537,88 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
           </button>
         </div>
 
+        {/* Context Controls: Transform Turn Simulator & Extract Z3 Super Power Cap */}
+        {resolvedSlots.some((s) => s.enabled && s.effectId === 'transform') && (
+          <div className="mb-2.5 rounded-lg border border-sky-500/40 bg-[#0d1420] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
+            <span className="font-display text-[10px] font-bold tracking-wider text-sky-200">
+              TRANSFORM TURN
+            </span>
+            <div className="flex items-center gap-1">
+              {[0, 1, 2, 3].map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playClick();
+                    setSimTurns(t);
+                  }}
+                  className={`px-2 py-0.5 rounded font-display text-[9.5px] font-bold border cursor-pointer ${
+                    simTurns === t
+                      ? 'bg-sky-600/80 border-sky-300 text-white'
+                      : 'bg-[#141a26] border-[#334155] text-slate-300'
+                  }`}
+                >
+                  T{t + 1}
+                </button>
+              ))}
+              {resolvedEffectId === 'transform' && (
+                <button
+                  type="button"
+                  onClick={() => playEffectAnimation()}
+                  className="ml-1 px-2.5 py-0.5 rounded font-display text-[9.5px] font-bold border border-amber-400/80 bg-amber-950/70 text-amber-200 cursor-pointer"
+                >
+                  MORPH NOW
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {resolvedEffectId === 'super-power' && superSlot && (
+          <div className="mb-2.5 rounded-lg border border-orange-500/45 bg-[#1b0f08] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <span className="font-display text-[10px] font-bold tracking-wider text-orange-200">
+                Z3 CAP
+              </span>
+              {[2000, 4000, 6000].map((cap) => (
+                <button
+                  key={cap}
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playClick();
+                    setSimSuperCapMs(cap);
+                  }}
+                  className={`px-2 py-0.5 rounded font-display text-[9.5px] font-bold border cursor-pointer ${
+                    simSuperCapMs === cap
+                      ? 'bg-orange-600/80 border-orange-300 text-white'
+                      : 'bg-[#120b07] border-[#4d3521] text-amber-200/75'
+                  }`}
+                >
+                  {(cap / 1000).toFixed(0)}s
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                if (e.button !== 0) return;
+                e.preventDefault();
+                startModalSuperPowerHold(superSlot);
+              }}
+              className="px-3 py-1 rounded border border-orange-400 bg-gradient-to-r from-[#5a2208] via-[#7c2d12] to-[#5a2208] font-display text-[10px] font-bold tracking-wider text-amber-100 inline-flex items-center gap-1.5 cursor-pointer select-none"
+            >
+              <Flame className="w-3.5 h-3.5 text-orange-300" />
+              HOLD LEFT-CLICK TO CHARGE
+            </button>
+          </div>
+        )}
+
+        {stageNotice && (
+          <div className="mb-2 rounded-md border border-amber-400/35 bg-[#17120c] px-3 py-1 text-[11px] text-amber-200">
+            {stageNotice}
+          </div>
+        )}
+
         {/* Cavern Preview Stage */}
         <div
           ref={stageRef}
@@ -340,15 +629,16 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
             const next = stepNonEmptyWheelSlot(
               resolvedSlots,
               resolvedWheelIndex,
-              e.deltaY >= 0 ? 1 : -1
+              e.deltaY >= 0 ? 1 : -1,
+              simTurns
             );
             if (next !== resolvedWheelIndex) {
               soundEngine.playClick();
               setPreviewSlotIdx(next);
-              playEffectAnimation();
+              playEffectAnimation(next);
             }
           }}
-          className={`relative w-full h-[390px] sm:h-[420px] rounded-xl overflow-hidden border border-[#6a5233] bg-[#0b090d] shadow-inner select-none flex items-center justify-center ${
+          className={`relative w-full h-[400px] sm:h-[430px] rounded-xl overflow-hidden border border-[#6a5233] bg-[#0b090d] shadow-inner select-none flex flex-col justify-between py-4 px-5 ${
             arenaShake ? 'animate-arena-shake' : ''
           }`}
         >
@@ -363,27 +653,65 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
             className="absolute inset-0 bg-gradient-to-b from-black/55 via-[#0d0a12]/25 to-black/75"
           />
 
-          {/* Centered Card + Attached Scroll Wheel + Extract Y Overlays */}
-          <div ref={slotRef} className="relative z-10 flex items-center justify-center mt-10">
+          {/* Enemy Target Row when testing offensive effects or Super Power */}
+          <div className="relative z-10 flex items-center justify-center min-h-[118px]">
+            {showEnemyTarget ? (
+              <div ref={enemyAnchorRef} className="relative flex flex-col items-center">
+                <BattleCardTile
+                  card={defaultEnemy}
+                  cachedArtMap={cachedArtMap}
+                  variant="board"
+                  ownerSide="enemy"
+                  cardScale={0.8}
+                  currentHealth={enemyHp}
+                  maxHealth={defaultEnemy.health}
+                  animState={enemyHit ? 'hit' : 'idle'}
+                  isValidTarget
+                  targetColor="red"
+                  ariaLabel={`Target enemy ${defaultEnemy.name}`}
+                />
+              </div>
+            ) : (
+              <div className="text-[10px] font-display tracking-widest text-[#bba98e]/70 uppercase">
+                Scroll wheel or click any slot to test
+              </div>
+            )}
+          </div>
+
+          {/* Centered Card + Attached Scroll Wheel + Extract Y / Z3 Overlays */}
+          <div ref={slotRef} className="relative z-10 flex items-center justify-center">
             <div className="relative inline-flex items-center">
               <div
+                ref={cardAnchorRef}
                 className="relative rounded-t-[26px] rounded-b-[12px] p-[2px]"
                 style={{
                   boxShadow: `0 0 18px ${stageGlowColor}66`,
                 }}
+                onMouseDown={(e) => {
+                  if (e.button !== 0 || resolvedEffectId !== 'super-power' || !activeSlotObj) return;
+                  e.preventDefault();
+                  startModalSuperPowerHold(activeSlotObj);
+                }}
               >
                 <BattleCardTile
-                  card={card}
+                  card={transformedCard ?? card}
                   cachedArtMap={cachedArtMap}
                   variant="board"
-                  cardScale={1.2}
-                  currentHealth={card.health}
-                  maxHealth={card.health}
+                  cardScale={1.08}
+                  currentHealth={(transformedCard ?? card).health}
+                  maxHealth={(transformedCard ?? card).health}
+                  turnsSurvived={simTurns}
+                  animState={transformedCard ? 'transform' : 'idle'}
                   attackSequenceActive={resolvedEffectId === 'strike' && animTriggerToken > 0}
                   attackSequenceReplayKey={animTriggerToken}
-                  abilitySequenceActive={resolvedEffectId !== 'strike' && animTriggerToken > 0}
+                  superPowerBreakoutActive={Boolean(modalSuperHold)}
+                  abilitySequenceActive={
+                    resolvedEffectId !== 'strike' &&
+                    resolvedEffectId !== 'super-power' &&
+                    animTriggerToken > 0
+                  }
                   abilitySequenceReplayKey={animTriggerToken}
-                  ariaLabel={`Preview card ${card.name}`}
+                  ariaLabel={`Preview card ${(transformedCard ?? card).name}`}
                 />
               </div>
 
@@ -397,10 +725,15 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
                 inline
                 compact
                 interactive
+                turnsSurvived={simTurns}
                 onSelectSlot={(idx) => {
                   soundEngine.playClick();
                   setPreviewSlotIdx(idx);
-                  playEffectAnimation();
+                  playEffectAnimation(idx);
+                }}
+                onHoldStartSlot={(idx) => {
+                  setPreviewSlotIdx(idx);
+                  startModalSuperPowerHold(resolvedSlots[idx]);
                 }}
               />
             </div>
@@ -412,8 +745,8 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
         {/* Footer */}
         <div className="flex items-center justify-between gap-3 mt-3.5">
           <span className="text-[11px] text-[#b5a58d]">
-            Visual Art: <strong className="text-amber-200">{footerVisualLabel}</strong> ·{' '}
-            <span className="text-amber-300/90">DURATION: {durationLabel}</span>
+            Mode: <strong className="text-amber-200">{footerVisualLabel}</strong> ·{' '}
+            <span className="text-amber-300/90 tabular-nums">{durationLabel}</span>
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -437,6 +770,30 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
           </div>
         </div>
       </div>
+
+      {modalSuperHold && (() => {
+        const srcRect = cardAnchorRef.current?.getBoundingClientRect();
+        const dstRect = enemyAnchorRef.current?.getBoundingClientRect();
+        return (
+          <SuperPowerHoldOverlay
+            active={!modalSuperHold.launching}
+            holdMs={modalSuperHold.holdMs}
+            unitCapMs={modalSuperHold.unitCapMs}
+            effectiveMaxHoldMs={modalSuperHold.effectiveMaxHoldMs}
+            launching={modalSuperHold.launching}
+            launchProgress={modalSuperHold.launchProgress}
+            fromPos={
+              srcRect ? { x: srcRect.left + srcRect.width / 2, y: srcRect.top + srcRect.height / 2 } : null
+            }
+            toPos={
+              dstRect ? { x: dstRect.left + dstRect.width / 2, y: dstRect.top + dstRect.height / 2 } : null
+            }
+            casterName={card.name}
+            baseDamage={modalSuperHold.baseDamage}
+            casterAttack={card.attack}
+          />
+        );
+      })()}
     </div>
   );
 };

@@ -24,6 +24,7 @@ import {
   loadPersistedDeletedSeedIds,
   loadPersistedForgePresets,
   loadPersistedSettings,
+  prepareBattleDeckWithCard,
   sanitizeBattleDecksState,
   sanitizeCharacterAbilityPresets,
   sanitizeDeletedItems,
@@ -348,6 +349,23 @@ export default function App() {
     setBattleDecks(next);
     savePersistedBattleDecks(next);
     return true;
+  };
+
+  const handlePlayWithCard = (card: CardData) => {
+    const exists = cards.some((c) => c.id === card.id);
+    const nextCards = exists
+      ? cards.map((c) => (c.id === card.id ? card : c))
+      : [card, ...cards];
+    setCards(nextCards);
+    savePersistedCards(nextCards);
+
+    const nextDecks = prepareBattleDeckWithCard(battleDecks, card, nextCards);
+    setBattleDecks(nextDecks);
+    savePersistedBattleDecks(nextDecks);
+
+    soundEngine.playModalOpen();
+    enterFullscreenOnPlay();
+    setScreen('battle-grid');
   };
 
   const handleDeleteCustomCard = (cardId: string) => {
@@ -1138,6 +1156,7 @@ export default function App() {
           onReplaceAllCards={handleReplaceAllCards}
           onSaveCard={handleSaveCustomCard}
           onAddToBattleDeck={handleAddCardToBattleDeck}
+          onPlayWithCard={handlePlayWithCard}
           equippedBattleDeckName={equippedBattleDeck?.name}
           equippedBattleDeckCount={equippedBattleDeck?.cardIds.length ?? 0}
           initialNavigation={librariesNav}

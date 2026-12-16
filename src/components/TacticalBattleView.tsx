@@ -1412,16 +1412,19 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
 
       soundEngine.playAbility(vfxType, ev.ko || Boolean(attackSpec?.isCrit));
 
-      const playback = cardObj ? resolveCardAttackPlayback(cardObj) : null;
+      const isStrikeHit = !wheelEffectOverride || wheelEffectOverride === 'strike';
+      const playback = isStrikeHit && cardObj ? resolveCardAttackPlayback(cardObj) : null;
       const lungeMs = playback ? playback.lungeDurationMs : 360;
 
-      const atkToken = ++animTokenRef.current;
-      setAttackingSlots((prev) => setSlotAnimValue(prev, ev.side, ev.fromSlot, atkToken));
-      scheduleTimeout(() => {
-        setAttackingSlots((prev) => clearSlotAnimIfMatch(prev, ev.side, ev.fromSlot, atkToken));
-      }, lungeMs);
+      if (isStrikeHit) {
+        const atkToken = ++animTokenRef.current;
+        setAttackingSlots((prev) => setSlotAnimValue(prev, ev.side, ev.fromSlot, atkToken));
+        scheduleTimeout(() => {
+          setAttackingSlots((prev) => clearSlotAnimIfMatch(prev, ev.side, ev.fromSlot, atkToken));
+        }, lungeMs);
+      }
 
-      if (playback && playback.sequenceId !== 'none') {
+      if (isStrikeHit && playback && playback.sequenceId !== 'none') {
         const seqKey = ++animTokenRef.current;
         setAttackSequenceSlots((prev) => setSlotAnimValue(prev, ev.side, ev.fromSlot, seqKey));
         scheduleTimeout(() => {
@@ -1920,6 +1923,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     const startedAt = performance.now();
     let lastTier = 1;
     let released = false;
+    let pointerReleased = false;
 
     setSuperPowerHold({
       slotIndex,
@@ -1934,9 +1938,10 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       launchProgress: 0,
     });
 
-    const finalizeHold = (finalHoldMs: number) => {
+    const finalizeHold = (finalHoldMs: number, releasedByPointer = false) => {
       if (released) return;
       released = true;
+      if (releasedByPointer) pointerReleased = true;
       if (superPowerRafRef.current !== null) {
         cancelAnimationFrame(superPowerRafRef.current);
         superPowerRafRef.current = null;
@@ -1944,17 +1949,39 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       superPowerCleanupRef.current?.();
       superPowerCleanupRef.current = null;
 
+      pendingWheelTriggerRef.current = null;
+      setSelectedAttackerSlot(null);
       suppressBoardClickRef.current = true;
-      window.setTimeout(() => {
-        suppressBoardClickRef.current = false;
-      }, 180);
+
+      let cleanupDone = false;
       const blockClick = (clickEv: MouseEvent) => {
         clickEv.preventDefault();
         clickEv.stopPropagation();
-        window.removeEventListener('click', blockClick, true);
       };
+      const finishClickSuppression = () => {
+        if (cleanupDone) return;
+        cleanupDone = true;
+        window.removeEventListener('click', blockClick, true);
+        window.removeEventListener('mouseup', onTrailingPointerUp, true);
+        window.removeEventListener('pointerup', onTrailingPointerUp, true);
+        window.removeEventListener('blur', finishClickSuppression);
+        suppressBoardClickRef.current = false;
+      };
+      const onTrailingPointerUp = () => {
+        pointerReleased = true;
+        window.setTimeout(finishClickSuppression, 220);
+      };
+
       window.addEventListener('click', blockClick, true);
-      window.setTimeout(() => window.removeEventListener('click', blockClick, true), 240);
+      if (pointerReleased) {
+        window.setTimeout(finishClickSuppression, 240);
+      } else {
+        // Auto-fired at full charge while Left-Click is still held: keep clicks blocked until mouse release!
+        window.addEventListener('mouseup', onTrailingPointerUp, true);
+        window.addEventListener('pointerup', onTrailingPointerUp, true);
+        window.addEventListener('blur', finishClickSuppression);
+        window.setTimeout(finishClickSuppression, 8000);
+      }
 
       const clampedFinal = Math.max(350, Math.min(effectiveMaxHoldMs, Math.round(finalHoldMs)));
       const launchStart = performance.now();
@@ -1980,7 +2007,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     };
 
     const onRelease = () => {
-      finalizeHold(performance.now() - startedAt);
+      finalizeHold(performance.now() - startedAt, true);
     };
     superPowerCleanupRef.current = () => {
       window.removeEventListener('mouseup', onRelease);

@@ -59,6 +59,7 @@ import {
   defaultSummonSequenceForCard,
   deleteExtractYPreset,
   loadExtractYPresets,
+  resolveBreakoutLocationBgUrl,
   resolveCardAttackPlayback,
   resolveCardAttackSequenceId,
   ABILITY_EXTRACT_Y_PRESETS,
@@ -716,3 +717,29 @@ test('Terrabane Extract Y Draw 1 Card ability WebP assets, stages, and playback 
   assert.equal(spec.id, 'terrabane-ability-draw');
   assert.equal(spec.stages.length, 6);
 });
+
+test('universal Card Location toggle preserves attackBreakoutShowLocation and resolves valid locationBgUrl for any card', () => {
+  const frostveil = SEED_CARDS.find((c) => c.id === 'card-frostveil-lvl1')!;
+  const defaultFrost = resolveCardAttackPlayback(frostveil);
+  assert.equal(defaultFrost.showBreakoutLocation, false);
+
+  const frostLocationOn = resolveCardAttackPlayback({
+    ...frostveil,
+    attackBreakoutShowLocation: true,
+  });
+  assert.equal(frostLocationOn.showBreakoutLocation, true);
+  assert.ok(frostLocationOn.locationBgUrl && frostLocationOn.locationBgUrl.length > 0);
+  assert.equal(
+    resolveBreakoutLocationBgUrl({ ...frostveil, attackBreakoutShowLocation: true }, 'none'),
+    frostLocationOn.locationBgUrl
+  );
+
+  const malakor = SEED_CARDS.find((c) => c.id === 'card-malakor-lvl1')!;
+  const malakorLocationOn = resolveCardAttackPlayback({
+    ...malakor,
+    attackBreakoutShowLocation: true,
+  });
+  assert.equal(malakorLocationOn.showBreakoutLocation, true);
+  assert.ok(malakorLocationOn.locationBgUrl && malakorLocationOn.locationBgUrl.length > 0);
+});
+

@@ -6,6 +6,7 @@ import type {
   ExtractYPreset,
 } from '../types/game';
 import type { SheetSliceParams } from './spriteSheetToGif';
+import { BUNDLED_ART_URLS } from '../data/artRegistry';
 
 export const TERRABANE_ATTACK_GIF_URL =
   '/assets/aistudio/terrabane_field_attack_clean.webp';
@@ -852,12 +853,15 @@ export interface CardAttackPlaybackSpec {
 
 export function resolveBreakoutLocationBgUrl(
   card:
-    | (Pick<CardData, 'id'> & Partial<Pick<CardData, 'artKey' | 'name'>>)
+    | (Pick<CardData, 'id'> &
+        Partial<Pick<CardData, 'artKey' | 'name' | 'attackBreakoutShowLocation'>>)
     | null
     | undefined,
   sequenceId: CardAttackSequenceId
 ): string | null {
-  if (sequenceId !== TERRABANE_EXTRACT_Z1_ID && sequenceId !== TERRABANE_EXTRACT_Z2_ID) {
+  const isExtendedStatic =
+    sequenceId === TERRABANE_EXTRACT_Z1_ID || sequenceId === TERRABANE_EXTRACT_Z2_ID;
+  if (!isExtendedStatic && card?.attackBreakoutShowLocation !== true) {
     return null;
   }
   if (
@@ -874,9 +878,16 @@ export function resolveBreakoutLocationBgUrl(
   ) {
     return TERRABANE_LVL3_LOCATION_BG_URL;
   }
-  return sequenceId === TERRABANE_EXTRACT_Z2_ID
-    ? TERRABANE_LVL4_LOCATION_BG_URL
-    : TERRABANE_LVL3_LOCATION_BG_URL;
+  if (
+    card?.id?.startsWith('card-terrabane-') ||
+    card?.artKey?.startsWith('terrabane-') ||
+    card?.name?.toUpperCase().startsWith('TERRABANE')
+  ) {
+    return sequenceId === TERRABANE_EXTRACT_Z1_ID
+      ? TERRABANE_LVL3_LOCATION_BG_URL
+      : TERRABANE_LVL4_LOCATION_BG_URL;
+  }
+  return isExtendedStatic ? TERRABANE_LVL4_LOCATION_BG_URL : BUNDLED_ART_URLS.arenaBg;
 }
 
 export function resolveCardAttackPlayback(
@@ -936,7 +947,7 @@ export function resolveCardAttackPlayback(
       ? typeof card?.attackBreakoutShowLocation === 'boolean'
         ? card.attackBreakoutShowLocation
         : defaultShowLocation
-      : false;
+      : card?.attackBreakoutShowLocation === true;
     return {
       sequenceId,
       speed,
@@ -953,7 +964,10 @@ export function resolveCardAttackPlayback(
       keepCardStatic: isExtendedStaticBreakout,
       hideArtworkOnBreakout: isBreakoutOverlay,
       showBreakoutLocation,
-      locationBgUrl: isExtendedStaticBreakout ? resolveBreakoutLocationBgUrl(card, sequenceId) : null,
+      locationBgUrl:
+        isExtendedStaticBreakout || showBreakoutLocation
+          ? resolveBreakoutLocationBgUrl(card, sequenceId)
+          : null,
       boxWidthPct: seqSpec.boxWidthPct,
       boxHeightPct: seqSpec.boxHeightPct,
       centerLeftPct: seqSpec.centerLeftPct,
@@ -965,6 +979,7 @@ export function resolveCardAttackPlayback(
     const frameCount = Math.max(1, Math.min(32, Math.round(card?.customAttackFrameCount ?? 6)));
     const baseMs = Math.max(600, frameCount * 220);
     const durationMs = Math.max(360, Math.round(baseMs / speed));
+    const showBreakoutLocation = card?.attackBreakoutShowLocation === true;
     return {
       sequenceId,
       speed,
@@ -978,8 +993,8 @@ export function resolveCardAttackPlayback(
       replacesStaticCard: Boolean(card?.customAttackReplacesCard),
       keepCardStatic: false,
       hideArtworkOnBreakout: false,
-      showBreakoutLocation: false,
-      locationBgUrl: null,
+      showBreakoutLocation,
+      locationBgUrl: showBreakoutLocation ? resolveBreakoutLocationBgUrl(card, sequenceId) : null,
       boxWidthPct: Math.round(card?.customAttackBoxWidthPct ?? 145),
       boxHeightPct: Math.round(card?.customAttackBoxHeightPct ?? 145),
       centerLeftPct: `${card?.customAttackCenterLeftPct ?? 50}%`,
@@ -987,6 +1002,7 @@ export function resolveCardAttackPlayback(
     };
   }
 
+  const showBreakoutLocation = card?.attackBreakoutShowLocation === true;
   return {
     sequenceId: 'none',
     speed,
@@ -1000,8 +1016,8 @@ export function resolveCardAttackPlayback(
     replacesStaticCard: false,
     keepCardStatic: false,
     hideArtworkOnBreakout: false,
-    showBreakoutLocation: false,
-    locationBgUrl: null,
+    showBreakoutLocation,
+    locationBgUrl: showBreakoutLocation ? resolveBreakoutLocationBgUrl(card, 'none') : null,
     boxWidthPct: 100,
     boxHeightPct: 100,
     centerLeftPct: '50%',

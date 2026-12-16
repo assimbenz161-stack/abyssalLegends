@@ -2805,3 +2805,74 @@ export function deleteCharacterAbilityPreset(id: string): CharacterAbilityPreset
   return [...nextUser, ...BUILTIN_CHARACTER_ABILITY_PRESETS];
 }
 
+/**
+ * Places `MAX_BATTLE_DECK_COPIES` (4) copies of `card` at position #1 (start of the
+ * equipped player battle deck), shifts remaining deck cards after it up to `MAX_BATTLE_DECK_SIZE`,
+ * and automatically enables `testMode` when `card` is an evolution-locked tier (LVL 2-6).
+ */
+export function prepareBattleDeckWithCard(
+  battleDecks: BattleDecksState,
+  card: CardData,
+  allCards: CardData[]
+): BattleDecksState {
+  const decks: BattleDecksState['decks'] =
+    battleDecks.decks.length > 0
+      ? battleDecks.decks
+      : [{ name: 'ABYSSAL HORDE', leadHeroId: '', cardIds: [] }];
+  const eqIdx = Math.min(Math.max(0, battleDecks.equippedIndex), decks.length - 1);
+  const currentDeck = decks[eqIdx];
+  const needsTestMode = Boolean(currentDeck.testMode) || isEvolutionLockedTier(card);
+
+  const otherIds = currentDeck.cardIds.filter((id) => id !== card.id);
+  const copiesToPrepend = Array<string>(MAX_BATTLE_DECK_COPIES).fill(card.id);
+  const merged = [...copiesToPrepend, ...otherIds].slice(0, MAX_BATTLE_DECK_SIZE);
+
+  // Ensure playable deck minimum (25) if user hasn't populated the deck yet
+  if (merged.length < MIN_EQUIPPABLE_BATTLE_DECK) {
+    const counts = new Map<string, number>();
+    for (const id of merged) counts.set(id, (counts.get(id) ?? 0) + 1);
+    const pool = allCards.filter(
+      (c) => c.id !== card.id && (needsTestMode || !isEvolutionLockedTier(c))
+    );
+    let safety = 0;
+    while (merged.length < MIN_EQUIPPABLE_BATTLE_DECK && pool.length > 0 && safety < 200) {
+      const candidate = pool[safety % pool.length];
+      safety++;
+      const cur = counts.get(candidate.id) ?? 0;
+      if (cur >= MAX_BATTLE_DECK_COPIES) continue;
+      merged.push(candidate.id);
+      counts.set(candidate.id, cur + 1);
+    }
+  }
+
+  // If current leadHeroId equals this card, pick another hero commander when available
+  // so all 4 copies placed at #1..#4 are immediately drawn into the opening hand;
+  // otherwise keep the existing leadHeroId (or fallback to this card).
+  let nextLeadHeroId = currentDeck.leadHeroId;
+  if (!nextLeadHeroId || !allCards.some((c) => c.id === nextLeadHeroId)) {
+    const otherHero =
+      allCards.find((c) => c.id !== card.id && !isEvolutionLockedTier(c)) ??
+      allCards.find((c) => c.id !== card.id) ??
+      card;
+    nextLeadHeroId = otherHero.id;
+  } else if (nextLeadHeroId === card.id) {
+    const altHero = allCards.find((c) => c.id !== card.id && !isEvolutionLockedTier(c));
+    if (altHero) {
+      nextLeadHeroId = altHero.id;
+    }
+  }
+
+  const updatedDeck = {
+    ...currentDeck,
+    leadHeroId: nextLeadHeroId,
+    cardIds: merged,
+    ...(needsTestMode ? { testMode: true } : {}),
+  };
+
+  return {
+    ...battleDecks,
+    decks: decks.map((d, i) => (i === eqIdx ? updatedDeck : d)),
+    equippedIndex: eqIdx,
+  };
+}
+

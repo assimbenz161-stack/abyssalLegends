@@ -2406,6 +2406,8 @@ export interface CardData {
   attackSmoothness?: number;
   /** When true on Extract Z1/Z2, keeps the empty scene location backdrop visible inside the static card frame. */
   attackBreakoutShowLocation?: boolean;
+  /** Current or default Extract Z3 Super Power hold duration cap in ms (starts at 2000ms, upgrades 2000 -> 4000 -> 6000). */
+  superPowerCapMs?: number;
   /** Custom transparent animated GIF exported from Movie Studio for this card. */
   customAttackGifUrl?: string;
   /** Custom horizontal transparent RGBA sprite strip for smooth variable-speed playback. */
@@ -2532,6 +2534,7 @@ export interface CharacterAbilityPreset {
   attackSpeed?: number;
   attackSmoothness?: number;
   attackBreakoutShowLocation?: boolean;
+  superPowerCapMs?: number;
   updatedAt: number;
   isAutoSaved?: boolean;
   isBuiltIn?: boolean;

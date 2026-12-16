@@ -11,16 +11,25 @@ import {
   Layers,
   Monitor,
   RotateCcw,
+  Search,
   ShieldCheck,
+  Sliders,
   Sparkles,
   Sword,
+  Terminal,
   Video,
+  Wand2,
   Zap,
 } from 'lucide-react';
 import type { CardData } from '../types/game';
 import { EXTRACT_Y_CATEGORIES } from '../game/battlefieldVfxExtractY';
 import { CardAttackSequenceOverlay } from './CardAttackSequenceOverlay';
 import { SuperPowerHoldOverlay } from './SuperPowerHoldOverlay';
+import {
+  buildExtractAutoProfile,
+  POPULAR_EXTRACT_AUTO_COMMANDS,
+  type ExtractAutoProfile,
+} from '../game/extractAutoPipeline';
 import {
   EXTRACT_Z3_HERO_URL,
   preloadExtractZ3SuperFrames,
@@ -48,6 +57,7 @@ import {
   cardAbilitySequenceSpec,
   cardAttackSequenceSpec,
 } from '../game/attackSequences';
+import type { CardAttackSequenceId } from '../types/game';
 import {
   loadPersistedTutorialShowcaseState,
   savePersistedTutorialShowcaseState,
@@ -57,6 +67,7 @@ import { GameCard } from './GameCard';
 import { soundEngine } from '../audio/soundEngine';
 
 export type ExtractTutorialSection =
+  | 'extract-auto'
   | 'extract-z-showcase'
   | 'extract-z3-super-power'
   | 'battlefield-vfx'
@@ -80,6 +91,7 @@ interface TutorialExtractYShowcaseProps {
 export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> = ({
   cards,
   cachedArtMap,
+  onUpdateCard,
   onNavigateToArtForge,
 }) => {
   const [initialShowcaseState] = useState(() => loadPersistedTutorialShowcaseState());
@@ -114,6 +126,15 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
     fromPos: { x: number; y: number } | null;
     toPos: { x: number; y: number } | null;
   }>({ fromPos: null, toPos: null });
+
+  // Interactive Extract Auto state
+  const [autoCommandInput, setAutoCommandInput] = useState('extract auto "terrabane lvl 6"');
+  const [activeAutoProfile, setActiveAutoProfile] = useState<ExtractAutoProfile>(() =>
+    buildExtractAutoProfile('extract auto "terrabane lvl 6"', cards)
+  );
+  const [autoSubTab, setAutoSubTab] = useState<'overview' | 'simulator' | 'prompts' | 'apply'>('overview');
+  const [autoCopiedKey, setAutoCopiedKey] = useState<string | null>(null);
+  const [autoAppliedToast, setAutoAppliedToast] = useState<string | null>(null);
 
   const z3CasterRef = useRef<HTMLDivElement | null>(null);
   const z3TargetRef = useRef<HTMLDivElement | null>(null);
@@ -294,6 +315,41 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
     setTimeout(() => setCopiedZ3Prompt(false), 2400);
   }, []);
 
+  const handleRunExtractAuto = useCallback(
+    (customCmd?: string) => {
+      const cmdToRun = (customCmd ?? autoCommandInput).trim();
+      if (customCmd) {
+        setAutoCommandInput(customCmd);
+      }
+      soundEngine.playAbility('flame');
+      const profile = buildExtractAutoProfile(cmdToRun, cards);
+      setActiveAutoProfile(profile);
+      setAutoAppliedToast(null);
+    },
+    [autoCommandInput, cards]
+  );
+
+  const handleApplyAutoToCard = useCallback(() => {
+    if (!activeAutoProfile.card || !onUpdateCard) return;
+    soundEngine.playClick();
+    const updatedCard: CardData = {
+      ...activeAutoProfile.card,
+      ...activeAutoProfile.recommendedCardPatch,
+    };
+    onUpdateCard(updatedCard);
+    setAutoAppliedToast(`Applied Extract Auto configuration to ${activeAutoProfile.cleanName}!`);
+    setTimeout(() => setAutoAppliedToast(null), 3500);
+  }, [activeAutoProfile, onUpdateCard]);
+
+  const copyAutoPrompt = useCallback((key: string, text: string) => {
+    soundEngine.playClick();
+    if (navigator?.clipboard?.writeText) {
+      void navigator.clipboard.writeText(text);
+    }
+    setAutoCopiedKey(key);
+    setTimeout(() => setAutoCopiedKey(null), 2400);
+  }, []);
+
   const terrabaneCard = useMemo(
     () => cards.find((c) => c.id === 'card-terrabane-lvl1' || c.artKey === 'terrabane-lvl1') ?? cards[0],
     [cards]
@@ -357,6 +413,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
   );
 
   const sectionTabs: { id: ExtractTutorialSection; label: string; icon: React.ReactNode }[] = [
+    { id: 'extract-auto', label: '0. ✨ EXTRACT AUTO (ALL-IN-ONE PIPELINE)', icon: <Wand2 className="w-4 h-4 text-amber-300" /> },
     { id: 'extract-z-showcase', label: '1. EXTRACT Z STANDARD (FIELD FRAME)', icon: <Sword className="w-4 h-4 text-amber-300" /> },
     { id: 'extract-z3-super-power', label: '2. EXTRACT Z3 · SUPER POWER', icon: <Flame className="w-4 h-4 text-orange-400" /> },
     { id: 'attack-sequences', label: '3. SUMMON, ABILITY & STRIKE CHANNELS', icon: <Video className="w-4 h-4 text-amber-300" /> },
@@ -460,6 +517,682 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
           ))}
         </div>
       </div>
+
+      {/* ===== 0. EXTRACT AUTO · ALL-IN-ONE PIPELINE ===== */}
+      {activeSection === 'extract-auto' && (
+        <div className="space-y-6">
+          {/* Header Card */}
+          <div className="fantasy-panel rounded-xl p-5 border border-amber-500/50 bg-gradient-to-r from-[#1f150d] via-[#2a1b10] to-[#1a120c] space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-amber-500/30 to-orange-600/25 border-2 border-amber-400/70 flex items-center justify-center text-amber-300 shrink-0 shadow-[0_0_16px_rgba(245,158,11,0.35)]">
+                  <Wand2 className="w-5 h-5 text-amber-300 animate-pulse" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-display font-extrabold tracking-wider uppercase bg-amber-500/20 border border-amber-400/40 text-amber-200">
+                      ALL-IN-ONE EXTRACT ENGINE
+                    </span>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-display font-bold uppercase bg-emerald-950/70 border border-emerald-500/40 text-emerald-300">
+                      EXTRACT Z + Z1 + Z2 + Z3 + Y UNIFIED
+                    </span>
+                  </div>
+                  <h2 className="font-display text-lg sm:text-xl font-bold tracking-wider text-[#f5d28c]">
+                    EXTRACT AUTO: ONE COMMAND FOR ALL EXTRACTIONS &amp; GAMEPLAY
+                  </h2>
+                </div>
+              </div>
+              <span className="px-2.5 py-1 rounded bg-black/50 border border-amber-500/35 text-[10px] font-display font-bold text-amber-300">
+                INPUT: extract auto &quot;[thing]&quot;
+              </span>
+            </div>
+
+            <p className="text-xs sm:text-sm text-[#d6c9b2] leading-relaxed">
+              <strong>Extract Auto</strong> combines every extraction tier into a single automated pipeline:
+              <strong>Extract Z</strong> (battlefield frame 1:1), <strong>Extract Z1</strong> (static-card 3D character breakout),
+              <strong>Extract Z2</strong> (toggleable location scene backdrop), <strong>Extract Z3</strong> (6s hold-to-charge Super Power + lossless unclipped hero sprite with 3 Golden Rules),
+              and <strong>Extract Y</strong> (6-layer elemental VFX). Type or click any command below to immediately synthesize and test the full suite!
+            </p>
+
+            {/* Arcane Terminal Command Bar */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleRunExtractAuto();
+              }}
+              className="space-y-2.5"
+            >
+              <div className="relative rounded-xl border-2 border-amber-500/60 bg-[#0e0a07] p-2 flex items-center gap-2 shadow-[0_0_20px_rgba(245,158,11,0.25)] focus-within:border-amber-300 focus-within:shadow-[0_0_24px_rgba(245,158,11,0.4)]">
+                <div className="pl-2 flex items-center gap-1.5 text-amber-400/80 shrink-0 font-mono text-sm font-bold select-none">
+                  <Terminal className="w-4 h-4 text-amber-400" />
+                  <span>&gt;_</span>
+                </div>
+                <input
+                  type="text"
+                  value={autoCommandInput}
+                  onChange={(e) => setAutoCommandInput(e.target.value)}
+                  placeholder='e.g. extract auto "terrabane lvl 6" or extract auto "malakor"'
+                  className="w-full bg-transparent border-0 outline-none font-mono text-xs sm:text-sm text-[#f6ead3] placeholder:text-[#8d7c66] focus:ring-0"
+                />
+                <button
+                  type="submit"
+                  className="btn-bronze-gold px-4 py-2 rounded-lg text-xs font-display font-extrabold tracking-wider uppercase cursor-pointer flex items-center gap-1.5 shrink-0 shadow"
+                >
+                  <Wand2 className="w-3.5 h-3.5" />
+                  RUN EXTRACT AUTO
+                </button>
+              </div>
+
+              {/* Quick Command Suggestions Chips */}
+              <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                <span className="font-display font-bold text-[#b4a48a] shrink-0 mr-1 flex items-center gap-1">
+                  <Search className="w-3 h-3 text-amber-400" /> QUICK COMMANDS:
+                </span>
+                {POPULAR_EXTRACT_AUTO_COMMANDS.map((cmd) => (
+                  <button
+                    key={cmd}
+                    type="button"
+                    onClick={() => handleRunExtractAuto(cmd)}
+                    className={`px-2.5 py-1 rounded-md font-mono text-[10.5px] cursor-pointer border transition-all ${
+                      autoCommandInput.toLowerCase() === cmd.toLowerCase()
+                        ? 'bg-[#3b2715] border-amber-400 text-amber-200'
+                        : 'bg-[#15100c] border-[#443322] text-[#c9baa2] hover:border-amber-400/60 hover:text-white'
+                    }`}
+                  >
+                    {cmd}
+                  </button>
+                ))}
+              </div>
+            </form>
+          </div>
+
+          {/* Active Profile Result Header */}
+          <div className="fantasy-panel rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 border border-amber-400/50 bg-[#160f0a]">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-orange-600/20 border border-orange-400/60 flex items-center justify-center text-orange-300 font-display font-extrabold text-sm">
+                T{activeAutoProfile.tier}
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-display font-extrabold uppercase tracking-wider text-amber-300">
+                    {activeAutoProfile.cleanName}
+                  </span>
+                  <span className="text-[10px] font-display font-bold px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200 uppercase">
+                    {activeAutoProfile.element}
+                  </span>
+                  <span className="text-[10px] font-display font-bold px-2 py-0.5 rounded bg-emerald-950/70 border border-emerald-500/40 text-emerald-300">
+                    {activeAutoProfile.role}
+                  </span>
+                </div>
+                <div className="text-[11px] text-[#cfbea4] mt-0.5">
+                  {activeAutoProfile.themeDescription}
+                </div>
+              </div>
+            </div>
+
+            {/* Extract Auto Sub-Tabs */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { id: 'overview' as const, label: '5-TIER OVERVIEW', icon: <Layers className="w-3.5 h-3.5" /> },
+                { id: 'simulator' as const, label: 'LIVE SIMULATOR', icon: <Flame className="w-3.5 h-3.5" /> },
+                { id: 'prompts' as const, label: 'PROMPTS & BLUEPRINT', icon: <Copy className="w-3.5 h-3.5" /> },
+                { id: 'apply' as const, label: 'APPLY & EXPORT', icon: <Zap className="w-3.5 h-3.5" /> },
+              ].map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playClick();
+                    setAutoSubTab(st.id);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg font-display text-[11px] font-bold tracking-wider cursor-pointer border transition-all flex items-center gap-1.5 ${
+                    autoSubTab === st.id
+                      ? 'bg-[#3d2716] border-amber-400 text-amber-100 shadow-[0_0_10px_rgba(245,158,11,0.3)]'
+                      : 'bg-[#140e0a] border-[#443120] text-[#a9987e] hover:text-[#e4d4ba]'
+                  }`}
+                >
+                  {st.icon}
+                  {st.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {autoAppliedToast && (
+            <div className="p-3 rounded-lg bg-emerald-950/85 border border-emerald-500/50 text-emerald-200 text-xs font-display font-bold flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>{autoAppliedToast}</span>
+            </div>
+          )}
+
+          {/* SubTab 1: 5-Tier Overview Matrix */}
+          {autoSubTab === 'overview' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                {/* Extract Z Card */}
+                <div className="fantasy-panel rounded-xl p-4 space-y-2 border border-amber-500/40 bg-[#140e0a]">
+                  <div className="flex items-center justify-between">
+                    <span className="font-display text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                      <span className="w-5 h-5 rounded-full bg-amber-500/20 text-amber-300 flex items-center justify-center text-[10px]">Z</span>
+                      EXTRACT Z (FIELD FRAME)
+                    </span>
+                    <span className="text-[9.5px] font-display font-bold px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-amber-200">
+                      60FPS WEBP
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#d6c9b2] leading-relaxed">
+                    {activeAutoProfile.extractZ.notes}
+                  </p>
+                  <div className="pt-2 border-t border-[#3a2818] grid grid-cols-2 gap-2 text-[10px] font-mono-nums text-[#a9987e]">
+                    <div>BOX: {activeAutoProfile.extractZ.boxWidthPct}% &times; {activeAutoProfile.extractZ.boxHeightPct}%</div>
+                    <div>DURATION: {activeAutoProfile.extractZ.durationMs}ms</div>
+                  </div>
+                </div>
+
+                {/* Extract Z1 Card */}
+                <div className="fantasy-panel rounded-xl p-4 space-y-2 border border-cyan-500/40 bg-[#140e0a]">
+                  <div className="flex items-center justify-between">
+                    <span className="font-display text-xs font-bold text-cyan-300 flex items-center gap-1.5">
+                      <span className="w-5 h-5 rounded-full bg-cyan-500/20 text-cyan-300 flex items-center justify-center text-[10px]">Z1</span>
+                      EXTRACT Z1 (STATIC BREAKOUT)
+                    </span>
+                    <span className="text-[9.5px] font-display font-bold px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/40 text-cyan-200">
+                      100% STILL CARD
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#d6c9b2] leading-relaxed">
+                    {activeAutoProfile.extractZ1.notes}
+                  </p>
+                  <div className="pt-2 border-t border-[#3a2818] grid grid-cols-2 gap-2 text-[10px] font-mono-nums text-[#a9987e]">
+                    <div>BOUNDS: {activeAutoProfile.extractZ1.boxWidthPct}% &times; {activeAutoProfile.extractZ1.boxHeightPct}%</div>
+                    <div>PORTRAIT: HIDDEN CLEAN</div>
+                  </div>
+                </div>
+
+                {/* Extract Z2 Card */}
+                <div className="fantasy-panel rounded-xl p-4 space-y-2 border border-orange-500/40 bg-[#140e0a]">
+                  <div className="flex items-center justify-between">
+                    <span className="font-display text-xs font-bold text-orange-300 flex items-center gap-1.5">
+                      <span className="w-5 h-5 rounded-full bg-orange-500/20 text-orange-300 flex items-center justify-center text-[10px]">Z2</span>
+                      EXTRACT Z2 (LOCATION SCENE)
+                    </span>
+                    <span className="text-[9.5px] font-display font-bold px-2 py-0.5 rounded bg-orange-500/15 border border-orange-400/40 text-orange-200">
+                      SCENE TOGGLE
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#d6c9b2] leading-relaxed">
+                    {activeAutoProfile.extractZ2.notes}
+                  </p>
+                  <div className="pt-2 border-t border-[#3a2818] flex items-center justify-between text-[10px] text-[#a9987e]">
+                    <span className="truncate">SCENE: {activeAutoProfile.extractZ2.locationName}</span>
+                    <span className="font-bold text-amber-300">DEFAULT: ON</span>
+                  </div>
+                </div>
+
+                {/* Extract Z3 Card */}
+                <div className="fantasy-panel rounded-xl p-4 space-y-2 border border-yellow-500/50 bg-[#140e0a] md:col-span-2 lg:col-span-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-display text-xs font-bold text-yellow-300 flex items-center gap-1.5">
+                      <span className="w-5 h-5 rounded-full bg-yellow-500/20 text-yellow-300 flex items-center justify-center text-[10px]">Z3</span>
+                      EXTRACT Z3 (HOLD-TO-CHARGE SUPER POWER &amp; HERO SPRITE)
+                    </span>
+                    <span className="text-[9.5px] font-display font-bold px-2 py-0.5 rounded bg-yellow-500/15 border border-yellow-400/40 text-yellow-200">
+                      2s &rarr; 4s &rarr; 6s
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-[11px]">
+                    <div className="p-2 rounded bg-black/40 border border-amber-500/30">
+                      <div className="font-bold text-amber-200">{activeAutoProfile.extractZ3.tier1Title}</div>
+                      <div className="text-[#c9baa2]">{activeAutoProfile.extractZ3.tier1Damage} Primary DMG</div>
+                    </div>
+                    <div className="p-2 rounded bg-black/40 border border-orange-500/30">
+                      <div className="font-bold text-orange-200">{activeAutoProfile.extractZ3.tier2Title}</div>
+                      <div className="text-[#c9baa2]">{activeAutoProfile.extractZ3.tier2Damage} DMG + Adj Splash</div>
+                    </div>
+                    <div className="p-2 rounded bg-black/40 border border-yellow-500/30">
+                      <div className="font-bold text-yellow-200">{activeAutoProfile.extractZ3.tier3Title}</div>
+                      <div className="text-[#c9baa2]">{activeAutoProfile.extractZ3.tier3Damage} DMG All Enemies</div>
+                    </div>
+                  </div>
+                  <div className="pt-2 border-t border-[#3a2818] flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                    <div className="flex items-center gap-2">
+                      <span className="text-emerald-300 font-bold flex items-center gap-1">
+                        <Check className="w-3 h-3 text-emerald-400" /> #000000 Pitch-Black
+                      </span>
+                      <span className="text-emerald-300 font-bold flex items-center gap-1">
+                        <Check className="w-3 h-3 text-emerald-400" /> &gt;= 15% Safe Margin
+                      </span>
+                      <span className="text-emerald-300 font-bold flex items-center gap-1">
+                        <Check className="w-3 h-3 text-emerald-400" /> Intact Two-Hand Pose
+                      </span>
+                    </div>
+                    <span className="font-mono-nums text-amber-300">
+                      PALM: ({activeAutoProfile.extractZ3.palmCoords.x}, {activeAutoProfile.extractZ3.palmCoords.y})
+                    </span>
+                  </div>
+                </div>
+
+                {/* Extract Y Card */}
+                <div className="fantasy-panel rounded-xl p-4 space-y-2 border border-emerald-500/40 bg-[#140e0a]">
+                  <div className="flex items-center justify-between">
+                    <span className="font-display text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                      <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-300 flex items-center justify-center text-[10px]">Y</span>
+                      EXTRACT Y (6 BATTLEFIELD VFX)
+                    </span>
+                    <span className="text-[9.5px] font-display font-bold px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/40 text-emerald-200">
+                      PARTICLES
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#d6c9b2] leading-relaxed">
+                    Includes floor summoning circle, vertical vortex pillar, ability banner, death spirit, hex sphere, and impact plasma slash.
+                  </p>
+                  <div className="pt-2 border-t border-[#3a2818] text-[10px] text-emerald-300 font-mono">
+                    6 LAYERS SYNCHRONIZED
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* SubTab 2: Live Simulator */}
+          {autoSubTab === 'simulator' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-7 fantasy-panel rounded-xl p-5 space-y-4">
+                <h3 className="font-display text-base font-bold tracking-wider text-amber-300 flex items-center gap-2">
+                  <Flame className="w-4 h-4 text-orange-400" />
+                  EXTRACT AUTO LIVE COMBAT SIMULATOR
+                </h3>
+                <p className="text-xs text-[#d6c9b2] leading-relaxed">
+                  Test the unified Extract Auto settings for <strong>{activeAutoProfile.cleanName}</strong> in real-time.
+                  Toggle the card location scene ON/OFF, preview static frame breakout, or hold Left-Click to channel the 6s Super Power!
+                </p>
+
+                {/* Card Location ON / OFF Controls for Extract Z3 */}
+                <div className="rounded-lg border border-amber-400/50 bg-[#17120d] p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="font-display text-[10.5px] font-bold tracking-wider text-[#f3cf88]">
+                        CARD LOCATION ({tutorialShowLocation ? 'ON · CHARACTER + LOCATION' : 'OFF · CHARACTER ONLY'})
+                      </div>
+                      <p className="text-[9.5px] text-[#b4a48a] leading-snug">
+                        Disable or enable the scene location backdrop inside the static card frame during breakouts.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={tutorialShowLocation}
+                      aria-label="Toggle location scene in simulator"
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setTutorialShowLocation((v) => !v);
+                      }}
+                      className={`relative w-10 h-5 rounded-full transition-colors cursor-pointer border shrink-0 ${
+                        tutorialShowLocation
+                          ? 'bg-[#c58932] border-amber-200/80'
+                          : 'bg-[#2a231c] border-[#5a4733]'
+                      }`}
+                    >
+                      <span
+                        className={`absolute top-0.5 w-3.5 h-3.5 rounded-full bg-white shadow transition-transform ${
+                          tutorialShowLocation ? 'left-[21px]' : 'left-0.5 opacity-70'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      aria-pressed={!tutorialShowLocation}
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setTutorialShowLocation(false);
+                      }}
+                      className={`px-2 py-1.5 rounded-md border text-left cursor-pointer transition-all ${
+                        !tutorialShowLocation
+                          ? 'border-amber-400 bg-[#362615] text-amber-100'
+                          : 'border-[#4b3b29] bg-[#14100d] text-[#b4a48a] hover:border-amber-400/50'
+                      }`}
+                    >
+                      <div className="font-display text-[9.5px] font-bold tracking-wider">LOCATION OFF</div>
+                      <div className="text-[8.5px] opacity-80">Character Only (Empty Frame)</div>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={tutorialShowLocation}
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setTutorialShowLocation(true);
+                      }}
+                      className={`px-2 py-1.5 rounded-md border text-left cursor-pointer transition-all flex items-center gap-2 ${
+                        tutorialShowLocation
+                          ? 'border-amber-400 bg-[#362615] text-amber-100'
+                          : 'border-[#4b3b29] bg-[#14100d] text-[#b4a48a] hover:border-amber-400/50'
+                      }`}
+                    >
+                      <img
+                        src={activeAutoProfile.extractZ2.locationBgUrl}
+                        alt=""
+                        className="w-6 h-8 rounded object-cover border border-amber-400/40 shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="font-display text-[9.5px] font-bold tracking-wider">LOCATION ON</div>
+                        <div className="text-[8.5px] opacity-80 truncate">Character + Location</div>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Super Power Controls */}
+                <div className="space-y-2 rounded-lg border border-orange-500/45 bg-[#150e09] p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10.5px] font-display font-bold text-amber-200">
+                      SUPER POWER CAP: {(z3CapMs / 1000).toFixed(0)}s (Max 6.0s)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setZ3CapMs((c) => (c >= MAX_SUPER_POWER_CAP_MS ? MIN_SUPER_POWER_CAP_MS : c + SUPER_POWER_STEP_MS));
+                      }}
+                      className="px-2 py-1 rounded text-[10px] font-display font-bold border border-amber-400/60 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 cursor-pointer flex items-center gap-1"
+                    >
+                      <Zap className="w-3 h-3" />
+                      {z3CapMs >= MAX_SUPER_POWER_CAP_MS ? 'Reset 2s' : 'Upgrade +2s'}
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onPointerDown={startZ3Charge}
+                    className="w-full py-2.5 px-3 rounded-lg font-display text-xs font-bold tracking-wider uppercase cursor-pointer select-none border border-amber-300/80 bg-gradient-to-r from-orange-700 via-amber-600 to-orange-700 text-amber-50 shadow-[0_0_18px_rgba(249,115,22,0.45)] active:scale-[0.99]"
+                  >
+                    Hold Left-Click (Card or Button) · Test Super Power
+                  </button>
+
+                  <div className="grid grid-cols-3 gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => launchSpecificTier(2000)}
+                      className="px-2 py-1 rounded text-[10px] font-display font-bold border border-amber-500/50 bg-[#22150a] text-amber-200 hover:bg-[#341e0d] cursor-pointer"
+                    >
+                      Quick 2s (T1)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={z3CapMs < 4000}
+                      onClick={() => launchSpecificTier(4000)}
+                      className="px-2 py-1 rounded text-[10px] font-display font-bold border border-orange-500/50 bg-[#22150a] text-orange-200 hover:bg-[#341e0d] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      Quick 4s (T2)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={z3CapMs < 6000}
+                      onClick={() => launchSpecificTier(6000)}
+                      className="px-2 py-1 rounded text-[10px] font-display font-bold border border-yellow-500/50 bg-[#22150a] text-yellow-200 hover:bg-[#341e0d] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      Quick 6s (T3)
+                    </button>
+                  </div>
+
+                  {z3LastStrikeSummary && (
+                    <div className="text-[10.5px] text-center text-emerald-300 font-display font-bold">
+                      {z3LastStrikeSummary}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Live Preview Viewport */}
+              <div className="lg:col-span-5 flex flex-col items-center fantasy-panel rounded-xl p-5 space-y-4 border border-amber-500/40">
+                <div className="w-full flex items-center justify-between">
+                  <span className="font-display font-bold tracking-wider text-amber-300 text-xs flex items-center gap-1.5">
+                    <Eye className="w-3.5 h-3.5" /> LIVE CARD &amp; TARGET VIEWPORT
+                  </span>
+                  <span className="text-[10px] font-display font-bold text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-500/40">
+                    PALM: (827, 396)
+                  </span>
+                </div>
+
+                <div className="relative w-full aspect-[3/4] max-w-[280px] rounded-xl overflow-visible flex items-center justify-center bg-[#090b10] border-2 border-[#5a422a] shadow-[0_16px_36px_rgba(0,0,0,0.85)] p-4">
+                  <div
+                    ref={z3TargetRef}
+                    className="absolute top-2 right-2 px-2.5 py-1 rounded bg-rose-950/70 border border-rose-500/50 text-[9.5px] font-display font-bold text-rose-300 flex items-center gap-1"
+                  >
+                    <Sword className="w-3 h-3 text-rose-400" /> TARGET
+                  </div>
+
+                  <div className="relative z-10 w-[184px] h-[256px] flex items-center justify-center">
+                    <div
+                      ref={z3CasterRef}
+                      onPointerDown={startZ3Charge}
+                      className="w-full h-full flex items-center justify-center cursor-pointer group"
+                      title="Click and hold directly on card to channel Super Power"
+                    >
+                      <BattleCardTile
+                        card={
+                          activeAutoProfile.card
+                            ? {
+                                ...activeAutoProfile.card,
+                                attackSequence: activeAutoProfile.extractZ2.sequenceId as CardAttackSequenceId,
+                                attackBreakoutShowLocation: tutorialShowLocation,
+                              }
+                            : z3PreviewCard!
+                        }
+                        cachedArtMap={cachedArtMap}
+                        variant="board"
+                        cardScale={1.22}
+                        currentHealth={activeAutoProfile.card?.health ?? 95}
+                        maxHealth={activeAutoProfile.card?.health ?? 95}
+                        attackSequenceActive={z3PreviewStrike}
+                        attackSequenceLoop={z3PreviewStrike}
+                        superPowerBreakoutActive={z3HoldActive || z3Launching}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="w-full flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setZ3PreviewStrike((v) => !v);
+                    }}
+                    className={`w-full py-2 rounded-lg border text-xs font-display font-bold tracking-wider cursor-pointer transition-all flex items-center justify-center gap-1.5 ${
+                      z3PreviewStrike
+                        ? 'border-amber-300 bg-amber-500/25 text-amber-100'
+                        : 'border-[#5a422a] bg-[#140e0a] text-[#d6c9b2] hover:border-amber-400/60'
+                    }`}
+                  >
+                    <Eye className="w-3.5 h-3.5 text-amber-300" />
+                    {z3PreviewStrike ? 'Stop Breakout Loop' : 'Preview Frame Breakout'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* SubTab 3: Prompt Blueprints */}
+          {autoSubTab === 'prompts' && (
+            <div className="space-y-4">
+              <div className="fantasy-panel rounded-xl p-5 space-y-4 border border-emerald-500/40">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-display text-base font-bold tracking-wider text-emerald-300 flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                    ONE-CLICK MASTER PROMPT BLUEPRINTS ({activeAutoProfile.cleanName})
+                  </h3>
+                  <span className="text-[10px] font-display font-bold px-2.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-500/40 text-emerald-200">
+                    3 GOLDEN RULES COMPLIANT
+                  </span>
+                </div>
+
+                {/* Prompt 1: Z3 Hero Sprite */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-display font-bold text-amber-300">
+                    <span>1. EXTRACT Z3 HERO FULL-BODY MODEL PROMPT (1024&times;1024 LOSSLESS)</span>
+                    <button
+                      type="button"
+                      onClick={() => copyAutoPrompt('hero', activeAutoProfile.prompts.z3HeroPrompt)}
+                      className="btn-bronze-gold px-2.5 py-1 rounded text-[10.5px] font-display font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      {autoCopiedKey === 'hero' ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-300" /> COPIED!
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" /> COPY PROMPT
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <div className="p-3 rounded-lg bg-black/60 border border-[#4a3622] font-mono text-[11px] text-[#f3ead8] leading-relaxed select-all overflow-x-auto">
+                    {activeAutoProfile.prompts.z3HeroPrompt}
+                  </div>
+                </div>
+
+                {/* Prompt 2: 6-Stage Action Sprite Sheet */}
+                <div className="space-y-1.5 pt-2">
+                  <div className="flex items-center justify-between text-xs font-display font-bold text-orange-300">
+                    <span>2. EXTRACT Z/Z1/Z2 6-STAGE ACTION SHEET PROMPT (XXV BREAKOUT)</span>
+                    <button
+                      type="button"
+                      onClick={() => copyAutoPrompt('sheet', activeAutoProfile.prompts.zActionSheetPrompt)}
+                      className="btn-bronze-gold px-2.5 py-1 rounded text-[10.5px] font-display font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      {autoCopiedKey === 'sheet' ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-300" /> COPIED!
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" /> COPY PROMPT
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <div className="p-3 rounded-lg bg-black/60 border border-[#4a3622] font-mono text-[11px] text-[#f3ead8] leading-relaxed select-all overflow-x-auto">
+                    {activeAutoProfile.prompts.zActionSheetPrompt}
+                  </div>
+                </div>
+
+                {/* Prompt 3: Empty Scene Location Backdrop */}
+                <div className="space-y-1.5 pt-2">
+                  <div className="flex items-center justify-between text-xs font-display font-bold text-amber-200">
+                    <span>3. EXTRACT Z2 CHARACTER-REMOVED LOCATION BACKDROP PROMPT</span>
+                    <button
+                      type="button"
+                      onClick={() => copyAutoPrompt('loc', activeAutoProfile.prompts.z2LocationScenePrompt)}
+                      className="btn-bronze-gold px-2.5 py-1 rounded text-[10.5px] font-display font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      {autoCopiedKey === 'loc' ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-300" /> COPIED!
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" /> COPY PROMPT
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <div className="p-3 rounded-lg bg-black/60 border border-[#4a3622] font-mono text-[11px] text-[#f3ead8] leading-relaxed select-all overflow-x-auto">
+                    {activeAutoProfile.prompts.z2LocationScenePrompt}
+                  </div>
+                </div>
+
+                {/* Prompt 4: Elemental VFX Sheet */}
+                <div className="space-y-1.5 pt-2">
+                  <div className="flex items-center justify-between text-xs font-display font-bold text-emerald-300">
+                    <span>4. EXTRACT Y 6-LAYER ELEMENTAL VFX PARTICLE PROMPT</span>
+                    <button
+                      type="button"
+                      onClick={() => copyAutoPrompt('vfx', activeAutoProfile.prompts.yVfxSheetPrompt)}
+                      className="btn-bronze-gold px-2.5 py-1 rounded text-[10.5px] font-display font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      {autoCopiedKey === 'vfx' ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-300" /> COPIED!
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" /> COPY PROMPT
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <div className="p-3 rounded-lg bg-black/60 border border-[#4a3622] font-mono text-[11px] text-[#f3ead8] leading-relaxed select-all overflow-x-auto">
+                    {activeAutoProfile.prompts.yVfxSheetPrompt}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* SubTab 4: Apply & Export */}
+          {autoSubTab === 'apply' && (
+            <div className="fantasy-panel rounded-xl p-5 space-y-4 border border-amber-500/40">
+              <div className="flex items-center justify-between">
+                <h3 className="font-display text-base font-bold tracking-wider text-amber-300 flex items-center gap-2">
+                  <Zap className="w-4 h-4 text-yellow-400" />
+                  APPLY EXTRACT AUTO SETTINGS TO GAME &amp; STUDIO
+                </h3>
+                <span className="text-[10px] font-display font-bold px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200">
+                  ONE-CLICK SYNC
+                </span>
+              </div>
+
+              <p className="text-xs text-[#d6c9b2] leading-relaxed">
+                Extract Auto automatically calculated the optimal parameters for <strong>{activeAutoProfile.cleanName}</strong>.
+                You can apply these settings directly to the card in your active deck, or jump straight into Abilities Studio.
+              </p>
+
+              {/* Patch Parameters Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs font-mono">
+                <div className="p-3 rounded-lg bg-black/50 border border-amber-500/35 space-y-1">
+                  <div className="text-[10px] font-display font-bold text-amber-300">ATTACK SEQUENCE</div>
+                  <div className="text-[#f5d28c] truncate">{activeAutoProfile.recommendedCardPatch.attackSequence}</div>
+                </div>
+                <div className="p-3 rounded-lg bg-black/50 border border-amber-500/35 space-y-1">
+                  <div className="text-[10px] font-display font-bold text-amber-300">LOCATION SCENE</div>
+                  <div className="text-emerald-300">ENABLED (ON)</div>
+                </div>
+                <div className="p-3 rounded-lg bg-black/50 border border-amber-500/35 space-y-1">
+                  <div className="text-[10px] font-display font-bold text-amber-300">SUPER POWER CAP</div>
+                  <div className="text-yellow-300">6000ms (Tier 3 Full)</div>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="pt-2 flex flex-wrap gap-2.5">
+                {activeAutoProfile.card && onUpdateCard && (
+                  <button
+                    type="button"
+                    onClick={handleApplyAutoToCard}
+                    className="btn-bronze-gold px-4 py-2.5 rounded-lg text-xs font-display font-bold tracking-wider uppercase cursor-pointer flex items-center gap-2 shadow"
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-emerald-300" />
+                    APPLY TO {activeAutoProfile.cleanName}
+                  </button>
+                )}
+                {onNavigateToArtForge && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateToArtForge('abilities-animations')}
+                    className="btn-bronze-purple px-4 py-2.5 rounded-lg text-xs font-display font-bold tracking-wider uppercase cursor-pointer flex items-center gap-2"
+                  >
+                    <Sliders className="w-4 h-4 text-purple-300" />
+                    OPEN IN ABILITIES STUDIO
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ===== 1. EXTRACT Z BREAKTHROUGH SHOWCASE ===== */}
       {activeSection === 'extract-z-showcase' && (

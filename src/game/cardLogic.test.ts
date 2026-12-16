@@ -29,6 +29,7 @@ import {
   loadPersistedCards,
   loadPersistedDeletedItems,
   loadPersistedSettings,
+  prepareBattleDeckWithCard,
   reorderDeckCardGroup,
   reorderDeckCardIds,
   resetAllCharactersAndApplyCrimsonhornExample,
@@ -3643,4 +3644,64 @@ test('Terrabane LVL 6 Extract Z2 + Extract Z3 Super Power migration, preset, and
     }
   }
 });
+
+test('prepareBattleDeckWithCard prepends 4 copies at position #1, caps at 50 cards, and enables testMode for LVL 2-6', () => {
+  const lv1Hero = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl1')!;
+  const lv6Hero = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl6')!;
+  const fillerCards = SEED_CARDS.filter((c) => c.id !== lv6Hero.id && c.id !== lv1Hero.id);
+
+  // Fill a 50-card deck where lv6Hero was not yet included and leadHeroId was lv6Hero (e.g. if user had set it)
+  const initialCardIds = Array.from({ length: 50 }, (_, idx) => fillerCards[idx % fillerCards.length].id);
+  const prepared = prepareBattleDeckWithCard(
+    {
+      equippedIndex: 0,
+      decks: [
+        {
+          name: 'MY DECK',
+          leadHeroId: lv6Hero.id,
+          cardIds: initialCardIds,
+          testMode: false,
+        },
+      ],
+    },
+    lv6Hero,
+    SEED_CARDS
+  );
+
+  const deck = prepared.decks[0];
+  assert.equal(deck.testMode, true);
+  assert.equal(deck.cardIds.length, 50);
+  // First 4 entries (#1..#4) are all copies of lv6Hero
+  assert.deepEqual(deck.cardIds.slice(0, 4), [lv6Hero.id, lv6Hero.id, lv6Hero.id, lv6Hero.id]);
+  // Remaining copies of lv6Hero aren't duplicated later
+  assert.equal(deck.cardIds.filter((id) => id === lv6Hero.id).length, 4);
+  // Lead hero swaps away from lv6Hero to an unlocked LVL 1 hero so all 4 copies stay in opening hand
+  assert.notEqual(deck.leadHeroId, lv6Hero.id);
+  assert.equal(isEvolutionLockedTier(SEED_CARDS.find((c) => c.id === deck.leadHeroId)!), false);
+
+  // For a LVL 1 card, testMode should remain false unless already enabled
+  const preparedLv1 = prepareBattleDeckWithCard(
+    {
+      equippedIndex: 0,
+      decks: [
+        {
+          name: 'LVL1 DECK',
+          leadHeroId: lv1Hero.id,
+          cardIds: initialCardIds,
+          testMode: false,
+        },
+      ],
+    },
+    lv1Hero,
+    SEED_CARDS
+  );
+  assert.equal(preparedLv1.decks[0].testMode, false);
+  assert.deepEqual(preparedLv1.decks[0].cardIds.slice(0, 4), [
+    lv1Hero.id,
+    lv1Hero.id,
+    lv1Hero.id,
+    lv1Hero.id,
+  ]);
+});
+
 
