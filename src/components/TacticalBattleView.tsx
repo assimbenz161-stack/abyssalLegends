@@ -4079,6 +4079,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   lungeDirection={attackingSlots[pSlotKey] !== undefined ? 'up' : null}
                   attackSequenceActive={pAtkSeqKey !== undefined}
                   attackSequenceReplayKey={pAtkSeqKey}
+                  superPowerBreakoutActive={superPowerHold?.slotIndex === idx}
                   abilitySequenceActive={pAbilSeqKey !== undefined}
                   abilitySequenceReplayKey={pAbilSeqKey}
                   abilityVfxActive={Boolean(pAbilVfx)}

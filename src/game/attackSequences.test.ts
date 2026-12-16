@@ -76,7 +76,7 @@ import {
   resolveCardSummonSequenceId,
   saveExtractYPreset,
 } from './attackSequences';
-import { SUPER_POWER_SHEET_URL } from './extractZ3SuperSheet';
+import { EXTRACT_Z3_HERO_URL, SUPER_POWER_SHEET_URL } from './extractZ3SuperSheet';
 import { SEED_CARDS } from '../data/seedCards';
 
 test('Terrabane attack WebP loop, RGBA strip, and 6-frame sheet assets exist in public assets', () => {
@@ -516,6 +516,9 @@ test('Extract Z2 on Terrabane LVL 4 keeps card static, toggles scene Location ON
   const superSheetDisk = path.join(process.cwd(), 'public', SUPER_POWER_SHEET_URL);
   assert.ok(fs.existsSync(superSheetDisk), `Missing Extract Z3 Super Sheet at ${superSheetDisk}`);
   assert.ok(fs.statSync(superSheetDisk).size > 10000);
+  const heroDisk = path.join(process.cwd(), EXTRACT_Z3_HERO_URL);
+  assert.ok(fs.existsSync(heroDisk), `Missing Extract Z3 Full Hero sprite at ${heroDisk}`);
+  assert.ok(fs.statSync(heroDisk).size > 10000);
 });
 
 test('Terrabane and Malakor HD Extract Y summon assets exist on disk and expose 6 stages', () => {

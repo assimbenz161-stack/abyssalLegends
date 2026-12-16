@@ -200,6 +200,8 @@ interface BattleCardTileProps {
   showAttackSequenceStageBadge?: boolean;
   /** Whether the attack sequence preview loops continuously (e.g. Studio stage). */
   attackSequenceLoop?: boolean;
+  /** When true, Extract Z3 Super Power is actively channeling/launching out of this card, hiding inner portrait & honoring Location ON/OFF. */
+  superPowerBreakoutActive?: boolean;
   /** Trigger or display the card's Extract Y HD summoning-into-the-field sequence. */
   summonSequenceActive?: boolean;
   /** Optional 1-6 stage index to freeze on (for summon stage inspection). */
@@ -301,6 +303,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
   attackSequenceReplayKey,
   showAttackSequenceStageBadge = false,
   attackSequenceLoop = false,
+  superPowerBreakoutActive = false,
   summonSequenceActive = false,
   summonSequenceStage = null,
   summonSequencePaused = false,
@@ -538,17 +541,19 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
     !attackSequencePaused;
 
   const keepStaticCardStillForAttack =
-    attackSequencePlaying &&
-    attackPlayback.keepCardStatic &&
-    hasAttackAsset &&
-    !attackSequencePaused;
+    Boolean(superPowerBreakoutActive) ||
+    (attackSequencePlaying &&
+      attackPlayback.keepCardStatic &&
+      hasAttackAsset &&
+      !attackSequencePaused);
 
   const hideArtworkForBreakout =
-    attackSequencePlaying &&
-    attackPlayback.hideArtworkOnBreakout &&
-    hasAttackAsset &&
-    sequenceWebpReady &&
-    !attackSequencePaused;
+    Boolean(superPowerBreakoutActive) ||
+    (attackSequencePlaying &&
+      attackPlayback.hideArtworkOnBreakout &&
+      hasAttackAsset &&
+      sequenceWebpReady &&
+      !attackSequencePaused);
 
   const summonPlayback = resolveCardSummonPlayback(card);
   const resolvedSummonSequenceId = summonPlayback.sequenceId;

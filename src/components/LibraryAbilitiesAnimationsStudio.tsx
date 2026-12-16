@@ -2707,7 +2707,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                   <div className="flex items-center justify-between gap-2">
                     <div>
                       <div className="font-display text-[10px] font-bold tracking-wider text-[#f3cf88]">
-                        CARD LOCATION BACKDROP ({attackSequenceId === TERRABANE_EXTRACT_Z2_ID ? 'EXTRACT Z2' : 'EXTRACT Z1'})
+                        CARD LOCATION BACKDROP ({attackSequenceId === TERRABANE_EXTRACT_Z2_ID ? 'EXTRACT Z2 / Z3' : 'EXTRACT Z1'})
                       </div>
                       <p className="text-[9.5px] text-[#b4a48a] leading-snug">
                         Keep the static card unmoved while choosing Character Only or Character + Location.
@@ -3455,6 +3455,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                     attackSequenceReplayKey={stageMode === 'attack' ? stageReplayToken : undefined}
                     attackSequenceLoop={stageLoop}
                     showAttackSequenceStageBadge={stageMode === 'attack'}
+                    superPowerBreakoutActive={Boolean(studioSuperHold)}
                     summonSequenceActive={stageMode === 'summon'}
                     summonSequenceStage={stageMode === 'summon' ? selectedExtractStage : null}
                     summonSequencePaused={stageMode === 'summon' ? stagePaused : false}

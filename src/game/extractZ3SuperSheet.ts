@@ -1,4 +1,6 @@
 export const SUPER_POWER_SHEET_URL = '/assets/aistudio/image_953d8d59.png';
+export const EXTRACT_Z3_HERO_URL =
+  '/src/assets/images/terrabane_lvl6_z3_hero_final_1797424992020.jpg';
 
 export interface ExtractZ3HeroSprite {
   canvas: HTMLCanvasElement;
@@ -23,7 +25,7 @@ export interface ExtractZ3RockSprite {
 export interface ExtractZ3SuperAssets {
   /** 6 full panel canvases `[0..5]` with dark smoke & rectangular borders feathered away for pure screen blending. */
   frames: HTMLCanvasElement[];
-  /** Whole upright armored Hero reconstructed seamlessly from Panel 0 with twin wings & outstretched casting hand. */
+  /** Whole upright armored Hero with both curved helmet horns, both hands, twin flame wings, and outstretched casting palm. */
   hero: ExtractZ3HeroSprite;
   /** Tier 1 blazing rock stream from Panel 1 with smoke & box edges dissolved. */
   tier1Stream: HTMLCanvasElement;
@@ -45,10 +47,14 @@ const PANEL_ROWS: ReadonlyArray<[number, number]> = [
   [388 / 756, 730 / 756],
 ];
 
-// Panel 0 right-side Hero crop starting cleanly at x = 27.
-// Note: Terrabane's actual face/helmet & chest centerline sits at x = 34 (7px inside x = 27),
-// so left-side completion only samples strictly to the right of his face/crack (`startOff = 14..22`)
-// to avoid duplicating his eyes/nose while giving him his full left horn, flame wing, and spiked shoulder!
+// Full-body upright Terrabane LVL 6 Extract Z3 Hero coordinates (1024x1024)
+const DEDICATED_HERO_METRICS = {
+  centerXPct: 518 / 1024,
+  handXPct: 827 / 1024,
+  handYPct: 396 / 1024,
+};
+
+// Legacy Panel 0 fallback crop if dedicated hero fails to load
 const HERO_RIGHT_NORM = {
   x0: 27 / 1344,
   y0: 27 / 756,
@@ -154,7 +160,12 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
  * Flood-fills ONLY pure black backdrop pixels (`maxC <= 13, sat <= 8`) and outer white border pixels
  * from the crop perimeter so the Hero's dark obsidian armor and dark volcanic rock cores remain 100% solid.
  */
-function cutPureBlackBackdrop(rgba: Uint8ClampedArray, width: number, height: number): void {
+function cutPureBlackBackdrop(
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+  blackMaxC = 14
+): void {
   const total = width * height;
   if (total <= 0) return;
 
@@ -168,7 +179,7 @@ function cutPureBlackBackdrop(rgba: Uint8ClampedArray, width: number, height: nu
     const minC = Math.min(r, g, b);
     const sat = maxC - minC;
 
-    if (maxC <= 14 && sat <= 9) return true;
+    if (maxC <= blackMaxC && sat <= 10) return true;
     if (fromOuterRing && minC >= 205 && sat <= 30) return true;
     return false;
   };
@@ -224,8 +235,8 @@ function cutPureBlackBackdrop(rgba: Uint8ClampedArray, width: number, height: nu
       const o = idx * 4;
       const maxC = Math.max(rgba[o], rgba[o + 1], rgba[o + 2]);
       const sat = maxC - Math.min(rgba[o], rgba[o + 1], rgba[o + 2]);
-      if (maxC <= 28 && sat <= 14) {
-        rgba[o + 3] = Math.round(rgba[o + 3] * 0.52);
+      if (maxC <= Math.max(28, blackMaxC + 16) && sat <= 16) {
+        rgba[o + 3] = Math.round(rgba[o + 3] * 0.48);
       }
     }
   }
@@ -524,6 +535,60 @@ function buildWholeHeroSprite(img: HTMLImageElement): ExtractZ3HeroSprite {
   };
 }
 
+/**
+ * Cuts out the dedicated full-body Terrabane LVL 6 Extract Z3 Hero sprite cleanly from its pure black (#000000)
+ * background, preserving both curved horns, fire crown, orbiting boulders, both hands, twin wings, and boots.
+ */
+function buildDedicatedFullHeroSprite(heroImg: HTMLImageElement): ExtractZ3HeroSprite {
+  const w = heroImg.naturalWidth || heroImg.width || 1024;
+  const h = heroImg.naturalHeight || heroImg.height || 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    return {
+      canvas,
+      ...DEDICATED_HERO_METRICS,
+    };
+  }
+
+  ctx.drawImage(heroImg, 0, 0, w, h);
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const rgba = imgData.data;
+
+  cutPureBlackBackdrop(rgba, w, h, 18);
+
+  // Softly feather only the extreme top wing-tip corners so no straight 1px cut appears at y = 0
+  const topFeatherH = Math.max(8, Math.round(h * 0.035));
+  for (let y = 0; y < topFeatherH; y++) {
+    const fade = smoothstep(0, topFeatherH, y);
+    for (let x = 0; x < w; x++) {
+      if (x > w * 0.16 && x < w * 0.84) continue;
+      const o = (y * w + x) * 4;
+      if (rgba[o + 3] > 0) {
+        rgba[o + 3] = Math.round(rgba[o + 3] * fade);
+      }
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  return {
+    canvas,
+    ...DEDICATED_HERO_METRICS,
+  };
+}
+
+function loadImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
 export function getCachedExtractZ3SuperAssets(): ExtractZ3SuperAssets | null {
   return cachedAssets;
 }
@@ -533,8 +598,8 @@ export function getCachedExtractZ3SuperFrames(): HTMLCanvasElement[] | null {
 }
 
 /**
- * Loads `/assets/aistudio/image_953d8d59.png` (3x2 Extract Z3 Super Sheet),
- * reconstructs the whole upright armored Hero (no half-body cut),
+ * Loads `/assets/aistudio/image_953d8d59.png` (3x2 Extract Z3 Super Sheet) and
+ * the dedicated full-body Terrabane LVL 6 Extract Z3 Hero sprite (`EXTRACT_Z3_HERO_URL`),
  * dissolves dark smoke & rectangular borders on all stream/vortex panels so there is never a square box,
  * and extracts 7 painted molten rock+tail sprites with transparent backgrounds.
  */
@@ -547,66 +612,64 @@ export function ensureExtractZ3SuperAssets(): Promise<ExtractZ3SuperAssets | nul
   }
   if (loadPromise) return loadPromise;
 
-  loadPromise = new Promise<ExtractZ3SuperAssets | null>((resolve) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      try {
-        const frames: HTMLCanvasElement[] = [];
-        for (let r = 0; r < PANEL_ROWS.length; r++) {
-          const [y0, y1] = PANEL_ROWS[r];
-          for (let c = 0; c < PANEL_COLS.length; c++) {
-            const [x0, x1] = PANEL_COLS[c];
-            frames.push(
-              cropNormalizedRegion(img, x0, y0, x1, y1, (rgba, w, h) => {
-                dissolveSmokeAndFeatherBorders(rgba, w, h, true);
-              })
-            );
-          }
-        }
-
-        const hero = buildWholeHeroSprite(img);
-
-        const tier1Stream = cropNormalizedRegion(
-          img,
-          TIER1_STREAM_NORM.x0,
-          TIER1_STREAM_NORM.y0,
-          TIER1_STREAM_NORM.x1,
-          TIER1_STREAM_NORM.y1,
-          (rgba, w, h) => {
-            dissolveSmokeAndFeatherBorders(rgba, w, h, true);
-          }
-        );
-
-        const rockSprites: ExtractZ3RockSprite[] = ROCK_SPRITE_CROPS.map((spec) => ({
-          canvas: cropNormalizedRegion(img, spec.x0, spec.y0, spec.x1, spec.y1, (rgba, w, h) => {
-            // Feather outer smoke halo smoothly without clipping bright fiery heads or tails
-            dissolveSmokeAndFeatherBorders(rgba, w, h, false);
-          }),
-          headXPct: spec.headXPct,
-          headYPct: spec.headYPct,
-          naturalAngleRad: spec.naturalAngleRad,
-        }));
-
-        const assets: ExtractZ3SuperAssets = {
-          frames,
-          hero,
-          tier1Stream,
-          rockSprites,
-        };
-        cachedAssets = assets;
-        resolve(assets);
-      } catch {
+  loadPromise = Promise.all([
+    loadImage(SUPER_POWER_SHEET_URL),
+    loadImage(EXTRACT_Z3_HERO_URL),
+  ])
+    .then(([img, heroImg]) => {
+      if (!img) {
         loadPromise = null;
-        resolve(null);
+        return null;
       }
-    };
-    img.onerror = () => {
+      const frames: HTMLCanvasElement[] = [];
+      for (let r = 0; r < PANEL_ROWS.length; r++) {
+        const [y0, y1] = PANEL_ROWS[r];
+        for (let c = 0; c < PANEL_COLS.length; c++) {
+          const [x0, x1] = PANEL_COLS[c];
+          frames.push(
+            cropNormalizedRegion(img, x0, y0, x1, y1, (rgba, w, h) => {
+              dissolveSmokeAndFeatherBorders(rgba, w, h, true);
+            })
+          );
+        }
+      }
+
+      const hero = heroImg ? buildDedicatedFullHeroSprite(heroImg) : buildWholeHeroSprite(img);
+
+      const tier1Stream = cropNormalizedRegion(
+        img,
+        TIER1_STREAM_NORM.x0,
+        TIER1_STREAM_NORM.y0,
+        TIER1_STREAM_NORM.x1,
+        TIER1_STREAM_NORM.y1,
+        (rgba, w, h) => {
+          dissolveSmokeAndFeatherBorders(rgba, w, h, true);
+        }
+      );
+
+      const rockSprites: ExtractZ3RockSprite[] = ROCK_SPRITE_CROPS.map((spec) => ({
+        canvas: cropNormalizedRegion(img, spec.x0, spec.y0, spec.x1, spec.y1, (rgba, w, h) => {
+          // Feather outer smoke halo smoothly without clipping bright fiery heads or tails
+          dissolveSmokeAndFeatherBorders(rgba, w, h, false);
+        }),
+        headXPct: spec.headXPct,
+        headYPct: spec.headYPct,
+        naturalAngleRad: spec.naturalAngleRad,
+      }));
+
+      const assets: ExtractZ3SuperAssets = {
+        frames,
+        hero,
+        tier1Stream,
+        rockSprites,
+      };
+      cachedAssets = assets;
+      return assets;
+    })
+    .catch(() => {
       loadPromise = null;
-      resolve(null);
-    };
-    img.src = SUPER_POWER_SHEET_URL;
-  });
+      return null;
+    });
 
   return loadPromise;
 }

@@ -190,15 +190,15 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
       if (assets?.hero) {
         const heroSprite = assets.hero;
         const heroScalePulse = tier === 3 ? 1.07 : tier === 2 ? 1.03 : 1.0;
-        const heroH = Math.max(225, Math.min(365, vh * 0.38)) * heroScalePulse;
+        const heroH = Math.max(245, Math.min(395, vh * 0.42)) * heroScalePulse;
         const heroW = heroH * (heroSprite.canvas.width / Math.max(1, heroSprite.canvas.height));
 
-        // Anchor cleanly above bottom HUD meter so full horned helm, twin flame wings & legs remain visible
+        // Anchor cleanly above bottom HUD meter so full horned helm, twin flame wings, both hands & boots remain visible
         const heroAnchorX = ox - 14 * dirSign + sxShake * 0.35;
-        const heroAnchorY = Math.min(vh - heroH * 0.5 - 115, oy - 16) + syShake * 0.35;
-        const heroTilt = -0.13;
+        const heroAnchorY = Math.min(vh - heroH * 0.5 - 122, oy - 16) + syShake * 0.35;
+        const heroTilt = -0.06;
 
-        const bodyCenterXPct = heroSprite.centerXPct || 0.412;
+        const bodyCenterXPct = heroSprite.centerXPct || 0.506;
         const bodyCenterYPct = 0.52;
         const chestLocalX = (bodyCenterXPct - 0.5) * heroW;
         const chestLocalY = (bodyCenterYPct - 0.5) * heroH;
