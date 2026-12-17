@@ -1,10 +1,14 @@
 import type {
   BattleDeckEntry,
   CampaignActDefinition,
+  CampaignAllyDeckMode,
   CampaignDeck,
   CampaignPack,
   CampaignStageDefinition,
+  CampaignStageOverrideConfig,
+  CampaignStageOverrideStore,
   CampaignState,
+  CampaignUnlockedEffectStyle,
   CardData,
   HeroFieldConfig,
   RarityTier,
@@ -14,6 +18,7 @@ import { isEvolutionLockedTier } from './cardLogic';
 import { DEFAULT_HERO_CONFIG, isCardHero } from './heroLogic';
 
 export const CAMPAIGN_STORAGE_KEY = 'abyssal_campaign_state_v1';
+export const CAMPAIGN_STAGE_OVERRIDES_KEY = 'abyssal_campaign_stage_overrides_v1';
 export const CAMPAIGN_TOTAL_STAGES = 500;
 export const CAMPAIGN_STAGES_PER_ACT = 50;
 export const CAMPAIGN_SUBTIER_SIZE = 10;
@@ -168,6 +173,12 @@ const STAGE_OVERRIDES: Record<number, StageOverride> = {
     stageType: 'boss',
     rewardNote: 'Hero Card + 3 Packs',
   },
+  87: {
+    title: 'VOLCANO CALDERA PASS',
+    description:
+      'Molten eruptions sweep the caldera — configure lost ally companions and volcanic guardians in the Campaign Editor.',
+    stageType: 'skirmish',
+  },
   100: {
     title: 'SCORCHED BOSS CITADEL',
     description: 'Act II Citadel Boss — Awaiting boss assignment.',
@@ -188,54 +199,98 @@ export function getActForStage(stageNumber: number): CampaignActDefinition {
   return CAMPAIGN_ACTS[idx] ?? CAMPAIGN_ACTS[0];
 }
 
-export function getStageDefinition(stageNumber: number): CampaignStageDefinition {
+export function getStageDefinition(
+  stageNumber: number,
+  customOverrides?: CampaignStageOverrideStore
+): CampaignStageDefinition {
   const clamped = Math.max(1, Math.min(CAMPAIGN_TOTAL_STAGES, Math.floor(stageNumber)));
   const act = getActForStage(clamped);
   const override = STAGE_OVERRIDES[clamped];
+  const userOverride = customOverrides?.[clamped];
   const isFinal = clamped === CAMPAIGN_TOTAL_STAGES;
   const isBoss = isFinal || clamped % 10 === 0;
   const stageType: CampaignStageDefinition['stageType'] =
-    override?.stageType ?? (isFinal ? 'final-boss' : isBoss ? 'boss' : 'skirmish');
+    userOverride?.stageType ??
+    override?.stageType ??
+    (isFinal ? 'final-boss' : isBoss ? 'boss' : 'skirmish');
 
   const rewardPacks = override?.rewardPacks ?? (isFinal ? 5 : isBoss ? 3 : 1);
   const rewardGold =
     override?.rewardGold ??
     (isFinal ? 1000 : isBoss ? 250 + act.actNumber * 50 : 50 + (act.actNumber - 1) * 70);
-  const enemyLevel = override?.enemyLevel ?? Math.max(5, Math.round(5 + (clamped - 1) * 0.4));
+  const enemyLevel =
+    userOverride?.enemyLevel ??
+    override?.enemyLevel ??
+    Math.max(5, Math.round(5 + (clamped - 1) * 0.4));
+
+  const resolvedEnemyHeroId =
+    userOverride && userOverride.enemyHeroId !== undefined
+      ? userOverride.enemyHeroId
+      : override?.enemyHeroId ?? null;
+  const resolvedEnemyCardIds =
+    userOverride && userOverride.enemyCardIds !== undefined
+      ? [...userOverride.enemyCardIds].slice(0, CAMPAIGN_MAX_DECK_SIZE)
+      : override?.enemyCardIds
+        ? [...override.enemyCardIds]
+        : [];
+  const resolvedEnemyAssigned =
+    userOverride &&
+    (userOverride.enemyAssigned !== undefined ||
+      userOverride.enemyHeroId !== undefined ||
+      userOverride.enemyCardIds !== undefined)
+      ? Boolean(
+          userOverride.enemyAssigned ??
+            (Boolean(resolvedEnemyHeroId) || resolvedEnemyCardIds.length > 0)
+        )
+      : Boolean(override?.enemyAssigned);
+
+  const stageIsBossLike = stageType === 'boss' || stageType === 'final-boss';
 
   return {
     stageNumber: clamped,
     actNumber: act.actNumber,
-    title: override?.title ?? (isBoss ? `BOSS CITADEL · STAGE ${clamped}` : `OUTPOST · STAGE ${clamped}`),
+    title:
+      userOverride?.title?.trim() ||
+      override?.title ||
+      (stageIsBossLike ? `BOSS CITADEL · STAGE ${clamped}` : `OUTPOST · STAGE ${clamped}`),
     description:
-      override?.description ??
-      (isBoss
+      userOverride?.description?.trim() ||
+      override?.description ||
+      (stageIsBossLike
         ? `Stage ${clamped} Boss Citadel in ${act.subtitle}. Boss & enemy cards remain empty until assigned.`
         : `Stage ${clamped} mission in ${act.subtitle}. Enemy squad remains empty until assigned.`),
-    missionObjective: override?.missionObjective ?? 'Defeat the enemy hero',
+    missionObjective:
+      userOverride?.missionObjective?.trim() ||
+      override?.missionObjective ||
+      'Defeat the enemy hero',
     stageType,
     enemyLevel,
     // Kept intentionally empty/unassigned until the user specifies which boss & cards go where.
-    enemyHeroId: override?.enemyHeroId ?? null,
-    enemyCardIds: override?.enemyCardIds ? [...override.enemyCardIds] : [],
-    enemyAssigned: Boolean(override?.enemyAssigned),
+    enemyHeroId: resolvedEnemyHeroId,
+    enemyCardIds: resolvedEnemyCardIds,
+    enemyAssigned: resolvedEnemyAssigned,
     rewardPacks,
     rewardGold,
     rewardNote:
       override?.rewardNote ??
-      (isBoss
+      (stageIsBossLike
         ? `Hero Slot + ${rewardPacks} Packs`
         : `${rewardPacks}x Card Pack · Unlock Stage ${Math.min(CAMPAIGN_TOTAL_STAGES, clamped + 1)}`),
     rewardHeroUnlockId: null,
+    unlockedEffectStyle: userOverride?.unlockedEffectStyle ?? 'auto',
   };
 }
 
-export function getStagesInRange(startStage: number, endStage: number): CampaignStageDefinition[] {
+export function getStagesInRange(
+  startStage: number,
+  endStage: number,
+  customOverrides?: CampaignStageOverrideStore
+): CampaignStageDefinition[] {
   const start = Math.max(1, startStage);
   const end = Math.min(CAMPAIGN_TOTAL_STAGES, endStage);
   const list: CampaignStageDefinition[] = [];
   for (let s = start; s <= end; s++) {
-    list.push(getStageDefinition(s));
+    list.push(getStageDefinition(s, customOverrides));
   }
   return list;
 }
@@ -808,3 +863,293 @@ export function getCampaignReadyDecks(
   });
   return options;
 }
+
+const VALID_STAGE_TYPES = new Set<CampaignStageDefinition['stageType']>([
+  'skirmish',
+  'ally',
+  'boss',
+  'final-boss',
+]);
+
+const VALID_UNLOCK_EFFECTS = new Set<CampaignUnlockedEffectStyle>([
+  'auto',
+  'emerald-pulse',
+  'golden-burst',
+  'arcane-flame',
+  'none',
+]);
+
+const VALID_ALLY_MODES = new Set<CampaignAllyDeckMode>(['inherit', 'delta', 'custom']);
+
+export function sanitizeCampaignStageOverrideConfig(
+  raw: unknown,
+  stageNumber: number,
+  allCards?: CardData[]
+): CampaignStageOverrideConfig | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const parsed = raw as Partial<CampaignStageOverrideConfig>;
+  const safeStage = Math.max(1, Math.min(CAMPAIGN_TOTAL_STAGES, Math.floor(stageNumber)));
+  const validIds = allCards ? new Set(allCards.map((c) => c.id)) : null;
+
+  const filterCardIds = (list: unknown): string[] | undefined => {
+    if (!Array.isArray(list)) return undefined;
+    return list
+      .filter((id): id is string => typeof id === 'string' && id.trim().length > 0 && (!validIds || validIds.has(id)))
+      .slice(0, CAMPAIGN_MAX_DECK_SIZE);
+  };
+
+  const out: CampaignStageOverrideConfig = { stageNumber: safeStage };
+
+  if (typeof parsed.title === 'string' && parsed.title.trim()) {
+    out.title = parsed.title.trim().slice(0, 80);
+  }
+  if (typeof parsed.description === 'string' && parsed.description.trim()) {
+    out.description = parsed.description.trim().slice(0, 400);
+  }
+  if (typeof parsed.missionObjective === 'string' && parsed.missionObjective.trim()) {
+    out.missionObjective = parsed.missionObjective.trim().slice(0, 120);
+  }
+  if (parsed.stageType && VALID_STAGE_TYPES.has(parsed.stageType)) {
+    out.stageType = parsed.stageType;
+  }
+  if (typeof parsed.enemyLevel === 'number' && Number.isFinite(parsed.enemyLevel)) {
+    out.enemyLevel = Math.max(1, Math.min(999, Math.round(parsed.enemyLevel)));
+  }
+  if (parsed.enemyHeroId === null) {
+    out.enemyHeroId = null;
+  } else if (
+    typeof parsed.enemyHeroId === 'string' &&
+    parsed.enemyHeroId.trim() &&
+    (!validIds || validIds.has(parsed.enemyHeroId))
+  ) {
+    out.enemyHeroId = parsed.enemyHeroId.trim();
+  }
+  const enemyCardIds = filterCardIds(parsed.enemyCardIds);
+  if (enemyCardIds !== undefined) {
+    out.enemyCardIds = enemyCardIds;
+  }
+  if (typeof parsed.enemyAssigned === 'boolean') {
+    out.enemyAssigned = parsed.enemyAssigned;
+  }
+
+  if (parsed.allyMode && VALID_ALLY_MODES.has(parsed.allyMode)) {
+    out.allyMode = parsed.allyMode;
+  }
+  if (parsed.allyHeroId === null) {
+    out.allyHeroId = null;
+  } else if (
+    typeof parsed.allyHeroId === 'string' &&
+    parsed.allyHeroId.trim() &&
+    (!validIds || validIds.has(parsed.allyHeroId))
+  ) {
+    out.allyHeroId = parsed.allyHeroId.trim();
+  }
+  const allyCardIds = filterCardIds(parsed.allyCardIds);
+  if (allyCardIds !== undefined) out.allyCardIds = allyCardIds;
+  const addedAllyCardIds = filterCardIds(parsed.addedAllyCardIds);
+  if (addedAllyCardIds !== undefined) out.addedAllyCardIds = addedAllyCardIds;
+  const lostAllyCardIds = filterCardIds(parsed.lostAllyCardIds);
+  if (lostAllyCardIds !== undefined) out.lostAllyCardIds = lostAllyCardIds;
+
+  if (typeof parsed.applyDeltaToProgression === 'boolean') {
+    out.applyDeltaToProgression = parsed.applyDeltaToProgression;
+  }
+  if (parsed.unlockedEffectStyle && VALID_UNLOCK_EFFECTS.has(parsed.unlockedEffectStyle)) {
+    out.unlockedEffectStyle = parsed.unlockedEffectStyle;
+  }
+
+  return out;
+}
+
+export function sanitizeCampaignStageOverrides(
+  raw: unknown,
+  allCards?: CardData[]
+): CampaignStageOverrideStore {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: CampaignStageOverrideStore = {};
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    const stageNumber = Math.floor(Number(key));
+    if (!Number.isFinite(stageNumber) || stageNumber < 1 || stageNumber > CAMPAIGN_TOTAL_STAGES) {
+      continue;
+    }
+    const clean = sanitizeCampaignStageOverrideConfig(val, stageNumber, allCards);
+    if (clean) out[stageNumber] = clean;
+  }
+  return out;
+}
+
+export function loadPersistedCampaignStageOverrides(
+  allCards?: CardData[]
+): CampaignStageOverrideStore {
+  try {
+    if (typeof localStorage === 'undefined') return {};
+    const raw = localStorage.getItem(CAMPAIGN_STAGE_OVERRIDES_KEY);
+    if (!raw) return {};
+    return sanitizeCampaignStageOverrides(JSON.parse(raw), allCards);
+  } catch {
+    return {};
+  }
+}
+
+export function savePersistedCampaignStageOverrides(
+  store: CampaignStageOverrideStore
+): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(CAMPAIGN_STAGE_OVERRIDES_KEY, JSON.stringify(store));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function upsertCampaignStageOverride(
+  store: CampaignStageOverrideStore,
+  config: CampaignStageOverrideConfig
+): CampaignStageOverrideStore {
+  const safeStage = Math.max(1, Math.min(CAMPAIGN_TOTAL_STAGES, Math.floor(config.stageNumber)));
+  return {
+    ...store,
+    [safeStage]: {
+      ...config,
+      stageNumber: safeStage,
+    },
+  };
+}
+
+export function resetCampaignStageOverride(
+  store: CampaignStageOverrideStore,
+  stageNumber: number
+): CampaignStageOverrideStore {
+  const next = { ...store };
+  delete next[Math.max(1, Math.min(CAMPAIGN_TOTAL_STAGES, Math.floor(stageNumber)))];
+  return next;
+}
+
+export interface ResolvedCampaignAllyDeck extends BattleDeckInput {
+  cardIds: string[];
+  mode: CampaignAllyDeckMode;
+  lostCardIds: string[];
+  addedCardIds: string[];
+  allySummary: string;
+}
+
+/**
+ * Resolves the player/ally deck for a specific stage, preserving persistent
+ * Campaign Deck progression by default ('inherit'), applying stage friend
+ * gains/losses (e.g. Stage 87 volcano casualties in 'delta' mode), or swapping
+ * to an explicit custom ally hero & squad ('custom' mode).
+ */
+export function resolveCampaignAllyDeckForStage(
+  state: CampaignState,
+  stageNumber: number,
+  overrides?: CampaignStageOverrideStore,
+  allCards?: CardData[]
+): ResolvedCampaignAllyDeck {
+  const validIds = allCards ? new Set(allCards.map((c) => c.id)) : null;
+  const baseLead = state.campaignDeck.leadHeroId;
+  const baseCards = state.campaignDeck.cardIds.filter((id) => !validIds || validIds.has(id));
+  const cfg = overrides?.[stageNumber];
+  const mode: CampaignAllyDeckMode = cfg?.allyMode ?? 'inherit';
+
+  if (!cfg || mode === 'inherit') {
+    return {
+      leadHeroId: baseLead,
+      cardIds: [...baseCards].slice(0, CAMPAIGN_MAX_DECK_SIZE),
+      exactDeckOnly: true,
+      mode: 'inherit',
+      lostCardIds: [],
+      addedCardIds: [],
+      allySummary: 'Standard Campaign Deck',
+    };
+  }
+
+  if (mode === 'custom') {
+    const customLead =
+      cfg.allyHeroId !== undefined ? cfg.allyHeroId : baseLead;
+    const customCards = (cfg.allyCardIds ?? [])
+      .filter((id) => (!validIds || validIds.has(id)) && id !== customLead)
+      .slice(0, CAMPAIGN_MAX_DECK_SIZE);
+    return {
+      leadHeroId: customLead ?? null,
+      cardIds: customCards,
+      exactDeckOnly: true,
+      mode: 'custom',
+      lostCardIds: [],
+      addedCardIds: [],
+      allySummary: 'Custom Stage Ally Squad',
+    };
+  }
+
+  // 'delta' mode: apply per-copy removals (lostAllyCardIds) and additions (addedAllyCardIds)
+  const working = [...baseCards];
+  const actuallyLost: string[] = [];
+  for (const lostId of cfg.lostAllyCardIds ?? []) {
+    const idx = working.indexOf(lostId);
+    if (idx !== -1) {
+      working.splice(idx, 1);
+      actuallyLost.push(lostId);
+    }
+  }
+
+  const effectiveLead = cfg.allyHeroId ? cfg.allyHeroId : baseLead;
+  const actuallyAdded: string[] = [];
+  for (const addId of cfg.addedAllyCardIds ?? []) {
+    if (validIds && !validIds.has(addId)) continue;
+    if (addId === effectiveLead) continue;
+    if (working.length >= CAMPAIGN_MAX_DECK_SIZE) break;
+    working.push(addId);
+    actuallyAdded.push(addId);
+  }
+
+  return {
+    leadHeroId: effectiveLead ?? null,
+    cardIds: working.slice(0, CAMPAIGN_MAX_DECK_SIZE),
+    exactDeckOnly: true,
+    mode: 'delta',
+    lostCardIds: actuallyLost,
+    addedCardIds: actuallyAdded,
+    allySummary: `Stage Adjustments: +${actuallyAdded.length} / -${actuallyLost.length}`,
+  };
+}
+
+/**
+ * Applies stage delta losses / added friend cards permanently into CampaignState
+ * when the stage override has `applyDeltaToProgression: true`.
+ */
+export function applyStageDeltaToProgression(
+  state: CampaignState,
+  stageNumber: number,
+  overrides?: CampaignStageOverrideStore,
+  allCards?: CardData[]
+): CampaignState {
+  const cfg = overrides?.[stageNumber];
+  if (!cfg || cfg.allyMode !== 'delta' || !cfg.applyDeltaToProgression) {
+    return state;
+  }
+  const resolved = resolveCampaignAllyDeckForStage(state, stageNumber, overrides, allCards);
+  const nextUnlocked = Array.from(
+    new Set([...state.unlockedCardIds, ...resolved.addedCardIds])
+  );
+  const { decks, equippedIndex } = getCampaignDecksForEditor(state);
+  const nextDecks = decks.map((deck, idx) =>
+    idx === equippedIndex
+      ? {
+          ...deck,
+          leadHeroId: resolved.leadHeroId ?? deck.leadHeroId,
+          cardIds: [...resolved.cardIds],
+        }
+      : deck
+  );
+
+  return {
+    ...state,
+    unlockedCardIds: nextUnlocked,
+    campaignDeck: {
+      leadHeroId: resolved.leadHeroId ?? null,
+      cardIds: [...resolved.cardIds],
+    },
+    campaignDecks: nextDecks,
+    campaignEquippedDeckIndex: equippedIndex,
+  };
+}
+

@@ -1,5 +1,5 @@
-import React from 'react';
-import type { CampaignDialogueLine, CardData } from '../types/game';
+import React, { useEffect, useState } from 'react';
+import type { CampaignDialogueLine, CardData, DialogueSpeed } from '../types/game';
 import { formatDialogueSpeakerHeading } from '../game/campaignDialogue';
 import { FantasyArt } from './FantasyArt';
 
@@ -9,11 +9,19 @@ interface CampaignDialogueBannerProps {
   totalLines: number;
   allCards: CardData[];
   cachedArtMap: Record<string, string>;
+  dialogueSpeed?: DialogueSpeed;
   onAdvance: () => void;
   onPrevious?: () => void;
   onSkip?: () => void;
   compactPreview?: boolean;
 }
+
+const DIALOGUE_CHAR_INTERVAL_MS: Record<DialogueSpeed, number> = {
+  slow: 44,
+  normal: 22,
+  fast: 9,
+  instant: 0,
+};
 
 export const CampaignDialogueBanner: React.FC<CampaignDialogueBannerProps> = ({
   line,
@@ -21,16 +29,56 @@ export const CampaignDialogueBanner: React.FC<CampaignDialogueBannerProps> = ({
   totalLines,
   allCards,
   cachedArtMap,
+  dialogueSpeed = 'normal',
   onAdvance,
   onPrevious,
   onSkip,
   compactPreview = false,
 }) => {
+  const fullText = line.text ?? '';
+  const intervalMs = DIALOGUE_CHAR_INTERVAL_MS[dialogueSpeed] ?? 22;
+
+  const [revealedCount, setRevealedCount] = useState<number>(() =>
+    intervalMs <= 0 ? fullText.length : 0
+  );
+
+  useEffect(() => {
+    if (intervalMs <= 0) {
+      setRevealedCount(fullText.length);
+      return;
+    }
+    setRevealedCount(0);
+    if (fullText.length === 0) return;
+
+    const timer = window.setInterval(() => {
+      setRevealedCount((prev) => {
+        if (prev >= fullText.length) {
+          window.clearInterval(timer);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, intervalMs);
+
+    return () => window.clearInterval(timer);
+  }, [line.id, fullText, intervalMs]);
+
+  const isComplete = revealedCount >= fullText.length;
+  const visibleText = isComplete ? fullText : fullText.slice(0, revealedCount);
+
   const isLastLine = lineIndex >= totalLines - 1;
   const speakerCard = allCards.find((c) => c.id === line.speakerCardId) ?? null;
   const speakerHeading = formatDialogueSpeakerHeading(line, allCards);
   const defaultCta = isLastLine ? 'PREPARE FOR BATTLE!' : 'CONTINUE';
   const ctaText = (line.ctaLabel?.trim() || defaultCta).toUpperCase();
+
+  const handlePrimaryClick = () => {
+    if (!isComplete) {
+      setRevealedCount(fullText.length);
+      return;
+    }
+    onAdvance();
+  };
 
   return (
     <div
@@ -77,11 +125,14 @@ export const CampaignDialogueBanner: React.FC<CampaignDialogueBannerProps> = ({
       >
         {/* Aged Cream Parchment Horizontal Panel */}
         <div
+          onClick={() => {
+            if (!isComplete) setRevealedCount(fullText.length);
+          }}
           className={`relative flex-1 rounded-xl border-[3px] border-[#4d3921] shadow-[0_18px_46px_rgba(0,0,0,0.88),inset_0_1px_0_rgba(255,248,232,0.85)] overflow-hidden ${
             compactPreview
               ? 'pl-[64px] sm:pl-[78px] pr-5 py-3.5 min-h-[108px]'
               : 'pl-[72px] sm:pl-[86px] pr-6 py-4 min-h-[120px]'
-          } flex flex-col justify-between gap-2`}
+          } flex flex-col justify-between gap-2 ${!isComplete ? 'cursor-pointer' : ''}`}
           style={{
             background:
               'linear-gradient(180deg, #f3e8d2 0%, #ead7b7 56%, #dac296 100%)',
@@ -129,7 +180,7 @@ export const CampaignDialogueBanner: React.FC<CampaignDialogueBannerProps> = ({
             />
           </svg>
 
-          {/* Speaker Name Header & Dialogue Body */}
+          {/* Speaker Name Header & Typewriter Dialogue Body */}
           <div className="relative z-10 space-y-1">
             <h3
               className="font-display text-base sm:text-[19px] font-black tracking-[0.04em] text-[#1b140d] leading-tight"
@@ -137,8 +188,14 @@ export const CampaignDialogueBanner: React.FC<CampaignDialogueBannerProps> = ({
             >
               {speakerHeading}
             </h3>
-            <p className="text-[13px] sm:text-[15.5px] font-medium text-[#241b12] leading-snug">
-              {line.text}
+            <p className="text-[13px] sm:text-[15.5px] font-medium text-[#241b12] leading-snug min-h-[1.5em]">
+              {visibleText}
+              {!isComplete && (
+                <span
+                  aria-hidden="true"
+                  className="inline-block w-[2px] h-[0.95em] ml-0.5 align-middle bg-[#4d3921] animate-pulse"
+                />
+              )}
             </p>
           </div>
 
@@ -147,10 +204,13 @@ export const CampaignDialogueBanner: React.FC<CampaignDialogueBannerProps> = ({
             <button
               type="button"
               data-testid="campaign-dialogue-next-btn"
-              onClick={onAdvance}
+              onClick={(e) => {
+                e.stopPropagation();
+                handlePrimaryClick();
+              }}
               className="font-display text-xs sm:text-[14px] font-black tracking-[0.06em] text-[#1c130b] hover:text-[#6b390d] active:scale-[0.98] transition-transform cursor-pointer inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7a4b1d] rounded px-1.5 py-0.5"
             >
-              [{ctaText} <span aria-hidden="true">&#9654;</span>]
+              [{isComplete ? ctaText : 'REVEAL'} <span aria-hidden="true">&#9654;</span>]
             </button>
           </div>
         </div>

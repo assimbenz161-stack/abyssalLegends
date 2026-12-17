@@ -2187,6 +2187,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   heroPortraitShowMs: 3000,
   heroCardTransformMs: 700,
   heroSummonTransitionMs: 1200,
+  dialogueSpeed: 'normal',
+  dialogueBackdropOpacity: 0.35,
   introTextOffsetX: 0,
   introTextOffsetY: 0,
   introTextDepth: 0,
@@ -2354,6 +2356,26 @@ export function sanitizeSettings(input: unknown): GameSettings {
       heroPortraitShowMs: clampNumber(parsed.heroPortraitShowMs ?? 3000, 1000, 8000),
       heroCardTransformMs: clampNumber(parsed.heroCardTransformMs ?? 700, 300, 3000),
       heroSummonTransitionMs: clampNumber(parsed.heroSummonTransitionMs ?? 1200, 300, 4000),
+      dialogueSpeed:
+        parsed.dialogueSpeed === 'slow' ||
+        parsed.dialogueSpeed === 'fast' ||
+        parsed.dialogueSpeed === 'instant' ||
+        parsed.dialogueSpeed === 'normal'
+          ? parsed.dialogueSpeed
+          : 'normal',
+      dialogueBackdropOpacity: roundStat(
+        Math.max(
+          0,
+          Math.min(
+            0.95,
+            typeof parsed.dialogueBackdropOpacity === 'number' &&
+              Number.isFinite(parsed.dialogueBackdropOpacity)
+              ? parsed.dialogueBackdropOpacity
+              : 0.35
+          )
+        ),
+        2
+      ),
       introTextOffsetX: clampNumber(parsed.introTextOffsetX ?? 0, -400, 400),
       introTextOffsetY: clampNumber(parsed.introTextOffsetY ?? 0, -300, 300),
       introTextDepth: clampNumber(parsed.introTextDepth ?? 0, -600, 600),

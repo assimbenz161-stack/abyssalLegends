@@ -3017,6 +3017,10 @@ export interface GameSettings {
   heroCardTransformMs: number;
   /** Duration (ms) of the transition that summons both heroes from the portrait cards into the field. Default 1200. */
   heroSummonTransitionMs: number;
+  /** Typewriter text reveal speed for Campaign & Battle dialogues ('slow' | 'normal' | 'fast' | 'instant'). */
+  dialogueSpeed?: DialogueSpeed;
+  /** Backdrop darkness opacity (0.0 to 0.95) behind in-battle dialogue scrolls. Default 0.35. */
+  dialogueBackdropOpacity?: number;
   /** Horizontal offset (px) of the start-combat 3D text on the field. Default 0. Range -400 to 400. */
   introTextOffsetX: number;
   /** Vertical offset (px) of the start-combat 3D text on the field. Default 0. Range -300 to 300. */
@@ -3096,6 +3100,10 @@ export type HeroCircleFrameStyle =
 
 export type FieldDividerStyle = 'sleek-plus' | 'carved-rune';
 
+export type DialogueSpeed = 'slow' | 'normal' | 'fast' | 'instant';
+
+export type HeroSummonMode = 'fade' | 'sheet';
+
 export interface HeroRoleProfile {
   /** Optional explicit Health override when this exact card serves as Hero Commander (1 - 9999). */
   customHealth?: number;
@@ -3103,9 +3111,13 @@ export interface HeroRoleProfile {
   customAttack?: number;
   /** Whether this Hero can perform basic attacks (default true). When false, Attack becomes 0 and badge hides. */
   canAttack?: boolean;
-  /** Whether this Hero is allowed to transform in Slot 5 (default false — most Heroes hold their form). */
+  /** Whether this Hero is allowed to transform in their Hero slot (default false — most Heroes hold their form). */
   allowTransform?: boolean;
-  /** Optional dedicated 4-slot Hero ability wheel used in Slot 5 instead of normal unit wheel slots. */
+  /** Assigned starting battlefield slot (1..9, default 5). Moving off Slot 5 turns Slot 5 into a normal unit slot. */
+  startingSlot?: number;
+  /** Preferred entrance summon animation when entering the battlefield ('fade' = clean fade-in with no sheet, 'sheet' = full sprite sheet). */
+  heroSummonMode?: HeroSummonMode;
+  /** Optional dedicated 4-slot Hero ability wheel used in their Hero slot instead of normal unit wheel slots. */
   heroEffectSlots?: CardWheelSlot[];
 }
 
@@ -3116,8 +3128,10 @@ export interface HeroFieldConfig {
   heroOverridesEnabled?: boolean;
   /** Optional exact card IDs assigned as Lead Heroes (e.g. only Terrabane LVL 1 without LVL 2-6). */
   heroCardIds?: string[];
-  /** Per-cardId Commander profiles defining Hero Health, Attack, Can-Attack, Transform, and Hero Abilities. */
+  /** Per-cardId Commander profiles defining Hero Health, Attack, Can-Attack, Transform, Starting Slot, and Hero Abilities. */
   heroProfilesByCardId?: Record<string, HeroRoleProfile>;
+  /** Default entrance summon mode for Heroes entering combat ('fade' = clean fade-in with no sprite sheet, 'sheet' = sprite sheet overlay). */
+  heroSummonMode?: HeroSummonMode;
   /** Render center Slot 5 Heroes on the battlefield as circular medallions. */
   circleShapeEnabled: boolean;
   /** Outer sculpted ring style for Player Hero Circle. */
@@ -3300,6 +3314,7 @@ export interface FullGameBackupFile {
   customCardBackKeys?: string[];
   campaignState?: CampaignState;
   campaignDialogues?: CampaignDialogueStore;
+  campaignStageOverrides?: CampaignStageOverrideStore;
 }
 
 export type CampaignStageType = 'skirmish' | 'ally' | 'boss' | 'final-boss';
@@ -3325,6 +3340,41 @@ export interface CampaignActDefinition {
   theme: CampaignActTheme;
 }
 
+export type CampaignUnlockedEffectStyle =
+  | 'auto'
+  | 'emerald-pulse'
+  | 'golden-burst'
+  | 'arcane-flame'
+  | 'none';
+
+export type CampaignAllyDeckMode = 'inherit' | 'delta' | 'custom';
+
+export interface CampaignStageOverrideConfig {
+  stageNumber: number;
+  title?: string;
+  description?: string;
+  missionObjective?: string;
+  stageType?: CampaignStageType;
+  enemyLevel?: number;
+  enemyHeroId?: string | null;
+  enemyCardIds?: string[];
+  enemyAssigned?: boolean;
+  /** How player/ally deck resolves for this stage: inherit campaign deck, add/lose friend cards ('delta'), or replace with custom ally hero & deck ('custom'). */
+  allyMode?: CampaignAllyDeckMode;
+  allyHeroId?: string | null;
+  allyCardIds?: string[];
+  /** Friend/reward cards gained or deployed on this stage (used in 'delta' mode). */
+  addedAllyCardIds?: string[];
+  /** Friend cards lost on this stage (e.g. Stage 87 volcano casualties). */
+  lostAllyCardIds?: string[];
+  /** When true, delta additions/losses also update the player's persistent Campaign Deck & pool upon clearing the stage. */
+  applyDeltaToProgression?: boolean;
+  /** Fantasy unlock / defeated monster effect shown on the Campaign Map node button. */
+  unlockedEffectStyle?: CampaignUnlockedEffectStyle;
+}
+
+export type CampaignStageOverrideStore = Record<number, CampaignStageOverrideConfig>;
+
 export interface CampaignStageDefinition {
   stageNumber: number;
   actNumber: number;
@@ -3342,6 +3392,7 @@ export interface CampaignStageDefinition {
   rewardGold: number;
   rewardNote: string;
   rewardHeroUnlockId?: string | null;
+  unlockedEffectStyle?: CampaignUnlockedEffectStyle;
 }
 
 export interface CampaignPack {
@@ -3392,13 +3443,36 @@ export interface CampaignDialogueLine {
   text: string;
   ctaLabel?: string;
   extractedAvatarUrl?: string;
+  /** When true, summon the speaker (or summonCardId) onto the battlefield when this dialogue line appears. */
+  summonOnShow?: boolean;
+  /** Optional override card ID to summon when this line appears (defaults to speakerCardId). */
+  summonCardId?: string;
+  /** Optional target board side override when summoning on this dialogue line. */
+  summonSide?: 'enemy' | 'player' | 'ally';
+  /** Optional 1..9 battlefield slot override for summoning this unit/partner (Heroes use their Hero startingSlot if omitted). */
+  summonSlot?: number;
+}
+
+export interface CampaignTurnEvent {
+  id: string;
+  /** Turn number (1-based) on which this scripted event pauses combat to present dialogue/actions. */
+  triggerTurn: number;
+  phase?: 'player-start' | 'enemy-start';
+  lines: CampaignDialogueLine[];
 }
 
 export interface CampaignStageDialogueKit {
   stageNumber: number;
   trigger: CampaignDialogueTrigger;
   enabled: boolean;
+  /** When true, battle opens with an empty field & empty hands and summons characters progressively as dialogue unfolds. */
+  emptyFieldIntro?: boolean;
   lines: CampaignDialogueLine[];
+  /** Optional post-victory dialogue sequence played after defeating the stage enemy (even if trigger is 'battle-start'). */
+  endDialogueEnabled?: boolean;
+  endLines?: CampaignDialogueLine[];
+  /** Optional scripted mid-battle events triggered on specific turns (e.g. Turn 8 dialogue or reinforcements). */
+  turnEvents?: CampaignTurnEvent[];
 }
 
 export type CampaignDialogueStore = Record<number, CampaignStageDialogueKit>;

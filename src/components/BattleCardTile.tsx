@@ -237,8 +237,10 @@ interface BattleCardTileProps {
   abilityVfxTitle?: string;
   abilityVfxPrimaryColor?: string;
   abilityVfxSecondaryColor?: string;
-  /** Optional circular Hero medallion & ring customization config (Slot 5 Heroes). */
+  /** Optional circular Hero medallion & ring customization config (Hero slot). */
   heroConfig?: HeroFieldConfig;
+  /** When true, skips sprite-sheet summon overlays and plays a clean small fade-in summon instead. */
+  suppressSummonSheet?: boolean;
 }
 
 export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function BattleCardTile({
@@ -333,6 +335,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
   abilityVfxPrimaryColor,
   abilityVfxSecondaryColor,
   heroConfig,
+  suppressSummonSheet = false,
 }) {
   const localRef = useRef<HTMLDivElement | null>(null);
   const [summonRevealed, setSummonRevealed] = useState(false);
@@ -604,6 +607,7 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
     hasSummonAsset || summonSequenceStage || summonSequencePaused
   );
   const summonSequencePlaying =
+    !suppressSummonSheet &&
     resolvedSummonSequenceId !== 'none' &&
     hasSummonWebpOrFrozen &&
     Boolean(summonSequenceActive || summonAnimationActive);
@@ -645,6 +649,8 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
     ? 'animate-lunge-up'
     : effectiveLunge === 'down' && !suppressCardLunge
     ? 'animate-lunge-down'
+    : summonAnimationActive && suppressSummonSheet
+    ? 'animate-hero-fade-in'
     : summonAnimationActive && !hideStaticCardForSummon
     ? 'animate-summon-enlarge'
     : '';

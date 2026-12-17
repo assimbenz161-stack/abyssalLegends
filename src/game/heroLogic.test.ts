@@ -8,11 +8,14 @@ import {
   DEFAULT_HERO_NAMES,
   buildCharacterFamilySummaries,
   getCardCharacterBaseName,
+  getHeroStartingSlotIndex,
+  getHeroStartingSlotNumber,
   isCardHero,
   materializeHeroCardIds,
   resolveCommanderWheelSlots,
   resolveHeroCommanderProfile,
   resolveHeroEffectiveAttack,
+  resolveHeroSummonMode,
   sanitizeHeroConfig,
   shouldDisplayHeroAttack,
 } from './heroLogic.ts';
@@ -324,4 +327,31 @@ test('sanitizeHeroConfig clamps plaque alignment settings and defaults statAutoM
   assert.equal(clamped.claspOffsetY, 60);
 });
 
+test('per-hero startingSlot and heroSummonMode resolve and clamp cleanly', () => {
+  assert.equal(DEFAULT_HERO_CONFIG.heroSummonMode, 'fade');
+  assert.equal(getHeroStartingSlotNumber('card-terrabane-lvl1', DEFAULT_HERO_CONFIG), 5);
+  assert.equal(getHeroStartingSlotIndex('card-terrabane-lvl1', DEFAULT_HERO_CONFIG), 4);
+  assert.equal(resolveHeroSummonMode('card-terrabane-lvl1', DEFAULT_HERO_CONFIG), 'fade');
 
+  const cfg = sanitizeHeroConfig({
+    ...DEFAULT_HERO_CONFIG,
+    heroSummonMode: 'sheet',
+    heroProfilesByCardId: {
+      'card-terrabane-lvl1': {
+        startingSlot: 2,
+        heroSummonMode: 'fade',
+      },
+      'card-malakor-lvl1': {
+        startingSlot: 99,
+      },
+    },
+  });
+
+  assert.equal(cfg.heroSummonMode, 'sheet');
+  assert.equal(getHeroStartingSlotNumber('card-terrabane-lvl1', cfg), 2);
+  assert.equal(getHeroStartingSlotIndex('card-terrabane-lvl1', cfg), 1);
+  assert.equal(getHeroStartingSlotNumber('card-malakor-lvl1', cfg), 9);
+  assert.equal(getHeroStartingSlotIndex('card-malakor-lvl1', cfg), 8);
+  assert.equal(resolveHeroSummonMode('card-terrabane-lvl1', cfg), 'fade');
+  assert.equal(resolveHeroSummonMode('card-malakor-lvl1', cfg), 'sheet');
+});

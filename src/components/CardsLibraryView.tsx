@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import type {
   CampaignDialogueStore,
+  CampaignStageOverrideStore,
   CardData,
   CardType,
   DeletedArchiveItem,
@@ -113,6 +114,9 @@ interface CardsLibraryViewProps {
   /** Persisted Campaign stage dialogue kits edited inside General Archives -> Campaign Mode. */
   campaignDialogues?: CampaignDialogueStore;
   onUpdateCampaignDialogues?: (next: CampaignDialogueStore) => void;
+  /** Persisted per-stage Enemy/Ally deck, mode, and map unlock overrides edited inside Campaign Editor. */
+  campaignStageOverrides?: CampaignStageOverrideStore;
+  onUpdateCampaignStageOverrides?: (next: CampaignStageOverrideStore) => void;
 }
 
 export type MainCategory = 'art-forge' | 'general';
@@ -259,6 +263,8 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
   onUpdateSettings,
   campaignDialogues,
   onUpdateCampaignDialogues,
+  campaignStageOverrides,
+  onUpdateCampaignStageOverrides,
 }) => {
   const [mainCategory, setMainCategory] = useState<MainCategory>(
     () => initialNavigation?.mainCategory ?? loadPersistedLibrariesTabs().mainCategory
@@ -819,6 +825,10 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
             cachedArtMap={cachedArtMap}
             dialogueStore={campaignDialogues}
             onUpdateDialogueStore={onUpdateCampaignDialogues}
+            stageOverrides={campaignStageOverrides}
+            onUpdateStageOverrides={onUpdateCampaignStageOverrides}
+            settings={settings}
+            onUpdateSettings={onUpdateSettings}
             onOpenCampaign={onOpenCampaign}
             onOpenCampaignArt={() => {
               soundEngine.playClick();

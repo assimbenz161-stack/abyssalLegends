@@ -127,7 +127,7 @@ export const OPTIONS_SECTION_INDEX: { id: string; title: string; category: strin
   { id: 'explain-banner', title: 'EXPLAIN BANNER & SCROLL WHEEL', category: 'cat-display', keywords: 'explain banner scroll wheel wheel side shape nameplate hover banner text' },
   { id: 'speed-draw-card', title: 'SPEED DRAW CARD', category: 'cat-speed', keywords: 'speed draw card hand spread timing animation' },
   { id: 'ai-control-speed', title: 'AI CONTROL SPEED', category: 'cat-speed', keywords: 'ai control speed delay summon attack turn enemy' },
-  { id: 'battle-start-intro', title: 'BATTLE START INTRO', category: 'cat-speed', keywords: 'battle start intro hero alert speed portrait' },
+  { id: 'battle-start-intro', title: 'BATTLE START INTRO', category: 'cat-speed', keywords: 'battle start intro hero alert speed portrait dialogue text typewriter slow normal fast instant backdrop transparency opacity darkness' },
   { id: 'summon-grow', title: 'SUMMON GROW ANIMATION', category: 'cat-speed', keywords: 'summon grow enlarge animation delay pop' },
   { id: 'testing', title: 'TESTING', category: 'cat-data', keywords: 'testing heroes never die cost one power all cards cheap' },
   { id: 'admin', title: 'ADMIN', category: 'cat-data', keywords: 'admin credentials password activation' },
@@ -2817,6 +2817,94 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
               <div className="flex justify-between text-[10px] text-[#a99a82]">
                 <span>FASTER</span>
                 <span>SLOWER</span>
+              </div>
+            </div>
+
+            <div className="mt-3 pt-3 border-t border-[#3b2d1f] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">
+                  DIALOGUE TEXT SPEED
+                </span>
+                <span className="font-mono-nums text-[10px] font-bold uppercase text-amber-300">
+                  {settings.dialogueSpeed ?? 'normal'}
+                </span>
+              </div>
+              <p className="text-[10px] leading-relaxed text-[#a99a82]">
+                Controls how fast campaign story dialogue writes across the scroll.
+              </p>
+              <div className="grid grid-cols-4 gap-1.5">
+                {(
+                  [
+                    { id: 'slow', label: 'SLOW' },
+                    { id: 'normal', label: 'NORMAL' },
+                    { id: 'fast', label: 'FAST' },
+                    { id: 'instant', label: 'INSTANT' },
+                  ] as const
+                ).map((opt) => {
+                  const active = (settings.dialogueSpeed ?? 'normal') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        soundEngine.playToggle(active);
+                        onUpdateSettings({ ...settings, dialogueSpeed: opt.id });
+                      }}
+                      className={`px-2 py-1.5 rounded-lg border font-display text-[10.5px] font-bold tracking-wider cursor-pointer transition-colors ${
+                        active
+                          ? 'border-amber-300 bg-gradient-to-b from-[#4a3620] to-[#241a10] text-amber-100 shadow-[0_0_12px_rgba(251,191,36,0.3)]'
+                          : 'border-[#4a3826] bg-[#16120f] text-[#a99a82] hover:border-amber-400/60 hover:text-[#f3ead8]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Dialogue Backdrop Transparency Slider */}
+              <div className="mt-3 pt-3 border-t border-[#3b2d1f] space-y-1.5">
+                {(() => {
+                  const pct = Math.round((settings.dialogueBackdropOpacity ?? 0.35) * 100);
+                  return (
+                    <>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">
+                          DIALOGUE BACKDROP TRANSPARENCY
+                        </span>
+                        <span className="font-mono-nums text-[11px] font-bold text-amber-200">
+                          {pct}% DARK
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={95}
+                        step={5}
+                        value={pct}
+                        aria-label="Dialogue backdrop transparency"
+                        data-testid="dialogue-backdrop-opacity-slider"
+                        onChange={(e) =>
+                          onUpdateSettings({
+                            ...settings,
+                            dialogueBackdropOpacity: Number(e.target.value) / 100,
+                          })
+                        }
+                        className="fantasy-slider w-full cursor-pointer"
+                        style={{
+                          background: `linear-gradient(90deg, #e59a34 ${(pct / 95) * 100}%, #14100d ${
+                            (pct / 95) * 100
+                          }%)`,
+                        }}
+                      />
+                      <div className="flex justify-between text-[10px] text-[#a99a82]">
+                        <span>CRYSTAL CLEAR (0%)</span>
+                        <span>DARK (95%)</span>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
             </div>
           </OptionsSection>

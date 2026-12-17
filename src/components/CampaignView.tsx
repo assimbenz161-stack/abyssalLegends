@@ -21,7 +21,9 @@ import {
 import type {
   BattleDeckEntry,
   CampaignStageDefinition,
+  CampaignStageOverrideStore,
   CampaignState,
+  CampaignUnlockedEffectStyle,
   CardData,
   HeroFieldConfig,
 } from '../types/game';
@@ -36,6 +38,7 @@ import {
   getCampaignReadyDecks,
   getStageDefinition,
   getStagesInRange,
+  resolveCampaignAllyDeckForStage,
 } from '../game/campaignLogic';
 import { BattleDeckBuilderView } from './BattleDeckBuilderView';
 import { CampaignPackOpeningView } from './CampaignPackOpeningView';
@@ -51,6 +54,8 @@ export type CampaignSidebarTab =
 
 interface CampaignViewProps {
   campaignState: CampaignState;
+  stageOverrides?: CampaignStageOverrideStore;
+  recentlyUnlockedStage?: number | null;
   allCards: CardData[];
   cachedArtMap: Record<string, string>;
   heroConfig?: HeroFieldConfig;
@@ -80,6 +85,8 @@ const NODE_POSITIONS: { x: number; y: number }[] = [
 
 export const CampaignView: React.FC<CampaignViewProps> = ({
   campaignState,
+  stageOverrides,
+  recentlyUnlockedStage = null,
   allCards,
   cachedArtMap,
   heroConfig,
@@ -99,8 +106,8 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
     campaignState.campaignEquippedDeckIndex ?? 0
   );
   const selectedStageDef = useMemo(
-    () => getStageDefinition(campaignState.selectedStage),
-    [campaignState.selectedStage]
+    () => getStageDefinition(campaignState.selectedStage, stageOverrides),
+    [campaignState.selectedStage, stageOverrides]
   );
   const [viewedActNumber, setViewedActNumber] = useState<number>(
     selectedStageDef.actNumber
@@ -122,8 +129,19 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
     subTierStart + CAMPAIGN_SUBTIER_SIZE - 1
   );
   const tierStages = useMemo(
-    () => getStagesInRange(subTierStart, subTierEnd),
-    [subTierStart, subTierEnd]
+    () => getStagesInRange(subTierStart, subTierEnd, stageOverrides),
+    [subTierStart, subTierEnd, stageOverrides]
+  );
+
+  const selectedStageAllyResolution = useMemo(
+    () =>
+      resolveCampaignAllyDeckForStage(
+        campaignState,
+        selectedStageDef.stageNumber,
+        stageOverrides,
+        allCards
+      ),
+    [campaignState, selectedStageDef.stageNumber, stageOverrides, allCards]
   );
 
   const defeatedSet = useMemo(
@@ -625,8 +643,24 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
                       stage.stageNumber <= campaignState.highestUnlockedStage;
                     const isCurrentFrontier =
                       stage.stageNumber === campaignState.highestUnlockedStage;
+                    const isRecentlyUnlocked = recentlyUnlockedStage === stage.stageNumber;
                     const isBoss =
                       stage.stageType === 'boss' || stage.stageType === 'final-boss';
+                    const rawStyle = stage.unlockedEffectStyle ?? 'auto';
+                    const resolvedEffectStyle: Exclude<CampaignUnlockedEffectStyle, 'auto'> =
+                      rawStyle === 'auto'
+                        ? isBoss || isRecentlyUnlocked
+                          ? 'golden-burst'
+                          : 'emerald-pulse'
+                        : rawStyle;
+                    const auraClass =
+                      !isUnlocked || resolvedEffectStyle === 'none'
+                        ? ''
+                        : resolvedEffectStyle === 'golden-burst'
+                          ? 'animate-campaign-unlock-gold border-amber-300/85 bg-amber-400/15'
+                          : resolvedEffectStyle === 'arcane-flame'
+                            ? 'animate-campaign-unlock-arcane border-purple-400/85 bg-fuchsia-500/15'
+                            : 'animate-campaign-unlock-emerald border-emerald-300/85 bg-emerald-400/15';
 
                     // Render the Active Frontier or Selected Unlocked non-boss Stage as an Ornate Mission Card with inline FIGHT button (like Stage 1 / Stage 51 in reference)
                     const showExpandedMissionCard =
@@ -641,6 +675,12 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
                           style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
                           className="absolute -translate-x-1/2 -translate-y-1/2 z-20"
                         >
+                          {auraClass && (
+                            <div
+                              aria-hidden="true"
+                              className={`pointer-events-none absolute left-1/2 top-1/2 w-[212px] h-[132px] rounded-xl border ${auraClass}`}
+                            />
+                          )}
                           <div
                             onClick={() => handleNodeClick(stage)}
                             role="button"
@@ -651,8 +691,18 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
                                 handleNodeClick(stage);
                               }
                             }}
-                            className="relative w-[178px] sm:w-[196px] rounded-lg border-2 border-amber-300 bg-gradient-to-b from-[#163638]/95 via-[#0f2326]/95 to-[#0a1417]/95 px-3 pt-4 pb-2.5 text-center shadow-[0_0_28px_rgba(34,211,238,0.52)] cursor-pointer"
+                            className={`relative w-[178px] sm:w-[196px] rounded-lg border-2 ${
+                              isRecentlyUnlocked ? 'border-amber-300 ring-2 ring-amber-300/75' : 'border-amber-300'
+                            } bg-gradient-to-b from-[#163638]/95 via-[#0f2326]/95 to-[#0a1417]/95 px-3 pt-4 pb-2.5 text-center shadow-[0_0_28px_rgba(34,211,238,0.52)] cursor-pointer`}
                           >
+                            {isRecentlyUnlocked && (
+                              <span
+                                data-testid={`stage-unlocked-badge-${stage.stageNumber}`}
+                                className="absolute -top-9 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 text-[#1b1104] text-[8.5px] font-display font-black tracking-[0.14em] whitespace-nowrap shadow-[0_0_16px_rgba(251,191,36,0.95)]"
+                              >
+                                STAGE UNLOCKED!
+                              </span>
+                            )}
                             {/* Top Extracted Rune Orb Crest */}
                             <div className="absolute -top-5 left-1/2 -translate-x-1/2 w-10 h-10 flex items-center justify-center">
                               <img
@@ -715,6 +765,20 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
                             isSelected ? 'scale-105' : 'hover:scale-105'
                           } transition-transform duration-150`}
                         >
+                          {auraClass && (
+                            <span
+                              aria-hidden="true"
+                              className={`pointer-events-none absolute left-1/2 top-6 w-14 h-14 rounded-full border ${auraClass}`}
+                            />
+                          )}
+                          {isRecentlyUnlocked && (
+                            <span
+                              data-testid={`stage-unlocked-badge-${stage.stageNumber}`}
+                              className="mb-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 text-[#1b1104] text-[8px] font-display font-black tracking-[0.14em] whitespace-nowrap shadow-[0_0_14px_rgba(251,191,36,0.9)]"
+                            >
+                              UNLOCKED!
+                            </span>
+                          )}
                           {/* Extracted Auto Medallion (Horns & Orbs float cleanly without square clipping) */}
                           {isBoss && !isDefeated ? (
                             <div
@@ -765,7 +829,7 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
                             </div>
                           ) : (
                             <div
-                              className={`${
+                              className={`relative ${
                                 isBoss
                                   ? 'w-12 h-12 sm:w-14 sm:h-14'
                                   : 'w-9 h-9 sm:w-10 sm:h-10'
@@ -1008,6 +1072,11 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
                       </div>
                     ) : (
                       <div className="text-xs text-[#b8aa93]">(Empty / Choose Hero)</div>
+                    )}
+                    {selectedStageAllyResolution.mode !== 'inherit' && (
+                      <div className="mt-1.5 rounded border border-rose-400/50 bg-rose-950/35 px-2.5 py-1 text-[10px] text-rose-200">
+                        {selectedStageAllyResolution.allySummary} ({selectedStageAllyResolution.cardIds.length} Allies Deployed)
+                      </div>
                     )}
                   </div>
                 </div>

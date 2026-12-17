@@ -14,20 +14,26 @@ import {
   CAMPAIGN_STARTER_UNLOCKED_IDS,
   CAMPAIGN_TOTAL_STAGES,
   addCardToCampaignDeck,
+  applyStageDeltaToProgression,
   completeCampaignStage,
   createInitialCampaignState,
   getCampaignDecksForEditor,
   getCampaignFirstTenCards,
   getCampaignReadyDecks,
   getStageDefinition,
+  loadPersistedCampaignStageOverrides,
   loadPersistedCampaignState,
   openCampaignPack,
   removeCardFromCampaignDeck,
+  resetCampaignStageOverride,
+  resolveCampaignAllyDeckForStage,
   resolveCampaignEnemyDeckInput,
   sanitizeCampaignState,
+  savePersistedCampaignStageOverrides,
   savePersistedCampaignState,
   setCampaignLeadHero,
   syncCampaignDecksIntoState,
+  upsertCampaignStageOverride,
 } from './campaignLogic.ts';
 
 function installMemoryStorage() {
@@ -253,3 +259,65 @@ test('multi-deck Campaign sync enforces 50-card limit and filters ready decks st
   assert.equal(ready[0].leadHero.id, heroCard.id);
   assert.equal(ready[0].isEquipped, true);
 });
+
+test('per-stage overrides customize enemy deck, ally volcano losses, permanent progression deltas, and unlock effects', () => {
+  installMemoryStorage();
+  const baseState = createInitialCampaignState();
+
+  // Stage 87 defaults to Volcano Caldera Pass
+  const default87 = getStageDefinition(87);
+  assert.equal(default87.stageType, 'skirmish');
+  assert.match(default87.title, /VOLCANO/i);
+
+  let overrides = upsertCampaignStageOverride({}, {
+    stageNumber: 2,
+    stageType: 'boss',
+    title: 'CUSTOM SHADOW AMBUSH',
+    enemyHeroId: 'card-malakor-lvl1',
+    enemyCardIds: ['card-aeliana-lvl1', 'card-medusara-lvl1'],
+    allyMode: 'custom',
+    allyHeroId: 'card-terrabane-lvl1',
+    allyCardIds: ['card-dawnblade-lvl1', 'card-alarion-lvl1'],
+    unlockedEffectStyle: 'arcane-flame',
+  });
+
+  overrides = upsertCampaignStageOverride(overrides, {
+    stageNumber: 87,
+    allyMode: 'delta',
+    addedAllyCardIds: ['card-blightfang-lvl1'],
+    lostAllyCardIds: ['card-ironclad-lvl1', 'card-ironclad-lvl1', 'card-alarion-lvl1'],
+    applyDeltaToProgression: true,
+    unlockedEffectStyle: 'golden-burst',
+  });
+
+  savePersistedCampaignStageOverrides(overrides);
+  const reloadedOverrides = loadPersistedCampaignStageOverrides();
+
+  const customStage2 = getStageDefinition(2, reloadedOverrides);
+  assert.equal(customStage2.stageType, 'boss');
+  assert.equal(customStage2.title, 'CUSTOM SHADOW AMBUSH');
+  assert.equal(customStage2.enemyHeroId, 'card-malakor-lvl1');
+  assert.equal(customStage2.enemyCardIds.length, 2);
+  assert.equal(customStage2.unlockedEffectStyle, 'arcane-flame');
+
+  // Ally custom mode overrides squad
+  const ally2 = resolveCampaignAllyDeckForStage(baseState, 2, reloadedOverrides, SEED_CARDS);
+  assert.equal(ally2.mode, 'custom');
+  assert.deepEqual(ally2.cardIds, ['card-dawnblade-lvl1', 'card-alarion-lvl1']);
+
+  // Stage 87 delta mode removes 2 Ironclads & 1 Alarion and adds 1 Blightfang: 10 - 3 + 1 = 8
+  const ally87 = resolveCampaignAllyDeckForStage(baseState, 87, reloadedOverrides, SEED_CARDS);
+  assert.equal(ally87.mode, 'delta');
+  assert.equal(ally87.cardIds.length, 8);
+  assert.equal(ally87.cardIds.includes('card-blightfang-lvl1'), true);
+  assert.equal(ally87.cardIds.filter((id) => id === 'card-ironclad-lvl1').length, 5);
+
+  // Applying Stage 87 delta permanently carries updated roster forward into progression
+  const after87 = applyStageDeltaToProgression(baseState, 87, reloadedOverrides, SEED_CARDS);
+  assert.equal(after87.campaignDeck.cardIds.length, 8);
+  assert.equal(after87.unlockedCardIds.includes('card-blightfang-lvl1'), true);
+
+  const resetStore = resetCampaignStageOverride(reloadedOverrides, 2);
+  assert.equal(getStageDefinition(2, resetStore).enemyHeroId, null);
+});
+

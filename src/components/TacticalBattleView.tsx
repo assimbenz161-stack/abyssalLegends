@@ -6,7 +6,7 @@ import {
   slotAnimKey,
 } from '../game/concurrentAnimations';
 import { createPortal } from 'react-dom';
-import { Heart, Home, LogOut, Maximize2, Minimize2, Play, RotateCcw, Settings, Skull, Swords, Trophy, X, Zap } from 'lucide-react';
+import { Crown, Flame, Heart, Home, LogOut, Maximize2, Minimize2, Play, RotateCcw, Settings, Skull, Sparkles, Swords, Trophy, X, Zap } from 'lucide-react';
 import type {
   BattleBoardUnit,
   BattleGridSnapshot,
@@ -27,8 +27,10 @@ import {
   castSpellCard,
   checkBattleGridVictory,
   createInitialBattleGridState,
+  dealOpeningHandsFromDecks,
   drawCardForSide,
   findMagneticOpenSlot,
+  findOpenCenterOutSlot,
   getCardSummonPowerCost,
   getElementBeamColors,
   getSuperPowerTierFromHoldMs,
@@ -43,6 +45,7 @@ import {
   resolveBoardUnitSupportAction,
   resolveBoardWheelEffectTrigger,
   summonCardToSlot,
+  summonSpecificCardToBoardSlot,
   type BattleGridState,
   type CombatRuleOptions,
   type GridCombatHitEvent,
@@ -58,7 +61,13 @@ import {
   formatWheelAbilityBanner,
   getExplainBannerText,
 } from '../game/cardLogic';
-import { DEFAULT_HERO_CONFIG, resolveCommanderWheelSlots } from '../game/heroLogic';
+import {
+  DEFAULT_HERO_CONFIG,
+  getHeroStartingSlotIndex,
+  isCardHero,
+  resolveCommanderWheelSlots,
+  resolveHeroSummonMode,
+} from '../game/heroLogic';
 import { getCardStyleSpec } from '../game/cardForgeStyles';
 import {
   WHEEL_EFFECT_META,
@@ -674,6 +683,25 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   onGameStateChange,
 }) => {
   const activeTargetImpacts = targetImpactsProp ?? loadPersistedTargetImpacts();
+  const usesEmptyFieldIntro = Boolean(
+    campaignDialogueKit?.enabled &&
+      campaignDialogueKit.trigger === 'battle-start' &&
+      campaignDialogueKit.lines.length > 0 &&
+      campaignDialogueKit.emptyFieldIntro
+  );
+  const configuredPlayerHeroId = useMemo(
+    () =>
+      battleLeadHeroId ||
+      chosenHeroIds[0] ||
+      allCards.find((c) => isCardHero(c, settings.heroConfig))?.id ||
+      allCards[0]?.id,
+    [battleLeadHeroId, chosenHeroIds, allCards, settings.heroConfig]
+  );
+  const configuredEnemyHeroId = useMemo(
+    () => enemyBattleLeadHeroId || 'card-malakor-lvl1',
+    [enemyBattleLeadHeroId]
+  );
+
   const [grid, setGrid] = useState<BattleGridState>(() =>
     createInitialBattleGridState(
       allCards,
@@ -693,6 +721,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       {
         heroNoAttack: Boolean(settings.heroConfig?.heroNoAttack),
         heroConfig: settings.heroConfig,
+        emptyFieldIntro: usesEmptyFieldIntro,
       }
     )
   );
@@ -702,13 +731,57 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const [introPhase, setIntroPhase] = useState<'fadein' | 'portraits' | 'transform' | 'summon'>('fadein');
   const [heroRevealActive, setHeroRevealActive] = useState(false);
   const [resultSnapshot, setResultSnapshot] = useState<BattleGridSnapshot | null>(null);
+  const [exitingToCampaign, setExitingToCampaign] = useState(false);
+  const [victoryHighlights, setVictoryHighlights] = useState<{
+    winnerHeroCard: CardData | null;
+    killingCard: CardData | null;
+    killingDamage: number;
+    topDamageDealtCard: CardData | null;
+    topDamageDealt: number;
+    mostDamagedCard: CardData | null;
+    mostDamageTaken: number;
+  } | null>(null);
   const [activeDialogue, setActiveDialogue] = useState<{
-    trigger: 'battle-start' | 'battle-end';
+    trigger: 'battle-start' | 'battle-end' | 'turn-event';
     lines: CampaignDialogueLine[];
     lineIndex: number;
     pendingVictorySnap?: BattleGridSnapshot;
   } | null>(null);
   const campaignReportedRef = useRef(false);
+  const firedTurnEventIdsRef = useRef<Set<string>>(new Set());
+  const battleTelemetryRef = useRef<{
+    dealtByCardId: Record<string, { card: CardData; damage: number }>;
+    takenByUnitUid: Record<string, { card: CardData; damageTaken: number }>;
+    lastPlayerDamagingCard: CardData | null;
+    killingCard: CardData | null;
+    killingDamage: number;
+  }>({
+    dealtByCardId: {},
+    takenByUnitUid: {},
+    lastPlayerDamagingCard: null,
+    killingCard: null,
+    killingDamage: 0,
+  });
+  const lastPlayerBoardUnitsRef = useRef<Record<string, { hp: number; card: CardData }>>({});
+
+  const summonGrowLifetimeMs = Math.max(0, settings.summonEnlargeDelayMs ?? 150) + 700;
+
+  const cardFromLibrary = useCallback(
+    (card: CardData) => allCards.find((candidate) => candidate.id === card.id) ?? card,
+    [allCards]
+  );
+
+  const playerHeroSlotIdx = useMemo(() => {
+    const onBoard = grid.playerBoard.findIndex((u) => u?.isCommander);
+    if (onBoard >= 0) return onBoard;
+    return getHeroStartingSlotIndex(configuredPlayerHeroId, settings.heroConfig, 4);
+  }, [grid.playerBoard, configuredPlayerHeroId, settings.heroConfig]);
+
+  const enemyHeroSlotIdx = useMemo(() => {
+    const onBoard = grid.enemyBoard.findIndex((u) => u?.isCommander);
+    if (onBoard >= 0) return onBoard;
+    return getHeroStartingSlotIndex(configuredEnemyHeroId, settings.heroConfig, 4);
+  }, [grid.enemyBoard, configuredEnemyHeroId, settings.heroConfig]);
 
   const [selectedHandIdx, setSelectedHandIdx] = useState<number | null>(null);
   const selectedHandIdxRef = useRef<number | null>(selectedHandIdx);
@@ -907,6 +980,30 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   });
 
   useEffect(() => {
+    const prevUnits = lastPlayerBoardUnitsRef.current;
+    const curUnits: Record<string, { hp: number; card: CardData }> = {};
+    for (const unit of grid.playerBoard) {
+      if (!unit) continue;
+      curUnits[unit.uid] = { hp: unit.currentHealth, card: unit.card };
+    }
+    if (Object.keys(prevUnits).length > 0) {
+      const tel = battleTelemetryRef.current;
+      for (const [uid, prevInfo] of Object.entries(prevUnits)) {
+        const nextHp = curUnits[uid]?.hp ?? 0;
+        if (nextHp < prevInfo.hp) {
+          const dmgTaken = prevInfo.hp - nextHp;
+          const prevTaken = tel.takenByUnitUid[uid];
+          tel.takenByUnitUid[uid] = {
+            card: curUnits[uid]?.card ?? prevInfo.card,
+            damageTaken: (prevTaken?.damageTaken ?? 0) + dmgTaken,
+          };
+        }
+      }
+    }
+    lastPlayerBoardUnitsRef.current = curUnits;
+  }, [grid.playerBoard]);
+
+  useEffect(() => {
     const prev = prevPileCountsRef.current;
     const pDeckChanged = grid.playerDeck.length < prev.pDeck;
     const eDeckChanged = grid.enemyDeck.length < prev.eDeck;
@@ -1085,11 +1182,155 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
 
   const handleEnemySummonFinishedRef = useRef<(entry: EnemySummonFlightEntry) => void>(() => {});
 
-  // Auto-center the 9-slot arena on Slot 5 (Center Hero) on narrow mobile/tablet viewports
+  const applyDialogueLineSummon = useCallback(
+    (
+      line: CampaignDialogueLine | undefined,
+      baseGridOverride?: BattleGridState
+    ): BattleGridState => {
+      const current = baseGridOverride ?? gridRef.current;
+      if (!line || !line.summonOnShow) return current;
+      const targetCardId = line.summonCardId || line.speakerCardId;
+      if (!targetCardId) return current;
+      const rawCard = allCards.find((c) => c.id === targetCardId);
+      if (!rawCard) return current;
+      const card = cardFromLibrary(rawCard);
+      const rawSide = line.summonSide ?? line.side;
+      const side: 'player' | 'enemy' = rawSide === 'enemy' ? 'enemy' : 'player';
+      const board = side === 'player' ? current.playerBoard : current.enemyBoard;
+      const hasBoardCommander = board.some((u) => Boolean(u?.isCommander));
+      const configuredHeroForSide =
+        side === 'player' ? configuredPlayerHeroId : configuredEnemyHeroId;
+      const isHeroRole = isCardHero(card, settings.heroConfig);
+      const isCommanderHero =
+        !hasBoardCommander &&
+        (isHeroRole || card.id === configuredHeroForSide || !line.summonSlot);
+
+      // Skip if this card or side commander is already placed
+      if (board.some((u) => u && (u.card.id === card.id || (isCommanderHero && u.isCommander)))) {
+        return current;
+      }
+
+      const defaultHeroSlot = getHeroStartingSlotIndex(card.id, settings.heroConfig, 4);
+      let targetSlot: number =
+        typeof line.summonSlot === 'number' && line.summonSlot >= 1 && line.summonSlot <= 9
+          ? line.summonSlot - 1
+          : isCommanderHero
+            ? defaultHeroSlot
+            : findOpenCenterOutSlot(board);
+      if (targetSlot < 0 || board[targetSlot] !== null) {
+        targetSlot = findOpenCenterOutSlot(board, defaultHeroSlot);
+      }
+      if (targetSlot < 0 || board[targetSlot] !== null) return current;
+
+      const uid = `${side === 'player' ? 'p' : 'e'}-dlg-${uidCounterRef.current++}`;
+      const res = summonSpecificCardToBoardSlot(
+        current,
+        side,
+        card,
+        targetSlot,
+        uid,
+        isCommanderHero,
+        settings.heroConfig,
+        side === 'player' && Boolean(settings.heroConfig?.heroNoAttack)
+      );
+      if (!res.summoned) return current;
+
+      gridRef.current = res.nextState;
+      setGrid(res.nextState);
+      setSummoningKeys((prev) => ({ ...prev, [uid]: true }));
+      const playback = resolveCardSummonPlayback(card);
+      const useFadeOnly =
+        isCommanderHero && resolveHeroSummonMode(card.id, settings.heroConfig) === 'fade';
+      const durMs = useFadeOnly
+        ? 520
+        : Math.max(
+            summonGrowLifetimeMs,
+            playback.sequenceId !== 'none' ? playback.durationMs + 80 : 520
+          );
+      scheduleTimeout(() => {
+        setSummoningKeys((prev) => {
+          if (!prev[uid]) return prev;
+          const copy = { ...prev };
+          delete copy[uid];
+          return copy;
+        });
+      }, durMs);
+      return res.nextState;
+    },
+    [allCards, cardFromLibrary, configuredPlayerHeroId, configuredEnemyHeroId, settings.heroConfig, summonGrowLifetimeMs]
+  );
+
+  const finalizeEmptyIntroAfterDialogue = useCallback(
+    (trigger: 'battle-start' | 'battle-end' | 'turn-event') => {
+      if (trigger !== 'battle-start') return;
+      let next = gridRef.current;
+      let changed = false;
+
+      const ensureCommander = (side: 'player' | 'enemy', heroCardId?: string) => {
+        const board = side === 'player' ? next.playerBoard : next.enemyBoard;
+        if (board.some((u) => Boolean(u?.isCommander))) return;
+        const rawHero =
+          (heroCardId ? allCards.find((c) => c.id === heroCardId) : undefined) ??
+          allCards.find((c) => isCardHero(c, settings.heroConfig)) ??
+          allCards[0];
+        if (!rawHero) return;
+        const heroCard = cardFromLibrary(rawHero);
+        const preferredSlot = getHeroStartingSlotIndex(heroCard.id, settings.heroConfig, 4);
+        const openSlot =
+          board[preferredSlot] === null
+            ? preferredSlot
+            : findOpenCenterOutSlot(board, preferredSlot);
+        if (openSlot < 0) return;
+        const uid = `${side === 'player' ? 'p' : 'e'}-cmd-ensure-${uidCounterRef.current++}`;
+        const res = summonSpecificCardToBoardSlot(
+          next,
+          side,
+          heroCard,
+          openSlot,
+          uid,
+          true,
+          settings.heroConfig,
+          side === 'player' && Boolean(settings.heroConfig?.heroNoAttack)
+        );
+        if (res.summoned) {
+          next = res.nextState;
+          changed = true;
+          setSummoningKeys((prev) => ({ ...prev, [uid]: true }));
+          const useFadeOnly = resolveHeroSummonMode(heroCard.id, settings.heroConfig) === 'fade';
+          const durMs = useFadeOnly ? 520 : summonGrowLifetimeMs;
+          scheduleTimeout(() => {
+            setSummoningKeys((prev) => {
+              if (!prev[uid]) return prev;
+              const copy = { ...prev };
+              delete copy[uid];
+              return copy;
+            });
+          }, durMs);
+        }
+      };
+
+      ensureCommander('player', configuredPlayerHeroId);
+      ensureCommander('enemy', configuredEnemyHeroId);
+
+      if (next.playerHand.length === 0 && next.enemyHand.length === 0) {
+        prevHandRef.current = [];
+        next = dealOpeningHandsFromDecks(next, 5);
+        changed = true;
+      }
+
+      if (changed) {
+        gridRef.current = next;
+        setGrid(next);
+      }
+    },
+    [allCards, cardFromLibrary, configuredPlayerHeroId, configuredEnemyHeroId, settings.heroConfig, summonGrowLifetimeMs]
+  );
+
+  // Auto-center the 9-slot arena on the Player Hero's configured slot on narrow viewports
   useEffect(() => {
     const centerArena = () => {
       const el = arenaScrollRef.current;
-      const heroEl = playerSlotRefs.current[4];
+      const heroEl = playerSlotRefs.current[playerHeroSlotIdx] ?? playerSlotRefs.current[4];
       if (!el || el.scrollWidth <= el.clientWidth) return;
       if (heroEl) {
         heroEl.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -1137,26 +1378,62 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     };
   }, []);
 
-  // Cinematic battle start: fade in the view, show both heroes as large portrait
-  // circles, then summon them from those circles into the field, then deal hand.
+  // Cinematic battle start:
+  // - Empty-field campaign stages (e.g. Stage 1): 1s smooth fade-in onto empty battlefield, then open typewriter dialogue & summon characters as introduced.
+  // - Standard stages: fade in, show hero portraits, summon into configured hero slots, then deal hand.
   useEffect(() => {
     const fadeInMs = Math.max(300, settings.introFadeInMs ?? 1000);
+    const hasStartDialogue = Boolean(
+      campaignDialogueKit?.enabled &&
+        campaignDialogueKit.trigger === 'battle-start' &&
+        campaignDialogueKit.lines.length > 0
+    );
+
+    if (usesEmptyFieldIntro && campaignDialogueKit) {
+      const startEmptyDialogue = () => {
+        setIntroActive(false);
+        setActiveDialogue({
+          trigger: 'battle-start',
+          lines: campaignDialogueKit.lines,
+          lineIndex: 0,
+        });
+        setIsPaused(true);
+        applyDialogueLineSummon(campaignDialogueKit.lines[0]);
+      };
+
+      if (settings.playBattleIntro === false) {
+        startEmptyDialogue();
+        return;
+      }
+
+      setIntroActive(true);
+      setIntroPhase('fadein');
+      setIsPaused(true);
+      let raf2 = 0;
+      const raf1 = window.requestAnimationFrame(() => {
+        raf2 = window.requestAnimationFrame(() => {
+          setIntroPhase('portraits');
+        });
+      });
+      const tFade = window.setTimeout(startEmptyDialogue, fadeInMs);
+      return () => {
+        window.cancelAnimationFrame(raf1);
+        if (raf2) window.cancelAnimationFrame(raf2);
+        clearTimeout(tFade);
+      };
+    }
+
     const portraitMs = Math.max(1000, settings.heroPortraitShowMs ?? 3000);
     const transformMs = Math.max(300, settings.heroCardTransformMs ?? 700);
     const summonMs = Math.max(300, settings.heroSummonTransitionMs ?? 1200);
-    const pHeroUnit = grid.playerBoard[4];
-    const eHeroUnit = grid.enemyBoard[4];
+    const pHeroUnit = grid.playerBoard.find((u) => u?.isCommander) ?? grid.playerBoard[4];
+    const eHeroUnit = grid.enemyBoard.find((u) => u?.isCommander) ?? grid.enemyBoard[4];
     const pHeroPlayback = pHeroUnit ? resolveCardSummonPlayback(cardFromLibrary(pHeroUnit.card)) : null;
     const eHeroPlayback = eHeroUnit ? resolveCardSummonPlayback(cardFromLibrary(eHeroUnit.card)) : null;
     const heroRevealDurationMs = Math.max(
       summonGrowLifetimeMs,
       pHeroPlayback && pHeroPlayback.sequenceId !== 'none' ? pHeroPlayback.durationMs + 80 : 0,
       eHeroPlayback && eHeroPlayback.sequenceId !== 'none' ? eHeroPlayback.durationMs + 80 : 0
-    );
-    const hasStartDialogue = Boolean(
-      campaignDialogueKit?.enabled &&
-        campaignDialogueKit.trigger === 'battle-start' &&
-        campaignDialogueKit.lines.length > 0
     );
     const beginAfterIntro = () => {
       setIntroActive(false);
@@ -1175,7 +1452,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         setIsPaused(false);
       }
     };
-    // Intro turned off: skip the portrait cinematic, still run hero Extract Y summon & deal hand.
+    // Intro turned off: skip the portrait cinematic, still run hero summon & deal hand.
     if (settings.playBattleIntro === false) {
       beginAfterIntro();
       return;
@@ -1226,7 +1503,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         if (activeDialogue.pendingVictorySnap) {
           setResultSnapshot(activeDialogue.pendingVictorySnap);
         }
+        const closingTrigger = activeDialogue.trigger;
         setActiveDialogue(null);
+        finalizeEmptyIntroAfterDialogue(closingTrigger);
         setIsPaused(false);
         return;
       }
@@ -1524,11 +1803,6 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     if (settings.disableRarityEffectButton) return;
     setEffectOpenKeys((prev) => ({ ...prev, [key]: !prev[key] }));
   };
-
-  const summonGrowLifetimeMs = Math.max(0, settings.summonEnlargeDelayMs ?? 150) + 700;
-
-  const cardFromLibrary = (card: CardData) =>
-    allCards.find((candidate) => candidate.id === card.id) ?? card;
 
   const findBoardUnitByUid = (cardKey: string): BattleBoardUnit | undefined =>
     gridRef.current.playerBoard.find((u) => u?.uid === cardKey) ??
@@ -1901,6 +2175,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       for (const splashEv of res.splashEvents) {
         playHitVfx(splashEv, libCard, wheelEffectToModeId(effectId), effectId);
       }
+    }
+    const wheelTotalDamage =
+      (res.event?.damage ?? 0) +
+      (res.splashEvents?.reduce((sum, ev) => sum + ev.damage, 0) ?? 0);
+    if (wheelTotalDamage > 0) {
+      recordPlayerDamageTelemetry(libCard, wheelTotalDamage, res.nextState);
     }
 
     const resetAbilityActiveTimer = window.setTimeout(() => {
@@ -2367,12 +2647,25 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       {
         heroNoAttack: Boolean(settings.heroConfig?.heroNoAttack),
         heroConfig: settings.heroConfig,
+        emptyFieldIntro: usesEmptyFieldIntro,
       }
     );
+    gridRef.current = nextGrid;
     setGrid(nextGrid);
     setPhase('player');
     setResultSnapshot(null);
+    setVictoryHighlights(null);
+    setExitingToCampaign(false);
     campaignReportedRef.current = false;
+    firedTurnEventIdsRef.current.clear();
+    battleTelemetryRef.current = {
+      dealtByCardId: {},
+      takenByUnitUid: {},
+      lastPlayerDamagingCard: null,
+      killingCard: null,
+      killingDamage: 0,
+    };
+    lastPlayerBoardUnitsRef.current = {};
     setInspectedCardPreview(null);
     setInspectGraveyard(null);
     setDrawFlights([]);
@@ -2392,23 +2685,28 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         lineIndex: 0,
       });
       setIsPaused(true);
+      if (usesEmptyFieldIntro) {
+        applyDialogueLineSummon(campaignDialogueKit.lines[0], nextGrid);
+      }
     } else {
       setActiveDialogue(null);
       setIsPaused(false);
     }
-    const pResetPlayback = nextGrid.playerBoard[4]
-      ? resolveCardSummonPlayback(cardFromLibrary(nextGrid.playerBoard[4].card))
-      : null;
-    const eResetPlayback = nextGrid.enemyBoard[4]
-      ? resolveCardSummonPlayback(cardFromLibrary(nextGrid.enemyBoard[4].card))
-      : null;
-    const resetHeroRevealMs = Math.max(
-      summonGrowLifetimeMs,
-      pResetPlayback && pResetPlayback.sequenceId !== 'none' ? pResetPlayback.durationMs + 80 : 0,
-      eResetPlayback && eResetPlayback.sequenceId !== 'none' ? eResetPlayback.durationMs + 80 : 0
-    );
-    setHeroRevealActive(true);
-    scheduleTimeout(() => setHeroRevealActive(false), resetHeroRevealMs);
+    if (!usesEmptyFieldIntro) {
+      const pCmd = nextGrid.playerBoard.find((u) => u?.isCommander) ?? nextGrid.playerBoard[4];
+      const eCmd = nextGrid.enemyBoard.find((u) => u?.isCommander) ?? nextGrid.enemyBoard[4];
+      const pResetPlayback = pCmd ? resolveCardSummonPlayback(cardFromLibrary(pCmd.card)) : null;
+      const eResetPlayback = eCmd ? resolveCardSummonPlayback(cardFromLibrary(eCmd.card)) : null;
+      const resetHeroRevealMs = Math.max(
+        summonGrowLifetimeMs,
+        pResetPlayback && pResetPlayback.sequenceId !== 'none' ? pResetPlayback.durationMs + 80 : 0,
+        eResetPlayback && eResetPlayback.sequenceId !== 'none' ? eResetPlayback.durationMs + 80 : 0
+      );
+      setHeroRevealActive(true);
+      scheduleTimeout(() => setHeroRevealActive(false), resetHeroRevealMs);
+    } else {
+      setHeroRevealActive(false);
+    }
     boardDragCleanupRef.current?.();
     boardDragCleanupRef.current = null;
     setBoardDrag(null);
@@ -2422,6 +2720,41 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     setCombatLog('Click a ready unit, then click an Enemy card to attack. Right-click to preview.');
   };
 
+  const recordPlayerDamageTelemetry = (
+    sourceCard: CardData,
+    totalDamage: number,
+    nextState?: BattleGridState
+  ) => {
+    if (totalDamage <= 0) return;
+    const libCard = cardFromLibrary(sourceCard);
+    const tel = battleTelemetryRef.current;
+    const prevEntry = tel.dealtByCardId[libCard.id];
+    tel.dealtByCardId[libCard.id] = {
+      card: libCard,
+      damage: (prevEntry?.damage ?? 0) + totalDamage,
+    };
+    tel.lastPlayerDamagingCard = libCard;
+    if (nextState) {
+      const endCheck = checkBattleGridVictory(nextState, combatOptionsRef.current);
+      if (endCheck.finished && endCheck.victory && !tel.killingCard) {
+        tel.killingCard = libCard;
+        tel.killingDamage = totalDamage;
+      }
+    }
+  };
+
+  const handleSmoothExitToCampaign = () => {
+    soundEngine.playClick();
+    if (campaignStageLabel) {
+      setExitingToCampaign(true);
+      scheduleTimeout(() => {
+        onExitToMenu();
+      }, 480);
+    } else {
+      onExitToMenu();
+    }
+  };
+
   const finishIfEnded = (stateToCheck: BattleGridState): boolean => {
     const check = checkBattleGridVictory(stateToCheck, combatOptionsRef.current);
     if (!check.finished) return false;
@@ -2429,7 +2762,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     if (!campaignStageLabel) {
       if (check.victory) soundEngine.playVictory();
       else soundEngine.playDefeat();
+    } else if (check.victory) {
+      soundEngine.playVictory();
+    } else {
+      soundEngine.playDefeat();
     }
+
     const snap: BattleGridSnapshot = {
       turns: stateToCheck.turnNumber,
       totalDamageDealt: stateToCheck.totalDamageDealt,
@@ -2437,20 +2775,52 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       enemiesDefeated: stateToCheck.enemiesDefeated,
       victory: check.victory,
     };
+
+    const tel = battleTelemetryRef.current;
+    const cmdUnit = stateToCheck.playerBoard.find((u) => u?.isCommander);
+    const winnerHeroCard =
+      (cmdUnit ? cardFromLibrary(cmdUnit.card) : null) ??
+      allCards.find((c) => c.id === configuredPlayerHeroId) ??
+      allCards[0] ??
+      null;
+    const topDealt =
+      Object.values(tel.dealtByCardId).sort((a, b) => b.damage - a.damage)[0] ?? null;
+    const topTaken =
+      Object.values(tel.takenByUnitUid).sort((a, b) => b.damageTaken - a.damageTaken)[0] ?? null;
+    const resolvedKillingCard =
+      tel.killingCard ?? tel.lastPlayerDamagingCard ?? topDealt?.card ?? winnerHeroCard;
+
+    setVictoryHighlights({
+      winnerHeroCard,
+      killingCard: resolvedKillingCard,
+      killingDamage: tel.killingDamage > 0 ? tel.killingDamage : topDealt?.damage ?? 0,
+      topDamageDealtCard: topDealt?.card ?? resolvedKillingCard,
+      topDamageDealt: topDealt?.damage ?? stateToCheck.totalDamageDealt,
+      mostDamagedCard: topTaken?.card ?? null,
+      mostDamageTaken: topTaken?.damageTaken ?? 0,
+    });
+
     if (!campaignReportedRef.current) {
       campaignReportedRef.current = true;
       onCampaignBattleComplete?.(snap);
     }
-    const hasEndDialogue = Boolean(
-      check.victory &&
-        campaignDialogueKit?.enabled &&
-        campaignDialogueKit.trigger === 'battle-end' &&
-        campaignDialogueKit.lines.length > 0
-    );
-    if (hasEndDialogue && campaignDialogueKit) {
+
+    const endLinesToPlay =
+      campaignDialogueKit?.enabled
+        ? campaignDialogueKit.trigger === 'battle-end' && campaignDialogueKit.lines.length > 0
+          ? campaignDialogueKit.lines
+          : campaignDialogueKit.endDialogueEnabled !== false &&
+              campaignDialogueKit.endLines &&
+              campaignDialogueKit.endLines.length > 0
+            ? campaignDialogueKit.endLines
+            : []
+        : [];
+
+    const hasEndDialogue = check.victory && endLinesToPlay.length > 0;
+    if (hasEndDialogue) {
       setActiveDialogue({
         trigger: 'battle-end',
-        lines: campaignDialogueKit.lines,
+        lines: endLinesToPlay,
         lineIndex: 0,
         pendingVictorySnap: snap,
       });
@@ -2524,6 +2894,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     const intendedDraw = res.intendedDraw ?? 0;
     if (res.events.length > 0) {
       const totalBurst = res.events.reduce((acc, e) => acc + e.damage, 0);
+      if (totalBurst > 0) {
+        recordPlayerDamageTelemetry(card, totalBurst, res.nextState);
+      }
       const anyKo = res.events.some((e) => e.ko);
       const totalHeal = res.events.reduce((acc, e) => acc + (e.heal ?? 0), 0);
       setCombatLog(
@@ -2690,6 +3063,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     }
 
     const totalBurst = res.events.reduce((acc, e) => acc + e.damage, 0);
+    if (totalBurst > 0) {
+      recordPlayerDamageTelemetry(card, totalBurst, res.nextState);
+    }
     const totalHeal = res.events.reduce((acc, e) => acc + (e.heal ?? 0), 0);
     const anyKo = res.events.some((e) => e.ko);
     const intendedDraw = res.intendedDraw ?? 0;
@@ -3005,6 +3381,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     setGrid(res.nextState);
     setSelectedAttackerSlot(null);
     setDragSource(null);
+    if (res.event.damage > 0) {
+      recordPlayerDamageTelemetry(libCard, res.event.damage, res.nextState);
+    }
     playHitVfx(res.event, libCard, activeMode, activeWheelEffect ?? undefined);
     const attackBanner = formatCombatAttackBanner({
       damage: res.event.damage,
@@ -3433,7 +3812,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   ) => {
     if (e.button !== 0) return;
     if (phaseRef.current !== 'player' || isPausedRef.current || resultSnapshotRef.current) return;
-    if (slotIndex === 4 || unit.isCommander) return;
+    if (unit.isCommander) return;
     const syncedUnit: BattleBoardUnit = { ...unit, card: cardFromLibrary(unit.card) };
     if (getUnitRemainingDrags(syncedUnit, slotIndex) <= 0) return;
 
@@ -3453,7 +3832,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       const padY = 16;
       for (let idx = 0; idx < playerSlotRefs.current.length; idx++) {
         if (idx === slotIndex) continue;
-        if (idx === 4 && currentGrid.playerBoard[4]?.isCommander) continue;
+        if (currentGrid.playerBoard[idx]?.isCommander) continue;
         const el = playerSlotRefs.current[idx];
         if (!el) continue;
         const rect = el.getBoundingClientRect();
@@ -3619,6 +3998,30 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       setGrid(playerStartTick.nextState);
       if (finishIfEnded(playerStartTick.nextState)) return;
       setPhase('player');
+
+      const matchingTurnEvent =
+        campaignDialogueKit?.enabled && campaignDialogueKit.turnEvents?.length
+          ? campaignDialogueKit.turnEvents.find(
+              (ev) =>
+                ev.triggerTurn === playerStartTick.nextState.turnNumber &&
+                (ev.phase ?? 'player-start') === 'player-start' &&
+                ev.lines.length > 0 &&
+                !firedTurnEventIdsRef.current.has(ev.id)
+            )
+          : undefined;
+
+      if (matchingTurnEvent) {
+        firedTurnEventIdsRef.current.add(matchingTurnEvent.id);
+        setActiveDialogue({
+          trigger: 'turn-event',
+          lines: matchingTurnEvent.lines,
+          lineIndex: 0,
+        });
+        setIsPaused(true);
+        if (matchingTurnEvent.lines[0]?.summonOnShow) {
+          applyDialogueLineSummon(matchingTurnEvent.lines[0], playerStartTick.nextState);
+        }
+      }
 
       const newlyUnlockedTransformUnit = playerStartTick.nextState.playerBoard.find(
         (u, idx) => {
@@ -4058,7 +4461,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="relative h-[100dvh] w-full overflow-hidden flex flex-col justify-between bg-[#0c0e13]"
+      className={`relative h-[100dvh] w-full overflow-hidden flex flex-col justify-between bg-[#0c0e13] transition-opacity duration-500 ease-out ${
+        exitingToCampaign ? 'opacity-0 pointer-events-none' : 'opacity-100'
+      }`}
     >
       {/* Underground Cavern Battlefield Backdrop */}
       <img
@@ -4379,12 +4784,16 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
               const eAtkSeqKey = attackSequenceSlots[eSlotKey];
               const eAbilSeqKey = abilitySequenceSlots[eSlotKey];
               const eAbilVfx = abilityVfxSlots[eSlotKey];
+              const eIsHeroTile = Boolean(unit?.isCommander);
+              const eHeroSuppressSheet =
+                eIsHeroTile &&
+                resolveHeroSummonMode(unit!.card.id, settings.heroConfig) === 'fade';
               return (!introActive && unit) ? (
               <BattleCardTile
                   key={unit.uid}
                   card={cardFromLibrary(unit.card)}
                   cachedArtMap={cachedArtMap}
-                  variant={idx === 4 ? 'hero' : 'board'}
+                  variant={eIsHeroTile ? 'hero' : 'board'}
                   ownerSide="enemy"
                   currentHealth={unit.currentHealth}
                   maxHealth={unit.maxHealth}
@@ -4399,7 +4808,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   targetColor={activeSelectedSpellCard ? 'green' : selectedTargetColor}
                   isSpent={unit.hasAttacked}
                   isDraggingActive={isDraggingActive}
-                  isSummoning={Boolean((heroRevealActive && idx === 4) || summoningKeys[unit.uid])}
+                  isSummoning={Boolean((heroRevealActive && eIsHeroTile) || summoningKeys[unit.uid])}
+                  suppressSummonSheet={eHeroSuppressSheet}
                   isHit={hitSlots[eSlotKey] !== undefined}
                   isTransforming={transformingSlots[eSlotKey] !== undefined}
                   lungeDirection={attackingSlots[eSlotKey] !== undefined ? 'down' : null}
@@ -4447,7 +4857,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     scheduleHoverClose(unit.uid);
                   }}
                   showHoverNameplate={settings.showCardHoverNameplates}
-                  cardScale={idx === 4 ? settings.heroSlotScale : settings.monsterSlotScale}
+                  cardScale={eIsHeroTile ? settings.heroSlotScale : settings.monsterSlotScale}
                   smallHoverScale={settings.smallHoverScale}
                   smallHoverDelayMs={settings.smallHoverDelayMs}
                   smallHoverDurationMs={settings.smallHoverDurationMs}
@@ -4468,7 +4878,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   onFieldWheelStep={(dir) =>
                     handleFieldCardWheelStep(unit.uid, cardFromLibrary(unit.card), dir, 'enemy', idx)
                   }
-                  heroConfig={idx === 4 ? (settings.heroConfig ?? DEFAULT_HERO_CONFIG) : undefined}
+                  heroConfig={eIsHeroTile ? (settings.heroConfig ?? DEFAULT_HERO_CONFIG) : undefined}
                   ariaLabel={`Enemy ${unit.card.name} in Slot ${idx + 1}, ${unit.currentHealth} Health`}
                 />
               ) : (
@@ -4481,7 +4891,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   <EmptyBoardSlot
                     slotNumber={idx + 1}
                     side="enemy"
-                    isCenterHeroSlot={idx === 4}
+                    isCenterHeroSlot={idx === enemyHeroSlotIdx}
                     monsterSlotScale={settings.monsterSlotScale}
                     heroSlotScale={settings.heroSlotScale}
                     stonePedestalSlots={(settings.heroConfig ?? DEFAULT_HERO_CONFIG).stonePedestalSlots}
@@ -4605,9 +5015,15 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                 Boolean(unit) &&
                 boardDrag !== null &&
                 boardDrag.slot !== idx &&
-                !(idx === 4 && unit?.isCommander);
+                !unit?.isCommander;
               const canMoveIntoEmptySlot =
-                boardDrag !== null && !(idx === 4 && grid.playerBoard[4]?.isCommander);
+                boardDrag !== null && !grid.playerBoard[idx]?.isCommander;
+
+              const pIsHeroTile = Boolean(unit?.isCommander);
+              const pHeroSuppressSheet =
+                pIsHeroTile &&
+                libUnitCard !== null &&
+                resolveHeroSummonMode(libUnitCard.id, settings.heroConfig) === 'fade';
 
               const isSuperPowerReadyForTile =
                 Boolean(unit) &&
@@ -4625,7 +5041,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   key={unit.uid}
                   card={libUnitCard}
                   cachedArtMap={cachedArtMap}
-                  variant={idx === 4 ? 'hero' : 'board'}
+                  variant={pIsHeroTile ? 'hero' : 'board'}
                   ownerSide="player"
                   dataSlot={idx}
                   currentHealth={unit.currentHealth}
@@ -4664,7 +5080,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                       rect,
                     });
                   }}
-                  isSummoning={Boolean((heroRevealActive && idx === 4) || summoningKeys[unit.uid])}
+                  isSummoning={Boolean((heroRevealActive && pIsHeroTile) || summoningKeys[unit.uid])}
+                  suppressSummonSheet={pHeroSuppressSheet}
                   isTransforming={transformingSlots[pSlotKey] !== undefined}
                   isHit={hitSlots[pSlotKey] !== undefined}
                   lungeDirection={attackingSlots[pSlotKey] !== undefined ? 'up' : null}
@@ -4711,7 +5128,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     scheduleHoverClose(unit.uid);
                   }}
                   showHoverNameplate={settings.showCardHoverNameplates}
-                  cardScale={idx === 4 ? settings.heroSlotScale : settings.monsterSlotScale}
+                  cardScale={pIsHeroTile ? settings.heroSlotScale : settings.monsterSlotScale}
                   smallHoverScale={settings.smallHoverScale}
                   smallHoverDelayMs={settings.smallHoverDelayMs}
                   smallHoverDurationMs={settings.smallHoverDurationMs}
@@ -4744,7 +5161,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   onFieldWheelHoldStartSlot={(slotIdx) =>
                     startSuperPowerHold(idx, getUnitWheelSlots(syncedUnit)[slotIdx])
                   }
-                  heroConfig={idx === 4 ? (settings.heroConfig ?? DEFAULT_HERO_CONFIG) : undefined}
+                  heroConfig={pIsHeroTile ? (settings.heroConfig ?? DEFAULT_HERO_CONFIG) : undefined}
                   ariaLabel={`Player ${unit.card.name} in Slot ${idx + 1}, ${unit.currentHealth} Health${
                     unit.hasAttacked ? ' (Acted)' : ' (Ready)'
                   }`}
@@ -4765,7 +5182,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   <EmptyBoardSlot
                     slotNumber={idx + 1}
                     side="player"
-                    isCenterHeroSlot={idx === 4}
+                    isCenterHeroSlot={idx === playerHeroSlotIdx}
                     canSummonHere={canSummon}
                     dropMode={canMoveIntoEmptySlot && canMoveBoard ? 'move' : canSummon ? 'summon' : 'none'}
                     monsterSlotScale={settings.monsterSlotScale}
@@ -4787,8 +5204,13 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           </div>
         </div>
 
-        {/* Cinematic battle-start: fade in, then hero portrait cards, then summon into field */}
-        {introActive && (
+        {/* Cinematic battle-start: fade in, then hero portrait cards (skipped for empty-field dialogue intros) */}
+        {introActive && !usesEmptyFieldIntro && (() => {
+          const introEnemyHero =
+            grid.enemyBoard[enemyHeroSlotIdx] ?? grid.enemyBoard.find((u) => u?.isCommander) ?? null;
+          const introPlayerHero =
+            grid.playerBoard[playerHeroSlotIdx] ?? grid.playerBoard.find((u) => u?.isCommander) ?? null;
+          return (
           <div className="absolute inset-0 z-[70] pointer-events-none">
             {(introPhase === 'portraits' || introPhase === 'transform' || introPhase === 'summon' || introPhase === 'fadein') && (
               <>
@@ -4803,17 +5225,17 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                 >
                   <div className="relative w-[150px] h-[208px] sm:w-[180px] sm:h-[248px]">
                     <div className="relative w-full h-full overflow-hidden rounded-[14px] border-2 border-amber-400/80 shadow-[0_0_60px_rgba(251,191,36,0.65)] bg-[#1a120c]">
-                      {grid.enemyBoard[4] ? (
+                      {introEnemyHero ? (
                         <div className="w-full h-full flex items-center justify-center" style={{ transform: 'scale(1.3)' }}>
                           <BattleCardTile
-                            card={cardFromLibrary(grid.enemyBoard[4].card)}
+                            card={cardFromLibrary(introEnemyHero.card)}
                             cachedArtMap={cachedArtMap}
                             variant="hero"
                             ownerSide="enemy"
-                            currentHealth={grid.enemyBoard[4].currentHealth}
-                            maxHealth={grid.enemyBoard[4].maxHealth}
-                            attackOverride={grid.enemyBoard[4].attack}
-                            isCommander={grid.enemyBoard[4].isCommander}
+                            currentHealth={introEnemyHero.currentHealth}
+                            maxHealth={introEnemyHero.maxHealth}
+                            attackOverride={introEnemyHero.attack}
+                            isCommander={introEnemyHero.isCommander}
                             heroConfig={settings.heroConfig ?? DEFAULT_HERO_CONFIG}
                             cardScale={1}
                             animDurationMs={heroSummonDurationMs}
@@ -4823,7 +5245,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     </div>
                   </div>
                   <div className="mt-3 font-display text-lg sm:text-xl font-bold tracking-[0.18em] text-amber-200 drop-shadow-[0_0_18px_rgba(251,191,36,0.85)]">
-                    {grid.enemyBoard[4]?.card?.name ?? 'Enemy Hero'}
+                    {introEnemyHero?.card?.name ?? 'Enemy Hero'}
                   </div>
                 </div>
                 {/* Player hero - bottom left */}
@@ -4837,17 +5259,17 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                 >
                   <div className="relative w-[150px] h-[208px] sm:w-[180px] sm:h-[248px]">
                     <div className="relative w-full h-full overflow-hidden rounded-[14px] border-2 border-amber-400/80 shadow-[0_0_60px_rgba(251,191,36,0.65)] bg-[#1a120c]">
-                      {grid.playerBoard[4] ? (
+                      {introPlayerHero ? (
                         <div className="w-full h-full flex items-center justify-center" style={{ transform: 'scale(1.3)' }}>
                           <BattleCardTile
-                            card={cardFromLibrary(grid.playerBoard[4].card)}
+                            card={cardFromLibrary(introPlayerHero.card)}
                             cachedArtMap={cachedArtMap}
                             variant="hero"
                             ownerSide="player"
-                            currentHealth={grid.playerBoard[4].currentHealth}
-                            maxHealth={grid.playerBoard[4].maxHealth}
-                            attackOverride={grid.playerBoard[4].attack}
-                            isCommander={grid.playerBoard[4].isCommander}
+                            currentHealth={introPlayerHero.currentHealth}
+                            maxHealth={introPlayerHero.maxHealth}
+                            attackOverride={introPlayerHero.attack}
+                            isCommander={introPlayerHero.isCommander}
                             heroConfig={settings.heroConfig ?? DEFAULT_HERO_CONFIG}
                             cardScale={1}
                             animDurationMs={heroSummonDurationMs}
@@ -4857,13 +5279,14 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     </div>
                   </div>
                   <div className="mt-3 font-display text-lg sm:text-xl font-bold tracking-[0.18em] text-amber-200 drop-shadow-[0_0_18px_rgba(251,191,36,0.85)]">
-                    {grid.playerBoard[4]?.card?.name ?? 'Your Hero'}
+                    {introPlayerHero?.card?.name ?? 'Your Hero'}
                   </div>
                 </div>
               </>
             )}
           </div>
-        )}
+          );
+        })()}
       </main>
 
       {/* BOTTOM ROW: PLAYER DECK | FANNED PLAYER HAND | TURN CONTROLS + PLAYER GRAVEYARD */}
@@ -5460,7 +5883,13 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       {/* CAMPAIGN DIALOGUE KIT BANNER OVERLAY */}
       {activeDialogue && !introActive && !resultSnapshot && activeDialogue.lines[activeDialogue.lineIndex] && (
         <div
-          className="fixed inset-0 z-[65] bg-black/50 flex items-end justify-center px-4 pb-8 sm:pb-12"
+          className="fixed inset-0 z-[65] flex items-end justify-center px-4 pb-8 sm:pb-12 transition-colors duration-200"
+          style={{
+            backgroundColor: `rgba(5, 6, 10, ${Math.max(
+              0,
+              Math.min(0.95, settings.dialogueBackdropOpacity ?? 0.35)
+            )})`,
+          }}
           role="dialog"
           aria-modal="true"
           aria-label="Campaign Dialogue"
@@ -5471,23 +5900,37 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             totalLines={activeDialogue.lines.length}
             allCards={allCards}
             cachedArtMap={cachedArtMap}
-            onPrevious={() =>
+            dialogueSpeed={settings.dialogueSpeed ?? 'normal'}
+            onPrevious={() => {
+              const prevIdx = activeDialogue.lineIndex - 1;
+              if (prevIdx < 0) return;
+              const prevLine = activeDialogue.lines[prevIdx];
               setActiveDialogue((prev) =>
                 prev && prev.lineIndex > 0
                   ? { ...prev, lineIndex: prev.lineIndex - 1 }
                   : prev
-              )
-            }
+              );
+              if (prevLine?.summonOnShow) {
+                applyDialogueLineSummon(prevLine);
+              }
+            }}
             onAdvance={() => {
               if (activeDialogue.lineIndex + 1 < activeDialogue.lines.length) {
+                const nextIdx = activeDialogue.lineIndex + 1;
+                const nextLine = activeDialogue.lines[nextIdx];
                 setActiveDialogue((prev) =>
                   prev ? { ...prev, lineIndex: prev.lineIndex + 1 } : prev
                 );
+                if (nextLine?.summonOnShow) {
+                  applyDialogueLineSummon(nextLine);
+                }
               } else {
                 if (activeDialogue.pendingVictorySnap) {
                   setResultSnapshot(activeDialogue.pendingVictorySnap);
                 }
+                const finishedTrigger = activeDialogue.trigger;
                 setActiveDialogue(null);
+                finalizeEmptyIntroAfterDialogue(finishedTrigger);
                 setIsPaused(false);
               }
             }}
@@ -5495,7 +5938,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
               if (activeDialogue.pendingVictorySnap) {
                 setResultSnapshot(activeDialogue.pendingVictorySnap);
               }
+              const skippedTrigger = activeDialogue.trigger;
               setActiveDialogue(null);
+              finalizeEmptyIntroAfterDialogue(skippedTrigger);
               setIsPaused(false);
             }}
           />
@@ -5569,7 +6014,206 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       )}
 
       {/* VICTORY / DEFEAT MODAL */}
-      {resultSnapshot && (
+      {resultSnapshot && campaignStageLabel && resultSnapshot.victory && !exitingToCampaign && (
+        <div
+          data-testid="campaign-victory-summary-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[#05060a]/88 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Victory"
+        >
+          <div className="relative w-full max-w-3xl max-h-[92dvh] overflow-y-auto rounded-2xl border-2 border-[#b78b46] bg-gradient-to-b from-[#1d1510] via-[#120d0b] to-[#090707] p-5 sm:p-7 text-center shadow-[0_30px_90px_rgba(0,0,0,0.95),0_0_46px_rgba(245,158,11,0.24)] space-y-5">
+            {/* Dark Fantasy Crest Header */}
+            <div className="space-y-2 border-b border-[#5b4328]/70 pb-4">
+              <div className="flex items-center justify-center gap-3">
+                <span className="h-[1px] w-12 bg-gradient-to-r from-transparent to-amber-400/80" />
+                <Trophy className="w-10 h-10 text-amber-300 drop-shadow-[0_0_16px_rgba(251,191,36,0.75)]" />
+                <span className="h-[1px] w-12 bg-gradient-to-l from-transparent to-amber-400/80" />
+              </div>
+              <div className="text-[11px] font-display font-bold tracking-[0.22em] text-[#e5cfa0]">
+                {campaignStageLabel}
+              </div>
+              <h2 className="font-display text-3xl sm:text-4xl font-extrabold tracking-[0.18em] text-transparent bg-clip-text bg-gradient-to-b from-[#fef08a] via-[#f59e0b] to-[#b45309]">
+                VICTORY
+              </h2>
+              {campaignRewardSummary && (
+                <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/55 bg-[#22180e] px-4 py-1.5 text-xs font-bold text-amber-200 shadow-inner">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <span>{campaignRewardSummary}</span>
+                </div>
+              )}
+            </div>
+
+            {/* 3 Dark-Fantasy Battle Honors Showcase Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-left">
+              {/* 1. Winner Hero */}
+              <div className="rounded-xl border-2 border-amber-400/75 bg-gradient-to-b from-[#231910] to-[#120d09] p-3.5 flex flex-col items-center text-center gap-2 shadow-[0_12px_28px_rgba(0,0,0,0.7)]">
+                <div className="flex items-center gap-1.5 text-[10px] font-display font-extrabold tracking-[0.16em] text-amber-300">
+                  <Crown className="w-3.5 h-3.5" />
+                  WINNER HERO
+                </div>
+                {victoryHighlights?.winnerHeroCard ? (
+                  <>
+                    <div className="w-24 h-28 rounded-lg overflow-hidden border-2 border-amber-300/80 bg-[#080a0e] shadow-[0_0_20px_rgba(251,191,36,0.3)]">
+                      <FantasyArt
+                        artKey={victoryHighlights.winnerHeroCard.artKey}
+                        customArtUrl={victoryHighlights.winnerHeroCard.customArtUrl}
+                        cachedArtMap={cachedArtMap}
+                        alt={victoryHighlights.winnerHeroCard.name}
+                        artScale={victoryHighlights.winnerHeroCard.artScale}
+                        artPanX={victoryHighlights.winnerHeroCard.artPanX}
+                        artPanY={victoryHighlights.winnerHeroCard.artPanY}
+                      />
+                    </div>
+                    <div className="font-display text-sm font-extrabold text-[#f7e7c2] leading-tight">
+                      {victoryHighlights.winnerHeroCard.name}
+                    </div>
+                    <div className="text-[11px] font-mono-nums text-[#d6c4a4]">
+                      ATK {victoryHighlights.winnerHeroCard.attack} · HP{' '}
+                      {victoryHighlights.winnerHeroCard.health}
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-xs text-[#9e8f77] py-8">Commander Victorious</div>
+                )}
+              </div>
+
+              {/* 2. Killing Card (Card that defeated the enemy) */}
+              <div className="rounded-xl border-2 border-rose-500/70 bg-gradient-to-b from-[#251216] to-[#12090b] p-3.5 flex flex-col items-center text-center gap-2 shadow-[0_12px_28px_rgba(0,0,0,0.7)]">
+                <div className="flex items-center gap-1.5 text-[10px] font-display font-extrabold tracking-[0.16em] text-rose-300">
+                  <Swords className="w-3.5 h-3.5" />
+                  KILLING BLOW CARD
+                </div>
+                {victoryHighlights?.killingCard ? (
+                  <>
+                    <div className="w-24 h-28 rounded-lg overflow-hidden border-2 border-rose-400/80 bg-[#080a0e] shadow-[0_0_20px_rgba(244,63,94,0.3)]">
+                      <FantasyArt
+                        artKey={victoryHighlights.killingCard.artKey}
+                        customArtUrl={victoryHighlights.killingCard.customArtUrl}
+                        cachedArtMap={cachedArtMap}
+                        alt={victoryHighlights.killingCard.name}
+                        artScale={victoryHighlights.killingCard.artScale}
+                        artPanX={victoryHighlights.killingCard.artPanX}
+                        artPanY={victoryHighlights.killingCard.artPanY}
+                      />
+                    </div>
+                    <div className="font-display text-sm font-extrabold text-rose-100 leading-tight">
+                      {victoryHighlights.killingCard.name}
+                    </div>
+                    <div className="text-[11px] font-mono-nums font-bold text-rose-300">
+                      FINAL STRIKE · {victoryHighlights.killingDamage} DMG
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-xs text-[#9e8f77] py-8">Decisive Final Strike</div>
+                )}
+              </div>
+
+              {/* 3. Most Damaged Card */}
+              {(() => {
+                const topCard =
+                  victoryHighlights?.topDamageDealtCard ?? victoryHighlights?.mostDamagedCard ?? null;
+                const takenCard = victoryHighlights?.mostDamagedCard ?? null;
+                const showTakenPrimary = !victoryHighlights?.topDamageDealtCard && Boolean(takenCard);
+                const displayCard = showTakenPrimary ? takenCard : topCard;
+                return (
+                  <div className="rounded-xl border-2 border-sky-400/65 bg-gradient-to-b from-[#121c27] to-[#0a0f15] p-3.5 flex flex-col items-center text-center gap-2 shadow-[0_12px_28px_rgba(0,0,0,0.7)]">
+                    <div className="flex items-center gap-1.5 text-[10px] font-display font-extrabold tracking-[0.16em] text-sky-300">
+                      <Flame className="w-3.5 h-3.5" />
+                      MOST DAMAGED CARD
+                    </div>
+                    {displayCard ? (
+                      <>
+                        <div className="w-24 h-28 rounded-lg overflow-hidden border-2 border-sky-300/80 bg-[#080a0e] shadow-[0_0_20px_rgba(56,189,248,0.28)]">
+                          <FantasyArt
+                            artKey={displayCard.artKey}
+                            customArtUrl={displayCard.customArtUrl}
+                            cachedArtMap={cachedArtMap}
+                            alt={displayCard.name}
+                            artScale={displayCard.artScale}
+                            artPanX={displayCard.artPanX}
+                            artPanY={displayCard.artPanY}
+                          />
+                        </div>
+                        <div className="font-display text-sm font-extrabold text-sky-100 leading-tight">
+                          {displayCard.name}
+                        </div>
+                        <div className="text-[11px] font-mono-nums font-bold text-sky-300">
+                          {showTakenPrimary
+                            ? `${victoryHighlights?.mostDamageTaken ?? 0} DMG TAKEN`
+                            : `${victoryHighlights?.topDamageDealt ?? 0} TOTAL DMG DEALT`}
+                        </div>
+                        {!showTakenPrimary && takenCard && (victoryHighlights?.mostDamageTaken ?? 0) > 0 && (
+                          <div className="text-[10px] font-mono-nums text-[#b5c2cf]">
+                            Most Hit: {takenCard.name} ({victoryHighlights?.mostDamageTaken} HP)
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <div className="text-xs text-[#9e8f77] py-8">No Damage Recorded</div>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* Compact Match Metrics Row */}
+            <div className="grid grid-cols-4 gap-2 text-center">
+              <div className="fantasy-inset rounded-lg py-2 px-2">
+                <div className="text-[9px] font-display text-[#b8aa93]">TURNS</div>
+                <div className="font-mono-nums text-base font-bold text-[#f3ead8]">
+                  {resultSnapshot.turns}
+                </div>
+              </div>
+              <div className="fantasy-inset rounded-lg py-2 px-2">
+                <div className="text-[9px] font-display text-[#b8aa93]">DAMAGE DEALT</div>
+                <div className="font-mono-nums text-base font-bold text-amber-300">
+                  {resultSnapshot.totalDamageDealt}
+                </div>
+              </div>
+              <div className="fantasy-inset rounded-lg py-2 px-2">
+                <div className="text-[9px] font-display text-[#b8aa93]">SUMMONED</div>
+                <div className="font-mono-nums text-base font-bold text-sky-300">
+                  {resultSnapshot.unitsSummoned}
+                </div>
+              </div>
+              <div className="fantasy-inset rounded-lg py-2 px-2">
+                <div className="text-[9px] font-display text-[#b8aa93]">FOES SLAIN</div>
+                <div className="font-mono-nums text-base font-bold text-emerald-300">
+                  {resultSnapshot.enemiesDefeated}
+                </div>
+              </div>
+            </div>
+
+            {/* Continue Directly to Campaign Map + Optional Packs Shortcut */}
+            <div className="flex flex-col sm:flex-row gap-3 pt-1">
+              <button
+                type="button"
+                data-start="true"
+                data-testid="victory-continue-to-campaign-btn"
+                onClick={handleSmoothExitToCampaign}
+                className="flex-1 btn-bronze-orange py-3.5 px-5 rounded-lg font-display text-sm font-extrabold tracking-[0.14em] text-white cursor-pointer flex items-center justify-center gap-2 shadow-[0_0_24px_rgba(245,158,11,0.4)]"
+              >
+                CONTINUE TO CAMPAIGN MAP
+              </button>
+              {onOpenCampaignPacks && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playClick();
+                    onOpenCampaignPacks();
+                  }}
+                  className="btn-bronze-stone py-3 px-4 rounded-lg font-display text-xs font-bold tracking-wider cursor-pointer"
+                >
+                  Open Reward Pack
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {resultSnapshot && (!campaignStageLabel || !resultSnapshot.victory) && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85"
           role="dialog"
@@ -5634,35 +6278,21 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             </div>
 
             <div className="flex flex-col sm:flex-row gap-3 pt-1">
-              {campaignStageLabel && resultSnapshot.victory && onOpenCampaignPacks ? (
-                <button
-                  type="button"
-                  data-start="true"
-                  onClick={onOpenCampaignPacks}
-                  className="flex-1 btn-bronze-orange py-3 rounded-lg font-display text-sm font-bold tracking-wider text-white cursor-pointer flex items-center justify-center gap-2"
-                >
-                  Open Reward Pack
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  data-start="true"
-                  onClick={() => {
-                    soundEngine.playClick();
-                    resetMatch();
-                  }}
-                  className="flex-1 btn-bronze-orange py-3 rounded-lg font-display text-sm font-bold tracking-wider text-white cursor-pointer flex items-center justify-center gap-2"
-                >
-                  <Swords className="w-4 h-4" />
-                  Play Again
-                </button>
-              )}
               <button
                 type="button"
+                data-start="true"
                 onClick={() => {
                   soundEngine.playClick();
-                  onExitToMenu();
+                  resetMatch();
                 }}
+                className="flex-1 btn-bronze-orange py-3 rounded-lg font-display text-sm font-bold tracking-wider text-white cursor-pointer flex items-center justify-center gap-2"
+              >
+                <Swords className="w-4 h-4" />
+                Play Again
+              </button>
+              <button
+                type="button"
+                onClick={handleSmoothExitToCampaign}
                 className="flex-1 btn-bronze-stone py-3 rounded-lg font-display text-sm font-bold tracking-wider cursor-pointer"
               >
                 {exitButtonLabel}

@@ -391,6 +391,24 @@ input[type="range"].fantasy-slider::-moz-range-thumb {
       var(--summon-enlarge-delay, 0ms) backwards;
 }
 
+/* Clean small fade-in summon for Heroes (no sprite-sheet overlay). */
+@keyframes heroFadeSummon {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+    filter: brightness(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+.animate-hero-fade-in {
+  animation: heroFadeSummon 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @keyframes scrollWheelAppear {
   0% {
     opacity: 0;
@@ -1364,5 +1382,54 @@ body.abyssal-card-grabbing * {
   animation-play-state: paused !important;
 }
 
+/* ---- Campaign Map Node Fantasy Unlock & Clear Auras ---- */
+@keyframes campaignUnlockEmerald {
+  0%, 100% {
+    transform: translate(-50%, -50%) scale(0.94);
+    opacity: 0.7;
+    box-shadow: 0 0 14px rgba(16, 185, 129, 0.55), inset 0 0 10px rgba(52, 211, 153, 0.35);
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.12);
+    opacity: 1;
+    box-shadow: 0 0 28px rgba(52, 211, 153, 0.9), inset 0 0 16px rgba(110, 231, 183, 0.55);
+  }
+}
 
+@keyframes campaignUnlockGold {
+  0%, 100% {
+    transform: translate(-50%, -50%) scale(0.95) rotate(0deg);
+    opacity: 0.78;
+    box-shadow: 0 0 16px rgba(245, 158, 11, 0.65), 0 0 30px rgba(251, 191, 36, 0.35);
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.15) rotate(12deg);
+    opacity: 1;
+    box-shadow: 0 0 30px rgba(251, 191, 36, 0.98), 0 0 46px rgba(245, 158, 11, 0.6);
+  }
+}
 
+@keyframes campaignUnlockArcane {
+  0%, 100% {
+    transform: translate(-50%, -50%) scale(0.95) rotate(0deg);
+    opacity: 0.72;
+    box-shadow: 0 0 16px rgba(168, 85, 247, 0.6), 0 0 26px rgba(244, 63, 94, 0.35);
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.14) rotate(-10deg);
+    opacity: 1;
+    box-shadow: 0 0 28px rgba(192, 132, 252, 0.95), 0 0 44px rgba(244, 63, 94, 0.55);
+  }
+}
+
+.animate-campaign-unlock-emerald {
+  animation: campaignUnlockEmerald 2.2s ease-in-out infinite;
+}
+
+.animate-campaign-unlock-gold {
+  animation: campaignUnlockGold 2s ease-in-out infinite;
+}
+
+.animate-campaign-unlock-arcane {
+  animation: campaignUnlockArcane 2.1s ease-in-out infinite;
+}

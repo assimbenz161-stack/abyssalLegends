@@ -36,10 +36,12 @@ import {
   HERO_CIRCLE_FRAME_PRESETS,
   PLAYER_HERO_CIRCLE_FRAME_URL,
   buildCharacterFamilySummaries,
+  getHeroStartingSlotNumber,
   isCardHero,
   materializeHeroCardIds,
   normalizeCharacterName,
   resolveHeroCommanderProfile,
+  resolveHeroSummonMode,
 } from '../game/heroLogic';
 import { getCardEvolutionInfo } from '../game/cardLogic';
 import {
@@ -144,6 +146,9 @@ export const LibraryHeroesPanel: React.FC<LibraryHeroesPanelProps> = ({
   const selectedResolvedCommander = selectedHeroCard
     ? resolveHeroCommanderProfile(selectedHeroCard, heroConfig)
     : null;
+  const selectedStartingSlot = getHeroStartingSlotNumber(selectedHeroCard?.id, heroConfig, 5);
+  const selectedSummonMode = resolveHeroSummonMode(selectedHeroCard?.id, heroConfig);
+  const globalHeroSummonMode = heroConfig.heroSummonMode === 'sheet' ? 'sheet' : 'fade';
 
   const filteredFamilies = useMemo(() => {
     const q = charSearch.trim().toLowerCase();
@@ -370,6 +375,25 @@ export const LibraryHeroesPanel: React.FC<LibraryHeroesPanelProps> = ({
           >
             <Zap className="w-3.5 h-3.5" />
             Hero Overrides: {heroOverridesEnabled ? 'ON' : 'OFF'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playClick();
+              updateHeroConfig({
+                heroSummonMode: globalHeroSummonMode === 'fade' ? 'sheet' : 'fade',
+              });
+            }}
+            aria-pressed={globalHeroSummonMode === 'fade'}
+            title="Choose whether Heroes enter combat with a clean Fade-In (no sprite sheet) or a full Sprite Sheet summon"
+            className={`px-3.5 py-2 rounded-lg text-xs font-display font-bold tracking-wider flex items-center gap-1.5 cursor-pointer border transition-colors whitespace-nowrap ${
+              globalHeroSummonMode === 'fade'
+                ? 'bg-sky-950/70 border-sky-400/75 text-sky-100 hover:bg-sky-900/75'
+                : 'bg-purple-950/70 border-purple-400/75 text-purple-100 hover:bg-purple-900/75'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            Hero Summon: {globalHeroSummonMode === 'fade' ? 'Fade-In (No Sheet)' : 'Sprite Sheet'}
           </button>
           <button
             type="button"
@@ -1229,7 +1253,7 @@ export const LibraryHeroesPanel: React.FC<LibraryHeroesPanelProps> = ({
                   <div className="text-[11px] text-[#c8b99f] mt-0.5">
                     Deck Unit Copy: <span className="font-mono-nums text-[#f3ead8]">{selectedHeroCard.attack} ATK · {selectedHeroCard.health} HP</span>
                     {'  →  '}
-                    Hero Slot 5: <span className="font-mono-nums text-amber-300 font-bold">{selectedResolvedCommander.attack} ATK · {selectedResolvedCommander.health} HP</span>
+                    Hero Slot {selectedStartingSlot}: <span className="font-mono-nums text-amber-300 font-bold">{selectedResolvedCommander.attack} ATK · {selectedResolvedCommander.health} HP</span>
                     {selectedResolvedCommander.allowTransform ? ' · Can Transform' : ' · Fixed Form (No Transform)'}
                   </div>
                 </div>
@@ -1360,6 +1384,113 @@ export const LibraryHeroesPanel: React.FC<LibraryHeroesPanelProps> = ({
               </button>
             </div>
 
+            {/* Hero Starting Combat Slot (1..9) & Entrance Summon Mode */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+              <div className="lg:col-span-8 rounded-lg border border-[#4b3a26] bg-[#120f0c] p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-display text-[11px] font-bold tracking-wider text-amber-300">
+                      STARTING COMBAT SLOT (SLOT {selectedStartingSlot})
+                    </div>
+                    <p className="text-[11px] text-[#b8aa93]">
+                      {selectedStartingSlot === 5
+                        ? 'Default Center Slot 5 holds your Hero Commander space.'
+                        : `Slot ${selectedStartingSlot} becomes your Hero Commander space; Slot 5 becomes a normal unit slot.`}
+                    </p>
+                  </div>
+                  {selectedStartingSlot !== 5 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playClick();
+                        updateSelectedHeroProfile(selectedHeroCard.id, { startingSlot: 5 });
+                      }}
+                      className="px-2 py-1 rounded border border-[#5b472f] bg-[#1a1511] text-[10px] font-bold text-[#d5c5ab] hover:border-amber-400/60 cursor-pointer"
+                    >
+                      Reset to Slot 5
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-9 gap-1.5 pt-0.5">
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((slotNum) => {
+                    const isAssigned = selectedStartingSlot === slotNum;
+                    const isDefaultCenter = slotNum === 5;
+                    return (
+                      <button
+                        key={`hero-start-slot-${slotNum}`}
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playClick();
+                          updateSelectedHeroProfile(selectedHeroCard.id, { startingSlot: slotNum });
+                        }}
+                        aria-pressed={isAssigned}
+                        title={
+                          isAssigned
+                            ? `Hero Commander Slot ${slotNum}`
+                            : `Assign ${selectedHeroCard.name} to start in Slot ${slotNum}`
+                        }
+                        className={`py-2 px-1 rounded-lg border flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-all ${
+                          isAssigned
+                            ? 'bg-gradient-to-b from-amber-500/30 to-amber-900/35 border-amber-400 text-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.35)]'
+                            : 'bg-[#171310] border-[#433525] text-[#9b8b74] hover:border-amber-500/60 hover:text-[#f3ead8]'
+                        }`}
+                      >
+                        <span className="font-mono-nums text-xs font-extrabold">{slotNum}</span>
+                        <span className="text-[8.5px] font-display uppercase tracking-wider leading-none">
+                          {isAssigned ? 'HERO' : isDefaultCenter ? 'UNIT' : 'SLOT'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="lg:col-span-4 rounded-lg border border-[#4b3a26] bg-[#120f0c] p-3 flex flex-col justify-between gap-2">
+                <div>
+                  <div className="font-display text-[11px] font-bold tracking-wider text-sky-300">
+                    HERO ENTRANCE SUMMON
+                  </div>
+                  <p className="text-[11px] text-[#b8aa93] mt-0.5">
+                    {selectedSummonMode === 'fade'
+                      ? 'Clean small fade-in summon into the field (no sprite sheet applied).'
+                      : 'Plays full sprite-sheet summon animation on entry.'}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      updateSelectedHeroProfile(selectedHeroCard.id, { heroSummonMode: 'fade' });
+                    }}
+                    className={`px-2 py-1.5 rounded-lg border text-[11px] font-display font-bold cursor-pointer transition-colors ${
+                      selectedSummonMode === 'fade'
+                        ? 'bg-sky-950/80 border-sky-400 text-sky-100'
+                        : 'bg-[#171310] border-[#433525] text-[#a79880] hover:text-[#f3ead8]'
+                    }`}
+                  >
+                    Clean Fade-In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      updateSelectedHeroProfile(selectedHeroCard.id, { heroSummonMode: 'sheet' });
+                    }}
+                    className={`px-2 py-1.5 rounded-lg border text-[11px] font-display font-bold cursor-pointer transition-colors ${
+                      selectedSummonMode === 'sheet'
+                        ? 'bg-purple-950/80 border-purple-400 text-purple-100'
+                        : 'bg-[#171310] border-[#433525] text-[#a79880] hover:text-[#f3ead8]'
+                    }`}
+                  >
+                    Sprite Sheet
+                  </button>
+                </div>
+              </div>
+            </div>
+
             {/* Dedicated Hero Ability Wheel Slots */}
             <div className="rounded-lg border border-[#4b3a26] bg-[#100d0b] p-3 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1368,7 +1499,7 @@ export const LibraryHeroesPanel: React.FC<LibraryHeroesPanelProps> = ({
                     HERO ABILITY SLOTS (DECOUPLED FROM UNIT CARD)
                   </div>
                   <p className="text-[11px] text-[#b8aa93]">
-                    Give this Hero unique Slot 5 Commander abilities without changing its normal copy in your deck.
+                    Give this Hero unique Slot {selectedStartingSlot} Commander abilities without changing its normal copy in your deck.
                   </p>
                 </div>
                 <button

@@ -9,6 +9,7 @@ import {
   checkBattleGridVictory,
   computeSuperPowerStrikeMetrics,
   createInitialBattleGridState,
+  dealOpeningHandsFromDecks,
   findMagneticOpenSlot,
   getCardSummonPowerCost,
   getSuperPowerTierFromHoldMs,
@@ -27,6 +28,7 @@ import {
   resolveBoardUnitSupportAction,
   resolveBoardWheelEffectTrigger,
   summonCardToSlot,
+  summonSpecificCardToBoardSlot,
 } from './battleGridLogic';
 import { DEFAULT_TARGET_IMPACTS } from './targetImpactVisuals';
 import { clampSlotDurationMs, getCardWheelSlots, stepNonEmptyWheelSlot } from './effectVisuals';
@@ -1546,5 +1548,128 @@ test('Spells with any-unit target either side and attach custom spellImpactEffec
   assert.ok(cursedBoss.activeImpacts?.some((i) => i.effectId === 'curse' && i.turnsRemaining === 3));
 });
 
+test('Hero custom startingSlot places Hero in chosen slot and leaves Slot 5 as a normal unit slot', () => {
+  const ironclad = SEED_CARDS.find((c) => c.id === 'card-ironclad-lvl1')!;
+  const cinderTempest = SEED_SPELL_CARDS.find((c) => c.id === 'card-spell-cinder-tempest')!;
+  const customHeroConfig = {
+    ...DEFAULT_HERO_CONFIG,
+    heroProfilesByCardId: {
+      'card-terrabane-lvl1': { startingSlot: 2 },
+    },
+  };
 
+  let state = createInitialBattleGridState(
+    SEED_CARDS,
+    ['card-terrabane-lvl1'],
+    { leadHeroId: 'card-terrabane-lvl1', cardIds: Array(10).fill('card-ironclad-lvl1'), exactDeckOnly: true },
+    { leadHeroId: 'card-blightfang-lvl1', cardIds: Array(10).fill('card-ironclad-lvl1'), exactDeckOnly: true },
+    { heroConfig: customHeroConfig }
+  );
 
+  // Terrabane spawns in Slot 2 (index 1); Slot 5 (index 4) is empty & normal!
+  assert.equal(state.playerBoard[1]?.isCommander, true);
+  assert.equal(state.playerBoard[1]?.card.id, 'card-terrabane-lvl1');
+  assert.equal(state.playerBoard[CENTER_SLOT_INDEX], null);
+
+  // Dragging Hero from Slot 2 is forbidden
+  assert.equal(getUnitRemainingDrags(state.playerBoard[1], 1), 0);
+  const heroMove = moveOrSwapBoardUnit(state, 'player', 1, 0);
+  assert.equal(heroMove.moved, false);
+
+  // Summoning a monster directly into Slot 5 (index 4) works normally & monster can move out of Slot 5
+  state = {
+    ...state,
+    playerPower: 20,
+    playerHand: [ironclad, cinderTempest],
+  };
+  const summonSlot5 = summonCardToSlot(state, 'player', 0, CENTER_SLOT_INDEX, 'slot5-monster');
+  assert.equal(summonSlot5.summoned, true);
+  assert.equal(summonSlot5.nextState.playerBoard[CENTER_SLOT_INDEX]?.isCommander, false);
+
+  const monsterMoveOut = moveOrSwapBoardUnit(
+    summonSlot5.nextState,
+    'player',
+    CENTER_SLOT_INDEX,
+    2,
+    { enforceDragAbility: false }
+  );
+  assert.equal(monsterMoveOut.moved, true);
+  assert.equal(monsterMoveOut.nextState.playerBoard[2]?.uid, 'slot5-monster');
+
+  // Spell cast originates from Hero's Slot 2 (index 1) rather than hardcoded index 4
+  const spellCast = castSpellCard(monsterMoveOut.nextState, 'player', 0);
+  assert.equal(spellCast.cast, true);
+  assert.equal(spellCast.events[0]?.fromSlot, 1);
+
+  // heroesNeverDie protects Hero at Slot 2, not a normal monster at Slot 5
+  const stateWithSlot5Unit = {
+    ...summonSlot5.nextState,
+    enemyBoard: summonSlot5.nextState.enemyBoard.map((u, idx) =>
+      idx === CENTER_SLOT_INDEX && u ? { ...u, attack: 9999 } : u
+    ),
+    playerBoard: summonSlot5.nextState.playerBoard.map((u, idx) =>
+      idx === CENTER_SLOT_INDEX && u ? { ...u, currentHealth: 10 } : u
+    ),
+  };
+  const lethalOnSlot5 = resolveBoardUnitAttack(
+    stateWithSlot5Unit,
+    'enemy',
+    CENTER_SLOT_INDEX,
+    CENTER_SLOT_INDEX,
+    undefined,
+    undefined,
+    undefined,
+    { heroesNeverDie: true, heroesNeverDieScope: 'player' }
+  );
+  assert.equal(lethalOnSlot5.nextState.playerBoard[CENTER_SLOT_INDEX], null);
+
+  const nearDeathHero = {
+    ...stateWithSlot5Unit,
+    playerBoard: stateWithSlot5Unit.playerBoard.map((u, idx) =>
+      idx === 1 && u ? { ...u, currentHealth: 5 } : u
+    ),
+  };
+  const lethalOnHeroSlot2 = resolveBoardUnitAttack(
+    nearDeathHero,
+    'enemy',
+    CENTER_SLOT_INDEX,
+    1,
+    undefined,
+    undefined,
+    undefined,
+    { heroesNeverDie: true, heroesNeverDieScope: 'player' }
+  );
+  assert.equal(lethalOnHeroSlot2.nextState.playerBoard[1]?.currentHealth, 1);
+});
+
+test('emptyFieldIntro initializes blank boards and hands, then supports progressive summoning & opening deal', () => {
+  const terrabane = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl1')!;
+  const blightfang = SEED_CARDS.find((c) => c.id === 'card-blightfang-lvl1')!;
+
+  const introState = createInitialBattleGridState(
+    SEED_CARDS,
+    ['card-terrabane-lvl1'],
+    { leadHeroId: 'card-terrabane-lvl1' },
+    { leadHeroId: 'card-blightfang-lvl1' },
+    { emptyFieldIntro: true }
+  );
+
+  assert.equal(introState.playerBoard.every((u) => u === null), true);
+  assert.equal(introState.enemyBoard.every((u) => u === null), true);
+  assert.equal(introState.playerHand.length, 0);
+  assert.equal(introState.enemyHand.length, 0);
+  assert.ok(introState.playerDeck.length >= 5);
+  assert.ok(introState.enemyDeck.length >= 5);
+
+  const step1 = summonSpecificCardToBoardSlot(introState, 'enemy', blightfang, 4, 'dlg-e-hero', true);
+  assert.equal(step1.summoned, true);
+  assert.equal(step1.nextState.enemyBoard[4]?.card.id, 'card-blightfang-lvl1');
+
+  const step2 = summonSpecificCardToBoardSlot(step1.nextState, 'player', terrabane, 1, 'dlg-p-hero', true);
+  assert.equal(step2.summoned, true);
+  assert.equal(step2.nextState.playerBoard[1]?.card.id, 'card-terrabane-lvl1');
+
+  const dealt = dealOpeningHandsFromDecks(step2.nextState, 5);
+  assert.equal(dealt.playerHand.length, 5);
+  assert.equal(dealt.enemyHand.length, 5);
+});

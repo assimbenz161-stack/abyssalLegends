@@ -6,6 +6,7 @@ import type {
   BattleDecksState,
   CampaignDialogueStore,
   CampaignStageDefinition,
+  CampaignStageOverrideStore,
   CampaignState,
   CardData,
   DeletedArchiveItem,
@@ -79,7 +80,11 @@ import {
   loadAllCloudSaveSlots,
   saveCloudSlot,
 } from './game/cloudSync';
-import { AI_ART_PROMPTS } from './data/artRegistry';
+import { AI_ART_PROMPTS, BUNDLED_ART_URLS, BUNDLED_CARD_ART } from './data/artRegistry';
+import {
+  ENEMY_HERO_CIRCLE_FRAME_URL,
+  PLAYER_HERO_CIRCLE_FRAME_URL,
+} from './game/heroLogic';
 import { SEED_CARDS } from './data/seedCards';
 import {
   getAllCachedArt,
@@ -89,6 +94,7 @@ import {
 } from './utils/imageCache';
 import { soundEngine } from './audio/soundEngine';
 import { MainMenu } from './components/MainMenu';
+import { StartupPreloader } from './components/StartupPreloader';
 import { OptionsModal, type CloudUserSummary } from './components/OptionsModal';
 import { CardDisplaySettingsProvider } from './components/CardDisplaySettingsContext';
 import {
@@ -101,11 +107,17 @@ import { BattleDeckBuilderView } from './components/BattleDeckBuilderView';
 import { TacticalBattleView } from './components/TacticalBattleView';
 import { CampaignView, type CampaignSidebarTab } from './components/CampaignView';
 import {
+  applyStageDeltaToProgression,
   completeCampaignStage,
   getCampaignDecksForEditor,
+  getStageDefinition,
+  loadPersistedCampaignStageOverrides,
   loadPersistedCampaignState,
   openCampaignPack,
+  resolveCampaignAllyDeckForStage,
   resolveCampaignEnemyDeckInput,
+  sanitizeCampaignStageOverrides,
+  savePersistedCampaignStageOverrides,
   savePersistedCampaignState,
   syncCampaignDecksIntoState,
 } from './game/campaignLogic';
@@ -143,6 +155,9 @@ export default function App() {
   const [presetsSyncNonce, setPresetsSyncNonce] = useState(0);
   const [cachedArtMap, setCachedArtMap] = useState<Record<string, string>>({});
   const [artCacheReady, setArtCacheReady] = useState(false);
+  const [bootProgress, setBootProgress] = useState(6);
+  const [bootStatus, setBootStatus] = useState('Awakening dark fantasy archives...');
+  const [bootFadingOut, setBootFadingOut] = useState(false);
 
   const [campaignState, setCampaignState] = useState<CampaignState>(() =>
     loadPersistedCampaignState(loadPersistedCards())
@@ -150,10 +165,13 @@ export default function App() {
   const [campaignDialogues, setCampaignDialogues] = useState<CampaignDialogueStore>(() =>
     loadPersistedCampaignDialogues(loadPersistedCards())
   );
+  const [campaignStageOverrides, setCampaignStageOverrides] =
+    useState<CampaignStageOverrideStore>(() => loadPersistedCampaignStageOverrides());
   const [campaignInitialTab, setCampaignInitialTab] = useState<CampaignSidebarTab>('map');
   const [activeCampaignStage, setActiveCampaignStage] =
     useState<CampaignStageDefinition | null>(null);
   const [campaignVictorySummary, setCampaignVictorySummary] = useState<string | null>(null);
+  const [recentlyUnlockedStage, setRecentlyUnlockedStage] = useState<number | null>(null);
 
   // Firebase Cloud Save Sync state
   const [cloudUser, setCloudUser] = useState<CloudUserSummary | null>(null);
@@ -222,14 +240,208 @@ export default function App() {
     savePersistedCards(merged);
   }, [cards, deletedSeedIds]);
 
-  // Hydrate IndexedDB artwork cache on startup
+  // Unified startup preloader: hydrates IndexedDB cache, global server defaults, and decodes critical art -> 0% to 100%
   useEffect(() => {
     let active = true;
+
+    const preloadOneImage = (url: string, timeoutMs = 1800): Promise<void> =>
+      new Promise((resolve) => {
+        if (!url || typeof Image === 'undefined') {
+          resolve();
+          return;
+        }
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        const timer = window.setTimeout(done, timeoutMs);
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => {
+          window.clearTimeout(timer);
+          if (typeof img.decode === 'function') {
+            img.decode().then(done, done);
+          } else {
+            done();
+          }
+        };
+        img.onerror = () => {
+          window.clearTimeout(timer);
+          done();
+        };
+        img.src = url;
+      });
+
+    const fetchWithTimeout = async (url: string, timeoutMs = 1400) => {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(url, { signal: controller.signal });
+        return res.ok ? await res.json() : null;
+      } catch {
+        return null;
+      } finally {
+        window.clearTimeout(timer);
+      }
+    };
+
     (async () => {
-      const existing = await getAllCachedArt();
+      setBootProgress(12);
+      setBootStatus('Loading artwork cache & realm archives...');
+
+      const [existingArt, serverGameData] = await Promise.all([
+        getAllCachedArt().catch(() => ({} as Record<string, string>)),
+        fetchWithTimeout('/api/global-default-game', 1400),
+      ]);
       if (!active) return;
-      setCachedArtMap(existing);
-      setArtCacheReady(true);
+
+      setCachedArtMap(existingArt);
+      setBootProgress(32);
+
+      // Hydrate global backup if available before first screen paints
+      let hydratedCards = cardsRef.current;
+      try {
+        const candidate: FullGameBackupFile | null =
+          serverGameData?.game &&
+          typeof serverGameData.game === 'object' &&
+          serverGameData.game.format === 'abyssal-legends-full-backup'
+            ? (serverGameData.game as FullGameBackupFile)
+            : loadLocalGlobalDefaultGame();
+
+        if (candidate) {
+          if (candidate.settings && typeof candidate.settings === 'object') {
+            const restoredSettings = sanitizeSettings(candidate.settings);
+            saveLocalGlobalDefaultSettings(restoredSettings);
+            setSettings(restoredSettings);
+          }
+          if (Array.isArray(candidate.cards) && candidate.cards.length > 0) {
+            const validCards = deduplicateAndSanitizeCards(
+              stripLegacyCoreCards(
+                candidate.cards.filter(
+                  (c): c is CardData =>
+                    Boolean(c && typeof c === 'object' && typeof c.id === 'string' && typeof c.name === 'string')
+                )
+              )
+            );
+            if (validCards.length > 0) {
+              hydratedCards = validCards;
+              setCards(validCards);
+              savePersistedCards(validCards);
+            }
+          }
+          if (candidate.battleDecks && typeof candidate.battleDecks === 'object') {
+            const restoredDecks = sanitizeBattleDecksState(candidate.battleDecks, hydratedCards);
+            if (restoredDecks) {
+              setBattleDecks(restoredDecks);
+              savePersistedBattleDecks(restoredDecks);
+            }
+          }
+          if (Array.isArray(candidate.chosenHeroIds) && candidate.chosenHeroIds.length > 0) {
+            setChosenHeroIds(candidate.chosenHeroIds);
+            savePersistedDeck(candidate.chosenHeroIds);
+          }
+          if (Array.isArray(candidate.forgePresets)) {
+            savePersistedForgePresets(deduplicateForgePresets(candidate.forgePresets));
+          }
+          if (Array.isArray(candidate.abilityPresets)) {
+            saveCharacterAbilityPresets(sanitizeCharacterAbilityPresets(candidate.abilityPresets));
+          }
+          if (candidate.targetImpacts) {
+            const restoredImpacts = sanitizeTargetImpacts(candidate.targetImpacts);
+            setTargetImpacts(restoredImpacts);
+            savePersistedTargetImpacts(restoredImpacts);
+          }
+          if (candidate.battlefieldVfx) {
+            savePersistedBattlefieldVfx(candidate.battlefieldVfx as any);
+          }
+          if (candidate.campaignStageOverrides) {
+            const restoredOverrides = sanitizeCampaignStageOverrides(candidate.campaignStageOverrides);
+            setCampaignStageOverrides(restoredOverrides);
+            savePersistedCampaignStageOverrides(restoredOverrides);
+          }
+        } else if (!hadSavedSettingsOnBootRef.current) {
+          const settingsData = await fetchWithTimeout('/api/global-default-settings', 1000);
+          if (active && settingsData?.settings && typeof settingsData.settings === 'object') {
+            const normalized = saveLocalGlobalDefaultSettings(sanitizeSettings(settingsData.settings));
+            setSettings({
+              ...normalized,
+              optionsSectionsOpen: { ...DEFAULT_OPTIONS_SECTIONS_OPEN },
+            });
+          }
+        }
+      } catch {
+        // Offline or invalid backup: continue cleanly with local state
+      }
+      if (!active) return;
+
+      setBootProgress(44);
+      setBootStatus('Preloading battlefield scenes & hero portraits...');
+
+      // Collect critical menu, campaign, hero frame, and Stage 1 / starter card artwork
+      const starterAndStage1Ids = new Set([
+        'card-terrabane-lvl1',
+        'card-blightfang-lvl1',
+        'card-dawnblade-lvl1',
+        'card-ironclad-lvl1',
+        'card-alarion-lvl1',
+        'card-aeliana-lvl1',
+        'card-medusara-lvl1',
+        'card-malakor-lvl1',
+        ...chosenHeroIdsRef.current.slice(0, 4),
+      ]);
+
+      const urlSet = new Set<string>([
+        existingArt['bg-menu'] || BUNDLED_ART_URLS.menuBg,
+        existingArt['bg-arena'] || BUNDLED_ART_URLS.arenaBg,
+        existingArt['card-back'] || BUNDLED_ART_URLS.cardBack,
+        existingArt['deck-player'] || BUNDLED_ART_URLS.deckPlayer,
+        existingArt['deck-enemy'] || BUNDLED_ART_URLS.deckEnemy,
+        existingArt['graveyard-pile'] || BUNDLED_ART_URLS.graveyardPile,
+        existingArt['campaign-top-banner'] || BUNDLED_ART_URLS.campaignTopBanner,
+        existingArt['campaign-map-bg'] || BUNDLED_ART_URLS.campaignMapVerdant,
+        existingArt['campaign-stage1-portrait'] || BUNDLED_ART_URLS.campaignStage1Portrait,
+        BUNDLED_ART_URLS.campaignBossSkullClean,
+        BUNDLED_ART_URLS.campaignStageOrbClean,
+        PLAYER_HERO_CIRCLE_FRAME_URL,
+        ENEMY_HERO_CIRCLE_FRAME_URL,
+      ]);
+
+      for (const card of hydratedCards) {
+        if (!starterAndStage1Ids.has(card.id)) continue;
+        const artUrl =
+          card.customArtUrl ||
+          (card.artKey ? existingArt[card.artKey] || BUNDLED_CARD_ART[card.artKey] : undefined);
+        if (artUrl) urlSet.add(artUrl);
+      }
+
+      const urls = Array.from(urlSet).filter(Boolean);
+      const total = Math.max(1, urls.length);
+      let completed = 0;
+
+      // Race all critical preloads against a 2.6s safety cap so boot never stalls
+      await Promise.race([
+        Promise.all(
+          urls.map((url) =>
+            preloadOneImage(url, 1800).then(() => {
+              completed += 1;
+              if (!active) return;
+              const nextPct = 44 + Math.round((completed / total) * 52);
+              setBootProgress(Math.min(96, nextPct));
+            })
+          )
+        ),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 2600)),
+      ]);
+
+      if (!active) return;
+      setBootProgress(100);
+      setBootStatus('Battlefield ready');
+      setBootFadingOut(true);
+      window.setTimeout(() => {
+        if (active) setArtCacheReady(true);
+      }, 220);
     })();
 
     return () => {
@@ -359,6 +571,7 @@ export default function App() {
       customCardBackKeys,
       campaignState,
       campaignDialogues,
+      campaignStageOverrides,
     };
 
     // 1. Save to local storage
@@ -373,6 +586,7 @@ export default function App() {
     saveCharacterAbilityPresets(liveAbilityPresets);
     savePersistedCampaignState(campaignState);
     savePersistedCampaignDialogues(campaignDialogues);
+    savePersistedCampaignStageOverrides(campaignStageOverrides);
 
     // 2. Persist to server endpoints
     const [gameRes, settingsRes] = await Promise.all([
@@ -403,96 +617,9 @@ export default function App() {
       decksCount: liveDecks.decks.length,
       savedAt: Date.now(),
     };
-  }, [cachedArtMap, campaignState, campaignDialogues, cloudUser]);
+  }, [cachedArtMap, campaignState, campaignDialogues, campaignStageOverrides, cloudUser]);
 
-  // Hydrate server-side or local global default game on startup so fresh sessions inherit all custom cards, hero lab adjustments & decks automatically.
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const res = await fetch('/api/global-default-game');
-        const data = res.ok ? await res.json() : null;
-        const candidate: FullGameBackupFile | null =
-          data?.game && typeof data.game === 'object' && data.game.format === 'abyssal-legends-full-backup'
-            ? (data.game as FullGameBackupFile)
-            : loadLocalGlobalDefaultGame();
-
-        if (!active || !candidate) {
-          // If no full game default exists, check fallback visual settings
-          if (!active) return;
-          const settingsRes = await fetch('/api/global-default-settings').then((r) => r.ok ? r.json() : null).catch(() => null);
-          if (settingsRes?.settings && typeof settingsRes.settings === 'object' && !hadSavedSettingsOnBootRef.current) {
-            const normalized = saveLocalGlobalDefaultSettings(sanitizeSettings(settingsRes.settings));
-            setSettings({
-              ...normalized,
-              optionsSectionsOpen: { ...DEFAULT_OPTIONS_SECTIONS_OPEN },
-            });
-          }
-          return;
-        }
-
-        // 1. Hydrate settings (including Heroes Lab profiles & configs)
-        if (candidate.settings && typeof candidate.settings === 'object') {
-          const restoredSettings = sanitizeSettings(candidate.settings);
-          saveLocalGlobalDefaultSettings(restoredSettings);
-          setSettings(restoredSettings);
-        }
-
-        // 2. Hydrate cards (preserving custom attack, health, and forged cards, while purging duplicates & legacy Soul Reaper)
-        let hydratedCards = cardsRef.current;
-        if (Array.isArray(candidate.cards) && candidate.cards.length > 0) {
-          const validCards = deduplicateAndSanitizeCards(
-            stripLegacyCoreCards(
-              candidate.cards.filter(
-                (c): c is CardData =>
-                  Boolean(c && typeof c === 'object' && typeof c.id === 'string' && typeof c.name === 'string')
-              )
-            )
-          );
-          if (validCards.length > 0) {
-            hydratedCards = validCards;
-            setCards(validCards);
-            savePersistedCards(validCards);
-          }
-        }
-
-        // 3. Hydrate battle decks & chosen heroes
-        if (candidate.battleDecks && typeof candidate.battleDecks === 'object') {
-          const restoredDecks = sanitizeBattleDecksState(candidate.battleDecks, hydratedCards);
-          if (restoredDecks) {
-            setBattleDecks(restoredDecks);
-            savePersistedBattleDecks(restoredDecks);
-          }
-        }
-        if (Array.isArray(candidate.chosenHeroIds) && candidate.chosenHeroIds.length > 0) {
-          setChosenHeroIds(candidate.chosenHeroIds);
-          savePersistedDeck(candidate.chosenHeroIds);
-        }
-
-        // 4. Hydrate presets and impacts
-        if (Array.isArray(candidate.forgePresets)) {
-          savePersistedForgePresets(deduplicateForgePresets(candidate.forgePresets));
-        }
-        if (Array.isArray(candidate.abilityPresets)) {
-          saveCharacterAbilityPresets(sanitizeCharacterAbilityPresets(candidate.abilityPresets));
-        }
-        if (candidate.targetImpacts) {
-          const restoredImpacts = sanitizeTargetImpacts(candidate.targetImpacts);
-          setTargetImpacts(restoredImpacts);
-          savePersistedTargetImpacts(restoredImpacts);
-        }
-        if (candidate.battlefieldVfx) {
-          savePersistedBattlefieldVfx(candidate.battlefieldVfx as any);
-        }
-      } catch {
-        // Offline or unreachable: retain local defaults without erroring
-      }
-    })();
-
-    return () => {
-      active = false;
-    };
-  }, []);
+  // Startup hydration (IndexedDB, global defaults, critical artwork preloading) runs in the unified preloader above.
 
   // Persist every settings change as it happens, so no change is lost.
   useEffect(() => {
@@ -797,6 +924,7 @@ export default function App() {
       if (selected.campaign) {
         backup.campaignState = campaignState;
         backup.campaignDialogues = campaignDialogues;
+        backup.campaignStageOverrides = campaignStageOverrides;
       }
 
       return backup;
@@ -812,6 +940,7 @@ export default function App() {
       cachedArtMap,
       campaignState,
       campaignDialogues,
+      campaignStageOverrides,
     ]
   );
 
@@ -862,7 +991,11 @@ export default function App() {
       ) {
         availableCategories.push('customArt');
       }
-      if (obj.campaignState !== undefined || obj.campaignDialogues !== undefined) {
+      if (
+        obj.campaignState !== undefined ||
+        obj.campaignDialogues !== undefined ||
+        obj.campaignStageOverrides !== undefined
+      ) {
         availableCategories.push('campaign');
       }
 
@@ -1001,7 +1134,7 @@ export default function App() {
         shouldBumpSyncKey = true;
       }
 
-      // 8) Campaign State & Dialogues
+      // 8) Campaign State & Dialogues & Stage Overrides
       if (selected.campaign && availableCategories.includes('campaign')) {
         if (obj.campaignState && typeof obj.campaignState === 'object') {
           setCampaignState(obj.campaignState as CampaignState);
@@ -1010,6 +1143,11 @@ export default function App() {
         if (obj.campaignDialogues && typeof obj.campaignDialogues === 'object') {
           setCampaignDialogues(obj.campaignDialogues as CampaignDialogueStore);
           savePersistedCampaignDialogues(obj.campaignDialogues as CampaignDialogueStore);
+        }
+        if (obj.campaignStageOverrides && typeof obj.campaignStageOverrides === 'object') {
+          const cleanOverrides = sanitizeCampaignStageOverrides(obj.campaignStageOverrides);
+          setCampaignStageOverrides(cleanOverrides);
+          savePersistedCampaignStageOverrides(cleanOverrides);
         }
         importedCategories.push('campaign');
       }
@@ -1428,11 +1566,22 @@ export default function App() {
   const equippedBattleDeck = battleDecks.decks[battleDecks.equippedIndex];
   const equippedEnemyDeck =
     battleDecks.enemyDecks?.[battleDecks.enemyEquippedIndex ?? 0];
-  const campaignEnemyDeckInput = activeCampaignStage
+  const resolvedActiveCampaignStage = activeCampaignStage
+    ? getStageDefinition(activeCampaignStage.stageNumber, campaignStageOverrides)
+    : null;
+  const campaignAllyDeckInput = resolvedActiveCampaignStage
+    ? resolveCampaignAllyDeckForStage(
+        campaignState,
+        resolvedActiveCampaignStage.stageNumber,
+        campaignStageOverrides,
+        cards
+      )
+    : null;
+  const campaignEnemyDeckInput = resolvedActiveCampaignStage
     ? resolveCampaignEnemyDeckInput(
-        activeCampaignStage,
+        resolvedActiveCampaignStage,
         cards,
-        campaignState.campaignDeck.leadHeroId
+        campaignAllyDeckInput?.leadHeroId ?? campaignState.campaignDeck.leadHeroId
       )
     : null;
   // Keep linter aware of helper availability if needed
@@ -1440,14 +1589,11 @@ export default function App() {
 
   if (!artCacheReady) {
     return (
-      <div className="min-h-screen w-full bg-[#090b10] flex flex-col items-center justify-center p-6 text-center">
-        <div className="fantasy-panel rounded-xl px-8 py-6 space-y-2">
-          <div className="font-display text-xl font-bold tracking-[0.18em] text-[#f3cf88]">
-            ABYSSAL LEGENDS
-          </div>
-          <p className="text-xs text-[#b8aa93]">Awakening dark fantasy archives...</p>
-        </div>
-      </div>
+      <StartupPreloader
+        progress={bootProgress}
+        statusLabel={bootStatus}
+        fadingOut={bootFadingOut}
+      />
     );
   }
 
@@ -1500,6 +1646,8 @@ export default function App() {
         <CampaignView
           key={`campaign-${campaignInitialTab}`}
           campaignState={campaignState}
+          stageOverrides={campaignStageOverrides}
+          recentlyUnlockedStage={recentlyUnlockedStage}
           allCards={cards}
           cachedArtMap={cachedArtMap}
           heroConfig={settings.heroConfig}
@@ -1512,13 +1660,17 @@ export default function App() {
             if (typeof chosenDeckIndex === 'number') {
               handleSelectCampaignDeckIndex(chosenDeckIndex);
             }
-            setActiveCampaignStage(stage);
+            setRecentlyUnlockedStage(null);
+            setActiveCampaignStage(
+              getStageDefinition(stage.stageNumber, campaignStageOverrides)
+            );
             setCampaignVictorySummary(null);
             enterFullscreenOnPlay();
             setScreen('battle-grid');
           }}
           onReturnToMenu={() => {
             setActiveCampaignStage(null);
+            setRecentlyUnlockedStage(null);
             setScreen('title');
           }}
           onOpenLibraryCampaignArt={() => {
@@ -1573,6 +1725,11 @@ export default function App() {
             setCampaignDialogues(next);
             savePersistedCampaignDialogues(next);
           }}
+          campaignStageOverrides={campaignStageOverrides}
+          onUpdateCampaignStageOverrides={(next) => {
+            setCampaignStageOverrides(next);
+            savePersistedCampaignStageOverrides(next);
+          }}
         />
       )}
 
@@ -1597,13 +1754,13 @@ export default function App() {
       {screen === 'battle-grid' && (
         <TacticalBattleView
           key={[
-            activeCampaignStage
-              ? `campaign-s${activeCampaignStage.stageNumber}|${campaignState.campaignDeck.leadHeroId ?? 'none'}|${campaignState.campaignDeck.cardIds.join(',')}`
+            resolvedActiveCampaignStage
+              ? `campaign-s${resolvedActiveCampaignStage.stageNumber}|${campaignAllyDeckInput?.leadHeroId ?? 'none'}|${(campaignAllyDeckInput?.cardIds ?? []).join(',')}`
               : equippedBattleDeck
                 ? `${equippedBattleDeck.leadHeroId}|${equippedBattleDeck.testMode ? 'test' : 'evo'}|${equippedBattleDeck.cardIds.join(',')}`
                 : 'default-battle-deck',
-            activeCampaignStage
-              ? `campaign-enemy-${activeCampaignStage.stageNumber}`
+            resolvedActiveCampaignStage
+              ? `campaign-enemy-${resolvedActiveCampaignStage.stageNumber}|${campaignEnemyDeckInput?.leadHeroId ?? 'none'}|${(campaignEnemyDeckInput?.cardIds ?? []).join(',')}`
               : equippedEnemyDeck
                 ? `${equippedEnemyDeck.leadHeroId}|${equippedEnemyDeck.testMode ? 'test' : 'evo'}|${equippedEnemyDeck.cardIds.join(',')}`
                 : 'default-enemy-deck',
@@ -1611,53 +1768,62 @@ export default function App() {
           allCards={cards}
           chosenHeroIds={chosenHeroIds}
           battleDeckCardIds={
-            activeCampaignStage
-              ? campaignState.campaignDeck.cardIds
+            resolvedActiveCampaignStage
+              ? campaignAllyDeckInput?.cardIds
               : equippedBattleDeck?.cardIds
           }
           battleLeadHeroId={
-            activeCampaignStage
-              ? campaignState.campaignDeck.leadHeroId
+            resolvedActiveCampaignStage
+              ? campaignAllyDeckInput?.leadHeroId
               : equippedBattleDeck?.leadHeroId
           }
           battleDeckTestMode={
-            activeCampaignStage ? false : equippedBattleDeck?.testMode
+            resolvedActiveCampaignStage ? false : equippedBattleDeck?.testMode
           }
-          exactDeckOnly={Boolean(activeCampaignStage)}
+          exactDeckOnly={Boolean(resolvedActiveCampaignStage)}
           enemyBattleDeckCardIds={
-            activeCampaignStage
+            resolvedActiveCampaignStage
               ? campaignEnemyDeckInput?.cardIds
               : equippedEnemyDeck?.cardIds
           }
           enemyBattleLeadHeroId={
-            activeCampaignStage
+            resolvedActiveCampaignStage
               ? campaignEnemyDeckInput?.leadHeroId
               : equippedEnemyDeck?.leadHeroId
           }
           enemyBattleDeckTestMode={
-            activeCampaignStage ? false : equippedEnemyDeck?.testMode
+            resolvedActiveCampaignStage ? false : equippedEnemyDeck?.testMode
           }
-          enemyExactDeckOnly={Boolean(activeCampaignStage)}
+          enemyExactDeckOnly={Boolean(resolvedActiveCampaignStage)}
           campaignStageLabel={
-            activeCampaignStage
-              ? `CAMPAIGN · STAGE ${activeCampaignStage.stageNumber}: ${activeCampaignStage.title}`
+            resolvedActiveCampaignStage
+              ? `CAMPAIGN · STAGE ${resolvedActiveCampaignStage.stageNumber}: ${resolvedActiveCampaignStage.title}`
               : undefined
           }
           campaignDialogueKit={
-            activeCampaignStage
-              ? getStageDialogueKit(campaignDialogues, activeCampaignStage.stageNumber)
+            resolvedActiveCampaignStage
+              ? getStageDialogueKit(campaignDialogues, resolvedActiveCampaignStage.stageNumber)
               : undefined
           }
           campaignRewardSummary={campaignVictorySummary}
-          exitButtonLabel={activeCampaignStage ? 'Return to Campaign' : 'Main Menu'}
+          exitButtonLabel={resolvedActiveCampaignStage ? 'Return to Campaign' : 'Main Menu'}
           onCampaignBattleComplete={(snap) => {
-            if (!activeCampaignStage || !snap.victory) return;
+            if (!resolvedActiveCampaignStage || !snap.victory) return;
             const outcome = completeCampaignStage(
               campaignState,
-              activeCampaignStage.stageNumber
+              resolvedActiveCampaignStage.stageNumber
             );
-            setCampaignState(outcome.nextState);
-            savePersistedCampaignState(outcome.nextState);
+            const progressedState = applyStageDeltaToProgression(
+              outcome.nextState,
+              resolvedActiveCampaignStage.stageNumber,
+              campaignStageOverrides,
+              cards
+            );
+            setCampaignState(progressedState);
+            savePersistedCampaignState(progressedState);
+            if (outcome.unlockedNextStage) {
+              setRecentlyUnlockedStage(outcome.unlockedNextStage);
+            }
             setCampaignVictorySummary(
               `+${outcome.packsAwarded.length} Card Pack${
                 outcome.packsAwarded.length > 1 ? 's' : ''
@@ -1669,7 +1835,7 @@ export default function App() {
             );
           }}
           onOpenCampaignPacks={
-            activeCampaignStage
+            resolvedActiveCampaignStage
               ? () => {
                   setActiveCampaignStage(null);
                   setCampaignInitialTab('rewards');
@@ -1681,7 +1847,7 @@ export default function App() {
           settings={settings}
           targetImpacts={targetImpacts}
           onExitToMenu={() => {
-            if (activeCampaignStage) {
+            if (resolvedActiveCampaignStage) {
               setActiveCampaignStage(null);
               setCampaignInitialTab('map');
               setScreen('campaign');

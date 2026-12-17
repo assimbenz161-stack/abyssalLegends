@@ -26,6 +26,7 @@ import {
 } from './targetImpactVisuals';
 import {
   DEFAULT_HERO_CONFIG,
+  getHeroStartingSlotIndex,
   resolveCommanderWheelSlots,
   resolveHeroCommanderProfile,
 } from './heroLogic';
@@ -85,16 +86,23 @@ export interface CombatRuleOptions {
 
 export function isUnitProtectedByHeroesNeverDie(
   unit: BattleBoardUnit | null | undefined,
-  slotIndex: number,
+  _slotIndex: number,
   side: 'player' | 'enemy',
   options?: CombatRuleOptions
 ): boolean {
   if (!options?.heroesNeverDie || !unit) return false;
-  const isHero = unit.isCommander || slotIndex === CENTER_SLOT_INDEX;
-  if (!isHero) return false;
+  if (!unit.isCommander) return false;
   const scope = options.heroesNeverDieScope ?? 'player';
   if (scope === 'both') return true;
   return side === 'player';
+}
+
+export function findCommanderSlotIndex(
+  board: (BattleBoardUnit | null)[],
+  fallback = CENTER_SLOT_INDEX
+): number {
+  const idx = board.findIndex((u) => Boolean(u?.isCommander));
+  return idx >= 0 ? idx : fallback;
 }
 
 export interface GridCombatHitEvent {
@@ -233,7 +241,7 @@ export function createInitialBattleGridState(
   chosenHeroIds: string[],
   battleDeck?: BattleDeckInput | null,
   enemyBattleDeck?: BattleDeckInput | null,
-  options?: { heroNoAttack?: boolean; heroConfig?: HeroFieldConfig }
+  options?: { heroNoAttack?: boolean; heroConfig?: HeroFieldConfig; emptyFieldIntro?: boolean }
 ): BattleGridState {
   const fallbackCard = allCards[0];
   const heroCards = chosenHeroIds
@@ -241,7 +249,7 @@ export function createInitialBattleGridState(
     .filter((c): c is CardData => Boolean(c));
 
   // An equipped Battle Deck Builder deck overrides the commander + reserve pool:
-  // its Lead Hero takes Slot 5 and its card list (copies included) forms the draw pool.
+  // its Lead Hero takes its configured Hero starting slot (default Slot 5) and its card list forms the draw pool.
   const battleLeadCard = battleDeck?.leadHeroId
     ? allCards.find((c) => c.id === battleDeck.leadHeroId)
     : undefined;
@@ -269,9 +277,20 @@ export function createInitialBattleGridState(
     heroNoAttack: false,
   };
 
-  // Place initial Hero & Enemy Commander in Center Slot 5 (index 4)
-  playerBoard[CENTER_SLOT_INDEX] = createBoardUnit(primaryHero, 'p-cmd-0', true, playerHeroConfig, true);
-  enemyBoard[CENTER_SLOT_INDEX] = createBoardUnit(enemyCommander, 'e-cmd-0', true, enemyHeroConfig, false);
+  if (!options?.emptyFieldIntro) {
+    const playerHeroSlot = getHeroStartingSlotIndex(
+      primaryHero.id,
+      playerHeroConfig,
+      CENTER_SLOT_INDEX
+    );
+    const enemyHeroSlot = getHeroStartingSlotIndex(
+      enemyCommander.id,
+      enemyHeroConfig,
+      CENTER_SLOT_INDEX
+    );
+    playerBoard[playerHeroSlot] = createBoardUnit(primaryHero, 'p-cmd-0', true, playerHeroConfig, true);
+    enemyBoard[enemyHeroSlot] = createBoardUnit(enemyCommander, 'e-cmd-0', true, enemyHeroConfig, false);
+  }
 
   // Build Player reserve deck -> draw 5 into hand -> rest stays in DECK.
   // Default pool is 25 cards (20 left); an equipped Battle Deck uses its own size.
@@ -305,8 +324,8 @@ export function createInitialBattleGridState(
     const reserveIds = heroCards.slice(1).map((c) => c.id);
     fullPlayerPool = buildDeckPool(battlePoolSource, 25, reserveIds);
   }
-  const playerHand = fullPlayerPool.slice(0, 5);
-  const playerDeck = fullPlayerPool.slice(5);
+  const playerHand = options?.emptyFieldIntro ? [] : fullPlayerPool.slice(0, 5);
+  const playerDeck = options?.emptyFieldIntro ? fullPlayerPool : fullPlayerPool.slice(5);
 
   // Build Enemy reserve deck -> draw 5 into hand -> rest in DECK (respects equipped custom Enemy Deck if >= 6 cards)
   const otherEnemyPool = playableSource.filter((c) => c.id !== enemyCommander.id);
@@ -334,8 +353,8 @@ export function createInitialBattleGridState(
   } else {
     fullEnemyPool = buildDeckPool(enemyPoolSource, 29);
   }
-  const enemyHand = fullEnemyPool.slice(0, 5);
-  const enemyDeck = fullEnemyPool.slice(5);
+  const enemyHand = options?.emptyFieldIntro ? [] : fullEnemyPool.slice(0, 5);
+  const enemyDeck = options?.emptyFieldIntro ? fullEnemyPool : fullEnemyPool.slice(5);
 
   const startingPower = getTurnMaxPower(1);
 
@@ -356,6 +375,78 @@ export function createInitialBattleGridState(
     totalDamageDealt: 0,
     unitsSummoned: 0,
     enemiesDefeated: 0,
+  };
+}
+
+/**
+ * Summons a specific card directly into a board slot (used by Campaign dialogue / scripted battle events).
+ * No-ops safely if the target slot is already occupied or out of range.
+ */
+export function summonSpecificCardToBoardSlot(
+  state: BattleGridState,
+  side: 'player' | 'enemy',
+  card: CardData,
+  slotIndex: number,
+  uid: string,
+  isCommander = false,
+  heroConfig?: HeroFieldConfig | null,
+  applyGlobalNoAttack = side === 'player'
+): { nextState: BattleGridState; summoned: boolean; unit: BattleBoardUnit | null } {
+  if (slotIndex < 0 || slotIndex >= GRID_SLOT_COUNT) {
+    return { nextState: state, summoned: false, unit: null };
+  }
+  const board = side === 'player' ? [...state.playerBoard] : [...state.enemyBoard];
+  if (board[slotIndex] !== null) {
+    return { nextState: state, summoned: false, unit: null };
+  }
+  const unit = createBoardUnit(card, uid, isCommander, heroConfig, applyGlobalNoAttack);
+  board[slotIndex] = unit;
+  return {
+    nextState: {
+      ...state,
+      playerBoard: side === 'player' ? board : state.playerBoard,
+      enemyBoard: side === 'enemy' ? board : state.enemyBoard,
+    },
+    summoned: true,
+    unit,
+  };
+}
+
+/**
+ * Finds the nearest unoccupied slot on a 9-slot board, radiating center-out from `preferredCenter`.
+ */
+export function findOpenCenterOutSlot(
+  board: readonly (BattleBoardUnit | null)[],
+  preferredCenter = CENTER_SLOT_INDEX
+): number {
+  const safeCenter = Math.max(0, Math.min(GRID_SLOT_COUNT - 1, Math.round(preferredCenter)));
+  const candidates = Array.from({ length: GRID_SLOT_COUNT }, (_, idx) => idx).sort(
+    (a, b) => Math.abs(a - safeCenter) - Math.abs(b - safeCenter) || a - b
+  );
+  for (const idx of candidates) {
+    if (board[idx] === null) return idx;
+  }
+  return -1;
+}
+
+/**
+ * Deals up to `handSize` starting cards from each side's deck after an empty-field Campaign intro finishes.
+ */
+export function dealOpeningHandsFromDecks(
+  state: BattleGridState,
+  handSize = 5
+): BattleGridState {
+  const safeCount = Math.max(1, Math.min(MAX_HAND_SIZE, Math.round(handSize)));
+  const pNeed = Math.max(0, safeCount - state.playerHand.length);
+  const eNeed = Math.max(0, safeCount - state.enemyHand.length);
+  const pDrawn = state.playerDeck.slice(0, pNeed);
+  const eDrawn = state.enemyDeck.slice(0, eNeed);
+  return {
+    ...state,
+    playerHand: [...state.playerHand, ...pDrawn],
+    playerDeck: state.playerDeck.slice(pDrawn.length),
+    enemyHand: [...state.enemyHand, ...eDrawn],
+    enemyDeck: state.enemyDeck.slice(eDrawn.length),
   };
 }
 
@@ -700,6 +791,7 @@ export function castSpellCard(
   const effect = card.spellEffect ?? { kind: 'damage', value: 80 };
   const playerBoard = [...state.playerBoard];
   const enemyBoard = [...state.enemyBoard];
+  const casterSlot = findCommanderSlotIndex(side === 'player' ? playerBoard : enemyBoard);
   const playerGraveyard = [...state.playerGraveyard];
   const enemyGraveyard = [...state.enemyGraveyard];
   const events: GridCombatHitEvent[] = [];
@@ -777,7 +869,7 @@ export function castSpellCard(
       dmgAcc += dmg;
       events.push({
         side,
-        fromSlot: CENTER_SLOT_INDEX,
+        fromSlot: casterSlot,
         toSlot: targetSlot,
         damage: dmg,
         mode: 'curse',
@@ -814,7 +906,7 @@ export function castSpellCard(
       dmgAcc += rawDmg;
       events.push({
         side,
-        fromSlot: CENTER_SLOT_INDEX,
+        fromSlot: casterSlot,
         toSlot: targetSlot,
         damage: rawDmg,
         mode: 'lightning',
@@ -837,7 +929,7 @@ export function castSpellCard(
       );
       events.push({
         side: resolvedTargetSide,
-        fromSlot: CENTER_SLOT_INDEX,
+        fromSlot: casterSlot,
         toSlot: targetSlot,
         damage: 0,
         heal: actualHeal > 0 ? actualHeal : healAmount,
@@ -862,7 +954,7 @@ export function castSpellCard(
       );
       events.push({
         side: resolvedTargetSide,
-        fromSlot: CENTER_SLOT_INDEX,
+        fromSlot: casterSlot,
         toSlot: targetSlot,
         damage: 0,
         heal: shieldAmount,
@@ -886,7 +978,7 @@ export function castSpellCard(
       );
       events.push({
         side,
-        fromSlot: CENTER_SLOT_INDEX,
+        fromSlot: casterSlot,
         toSlot: targetSlot,
         damage: 0,
         mode: 'curse',
@@ -929,7 +1021,7 @@ export function castSpellCard(
       dmgAcc += dmg;
       events.push({
         side,
-        fromSlot: CENTER_SLOT_INDEX,
+        fromSlot: casterSlot,
         toSlot: slot,
         damage: dmg,
         mode: 'lightning',
@@ -959,7 +1051,7 @@ export function castSpellCard(
         );
         events.push({
           side,
-          fromSlot: CENTER_SLOT_INDEX,
+          fromSlot: casterSlot,
           toSlot: slot,
           damage: 0,
           heal: amount,
@@ -980,7 +1072,7 @@ export function castSpellCard(
         };
         events.push({
           side,
-          fromSlot: CENTER_SLOT_INDEX,
+          fromSlot: casterSlot,
           toSlot: slot,
           damage: 0,
           heal: actualHeal > 0 ? actualHeal : amount,
@@ -1057,10 +1149,10 @@ export function castSpellCard(
 /** Remaining battlefield drags this turn for a unit (0 for heroes, non-drag units, or spent drags). */
 export function getUnitRemainingDrags(
   unit: BattleBoardUnit | null | undefined,
-  slotIndex?: number
+  _slotIndex?: number
 ): number {
   if (!unit || unit.currentHealth <= 0) return 0;
-  if (unit.isCommander || slotIndex === CENTER_SLOT_INDEX) return 0;
+  if (unit.isCommander) return 0;
   const maxDrags = getCardDragsPerTurn(unit.card);
   if (maxDrags <= 0) return 0;
   return Math.max(0, maxDrags - (unit.dragsUsedThisTurn ?? 0));
@@ -1088,12 +1180,12 @@ export function moveOrSwapBoardUnit(
   }
 
   const board = side === 'player' ? [...state.playerBoard] : [...state.enemyBoard];
-  // Do not allow moving the Hero / Commander in center Slot 5 (index 4)
-  if (side === 'player' && fromSlot === 4) {
-    return { nextState: state, moved: false, action: 'none' };
-  }
   const sourceUnit = board[fromSlot];
   if (!sourceUnit || sourceUnit.currentHealth <= 0) {
+    return { nextState: state, moved: false, action: 'none' };
+  }
+  // Do not allow moving the Hero / Commander out of their assigned Hero slot
+  if (side === 'player' && sourceUnit.isCommander) {
     return { nextState: state, moved: false, action: 'none' };
   }
 
@@ -1102,7 +1194,7 @@ export function moveOrSwapBoardUnit(
     if (getUnitRemainingDrags(sourceUnit, fromSlot) <= 0) {
       return { nextState: state, moved: false, action: 'none' };
     }
-    if (toSlot === CENTER_SLOT_INDEX && targetUnit?.isCommander) {
+    if (targetUnit?.isCommander) {
       return { nextState: state, moved: false, action: 'none' };
     }
   }

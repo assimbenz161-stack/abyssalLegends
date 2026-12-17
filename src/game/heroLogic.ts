@@ -5,6 +5,7 @@ import type {
   HeroCircleFrameStyle,
   HeroFieldConfig,
   HeroRoleProfile,
+  HeroSummonMode,
 } from '../types/game';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import { getCardWheelSlots } from './effectVisuals';
@@ -28,6 +29,7 @@ export const DEFAULT_HERO_CONFIG: HeroFieldConfig = {
   heroOverridesEnabled: true,
   heroCardIds: undefined,
   heroProfilesByCardId: {},
+  heroSummonMode: 'fade',
   circleShapeEnabled: true,
   playerFrameStyle: 'gilded-bronze',
   enemyFrameStyle: 'spiked-iron',
@@ -404,10 +406,59 @@ export function sanitizeHeroRoleProfile(raw: unknown): HeroRoleProfile {
   if (typeof parsed.allowTransform === 'boolean') {
     next.allowTransform = parsed.allowTransform;
   }
+  if (typeof parsed.startingSlot === 'number' && Number.isFinite(parsed.startingSlot)) {
+    next.startingSlot = Math.max(1, Math.min(9, Math.round(parsed.startingSlot)));
+  }
+  if (parsed.heroSummonMode === 'fade' || parsed.heroSummonMode === 'sheet') {
+    next.heroSummonMode = parsed.heroSummonMode;
+  }
   if (Array.isArray(parsed.heroEffectSlots) && parsed.heroEffectSlots.length > 0) {
     next.heroEffectSlots = getCardWheelSlots({ effectSlots: parsed.heroEffectSlots });
   }
   return next;
+}
+
+/**
+ * Resolves the 1-based starting battlefield slot (1..9, default 5) for a Hero Commander.
+ * If assigned to e.g. Slot 2, Slot 2 becomes the Hero Commander space while Slot 5 stays a normal unit slot.
+ */
+export function getHeroStartingSlotNumber(
+  cardId: string | null | undefined,
+  heroConfig?: HeroFieldConfig | null,
+  fallbackSlotNumber = 5
+): number {
+  const safeFallback = Math.max(1, Math.min(9, Math.round(fallbackSlotNumber)));
+  if (!cardId || !heroConfig?.heroProfilesByCardId) return safeFallback;
+  const rawSlot = heroConfig.heroProfilesByCardId[cardId]?.startingSlot;
+  if (typeof rawSlot === 'number' && Number.isFinite(rawSlot)) {
+    return Math.max(1, Math.min(9, Math.round(rawSlot)));
+  }
+  return safeFallback;
+}
+
+/**
+ * Resolves the 0-based starting battlefield slot index (0..8, default 4) for a Hero Commander.
+ */
+export function getHeroStartingSlotIndex(
+  cardId: string | null | undefined,
+  heroConfig?: HeroFieldConfig | null,
+  fallbackSlotIndex = 4
+): number {
+  return getHeroStartingSlotNumber(cardId, heroConfig, fallbackSlotIndex + 1) - 1;
+}
+
+/**
+ * Resolves whether a Hero enters the battlefield with a clean fade-in ('fade', no sprite sheet)
+ * or a full sprite sheet summon ('sheet'). Defaults to 'fade'.
+ */
+export function resolveHeroSummonMode(
+  cardId: string | null | undefined,
+  heroConfig?: HeroFieldConfig | null
+): HeroSummonMode {
+  if (cardId && heroConfig?.heroProfilesByCardId?.[cardId]?.heroSummonMode) {
+    return heroConfig.heroProfilesByCardId[cardId].heroSummonMode!;
+  }
+  return heroConfig?.heroSummonMode === 'sheet' ? 'sheet' : 'fade';
 }
 
 export function sanitizeHeroConfig(raw: unknown): HeroFieldConfig {
@@ -477,6 +528,7 @@ export function sanitizeHeroConfig(raw: unknown): HeroFieldConfig {
         : DEFAULT_HERO_CONFIG.heroOverridesEnabled ?? true,
     ...(rawCardIds !== undefined ? { heroCardIds: rawCardIds } : {}),
     heroProfilesByCardId: rawProfiles,
+    heroSummonMode: parsed.heroSummonMode === 'sheet' ? 'sheet' : 'fade',
     circleShapeEnabled:
       typeof parsed.circleShapeEnabled === 'boolean'
         ? parsed.circleShapeEnabled

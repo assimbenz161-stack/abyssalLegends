@@ -3930,7 +3930,21 @@ test('stripEffectsFromCard preserves spell effectText and deduplicateAndSanitize
   assert.equal(dedupedPresets[0].id, 'p-1');
 });
 
+test('sanitizeSettings preserves valid dialogueSpeed and falls back to normal', () => {
+  assert.equal(DEFAULT_SETTINGS.dialogueSpeed, 'normal');
+  assert.equal(sanitizeSettings({ ...DEFAULT_SETTINGS, dialogueSpeed: 'slow' }).dialogueSpeed, 'slow');
+  assert.equal(sanitizeSettings({ ...DEFAULT_SETTINGS, dialogueSpeed: 'fast' }).dialogueSpeed, 'fast');
+  assert.equal(sanitizeSettings({ ...DEFAULT_SETTINGS, dialogueSpeed: 'instant' }).dialogueSpeed, 'instant');
+  assert.equal(
+    sanitizeSettings({ ...DEFAULT_SETTINGS, dialogueSpeed: 'bogus' as unknown as 'normal' }).dialogueSpeed,
+    'normal'
+  );
+});
 
-
-
+test('sanitizeSettings clamps dialogueBackdropOpacity cleanly between 0 and 0.95', () => {
+  assert.equal(DEFAULT_SETTINGS.dialogueBackdropOpacity, 0.35);
+  assert.equal(sanitizeSettings({ ...DEFAULT_SETTINGS, dialogueBackdropOpacity: 0.25 }).dialogueBackdropOpacity, 0.25);
+  assert.equal(sanitizeSettings({ ...DEFAULT_SETTINGS, dialogueBackdropOpacity: -0.5 }).dialogueBackdropOpacity, 0);
+  assert.equal(sanitizeSettings({ ...DEFAULT_SETTINGS, dialogueBackdropOpacity: 1.4 }).dialogueBackdropOpacity, 0.95);
+});
 

@@ -24,7 +24,9 @@ import type {
   CampaignDialogueStore,
   CampaignDialogueTrigger,
   CampaignStageDialogueKit,
+  CampaignStageOverrideStore,
   CardData,
+  GameSettings,
 } from '../types/game';
 import {
   CAMPAIGN_ACTS,
@@ -33,6 +35,8 @@ import {
   CAMPAIGN_STARTER_DECK_SIZE,
   CAMPAIGN_TOTAL_STAGES,
   getStageDefinition,
+  loadPersistedCampaignStageOverrides,
+  savePersistedCampaignStageOverrides,
 } from '../game/campaignLogic';
 import { MAX_BATTLE_DECK_COPIES } from '../game/cardLogic';
 import {
@@ -45,12 +49,19 @@ import {
 import { extractAutoSolidBackdropFromImageUrl } from '../game/heroFrameExtractor';
 import { BUNDLED_CARD_ART } from '../data/artRegistry';
 import { CampaignDialogueBanner } from './CampaignDialogueBanner';
+import { CampaignStageDecksPanel } from './CampaignStageDecksPanel';
+
+type CampaignEditorSubTab = 'dialogue' | 'stage-decks' | 'rules';
 
 interface CampaignModeGuidePanelProps {
   cards?: CardData[];
   cachedArtMap?: Record<string, string>;
   dialogueStore?: CampaignDialogueStore;
   onUpdateDialogueStore?: (next: CampaignDialogueStore) => void;
+  stageOverrides?: CampaignStageOverrideStore;
+  onUpdateStageOverrides?: (next: CampaignStageOverrideStore) => void;
+  settings?: GameSettings;
+  onUpdateSettings?: (next: GameSettings) => void;
   onOpenCampaign?: () => void;
   onOpenCampaignArt?: () => void;
 }
@@ -60,13 +71,31 @@ export const CampaignModeGuidePanel: React.FC<CampaignModeGuidePanelProps> = ({
   cachedArtMap = {},
   dialogueStore,
   onUpdateDialogueStore,
+  stageOverrides,
+  onUpdateStageOverrides,
+  settings,
+  onUpdateSettings,
   onOpenCampaign,
   onOpenCampaignArt,
 }) => {
+  const [editorTab, setEditorTab] = useState<CampaignEditorSubTab>('dialogue');
   const [localStore, setLocalStore] = useState<CampaignDialogueStore>(() =>
     dialogueStore ?? createInitialCampaignDialogueStore()
   );
+  const [localOverrides, setLocalOverrides] = useState<CampaignStageOverrideStore>(() =>
+    stageOverrides ?? loadPersistedCampaignStageOverrides(cards)
+  );
   const effectiveStore = dialogueStore ?? localStore;
+  const effectiveOverrides = stageOverrides ?? localOverrides;
+
+  const commitOverrides = (next: CampaignStageOverrideStore) => {
+    setLocalOverrides(next);
+    if (onUpdateStageOverrides) {
+      onUpdateStageOverrides(next);
+    } else {
+      savePersistedCampaignStageOverrides(next);
+    }
+  };
 
   const commitStore = (next: CampaignDialogueStore) => {
     setLocalStore(next);
@@ -78,6 +107,7 @@ export const CampaignModeGuidePanel: React.FC<CampaignModeGuidePanelProps> = ({
   };
 
   const [selectedStage, setSelectedStage] = useState<number>(1);
+  const [dialoguePhaseTab, setDialoguePhaseTab] = useState<'start' | 'end'>('start');
   const [draftKit, setDraftKit] = useState<CampaignStageDialogueKit>(() =>
     getStageDialogueKit(effectiveStore, 1)
   );
@@ -88,7 +118,10 @@ export const CampaignModeGuidePanel: React.FC<CampaignModeGuidePanelProps> = ({
   const [studioStatus, setStudioStatus] = useState<string | null>(null);
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
-  const stageDef = useMemo(() => getStageDefinition(selectedStage), [selectedStage]);
+  const stageDef = useMemo(
+    () => getStageDefinition(selectedStage, effectiveOverrides),
+    [selectedStage, effectiveOverrides]
+  );
 
   const selectStageForEdit = (stageNum: number) => {
     const safeStage = Math.max(1, Math.min(CAMPAIGN_TOTAL_STAGES, Math.floor(stageNum)));
@@ -100,63 +133,79 @@ export const CampaignModeGuidePanel: React.FC<CampaignModeGuidePanelProps> = ({
     setStudioStatus(null);
   };
 
-  const activeLine: CampaignDialogueLine = draftKit.lines[selectedLineIdx] ??
-    draftKit.lines[0] ?? {
-      id: `s${selectedStage}-line-1`,
+  const activeSequenceLines: CampaignDialogueLine[] =
+    dialoguePhaseTab === 'end' ? draftKit.endLines ?? [] : draftKit.lines;
+
+  const setActiveSequenceLines = (updater: (prev: CampaignDialogueLine[]) => CampaignDialogueLine[]) => {
+    setDraftKit((prev) => {
+      if (dialoguePhaseTab === 'end') {
+        const nextEnd = updater(prev.endLines ?? []);
+        return { ...prev, endLines: nextEnd };
+      }
+      return { ...prev, lines: updater(prev.lines) };
+    });
+  };
+
+  const activeLine: CampaignDialogueLine = activeSequenceLines[selectedLineIdx] ??
+    activeSequenceLines[0] ?? {
+      id: `s${selectedStage}-${dialoguePhaseTab}-line-1`,
       speakerCardId: 'card-terrabane-lvl1',
       speakerTitleOverride: 'TERRABANE (LV. 1)',
       side: 'player',
-      text: 'Hold formation!',
-      ctaLabel: 'PREPARE FOR BATTLE!',
+      text:
+        dialoguePhaseTab === 'end'
+          ? 'The battle is won. Stand with us on the road ahead.'
+          : 'Hold formation!',
+      ctaLabel: dialoguePhaseTab === 'end' ? 'CLAIM VICTORY!' : 'PREPARE FOR BATTLE!',
     };
 
   const previewLine: CampaignDialogueLine =
-    draftKit.lines[previewLineIdx] ?? draftKit.lines[0] ?? activeLine;
+    activeSequenceLines[previewLineIdx] ?? activeSequenceLines[0] ?? activeLine;
 
   const updateSelectedLine = (patch: Partial<CampaignDialogueLine>) => {
-    setDraftKit((prev) => ({
-      ...prev,
-      lines: prev.lines.map((item, idx) =>
-        idx === selectedLineIdx ? { ...item, ...patch } : item
-      ),
-    }));
+    setActiveSequenceLines((lines) => {
+      if (lines.length === 0) {
+        return [{ ...activeLine, ...patch }];
+      }
+      return lines.map((item, idx) => (idx === selectedLineIdx ? { ...item, ...patch } : item));
+    });
   };
 
   const handleAddLine = () => {
     const newLine: CampaignDialogueLine = {
-      id: `s${draftKit.stageNumber}-line-${Date.now().toString(36)}`,
+      id: `s${draftKit.stageNumber}-${dialoguePhaseTab}-line-${Date.now().toString(36)}`,
       speakerCardId: cards[0]?.id ?? 'card-terrabane-lvl1',
       speakerTitleOverride: cards[0] ? undefined : 'TERRABANE (LV. 1)',
       side: 'player',
-      text: 'State your purpose before entering the crossing.',
+      text:
+        dialoguePhaseTab === 'end'
+          ? 'Your courage carried the field. Join us before the next stage!'
+          : 'State your purpose before entering the crossing.',
       ctaLabel: 'CONTINUE',
     };
-    const nextIdx = draftKit.lines.length;
-    setDraftKit((prev) => ({
-      ...prev,
-      lines: [...prev.lines, newLine],
-    }));
+    const nextIdx = activeSequenceLines.length;
+    setActiveSequenceLines((prev) => [...prev, newLine]);
     setSelectedLineIdx(nextIdx);
     setPreviewLineIdx(nextIdx);
     setStudioStatus('Added new dialogue line. Remember to save when finished.');
   };
 
   const handleDeleteLine = (idx: number) => {
-    if (draftKit.lines.length <= 1) return;
-    const nextLines = draftKit.lines.filter((_, i) => i !== idx);
-    const clampedIdx = Math.max(0, Math.min(nextLines.length - 1, idx));
-    setDraftKit((prev) => ({ ...prev, lines: nextLines }));
+    if (dialoguePhaseTab === 'start' && activeSequenceLines.length <= 1) return;
+    const nextLines = activeSequenceLines.filter((_, i) => i !== idx);
+    const clampedIdx = Math.max(0, Math.min(Math.max(0, nextLines.length - 1), idx));
+    setActiveSequenceLines(() => nextLines);
     setSelectedLineIdx(clampedIdx);
     setPreviewLineIdx(clampedIdx);
   };
 
   const handleMoveLine = (idx: number, delta: -1 | 1) => {
     const target = idx + delta;
-    if (target < 0 || target >= draftKit.lines.length) return;
-    const nextLines = [...draftKit.lines];
+    if (target < 0 || target >= activeSequenceLines.length) return;
+    const nextLines = [...activeSequenceLines];
     const [moved] = nextLines.splice(idx, 1);
     nextLines.splice(target, 0, moved);
-    setDraftKit((prev) => ({ ...prev, lines: nextLines }));
+    setActiveSequenceLines(() => nextLines);
     setSelectedLineIdx(target);
     setPreviewLineIdx(target);
   };
@@ -198,11 +247,12 @@ export const CampaignModeGuidePanel: React.FC<CampaignModeGuidePanelProps> = ({
         maxDimension: 512,
       });
       updateSelectedLine({ extractedAvatarUrl: result.dataUrl });
+      const updatedLines = activeSequenceLines.map((item, idx) =>
+        idx === selectedLineIdx ? { ...item, extractedAvatarUrl: result.dataUrl } : item
+      );
       const nextStore = upsertStageDialogueKit(effectiveStore, {
         ...draftKit,
-        lines: draftKit.lines.map((item, idx) =>
-          idx === selectedLineIdx ? { ...item, extractedAvatarUrl: result.dataUrl } : item
-        ),
+        ...(dialoguePhaseTab === 'end' ? { endLines: updatedLines } : { lines: updatedLines }),
       });
       commitStore(nextStore);
       setStudioStatus(
@@ -249,11 +299,11 @@ export const CampaignModeGuidePanel: React.FC<CampaignModeGuidePanelProps> = ({
           <div className="flex items-center gap-2.5">
             <Compass className="w-6 h-6 text-amber-300 shrink-0" />
             <h2 className="font-display text-xl sm:text-2xl font-bold tracking-wider text-[#f3cf88]">
-              CAMPAIGN MODE · DIALOGUE KITS, RULES &amp; REWARDS
+              CAMPAIGN EDITOR · STAGE DECKS, DIALOGUE KITS &amp; RULES
             </h2>
           </div>
           <p className="text-xs sm:text-sm text-[#c8b99f] leading-relaxed">
-            Central specification and Dialogue Kit Studio for Abyssal Legends Campaign Mode. Configure stage conversations, extract circular portrait cutouts with Extract Auto, and review Stage 1 rules and progression rewards.
+            Configure Enemy &amp; Ally stage decks (including progression gains &amp; Stage 87 volcano losses), customize stage modes &amp; map unlock fantasy effects, edit intro/victory dialogues, and extract portrait medallions.
           </p>
         </div>
 
@@ -283,7 +333,62 @@ export const CampaignModeGuidePanel: React.FC<CampaignModeGuidePanelProps> = ({
         )}
       </div>
 
+      {/* Campaign Editor Sub-Tabs */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          data-testid="campaign-subtab-dialogue"
+          onClick={() => setEditorTab('dialogue')}
+          className={`px-4 py-2.5 rounded-lg border-2 font-display text-xs sm:text-sm font-bold tracking-wider flex items-center gap-2 cursor-pointer transition-colors ${
+            editorTab === 'dialogue'
+              ? 'border-amber-300 bg-gradient-to-b from-[#3d2e1b] to-[#23190f] text-amber-100 shadow-[0_0_16px_rgba(251,191,36,0.28)]'
+              : 'border-[#54412a] bg-[#16120e] text-[#c7b79b] hover:border-amber-400/70'
+          }`}
+        >
+          <MessageSquareQuote className="w-4 h-4 text-amber-300" />
+          Dialogue Kits &amp; Cutouts
+        </button>
+
+        <button
+          type="button"
+          data-testid="campaign-subtab-stage-decks"
+          onClick={() => setEditorTab('stage-decks')}
+          className={`px-4 py-2.5 rounded-lg border-2 font-display text-xs sm:text-sm font-bold tracking-wider flex items-center gap-2 cursor-pointer transition-colors ${
+            editorTab === 'stage-decks'
+              ? 'border-emerald-300 bg-gradient-to-b from-[#1d3a27] to-[#112217] text-emerald-100 shadow-[0_0_16px_rgba(52,211,153,0.28)]'
+              : 'border-[#54412a] bg-[#16120e] text-[#c7b79b] hover:border-emerald-400/70'
+          }`}
+        >
+          <Swords className="w-4 h-4 text-emerald-300" />
+          Stage Decks &amp; Modes (Enemy &amp; Ally)
+        </button>
+
+        <button
+          type="button"
+          data-testid="campaign-subtab-rules"
+          onClick={() => setEditorTab('rules')}
+          className={`px-4 py-2.5 rounded-lg border-2 font-display text-xs sm:text-sm font-bold tracking-wider flex items-center gap-2 cursor-pointer transition-colors ${
+            editorTab === 'rules'
+              ? 'border-sky-300 bg-gradient-to-b from-[#1b2e3d] to-[#101c26] text-sky-100 shadow-[0_0_16px_rgba(56,189,248,0.28)]'
+              : 'border-[#54412a] bg-[#16120e] text-[#c7b79b] hover:border-sky-400/70'
+          }`}
+        >
+          <Shield className="w-4 h-4 text-sky-300" />
+          Rules &amp; Roadmap
+        </button>
+      </div>
+
+      {editorTab === 'stage-decks' && (
+        <CampaignStageDecksPanel
+          cards={cards}
+          cachedArtMap={cachedArtMap}
+          stageOverrides={effectiveOverrides}
+          onUpdateStageOverrides={commitOverrides}
+        />
+      )}
+
       {/* DIALOGUE KIT STUDIO + EXTRACT AUTO MEDALLION */}
+      {editorTab === 'dialogue' && (
       <section
         data-testid="campaign-dialogue-kit-studio"
         className="fantasy-panel rounded-xl p-5 sm:p-6 space-y-5 border-2 border-[#7b5d38]"
@@ -415,10 +520,90 @@ export const CampaignModeGuidePanel: React.FC<CampaignModeGuidePanelProps> = ({
           </div>
         </div>
 
+        {/* Sequence Selector: Opening Intro vs Post-Victory End Dialogue + Backdrop Opacity Preview */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#4c3923] bg-[#14100d] px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setDialoguePhaseTab('start');
+                setSelectedLineIdx(0);
+                setPreviewLineIdx(0);
+              }}
+              className={`px-3 py-1.5 rounded-md border text-[11px] font-display font-bold tracking-wider cursor-pointer ${
+                dialoguePhaseTab === 'start'
+                  ? 'border-amber-300 bg-[#362614] text-amber-100'
+                  : 'border-[#4a3826] bg-[#120e0b] text-[#b4a389]'
+              }`}
+            >
+              Opening / Start Dialogue ({draftKit.lines.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDialoguePhaseTab('end');
+                setSelectedLineIdx(0);
+                setPreviewLineIdx(0);
+              }}
+              className={`px-3 py-1.5 rounded-md border text-[11px] font-display font-bold tracking-wider cursor-pointer ${
+                dialoguePhaseTab === 'end'
+                  ? 'border-emerald-300 bg-emerald-950/60 text-emerald-100'
+                  : 'border-[#4a3826] bg-[#120e0b] text-[#b4a389]'
+              }`}
+            >
+              Post-Victory Dialogue ({draftKit.endLines?.length ?? 0})
+            </button>
+            {dialoguePhaseTab === 'end' && (
+              <label className="inline-flex items-center gap-1.5 text-xs text-[#dfd1ba] ml-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draftKit.endDialogueEnabled ?? (draftKit.endLines?.length ?? 0) > 0}
+                  onChange={(e) =>
+                    setDraftKit((prev) => ({ ...prev, endDialogueEnabled: e.target.checked }))
+                  }
+                  className="accent-emerald-400"
+                />
+                Play on Victory
+              </label>
+            )}
+          </div>
+
+          {settings && onUpdateSettings && (
+            <div className="flex items-center gap-2.5 text-xs">
+              <span className="text-[10.5px] font-display font-bold tracking-wider text-[#cbbba0]">
+                BACKDROP DARKNESS: {Math.round((settings.dialogueBackdropOpacity ?? 0.35) * 100)}%
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={95}
+                step={5}
+                aria-label="Dialogue backdrop opacity preview"
+                value={Math.round((settings.dialogueBackdropOpacity ?? 0.35) * 100)}
+                onChange={(e) =>
+                  onUpdateSettings({
+                    ...settings,
+                    dialogueBackdropOpacity: Number(e.target.value) / 100,
+                  })
+                }
+                className="w-28 accent-amber-400 cursor-pointer"
+              />
+            </div>
+          )}
+        </div>
+
         {/* Live Interactive Parchment Preview */}
-        <div className="rounded-xl border border-[#4c3923] bg-[#0b0908]/90 p-4 sm:p-5 space-y-3">
+        <div
+          className="rounded-xl border border-[#4c3923] p-4 sm:p-5 space-y-3"
+          style={{
+            backgroundColor: `rgba(5, 6, 10, ${settings?.dialogueBackdropOpacity ?? 0.35})`,
+          }}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-display font-bold tracking-wider text-[#d9c39b]">
-            <span>LIVE IN-GAME PARCHMENT PREVIEW · STAGE {draftKit.stageNumber}</span>
+            <span>
+              LIVE IN-GAME PARCHMENT PREVIEW · STAGE {draftKit.stageNumber} (
+              {dialoguePhaseTab === 'end' ? 'VICTORY' : 'START'})
+            </span>
             <button
               type="button"
               onClick={() => setPreviewLineIdx(0)}
@@ -431,14 +616,15 @@ export const CampaignModeGuidePanel: React.FC<CampaignModeGuidePanelProps> = ({
           <CampaignDialogueBanner
             line={previewLine}
             lineIndex={previewLineIdx}
-            totalLines={draftKit.lines.length}
+            totalLines={Math.max(1, activeSequenceLines.length)}
             allCards={cards}
             cachedArtMap={cachedArtMap}
+            dialogueSpeed={settings?.dialogueSpeed ?? 'normal'}
             compactPreview
             onPrevious={() => setPreviewLineIdx((idx) => Math.max(0, idx - 1))}
             onAdvance={() =>
               setPreviewLineIdx((idx) =>
-                idx + 1 < draftKit.lines.length ? idx + 1 : 0
+                idx + 1 < activeSequenceLines.length ? idx + 1 : 0
               )
             }
           />
@@ -449,10 +635,10 @@ export const CampaignModeGuidePanel: React.FC<CampaignModeGuidePanelProps> = ({
           {/* Line Sequence Selector */}
           <div className="lg:col-span-4 space-y-2">
             <div className="text-[10px] font-display font-bold tracking-wider text-[#c9b796]">
-              SCRIPT SEQUENCE ({draftKit.lines.length} LINES)
+              SCRIPT SEQUENCE ({activeSequenceLines.length} LINES)
             </div>
             <div className="space-y-1.5">
-              {draftKit.lines.map((line, idx) => {
+              {activeSequenceLines.map((line, idx) => {
                 const isSelected = idx === selectedLineIdx;
                 const cardName =
                   line.speakerTitleOverride ||
@@ -500,7 +686,7 @@ export const CampaignModeGuidePanel: React.FC<CampaignModeGuidePanelProps> = ({
                       <button
                         type="button"
                         aria-label={`Move line ${idx + 1} down`}
-                        disabled={idx === draftKit.lines.length - 1}
+                        disabled={idx === activeSequenceLines.length - 1}
                         onClick={() => handleMoveLine(idx, 1)}
                         className="p-1 rounded border border-[#4c3a25] text-[#cdbca1] hover:border-amber-300 disabled:opacity-30 cursor-pointer"
                       >
@@ -509,7 +695,7 @@ export const CampaignModeGuidePanel: React.FC<CampaignModeGuidePanelProps> = ({
                       <button
                         type="button"
                         aria-label={`Delete line ${idx + 1}`}
-                        disabled={draftKit.lines.length <= 1}
+                        disabled={dialoguePhaseTab === 'start' && activeSequenceLines.length <= 1}
                         onClick={() => handleDeleteLine(idx)}
                         className="p-1 rounded border border-rose-500/40 text-rose-300 hover:bg-rose-950/50 disabled:opacity-30 cursor-pointer"
                       >
@@ -602,8 +788,10 @@ export const CampaignModeGuidePanel: React.FC<CampaignModeGuidePanelProps> = ({
                       updateSelectedLine({ ctaLabel: e.target.value || undefined })
                     }
                     placeholder={
-                      selectedLineIdx === draftKit.lines.length - 1
-                        ? 'PREPARE FOR BATTLE!'
+                      selectedLineIdx === activeSequenceLines.length - 1
+                        ? dialoguePhaseTab === 'end'
+                          ? 'CLAIM VICTORY!'
+                          : 'PREPARE FOR BATTLE!'
                         : 'CONTINUE'
                     }
                     className="flex-1 min-w-0 bg-[#120e0b] border border-[#5b472f] rounded-md px-2 py-2 text-xs text-[#f3ead8]"
@@ -706,8 +894,11 @@ export const CampaignModeGuidePanel: React.FC<CampaignModeGuidePanelProps> = ({
           </div>
         </div>
       </section>
+      )}
 
       {/* Rules & Rewards 2-Column Grid */}
+      {editorTab === 'rules' && (
+      <>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Core Campaign Rules */}
         <div className="fantasy-panel rounded-xl p-5 sm:p-6 space-y-4">
@@ -865,6 +1056,8 @@ export const CampaignModeGuidePanel: React.FC<CampaignModeGuidePanelProps> = ({
           </div>
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 };
