@@ -228,6 +228,7 @@ export function createBoardUnit(
 
 export interface BattleDeckInput {
   leadHeroId?: string | null;
+  heroIds?: string[];
   /** Expanded decklist (duplicates allowed) from the Battle Deck Builder. */
   cardIds?: string[];
   /** When true, evolved LVL 2–6 cards in cardIds are kept in the battle deck. */
@@ -249,7 +250,7 @@ export function createInitialBattleGridState(
     .filter((c): c is CardData => Boolean(c));
 
   // An equipped Battle Deck Builder deck overrides the commander + reserve pool:
-  // its Lead Hero takes its configured Hero starting slot (default Slot 5) and its card list forms the draw pool.
+  // its Lead Hero takes its configured Hero starting slot and its card list forms the draw pool.
   const battleLeadCard = battleDeck?.leadHeroId
     ? allCards.find((c) => c.id === battleDeck.leadHeroId)
     : undefined;
@@ -277,23 +278,40 @@ export function createInitialBattleGridState(
     heroNoAttack: false,
   };
 
+  const playerHeroIds = battleDeck?.heroIds && battleDeck.heroIds.length > 0
+    ? battleDeck.heroIds
+    : [primaryHero.id];
+  const enemyHeroIds = enemyBattleDeck?.heroIds && enemyBattleDeck.heroIds.length > 0
+    ? enemyBattleDeck.heroIds
+    : [enemyCommander.id];
+
   if (!options?.emptyFieldIntro) {
-    const playerHeroSlot = getHeroStartingSlotIndex(
-      primaryHero.id,
-      playerHeroConfig,
-      CENTER_SLOT_INDEX
-    );
-    const enemyHeroSlot = getHeroStartingSlotIndex(
-      enemyCommander.id,
-      enemyHeroConfig,
-      CENTER_SLOT_INDEX
-    );
-    playerBoard[playerHeroSlot] = createBoardUnit(primaryHero, 'p-cmd-0', true, playerHeroConfig, true);
-    enemyBoard[enemyHeroSlot] = createBoardUnit(enemyCommander, 'e-cmd-0', true, enemyHeroConfig, false);
+    playerHeroIds.forEach((hId, idx) => {
+      const heroCard = allCards.find((c) => c.id === hId) || primaryHero;
+      const slot = getHeroStartingSlotIndex(
+        heroCard.id,
+        playerHeroConfig,
+        idx === 0 ? CENTER_SLOT_INDEX : (idx === 1 ? 1 : 7)
+      );
+      if (!playerBoard[slot]) {
+        playerBoard[slot] = createBoardUnit(heroCard, `p-cmd-${idx}`, true, playerHeroConfig, true);
+      }
+    });
+
+    enemyHeroIds.forEach((hId, idx) => {
+      const heroCard = allCards.find((c) => c.id === hId) || enemyCommander;
+      const slot = getHeroStartingSlotIndex(
+        heroCard.id,
+        enemyHeroConfig,
+        idx === 0 ? CENTER_SLOT_INDEX : (idx === 1 ? 1 : 7)
+      );
+      if (!enemyBoard[slot]) {
+        enemyBoard[slot] = createBoardUnit(heroCard, `e-cmd-${idx}`, true, enemyHeroConfig, false);
+      }
+    });
   }
 
   // Build Player reserve deck -> draw 5 into hand -> rest stays in DECK.
-  // Default pool is 25 cards (20 left); an equipped Battle Deck uses its own size.
   const playableCards = allCards.filter((c) => !isEvolutionLockedTier(c));
   const playableSource = playableCards.length > 0 ? playableCards : allCards;
   const otherPlayerPool = playableSource.filter((c) => c.id !== primaryHero.id);
@@ -304,7 +322,7 @@ export function createInitialBattleGridState(
     .map((id) => allCards.find((c) => c.id === id))
     .filter(
       (c): c is CardData =>
-        Boolean(c && c.id !== primaryHero.id && (allowAllPlayerLevels || !isEvolutionLockedTier(c)))
+        Boolean(c && (battleDeck?.exactDeckOnly || c.id !== primaryHero.id) && (allowAllPlayerLevels || !isEvolutionLockedTier(c)))
     )
     .map((c) => ({ ...c, sockets: [...c.sockets] }));
 
@@ -313,7 +331,6 @@ export function createInitialBattleGridState(
     fullPlayerPool = battleDeckCards;
   } else if (battleDeckCards.length >= 6) {
     fullPlayerPool = battleDeckCards;
-    // Pad tiny decks up to a playable 25-card pool by cycling the playable card collection
     let padCursor = 0;
     while (fullPlayerPool.length < 25 && battlePoolSource.length > 0) {
       const src = battlePoolSource[padCursor % battlePoolSource.length];
@@ -327,7 +344,7 @@ export function createInitialBattleGridState(
   const playerHand = options?.emptyFieldIntro ? [] : fullPlayerPool.slice(0, 5);
   const playerDeck = options?.emptyFieldIntro ? fullPlayerPool : fullPlayerPool.slice(5);
 
-  // Build Enemy reserve deck -> draw 5 into hand -> rest in DECK (respects equipped custom Enemy Deck if >= 6 cards)
+  // Build Enemy reserve deck -> draw 5 into hand -> rest in DECK
   const otherEnemyPool = playableSource.filter((c) => c.id !== enemyCommander.id);
   const enemyPoolSource = otherEnemyPool.length > 0 ? otherEnemyPool : playableSource;
   const allowAllEnemyLevels = Boolean(enemyBattleDeck?.testMode);
@@ -335,7 +352,7 @@ export function createInitialBattleGridState(
     .map((id) => allCards.find((c) => c.id === id))
     .filter(
       (c): c is CardData =>
-        Boolean(c && c.id !== enemyCommander.id && (allowAllEnemyLevels || !isEvolutionLockedTier(c)))
+        Boolean(c && (enemyBattleDeck?.exactDeckOnly || c.id !== enemyCommander.id) && (allowAllEnemyLevels || !isEvolutionLockedTier(c)))
     )
     .map((c) => ({ ...c, sockets: [...c.sockets] }));
 

@@ -1777,6 +1777,11 @@ export default function App() {
               ? campaignAllyDeckInput?.leadHeroId
               : equippedBattleDeck?.leadHeroId
           }
+          battleHeroIds={
+            resolvedActiveCampaignStage
+              ? campaignAllyDeckInput?.heroIds
+              : undefined
+          }
           battleDeckTestMode={
             resolvedActiveCampaignStage ? false : equippedBattleDeck?.testMode
           }
@@ -1790,6 +1795,11 @@ export default function App() {
             resolvedActiveCampaignStage
               ? campaignEnemyDeckInput?.leadHeroId
               : equippedEnemyDeck?.leadHeroId
+          }
+          enemyBattleHeroIds={
+            resolvedActiveCampaignStage
+              ? campaignEnemyDeckInput?.heroIds
+              : undefined
           }
           enemyBattleDeckTestMode={
             resolvedActiveCampaignStage ? false : equippedEnemyDeck?.testMode

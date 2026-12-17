@@ -3357,11 +3357,13 @@ export interface CampaignStageOverrideConfig {
   stageType?: CampaignStageType;
   enemyLevel?: number;
   enemyHeroId?: string | null;
+  enemyHeroIds?: string[];
   enemyCardIds?: string[];
   enemyAssigned?: boolean;
   /** How player/ally deck resolves for this stage: inherit campaign deck, add/lose friend cards ('delta'), or replace with custom ally hero & deck ('custom'). */
   allyMode?: CampaignAllyDeckMode;
   allyHeroId?: string | null;
+  allyHeroIds?: string[];
   allyCardIds?: string[];
   /** Friend/reward cards gained or deployed on this stage (used in 'delta' mode). */
   addedAllyCardIds?: string[];
@@ -3385,6 +3387,7 @@ export interface CampaignStageDefinition {
   enemyLevel: number;
   /** Assigned boss/enemy hero card id, or null while awaiting boss assignment. */
   enemyHeroId: string | null;
+  enemyHeroIds?: string[];
   /** Assigned enemy deck card ids (up to 50), or empty while awaiting assignment. */
   enemyCardIds: string[];
   enemyAssigned: boolean;
@@ -3393,6 +3396,7 @@ export interface CampaignStageDefinition {
   rewardNote: string;
   rewardHeroUnlockId?: string | null;
   unlockedEffectStyle?: CampaignUnlockedEffectStyle;
+  allyHeroIds?: string[];
 }
 
 export interface CampaignPack {

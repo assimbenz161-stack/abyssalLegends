@@ -223,10 +223,27 @@ export function getStageDefinition(
     override?.enemyLevel ??
     Math.max(5, Math.round(5 + (clamped - 1) * 0.4));
 
-  const resolvedEnemyHeroId =
-    userOverride && userOverride.enemyHeroId !== undefined
-      ? userOverride.enemyHeroId
-      : override?.enemyHeroId ?? null;
+  const resolvedEnemyHeroIds =
+    userOverride && userOverride.enemyHeroIds !== undefined
+      ? userOverride.enemyHeroIds
+      : override && (override as any).enemyHeroIds
+        ? (override as any).enemyHeroIds
+        : userOverride?.enemyHeroId !== undefined
+          ? (userOverride.enemyHeroId ? [userOverride.enemyHeroId] : [])
+          : override?.enemyHeroId
+            ? [override.enemyHeroId]
+            : [];
+  const resolvedEnemyHeroId = resolvedEnemyHeroIds[0] ?? null;
+
+  const resolvedAllyHeroIds =
+    userOverride && userOverride.allyHeroIds !== undefined
+      ? userOverride.allyHeroIds
+      : (override as any)?.allyHeroIds
+        ? (override as any).allyHeroIds
+        : userOverride?.allyHeroId !== undefined
+          ? (userOverride.allyHeroId ? [userOverride.allyHeroId] : [])
+          : [];
+
   const resolvedEnemyCardIds =
     userOverride && userOverride.enemyCardIds !== undefined
       ? [...userOverride.enemyCardIds].slice(0, CAMPAIGN_MAX_DECK_SIZE)
@@ -237,10 +254,11 @@ export function getStageDefinition(
     userOverride &&
     (userOverride.enemyAssigned !== undefined ||
       userOverride.enemyHeroId !== undefined ||
+      userOverride.enemyHeroIds !== undefined ||
       userOverride.enemyCardIds !== undefined)
       ? Boolean(
           userOverride.enemyAssigned ??
-            (Boolean(resolvedEnemyHeroId) || resolvedEnemyCardIds.length > 0)
+            (Boolean(resolvedEnemyHeroId) || resolvedEnemyHeroIds.length > 0 || resolvedEnemyCardIds.length > 0)
         )
       : Boolean(override?.enemyAssigned);
 
@@ -267,6 +285,7 @@ export function getStageDefinition(
     enemyLevel,
     // Kept intentionally empty/unassigned until the user specifies which boss & cards go where.
     enemyHeroId: resolvedEnemyHeroId,
+    enemyHeroIds: resolvedEnemyHeroIds,
     enemyCardIds: resolvedEnemyCardIds,
     enemyAssigned: resolvedEnemyAssigned,
     rewardPacks,
@@ -278,6 +297,7 @@ export function getStageDefinition(
         : `${rewardPacks}x Card Pack · Unlock Stage ${Math.min(CAMPAIGN_TOTAL_STAGES, clamped + 1)}`),
     rewardHeroUnlockId: null,
     unlockedEffectStyle: userOverride?.unlockedEffectStyle ?? 'auto',
+    allyHeroIds: resolvedAllyHeroIds,
   };
 }
 
@@ -915,6 +935,15 @@ export function sanitizeCampaignStageOverrideConfig(
   if (typeof parsed.enemyLevel === 'number' && Number.isFinite(parsed.enemyLevel)) {
     out.enemyLevel = Math.max(1, Math.min(999, Math.round(parsed.enemyLevel)));
   }
+  const filterHeroIds = (list: unknown): string[] | undefined => {
+    if (!Array.isArray(list)) return undefined;
+    return list
+      .filter((id): id is string => typeof id === 'string' && id.trim().length > 0 && (!validIds || validIds.has(id)))
+      .slice(0, 5);
+  };
+
+  const enemyHeroIds = filterHeroIds(parsed.enemyHeroIds);
+  if (enemyHeroIds !== undefined) out.enemyHeroIds = enemyHeroIds;
   if (parsed.enemyHeroId === null) {
     out.enemyHeroId = null;
   } else if (
@@ -935,6 +964,8 @@ export function sanitizeCampaignStageOverrideConfig(
   if (parsed.allyMode && VALID_ALLY_MODES.has(parsed.allyMode)) {
     out.allyMode = parsed.allyMode;
   }
+  const allyHeroIds = filterHeroIds(parsed.allyHeroIds);
+  if (allyHeroIds !== undefined) out.allyHeroIds = allyHeroIds;
   if (parsed.allyHeroId === null) {
     out.allyHeroId = null;
   } else if (
@@ -1028,6 +1059,7 @@ export function resetCampaignStageOverride(
 export interface ResolvedCampaignAllyDeck extends BattleDeckInput {
   cardIds: string[];
   mode: CampaignAllyDeckMode;
+  heroIds: string[];
   lostCardIds: string[];
   addedCardIds: string[];
   allySummary: string;
@@ -1051,9 +1083,17 @@ export function resolveCampaignAllyDeckForStage(
   const cfg = overrides?.[stageNumber];
   const mode: CampaignAllyDeckMode = cfg?.allyMode ?? 'inherit';
 
+  const defaultHeroIds = baseLead ? [baseLead] : [];
+
   if (!cfg || mode === 'inherit') {
+    const heroIds = cfg?.allyHeroIds && cfg.allyHeroIds.length > 0
+      ? cfg.allyHeroIds
+      : cfg?.allyHeroId
+        ? [cfg.allyHeroId]
+        : defaultHeroIds;
     return {
-      leadHeroId: baseLead,
+      leadHeroId: heroIds[0] ?? baseLead,
+      heroIds,
       cardIds: [...baseCards].slice(0, CAMPAIGN_MAX_DECK_SIZE),
       exactDeckOnly: true,
       mode: 'inherit',
@@ -1064,13 +1104,18 @@ export function resolveCampaignAllyDeckForStage(
   }
 
   if (mode === 'custom') {
-    const customLead =
-      cfg.allyHeroId !== undefined ? cfg.allyHeroId : baseLead;
+    const heroIds = cfg.allyHeroIds && cfg.allyHeroIds.length > 0
+      ? cfg.allyHeroIds
+      : cfg.allyHeroId
+        ? [cfg.allyHeroId]
+        : defaultHeroIds;
+    const customLead = heroIds[0] ?? baseLead;
     const customCards = (cfg.allyCardIds ?? [])
-      .filter((id) => (!validIds || validIds.has(id)) && id !== customLead)
+      .filter((id) => (!validIds || validIds.has(id)) && !heroIds.includes(id))
       .slice(0, CAMPAIGN_MAX_DECK_SIZE);
     return {
       leadHeroId: customLead ?? null,
+      heroIds,
       cardIds: customCards,
       exactDeckOnly: true,
       mode: 'custom',
@@ -1091,11 +1136,17 @@ export function resolveCampaignAllyDeckForStage(
     }
   }
 
-  const effectiveLead = cfg.allyHeroId ? cfg.allyHeroId : baseLead;
+  const heroIds = cfg.allyHeroIds && cfg.allyHeroIds.length > 0
+    ? cfg.allyHeroIds
+    : cfg.allyHeroId
+      ? [cfg.allyHeroId]
+      : defaultHeroIds;
+  const effectiveLead = heroIds[0] ?? baseLead;
+
   const actuallyAdded: string[] = [];
   for (const addId of cfg.addedAllyCardIds ?? []) {
     if (validIds && !validIds.has(addId)) continue;
-    if (addId === effectiveLead) continue;
+    if (heroIds.includes(addId)) continue;
     if (working.length >= CAMPAIGN_MAX_DECK_SIZE) break;
     working.push(addId);
     actuallyAdded.push(addId);
@@ -1103,6 +1154,7 @@ export function resolveCampaignAllyDeckForStage(
 
   return {
     leadHeroId: effectiveLead ?? null,
+    heroIds,
     cardIds: working.slice(0, CAMPAIGN_MAX_DECK_SIZE),
     exactDeckOnly: true,
     mode: 'delta',

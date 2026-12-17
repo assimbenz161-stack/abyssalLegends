@@ -122,11 +122,13 @@ interface TacticalBattleViewProps {
   /** Equipped Battle Deck Builder deck (overrides the default reserve pool when present). */
   battleDeckCardIds?: string[];
   battleLeadHeroId?: string | null;
+  battleHeroIds?: string[];
   battleDeckTestMode?: boolean;
   exactDeckOnly?: boolean;
   /** Equipped Enemy Battle Deck (customizes opponent commander & draw deck). */
   enemyBattleDeckCardIds?: string[];
   enemyBattleLeadHeroId?: string | null;
+  enemyBattleHeroIds?: string[];
   enemyBattleDeckTestMode?: boolean;
   enemyExactDeckOnly?: boolean;
   campaignStageLabel?: string;
@@ -663,10 +665,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   chosenHeroIds,
   battleDeckCardIds,
   battleLeadHeroId,
+  battleHeroIds,
   battleDeckTestMode,
   exactDeckOnly,
   enemyBattleDeckCardIds,
   enemyBattleLeadHeroId,
+  enemyBattleHeroIds,
   enemyBattleDeckTestMode,
   enemyExactDeckOnly,
   campaignStageLabel,
@@ -708,12 +712,14 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       chosenHeroIds,
       {
         leadHeroId: battleLeadHeroId,
+        heroIds: battleHeroIds,
         cardIds: battleDeckCardIds,
         testMode: battleDeckTestMode,
         exactDeckOnly,
       },
       {
         leadHeroId: enemyBattleLeadHeroId,
+        heroIds: enemyBattleHeroIds,
         cardIds: enemyBattleDeckCardIds,
         testMode: enemyBattleDeckTestMode,
         exactDeckOnly: enemyExactDeckOnly,
