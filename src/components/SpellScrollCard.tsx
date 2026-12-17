@@ -25,11 +25,12 @@ export const DEFAULT_SPELL_SCROLL_CONFIG: Required<SpellScrollConfig> = {
   bannerScale: 100,
   bannerCurve: 0,
   bannerTiltDeg: 0,
+  bannerOffsetX: 0,
   bannerOffsetY: 0,
-  bannerLetterSpacing: 0.1,
+  bannerLetterSpacing: 0.08,
   bannerColor: 'bone',
   portraitWidthPct: 70.5,
-  portraitHeightPct: 74.5,
+  portraitHeightPct: 74.0,
   portraitOffsetX: 0,
   portraitOffsetY: 0,
   portraitFrameStyle: 'none',
@@ -37,8 +38,21 @@ export const DEFAULT_SPELL_SCROLL_CONFIG: Required<SpellScrollConfig> = {
   portraitRadiusPx: 0,
   scrollFrameScaleX: 100,
   scrollFrameScaleY: 100,
+  scrollWidthPct: 100,
+  scrollHeightPct: 100,
   bottomBarThickness: 100,
   bottomBarOffsetY: 0,
+  powerOffsetX: 0,
+  powerOffsetY: 0,
+  powerScale: 100,
+  textOffsetX: 0,
+  textOffsetY: 0,
+  textScale: 100,
+  titleOffsetY: 0,
+  titleFontScale: 100,
+  effectTextOffsetY: 0,
+  effectFontScale: 100,
+  textLineHeight: 1.35,
 };
 
 export function resolveSpellScrollConfig(
@@ -49,6 +63,7 @@ export function resolveSpellScrollConfig(
     bannerScale: cfg?.bannerScale ?? DEFAULT_SPELL_SCROLL_CONFIG.bannerScale,
     bannerCurve: cfg?.bannerCurve ?? DEFAULT_SPELL_SCROLL_CONFIG.bannerCurve,
     bannerTiltDeg: cfg?.bannerTiltDeg ?? DEFAULT_SPELL_SCROLL_CONFIG.bannerTiltDeg,
+    bannerOffsetX: cfg?.bannerOffsetX ?? DEFAULT_SPELL_SCROLL_CONFIG.bannerOffsetX,
     bannerOffsetY: cfg?.bannerOffsetY ?? DEFAULT_SPELL_SCROLL_CONFIG.bannerOffsetY,
     bannerLetterSpacing:
       cfg?.bannerLetterSpacing ?? DEFAULT_SPELL_SCROLL_CONFIG.bannerLetterSpacing,
@@ -62,9 +77,22 @@ export function resolveSpellScrollConfig(
     portraitRadiusPx: cfg?.portraitRadiusPx ?? DEFAULT_SPELL_SCROLL_CONFIG.portraitRadiusPx,
     scrollFrameScaleX: cfg?.scrollFrameScaleX ?? DEFAULT_SPELL_SCROLL_CONFIG.scrollFrameScaleX,
     scrollFrameScaleY: cfg?.scrollFrameScaleY ?? DEFAULT_SPELL_SCROLL_CONFIG.scrollFrameScaleY,
+    scrollWidthPct: cfg?.scrollWidthPct ?? DEFAULT_SPELL_SCROLL_CONFIG.scrollWidthPct,
+    scrollHeightPct: cfg?.scrollHeightPct ?? DEFAULT_SPELL_SCROLL_CONFIG.scrollHeightPct,
     bottomBarThickness:
       cfg?.bottomBarThickness ?? DEFAULT_SPELL_SCROLL_CONFIG.bottomBarThickness,
     bottomBarOffsetY: cfg?.bottomBarOffsetY ?? DEFAULT_SPELL_SCROLL_CONFIG.bottomBarOffsetY,
+    powerOffsetX: cfg?.powerOffsetX ?? DEFAULT_SPELL_SCROLL_CONFIG.powerOffsetX,
+    powerOffsetY: cfg?.powerOffsetY ?? DEFAULT_SPELL_SCROLL_CONFIG.powerOffsetY,
+    powerScale: cfg?.powerScale ?? DEFAULT_SPELL_SCROLL_CONFIG.powerScale,
+    textOffsetX: cfg?.textOffsetX ?? DEFAULT_SPELL_SCROLL_CONFIG.textOffsetX,
+    textOffsetY: cfg?.textOffsetY ?? DEFAULT_SPELL_SCROLL_CONFIG.textOffsetY,
+    textScale: cfg?.textScale ?? DEFAULT_SPELL_SCROLL_CONFIG.textScale,
+    titleOffsetY: cfg?.titleOffsetY ?? DEFAULT_SPELL_SCROLL_CONFIG.titleOffsetY,
+    titleFontScale: cfg?.titleFontScale ?? DEFAULT_SPELL_SCROLL_CONFIG.titleFontScale,
+    effectTextOffsetY: cfg?.effectTextOffsetY ?? DEFAULT_SPELL_SCROLL_CONFIG.effectTextOffsetY,
+    effectFontScale: cfg?.effectFontScale ?? DEFAULT_SPELL_SCROLL_CONFIG.effectFontScale,
+    textLineHeight: cfg?.textLineHeight ?? DEFAULT_SPELL_SCROLL_CONFIG.textLineHeight,
   };
 }
 
@@ -215,7 +243,7 @@ export interface SpellScrollCardProps {
   showNameFooterWhenClosed?: boolean;
   isPlayable?: boolean;
   isSelected?: boolean;
-  /** Highlight border thickness px for hand/playable state (overrides global setting when provided). */
+  /** Highlight aura intensity for hand/playable state (overrides global setting when provided). */
   highlightThickness?: number;
   className?: string;
 }
@@ -288,67 +316,78 @@ export const SpellScrollCard: React.FC<SpellScrollCardProps> = ({
     toggleScrollState();
   };
 
-  // Match the 896x1200 (~0.747 aspect) empty frame cleanly in all sizes
-  const outerSizeClass =
+  // Unified Width & Length Scaling: scales the entire scroll proportions (frame + portrait + parchment + text) together
+  const cardWidthScale = (card.cardWidth ?? card.cardScale ?? 100) / 100;
+  const cardHeightScale = (card.cardHeight ?? card.cardScale ?? 100) / 100;
+  const widthScale = Math.max(0.5, Math.min(1.8, (cfg.scrollWidthPct / 100) * cardWidthScale));
+  const lengthScale = Math.max(0.5, Math.min(1.8, (cfg.scrollHeightPct / 100) * cardHeightScale));
+
+  const baseCardWidthPx = sizeMode === 'compact' ? 224 : 300;
+  const baseCardHeightPx = Math.round((baseCardWidthPx * 1200) / 896);
+
+  const containerStyle: React.CSSProperties =
     sizeMode === 'hand'
-      ? 'w-full h-full'
-      : sizeMode === 'compact'
-        ? 'w-[218px] sm:w-[228px] aspect-[896/1200]'
-        : 'w-[260px] sm:w-[300px] lg:w-[320px] aspect-[896/1200]';
+      ? {
+          width: '100%',
+          height: '100%',
+        }
+      : {
+          width: `${Math.round(baseCardWidthPx * widthScale)}px`,
+          height: `${Math.round(baseCardHeightPx * lengthScale)}px`,
+        };
 
   const revealPct = Math.round(resolvedProgress * 100);
   const rollerTopPct = Math.max(0, Math.min(84, resolvedProgress * 84));
 
-  // Inner Portrait Aperture positioning & optional frame border
-  const portraitLeftPct = 50.1 - cfg.portraitWidthPct / 2 + cfg.portraitOffsetX;
-  const portraitTopPct = 14.2 + cfg.portraitOffsetY;
+  // Inner Portrait Aperture positioning — covers scroll edges behind top chains & bottom bar
+  const portraitLeftPct = 50.0 - cfg.portraitWidthPct / 2 + cfg.portraitOffsetX;
+  const portraitTopPct = 14.5 + cfg.portraitOffsetY;
   const portraitFrameSpec = PORTRAIT_FRAME_STYLE_MAP[cfg.portraitFrameStyle];
   const resolvedPortraitBorderPx =
-    cfg.portraitBorderPx > 0 ? cfg.portraitBorderPx : portraitFrameSpec.defaultWidth;
+    cfg.portraitFrameStyle === 'none'
+      ? 0
+      : cfg.portraitBorderPx > 0
+        ? cfg.portraitBorderPx
+        : portraitFrameSpec.defaultWidth;
 
-  // Curved / angled SVG banner text scaling (never truncates with '...')
-  const rawBaseFontSize = Math.max(10, Math.min(14, 220 / Math.max(12, fullBannerText.length)));
+  // Curved / angled SVG banner text centered accurately inside the dark gold-bordered nameplate bar (y = 20.75%)
+  const rawBaseFontSize = Math.max(9.5, Math.min(13.2, 198 / Math.max(12, fullBannerText.length)));
   const svgBannerFontSize = rawBaseFontSize * (cfg.bannerScale / 100);
   const bannerFillColor = cfg.bannerColor === 'element' ? theme.ribbonAccent : '#f4ebd9';
   const curveDrop = cfg.bannerCurve * 0.45;
-  const bannerPathD = `M 10,${20 + curveDrop} Q 120,${20 - cfg.bannerCurve} 230,${20 + curveDrop}`;
+  const bannerPathD = `M 8,${15.5 + curveDrop} Q 120,${15.5 - cfg.bannerCurve} 232,${15.5 + curveDrop}`;
 
-  // Playable / selected crisp frame highlight (matches Monster card thin blue highlight when thickness is ~1.5px)
+  // Organic silhouette glow for playable / selected state (NO rectangular outer box frame around scroll!)
   const hlThickness =
     typeof highlightThickness === 'number'
       ? highlightThickness
       : displaySettings.spellHighlightThickness;
-  const showHighlightRing = (isPlayable || isSelected) && hlThickness > 0;
-  const highlightColor = isSelected ? '#fde047' : '#60a5fa';
-  const highlightGlow = isSelected
-    ? 'rgba(253, 224, 71, 0.72)'
-    : 'rgba(96, 165, 250, 0.65)';
-  const highlightBlurPx =
-    hlThickness <= 2 ? Math.round(hlThickness * 4.5) : Math.round(hlThickness * 6);
+  const showSilhouetteGlow = (isPlayable || isSelected) && hlThickness > 0;
+  const silhouetteFilter = showSilhouetteGlow
+    ? isSelected
+      ? `drop-shadow(0 0 ${Math.round(4 + hlThickness * 3)}px rgba(253, 224, 71, 0.92)) drop-shadow(0 8px 16px rgba(0, 0, 0, 0.9))`
+      : `drop-shadow(0 0 ${Math.round(3 + hlThickness * 2.5)}px rgba(96, 165, 250, 0.85)) drop-shadow(0 8px 16px rgba(0, 0, 0, 0.88))`
+    : 'drop-shadow(0 8px 16px rgba(0, 0, 0, 0.85))';
+
+  // Typography metrics for unrolled parchment text (with user X/Y/Font Size adjustments)
+  const titleFontPx =
+    (isHand ? 9 : compact ? 11.5 : 16.5) * (cfg.titleFontScale / 100);
+  const subtitleFontPx =
+    (isHand ? 6 : compact ? 7.5 : 10) * (cfg.titleFontScale / 100);
+  const rarityHeaderFontPx =
+    (isHand ? 6 : compact ? 8 : 10) * Math.max(0.85, cfg.effectFontScale / 100);
+  const effectBodyFontPx =
+    (isHand ? 7.5 : compact ? 9.5 : 12.5) * (cfg.effectFontScale / 100);
 
   return (
     <div
-      className={`relative select-none ${outerSizeClass} ${className}`}
+      className={`relative select-none ${className}`}
       style={{
-        filter: `drop-shadow(0 8px 16px rgba(0, 0, 0, 0.85))`,
+        ...containerStyle,
+        filter: silhouetteFilter,
       }}
     >
-      {/* Crisp Playable / Selected Border Highlight (adjustable thickness in Menu Settings to match Monster Card thin blue ring) */}
-      {showHighlightRing && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -inset-[1px] z-40 rounded-[10px]"
-          style={{
-            border: `${hlThickness}px solid ${highlightColor}`,
-            boxShadow: `0 0 ${highlightBlurPx}px ${highlightGlow}, inset 0 0 ${Math.max(
-              1,
-              Math.round(hlThickness * 1.5)
-            )}px ${highlightGlow}`,
-          }}
-        />
-      )}
-
-      {/* LAYER 1: 100% Transparent Portrait Window + Customizable Inner Frame */}
+      {/* LAYER 1: 100% Clean Portrait Aperture (Zero Inner Frame Border by Default) */}
       <div
         onClick={handleBodyToggle}
         className={`absolute overflow-hidden bg-[#06090c] ${
@@ -365,23 +404,32 @@ export const SpellScrollCard: React.FC<SpellScrollCardProps> = ({
           disableClickToggle
             ? undefined
             : isRolledOpen
-              ? 'Click scroll or Power orb to roll shut'
-              : 'Click scroll or Power orb to unroll effect'
+              ? 'Click scroll or Power crest to roll shut'
+              : 'Click scroll or Power crest to unroll effect'
         }
       >
-        {/* Full Swappable Spell Portrait — 100% transparent aperture, zero dark haze */}
-        <FantasyArt
-          artKey={card.artKey}
-          customArtUrl={card.customArtUrl}
-          cachedArtMap={cachedArtMap}
-          alt={card.name}
-          artScale={card.artScale}
-          artPanX={card.artPanX}
-          artPanY={card.artPanY}
-          className="w-full h-full object-cover"
-        />
+        {/* Full Swappable Spell Portrait — starts cleanly right below the nameplate plaque so top subject (e.g. ghosts) stays visible */}
+        <div
+          className="absolute inset-x-0 bottom-0"
+          style={{ top: '8.2%' }}
+        >
+          <FantasyArt
+            artKey={card.artKey}
+            customArtUrl={card.customArtUrl}
+            cachedArtMap={cachedArtMap}
+            alt={card.name}
+            artScale={card.artScale}
+            artPanX={card.artPanX}
+            artPanY={card.artPanY}
+            className="w-full h-full object-cover"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-[7%] bg-gradient-to-b from-[#06090c] to-transparent"
+          />
+        </div>
 
-        {/* Customizable Inner Portrait Frame Overlay */}
+        {/* Only render inner border if user explicitly picks a non-'none' style */}
         {resolvedPortraitBorderPx > 0 && (
           <div
             aria-hidden="true"
@@ -413,85 +461,87 @@ export const SpellScrollCard: React.FC<SpellScrollCardProps> = ({
               src={parchmentUrl}
               alt=""
               referrerPolicy="no-referrer"
-              className="absolute inset-0 w-full h-[116%] object-cover object-top select-none pointer-events-none"
+              className="absolute inset-0 w-full h-[106%] object-cover object-top select-none pointer-events-none"
             />
 
-            {/* Razor-Sharp Card Title, Subtitle, Rarity & Effect Text */}
+            {/* Razor-Sharp Card Title, Subtitle, Rarity & Effect Text — Fully Position & Size Adjustable */}
             <div
               className={`relative z-10 w-full h-full flex flex-col items-center justify-start text-center ${
                 isHand
-                  ? 'px-2 pt-3 pb-4'
+                  ? 'px-1.5 pt-[13.5%] pb-3'
                   : compact
-                    ? 'px-2.5 pt-4 pb-5'
-                    : 'px-4 pt-6 pb-8'
+                    ? 'px-3 pt-[14.5%] pb-5'
+                    : 'px-4 pt-[14.5%] pb-7'
               }`}
+              style={{
+                transform: `translate(${cfg.textOffsetX}%, ${cfg.textOffsetY}%) scale(${cfg.textScale / 100})`,
+                transformOrigin: 'center 25%',
+              }}
             >
               <div
-                className={`${
-                  isHand
-                    ? 'text-[9px]'
-                    : compact
-                      ? 'text-[11px]'
-                      : 'text-[16px] sm:text-[17px]'
-                } font-display font-black tracking-[0.05em] text-[#1a1107] leading-tight uppercase drop-shadow-[0_1px_0_rgba(255,244,214,0.45)]`}
+                style={{
+                  transform: `translateY(${cfg.titleOffsetY}px)`,
+                }}
               >
-                {card.name}
-              </div>
-
-              {card.subtitle && (
                 <div
-                  className={`${
-                    isHand
-                      ? 'text-[6px]'
-                      : compact
-                        ? 'text-[7.5px] mt-0.5'
-                        : 'text-[10px] mt-0.5'
-                  } font-display font-bold tracking-[0.1em] text-[#4a3117] uppercase`}
+                  className="font-display font-black tracking-[0.05em] text-[#1a1107] leading-tight uppercase drop-shadow-[0_1px_0_rgba(255,244,214,0.45)]"
+                  style={{ fontSize: `${titleFontPx}px` }}
                 >
-                  {card.subtitle}
+                  {card.name}
                 </div>
-              )}
+
+                {card.subtitle && (
+                  <div
+                    className="font-display font-bold tracking-[0.1em] text-[#4a3117] uppercase mt-0.5"
+                    style={{ fontSize: `${subtitleFontPx}px` }}
+                  >
+                    {card.subtitle}
+                  </div>
+                )}
+              </div>
 
               <div className="my-1.5 sm:my-2 w-[82%] h-[1px] bg-[#6e4f28]/40 shrink-0" />
 
               <div
-                className={`${
-                  isHand
-                    ? 'text-[6.5px] mb-0.5'
-                    : compact
-                      ? 'text-[8px] mb-1'
-                      : 'text-[10px] mb-1.5'
-                } font-display font-extrabold tracking-[0.08em] uppercase`}
-                style={{ color: RARITY_LABEL_COLOR[card.rarity] }}
+                className="font-display font-extrabold tracking-[0.08em] uppercase mb-1"
+                style={{
+                  color: RARITY_LABEL_COLOR[card.rarity],
+                  fontSize: `${rarityHeaderFontPx}px`,
+                }}
               >
                 CARD EFFECT [{card.rarity}]
               </div>
 
               <div
-                className={`${
-                  isHand
-                    ? 'text-[7.5px] leading-snug'
-                    : compact
-                      ? 'text-[9px] leading-snug'
-                      : 'text-[12px] sm:text-[12.5px] leading-relaxed'
-                } font-semibold text-[#1e1409] px-0.5 break-words overflow-y-auto`}
+                className="font-semibold text-[#1e1409] px-0.5 break-words overflow-y-auto"
+                style={{
+                  fontSize: `${effectBodyFontPx}px`,
+                  lineHeight: cfg.textLineHeight,
+                  transform: `translateY(${cfg.effectTextOffsetY}px)`,
+                }}
               >
                 {renderEffectText(
                   card.effectText || 'Cast this chained spell scroll from your hand.',
-                  compact ? 'compact' : 'preview'
+                  compact ? 'compact' : 'preview',
+                  'parchment'
                 )}
               </div>
             </div>
           </div>
 
-          {/* Sliding Bottom Rolled Wooden/Parchment Cylinder Rod (rides down top -> bottom) */}
+          {/* Sliding Bottom Rolled Wooden/Parchment Cylinder Rod (rides down top -> bottom during unroll, blends away at 100%) */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute -left-[6%] -right-[6%] z-20 transition-[top,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden"
             style={{
               top: `${rollerTopPct}%`,
-              height: '17%',
-              opacity: resolvedProgress > 0.02 ? 1 : 0,
+              height: '16%',
+              opacity:
+                resolvedProgress > 0.02
+                  ? resolvedProgress >= 0.96
+                    ? Math.max(0, (1 - resolvedProgress) / 0.04)
+                    : 1
+                  : 0,
               filter: 'drop-shadow(0 6px 8px rgba(0, 0, 0, 0.78))',
             }}
           >
@@ -518,7 +568,7 @@ export const SpellScrollCard: React.FC<SpellScrollCardProps> = ({
         )}
       </div>
 
-      {/* LAYER 3: Real Extracted Empty Chained Scroll Frame */}
+      {/* LAYER 3: Single Clean Extracted Chained Scroll Frame */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 z-20"
@@ -560,7 +610,7 @@ export const SpellScrollCard: React.FC<SpellScrollCardProps> = ({
         )}
       </div>
 
-      {/* LAYER 4A: Crowned Shield Power Badge ('2') — Click to toggle scroll unroll */}
+      {/* LAYER 4A: Crowned Shield Power Badge ('2') — Centered accurately inside shield interior (y = 11.75%) */}
       <button
         type="button"
         onClick={handlePowerOrbClick}
@@ -570,50 +620,51 @@ export const SpellScrollCard: React.FC<SpellScrollCardProps> = ({
             ? 'Click Power badge to roll scroll back up'
             : 'Click Power badge to unroll spell effect'
         }
-        className={`absolute z-30 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center justify-center transition-transform duration-200 ${
+        className={`absolute z-30 flex flex-col items-center justify-center transition-transform duration-200 ${
           allowOrbToggle || !disableClickToggle
             ? 'cursor-pointer hover:scale-110 active:scale-95'
             : 'pointer-events-none'
         }`}
         style={{
-          left: '50.1%',
-          top: '11.2%',
+          left: `${50.0 + cfg.powerOffsetX}%`,
+          top: `${11.75 + cfg.powerOffsetY}%`,
           width: '15.5%',
-          height: '12%',
+          height: '11.5%',
+          transform: `translate(-50%, -50%) scale(${cfg.powerScale / 100})`,
         }}
       >
         <span
           className={`${
-            isHand ? 'text-[3.8px]' : compact ? 'text-[4.5px]' : 'text-[5.8px]'
-          } font-display font-extrabold tracking-[0.14em] text-[#d6c7ab] leading-none uppercase drop-shadow-[0_1px_2px_rgba(0,0,0,1)]`}
+            isHand ? 'text-[4.4px]' : compact ? 'text-[5.5px]' : 'text-[7px]'
+          } font-display font-extrabold tracking-[0.14em] text-[#dfd1b5] leading-none uppercase drop-shadow-[0_1px_2px_rgba(0,0,0,1)]`}
         >
           POWER
         </span>
         <span
           className={`${
-            isHand ? 'text-[11px]' : compact ? 'text-[14px]' : 'text-[18px] sm:text-[19px]'
+            isHand ? 'text-[12px]' : compact ? 'text-[16px]' : 'text-[21px] sm:text-[22px]'
           } font-display font-black text-white leading-none tabular-nums drop-shadow-[0_2px_4px_rgba(0,0,0,1)] mt-0.5`}
         >
           {powerVal}
         </span>
       </button>
 
-      {/* LAYER 4B: Dark Rectangular School Nameplate Text (SPELL: NECROMANCY — 100% matched to gold-bordered banner) */}
+      {/* LAYER 4B: Dark Rectangular School Nameplate Text (Centered accurately inside gold-bordered bar at y = 20.75%) */}
       <div
         onClick={handleBodyToggle}
-        className={`absolute z-30 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center ${
+        className={`absolute z-30 flex items-center justify-center ${
           disableClickToggle ? 'pointer-events-none' : 'cursor-pointer'
         }`}
         style={{
-          left: '50.1%',
-          top: `${18.3 + cfg.bannerOffsetY}%`,
-          width: '53.8%',
-          height: '5.8%',
+          left: `${50.0 + cfg.bannerOffsetX}%`,
+          top: `${20.75 + cfg.bannerOffsetY}%`,
+          width: '39%',
+          height: '3.2%',
           transform: `translate(-50%, -50%) rotate(${cfg.bannerTiltDeg}deg)`,
         }}
       >
         <svg
-          viewBox="0 0 240 40"
+          viewBox="0 0 240 24"
           className="w-full h-full overflow-visible pointer-events-none select-none"
           aria-hidden="true"
         >
@@ -625,6 +676,7 @@ export const SpellScrollCard: React.FC<SpellScrollCardProps> = ({
             fontSize={svgBannerFontSize}
             fontWeight="800"
             letterSpacing={`${cfg.bannerLetterSpacing}em`}
+            dominantBaseline="central"
             style={{
               fontFamily: 'Cinzel, Georgia, serif',
               filter: 'drop-shadow(0 1px 2px rgba(0, 0, 0, 1))',

@@ -48,6 +48,11 @@ function forgePresetToPreviewCard(preset: ForgePreset): CardData {
   const elements = preset.elements && preset.elements.length > 0 ? preset.elements : ['FIRE' as ElementType];
   return {
     id: preset.id,
+    cardType: preset.cardType,
+    spellSchool: preset.spellSchool,
+    spellTarget: preset.spellTarget,
+    spellEffect: preset.spellEffect,
+    spellScrollConfig: preset.spellScrollConfig,
     name: (preset.cardName || preset.name || 'SAVED PRESET').toUpperCase(),
     subtitle: preset.subtitleEnabled === false ? undefined : preset.subtitle,
     element: elements[0],

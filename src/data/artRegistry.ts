@@ -27,6 +27,7 @@ export const BUNDLED_ART_URLS = {
   spellScrollParchmentClean: '/assets/aistudio/spell_scroll_parchment_clean.png',
   spellExtractSSheet: '/assets/aistudio/spell_extract_s_sheet.jpg',
   spellExtractSCleanSheet: '/assets/aistudio/spell_extract_s_clean_sheet.png',
+  spellScrollUnrollStrip: '/assets/aistudio/spell_scroll_unroll_strip.png',
 } as const;
 
 export const BUNDLED_CARD_ART: Partial<Record<ArtPresetKey, string>> = {

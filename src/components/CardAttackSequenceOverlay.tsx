@@ -5,6 +5,7 @@ import type {
   CardAttackSequenceId,
   CardSummonSequenceId,
 } from '../types/game';
+import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import {
   cardAbilitySequenceSpec,
   cardAttackSequenceSpec,
@@ -69,6 +70,7 @@ if (typeof window !== 'undefined') {
     MALAKOR_ATTACK_RGBA_SHEET_URL,
     MALAKOR_SUMMON_GIF_URL,
     MALAKOR_SUMMON_RGBA_SHEET_URL,
+    BUNDLED_ART_URLS.spellScrollUnrollStrip,
   ].forEach((url) => {
     preloadSequenceImage(url);
   });
@@ -127,8 +129,10 @@ function isBuiltInSummonId(
   return id === 'terrabane-summon-rise' || id === 'malakor-summon-erupt';
 }
 
-function isBuiltInAbilityId(id: ExtractYSequenceId): id is 'terrabane-ability-draw' {
-  return id === 'terrabane-ability-draw';
+function isBuiltInAbilityId(
+  id: ExtractYSequenceId
+): id is 'terrabane-ability-draw' | 'spell-scroll-unroll' {
+  return id === 'terrabane-ability-draw' || id === 'spell-scroll-unroll';
 }
 
 function isBuiltInAttackId(

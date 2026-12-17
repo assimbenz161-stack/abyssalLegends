@@ -857,6 +857,20 @@ export function summonSequenceIdsForCard(card: SequenceCardLike): CardSummonSequ
 
 export function abilitySequenceIdsForCard(card: SequenceCardLike): CardAbilitySequenceId[] {
   if (!card) return ['none'];
+  if ((card as Partial<CardData>).cardType === 'spell') {
+    const spellIds: CardAbilitySequenceId[] = ['spell-scroll-unroll', 'none'];
+    if (
+      card.customAbilityGifUrl ||
+      card.customAbilityStripUrl ||
+      card.abilitySequence === 'custom-movie-ability'
+    ) {
+      spellIds.push('custom-movie-ability');
+    }
+    if (card.abilitySequence && !spellIds.includes(card.abilitySequence)) {
+      spellIds.push(card.abilitySequence);
+    }
+    return spellIds;
+  }
   const ids: CardAbilitySequenceId[] = ['none'];
   if (sequenceCardIs(card, 'terrabane')) ids.push('terrabane-ability-draw');
   if (
@@ -1670,11 +1684,68 @@ export const TERRABANE_ABILITY_DRAW_STAGES: CardAttackStageMeta[] = [
   },
 ];
 
+export const SPELL_SCROLL_UNROLL_STAGES: CardAttackStageMeta[] = [
+  {
+    stageNumber: 1,
+    frameLabel: 'STAGE 1',
+    stageTitle: 'SEALED SCROLL',
+    description: 'Chained scroll sealed shut, revealing full spell artwork.',
+    bgSize: '300% 200%',
+    bgPosition: '0% 0%',
+    rgbaStripPosition: '0% 0%',
+  },
+  {
+    stageNumber: 2,
+    frameLabel: 'STAGE 2',
+    stageTitle: 'UNROLL 35%',
+    description: 'Aged parchment unrolls smoothly from the top bronze cylinder.',
+    bgSize: '300% 200%',
+    bgPosition: '50% 0%',
+    rgbaStripPosition: '20% 0%',
+  },
+  {
+    stageNumber: 3,
+    frameLabel: 'STAGE 3',
+    stageTitle: 'UNROLL 65%',
+    description: 'Incantation copy emerges cleanly down the parchment face.',
+    bgSize: '300% 200%',
+    bgPosition: '100% 0%',
+    rgbaStripPosition: '40% 0%',
+  },
+  {
+    stageNumber: 4,
+    frameLabel: 'STAGE 4',
+    stageTitle: 'FULL PARCHMENT',
+    description: 'Parchment locks completely open against the lower rod to unleash the spell.',
+    bgSize: '300% 200%',
+    bgPosition: '0% 100%',
+    rgbaStripPosition: '60% 0%',
+  },
+  {
+    stageNumber: 5,
+    frameLabel: 'STAGE 5',
+    stageTitle: 'ROLLBACK RECOVERY',
+    description: 'Bottom roller ascends smoothly as arcane energy channels to targets.',
+    bgSize: '300% 200%',
+    bgPosition: '50% 100%',
+    rgbaStripPosition: '80% 0%',
+  },
+  {
+    stageNumber: 6,
+    frameLabel: 'STAGE 6',
+    stageTitle: 'CAST DISSIPATE',
+    description: 'Scroll seals shut as spell impact erupts across the arena.',
+    bgSize: '300% 200%',
+    bgPosition: '100% 100%',
+    rgbaStripPosition: '100% 0%',
+  },
+];
+
 export const CARD_ABILITY_SEQUENCE_OPTIONS: CardAbilitySequenceMeta[] = [
   {
     id: 'none',
-    label: 'STANDARD ABILITY',
-    subtitle: 'Triggers the ability directly with minimal battlefield feedback',
+    label: 'STANDARD CAST (VFX ONLY)',
+    subtitle: 'Triggers the spell or ability directly with battlefield impact VFX',
     gifUrl: null,
     rgbaStripUrl: null,
     sheetUrl: null,
@@ -1684,6 +1755,20 @@ export const CARD_ABILITY_SEQUENCE_OPTIONS: CardAbilitySequenceMeta[] = [
     centerLeftPct: '50%',
     centerTopPct: '50%',
     stages: [],
+  },
+  {
+    id: 'spell-scroll-unroll',
+    label: 'CHAINED SCROLL UNROLL (6-FRAME SHEET)',
+    subtitle: 'Cloned 6-Frame Chained Scroll Unroll & Cast Sequence (60fps RGBA Strip)',
+    gifUrl: null,
+    rgbaStripUrl: BUNDLED_ART_URLS.spellScrollUnrollStrip,
+    sheetUrl: BUNDLED_ART_URLS.soulReapingSheet,
+    durationMs: 1380,
+    boxWidthPct: 108,
+    boxHeightPct: 108,
+    centerLeftPct: '50%',
+    centerTopPct: '50%',
+    stages: SPELL_SCROLL_UNROLL_STAGES,
   },
   {
     id: 'terrabane-ability-draw',
@@ -1701,8 +1786,8 @@ export const CARD_ABILITY_SEQUENCE_OPTIONS: CardAbilitySequenceMeta[] = [
   },
   {
     id: 'custom-movie-ability',
-    label: 'CUSTOM EXTRACT Z ABILITY WEBP',
-    subtitle: 'Custom HD sheet-to-WebP ability built in Movie Studio',
+    label: 'CUSTOM ANIMATION SHEET / WEBP',
+    subtitle: 'Custom uploaded or Movie Studio 6-frame cast animation sheet',
     gifUrl: null,
     rgbaStripUrl: null,
     sheetUrl: null,
@@ -1764,9 +1849,12 @@ export const ABILITY_EXTRACT_Y_PRESETS: ExtractYAbilityExamplePreset[] = [
 ];
 
 export function defaultAbilitySequenceForCard(
-  card: (Pick<CardData, 'id'> & Partial<Pick<CardData, 'artKey' | 'name'>>) | null | undefined
+  card: (Pick<CardData, 'id'> & Partial<Pick<CardData, 'artKey' | 'name' | 'cardType'>>) | null | undefined
 ): CardAbilitySequenceId {
   if (!card) return 'none';
+  if (card.cardType === 'spell') {
+    return 'spell-scroll-unroll';
+  }
   if (
     card.id.startsWith('card-terrabane-') ||
     card.artKey?.startsWith('terrabane-') ||
@@ -1781,7 +1869,10 @@ export function resolveCardAbilitySequenceId(
   card:
     | (Pick<CardData, 'id'> &
         Partial<
-          Pick<CardData, 'artKey' | 'name' | 'abilitySequence' | 'customAbilityGifUrl' | 'customAbilityStripUrl'>
+          Pick<
+            CardData,
+            'artKey' | 'name' | 'cardType' | 'abilitySequence' | 'customAbilityGifUrl' | 'customAbilityStripUrl'
+          >
         >)
     | null
     | undefined
@@ -1790,7 +1881,11 @@ export function resolveCardAbilitySequenceId(
   if (card.abilitySequence === 'custom-movie-ability') {
     return 'custom-movie-ability';
   }
-  if (card.abilitySequence === 'none' || card.abilitySequence === 'terrabane-ability-draw') {
+  if (
+    card.abilitySequence === 'none' ||
+    card.abilitySequence === 'terrabane-ability-draw' ||
+    card.abilitySequence === 'spell-scroll-unroll'
+  ) {
     return card.abilitySequence;
   }
   if (card.customAbilityGifUrl || card.customAbilityStripUrl) {
@@ -1831,6 +1926,7 @@ export function resolveCardAbilityPlayback(
             CardData,
             | 'artKey'
             | 'name'
+            | 'cardType'
             | 'abilitySequence'
             | 'abilitySpeed'
             | 'abilitySmoothness'
@@ -1853,7 +1949,7 @@ export function resolveCardAbilityPlayback(
     card?.abilitySmoothness ?? DEFAULT_CARD_ABILITY_SMOOTHNESS
   );
 
-  if (sequenceId === 'terrabane-ability-draw') {
+  if (sequenceId === 'terrabane-ability-draw' || sequenceId === 'spell-scroll-unroll') {
     const seqSpec = cardAbilitySequenceSpec(sequenceId);
     const durationMs = Math.max(460, Math.round(seqSpec.durationMs / speed));
     return {
@@ -1865,10 +1961,10 @@ export function resolveCardAbilityPlayback(
       frameCount: Math.max(1, seqSpec.stages.length || 6),
       gifUrl: seqSpec.gifUrl,
       replacesStaticCard: true,
-      boxWidthPct: seqSpec.boxWidthPct,
-      boxHeightPct: seqSpec.boxHeightPct,
-      centerLeftPct: seqSpec.centerLeftPct,
-      centerTopPct: seqSpec.centerTopPct,
+      boxWidthPct: Math.round(card?.customAbilityBoxWidthPct ?? seqSpec.boxWidthPct),
+      boxHeightPct: Math.round(card?.customAbilityBoxHeightPct ?? seqSpec.boxHeightPct),
+      centerLeftPct: card?.customAbilityCenterLeftPct != null ? `${card.customAbilityCenterLeftPct}%` : seqSpec.centerLeftPct,
+      centerTopPct: card?.customAbilityCenterTopPct != null ? `${card.customAbilityCenterTopPct}%` : seqSpec.centerTopPct,
     };
   }
 

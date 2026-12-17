@@ -1480,4 +1480,71 @@ test('Hero Role overrides affect only Slot 5 Commander while identical card copi
   assert.equal(unoverriddenState.enemyBoard[CENTER_SLOT_INDEX]?.attack, blightfangLv1.attack);
 });
 
+test('Spells with any-unit target either side and attach custom spellImpactEffect onto surviving targets', () => {
+  const cinderTempest = SEED_SPELL_CARDS.find((c) => c.id === 'card-spell-cinder-tempest')!;
+  const anyUnitBurnSpell = {
+    ...cinderTempest,
+    id: 'spell-custom-any-unit',
+    name: 'ASHEN DECREE',
+    power: 1,
+    spellTarget: 'any-unit' as const,
+    spellEffect: { kind: 'damage' as const, value: 40, durationTurns: 2 },
+    spellImpactEffect: 'burn' as const,
+  };
+  const aoeCurseSpell = {
+    ...cinderTempest,
+    id: 'spell-custom-aoe-curse',
+    name: 'GLOOM STORM',
+    power: 1,
+    spellTarget: 'all-enemies' as const,
+    spellEffect: { kind: 'aoe-damage' as const, value: 30, durationTurns: 3 },
+    spellImpactEffect: 'curse' as const,
+  };
+
+  let state = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1']);
+  const playerHero = state.playerBoard[CENTER_SLOT_INDEX]!;
+  const enemyBoss = state.enemyBoard[CENTER_SLOT_INDEX]!;
+
+  // any-unit validates both ally and enemy board units
+  assert.equal(canSpellTargetUnit(anyUnitBurnSpell, 'player', playerHero, 'player'), true);
+  assert.equal(canSpellTargetUnit(anyUnitBurnSpell, 'enemy', enemyBoss, 'player'), true);
+
+  state = {
+    ...state,
+    playerPower: 10,
+    playerHand: [anyUnitBurnSpell, aoeCurseSpell],
+  };
+
+  // Targeted hit on enemy commander leaves it alive with custom burn impact attached
+  const singleRes = castSpellCard(
+    state,
+    'player',
+    0,
+    'enemy',
+    CENTER_SLOT_INDEX,
+    undefined,
+    DEFAULT_TARGET_IMPACTS
+  );
+  assert.equal(singleRes.cast, true);
+  const burnedBoss = singleRes.nextState.enemyBoard[CENTER_SLOT_INDEX]!;
+  assert.equal(burnedBoss.currentHealth, enemyBoss.currentHealth - 40);
+  assert.ok(burnedBoss.activeImpacts?.some((i) => i.effectId === 'burn' && i.turnsRemaining === 2));
+
+  // AoE spell attaches custom curse impact to surviving enemy targets
+  const aoeRes = castSpellCard(
+    singleRes.nextState,
+    'player',
+    0,
+    undefined,
+    undefined,
+    undefined,
+    DEFAULT_TARGET_IMPACTS
+  );
+  assert.equal(aoeRes.cast, true);
+  const cursedBoss = aoeRes.nextState.enemyBoard[CENTER_SLOT_INDEX]!;
+  assert.equal(cursedBoss.currentHealth, burnedBoss.currentHealth - 30);
+  assert.ok(cursedBoss.activeImpacts?.some((i) => i.effectId === 'curse' && i.turnsRemaining === 3));
+});
+
+
 

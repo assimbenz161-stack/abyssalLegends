@@ -986,8 +986,21 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
     : {};
 
   if (card.cardType === 'spell') {
-    const spellW = Math.max(0.7, Math.min(1.5, displaySettings.spellHandWidthScale ?? 1.0));
-    const spellH = Math.max(0.7, Math.min(1.5, displaySettings.spellHandHeightScale ?? 1.0));
+    const spellCfgW = (card.spellScrollConfig?.scrollWidthPct ?? 100) / 100;
+    const spellCfgH = (card.spellScrollConfig?.scrollHeightPct ?? 100) / 100;
+    const spellWMult = Math.max(
+      0.55,
+      Math.min(1.8, (displaySettings.spellHandWidthScale ?? 1.0) * spellCfgW * cardWidthFactor)
+    );
+    const spellHMult = Math.max(
+      0.55,
+      Math.min(1.8, (displaySettings.spellHandHeightScale ?? 1.0) * spellCfgH * cardHeightFactor)
+    );
+    // Preserve true 896:1200 scroll frame aspect ratio across battle hand, field, and Forge Hand preview
+    const spellBaseH = isSummonedMonster ? 148 : 164;
+    const spellBaseW = Math.round((spellBaseH * 896) / 1200);
+    const spellTileWidth = Math.round(spellBaseW * slotScale * spellWMult);
+    const spellTileHeight = Math.round(spellBaseH * slotScale * spellHMult);
     const spellHlThickness = Math.max(0, Math.min(6, displaySettings.spellHighlightThickness ?? 1.5));
     const showSpellClosedName =
       showHandCardName && Boolean(card.spellScrollConfig?.showClosedTitle);
@@ -1033,27 +1046,22 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
               : 'hover:z-30'
         } ${!isOnField && draggable ? 'cursor-grab active:cursor-grabbing' : ''}`}
         style={{
-          width: `${scaledWidth}px`,
-          height: `${scaledHeight}px`,
+          width: `${spellTileWidth}px`,
+          height: `${spellTileHeight}px`,
           transitionDuration: animTransitionDuration,
           willChange: tilt.active ? 'transform' : 'auto',
           transform: card3DTransform,
         } as React.CSSProperties}
       >
-        <div
-          className="relative shrink-0"
-          style={{
-            width: `${Math.round(spellW * 100)}%`,
-            height: `${Math.round(spellH * 100)}%`,
-          }}
-        >
+        <div className="relative w-full h-full shrink-0">
           <SpellScrollCard
             card={card}
             cachedArtMap={cachedArtMap}
             powerOverride={displayPower}
             sizeMode="hand"
             effectOpen={resolvedEffectOpen}
-            disableClickToggle
+            onToggleEffect={onToggleEffect}
+            disableClickToggle={!onToggleEffect}
             showNameFooterWhenClosed={showSpellClosedName}
             isPlayable={isPlayable}
             isSelected={isSelected}

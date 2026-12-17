@@ -14,6 +14,7 @@ import {
   Skull,
   Sparkles,
   Sword,
+  Upload,
   X,
 } from 'lucide-react';
 import type {
@@ -25,6 +26,9 @@ import type {
   CardWheelSlot,
   CharacterAbilityPreset,
   DeletedArchiveItem,
+  SpellEffectConfig,
+  SpellEffectKind,
+  SpellTargetMode,
   TargetImpactConfig,
   TargetImpactEffectId,
   TargetImpactsMap,
@@ -32,9 +36,13 @@ import type {
   WheelShapeId,
 } from '../types/game';
 import { BattleCardTile } from './BattleCardTile';
+import { SpellScrollCard } from './SpellScrollCard';
 import { CardScrollWheel, WHEEL_SHAPE_OPTIONS, WheelEffectBadge } from './CardScrollWheel';
 import { TargetImpactArtworkThumb } from './TargetImpactOverlay';
-import { AttackSequenceFrameThumb } from './CardAttackSequenceOverlay';
+import {
+  AttackSequenceFrameThumb,
+  CardAttackSequenceOverlay,
+} from './CardAttackSequenceOverlay';
 import { AttackPreviewModal } from './AttackPreviewModal';
 import { EffectPreviewModal } from './EffectPreviewModal';
 import { SummonPreviewModal } from './SummonPreviewModal';
@@ -42,6 +50,7 @@ import { TargetImpactPreviewModal } from './TargetImpactPreviewModal';
 import { ElementEmblem } from './PowerSocketIcon';
 import { BUNDLED_ART_URLS, BUNDLED_CARD_ART } from '../data/artRegistry';
 import { soundEngine } from '../audio/soundEngine';
+import { extractSpellScrollStripFromSheetUrl } from '../game/spellScrollExtractor';
 import {
   applyCharacterAbilityPresetToCard,
   applyCrimsonhornLv5ExtractYExample,
@@ -160,6 +169,18 @@ interface AbilityDraftSnapshot {
   attackSpeed: number;
   attackSmoothness: number;
   attackBreakoutShowLocation?: boolean;
+  spellTarget?: SpellTargetMode;
+  spellEffect?: SpellEffectConfig;
+  spellCastTrigger?: CardData['spellCastTrigger'];
+  spellImpactEffect?: TargetImpactEffectId;
+  spellEffectText?: string;
+  spellPowerCost?: number;
+  customAbilityStripUrl?: string;
+  customAbilityFrameCount?: number;
+  customAbilityBoxWidthPct?: number;
+  customAbilityBoxHeightPct?: number;
+  customAbilityCenterLeftPct?: number;
+  customAbilityCenterTopPct?: number;
 }
 
 function loadPersistedAbilityDrafts(): Record<string, AbilityDraftSnapshot> {
@@ -244,7 +265,47 @@ const FILTER_INPUT_CLASS =
 const SLOT_DURATION_TICKS_SEC = [0.5, 1.0, 1.5, 2.0, 3.0];
 const SUPER_POWER_DURATION_TICKS_SEC = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
 
-{}
+const SPELL_EFFECT_KIND_OPTIONS: { value: SpellEffectKind; label: string }[] = [
+  { value: 'slay-below-hp', label: 'Slay Below HP' },
+  { value: 'damage', label: 'Direct Damage' },
+  { value: 'aoe-damage', label: 'AoE Enemy Damage' },
+  { value: 'heal', label: 'Restore Health' },
+  { value: 'shield', label: 'Grant Shield (+HP)' },
+  { value: 'draw', label: 'Draw Cards' },
+  { value: 'gain-power', label: 'Gain Power' },
+  { value: 'curse-burn', label: 'Inflict Burn (DoT)' },
+  { value: 'curse-poison', label: 'Inflict Poison (DoT)' },
+];
+
+const SPELL_TARGET_OPTIONS: { value: SpellTargetMode; label: string }[] = [
+  { value: 'enemy-unit', label: 'Enemy Unit (Click Target)' },
+  { value: 'ally-unit', label: 'Ally Unit (Click Target)' },
+  { value: 'any-unit', label: 'Any Unit (Click Target)' },
+  { value: 'all-enemies', label: 'All Enemies (Click Again)' },
+  { value: 'all-allies', label: 'All Allies (Click Again)' },
+  { value: 'none', label: 'Instant / Self (Click Again)' },
+];
+
+const SPELL_CAST_TRIGGER_OPTIONS: {
+  value: NonNullable<CardData['spellCastTrigger']>;
+  label: string;
+}[] = [
+  { value: 'on-cast', label: 'On Cast (Unroll Sheet & Resolve)' },
+  { value: 'instant-burst', label: 'Instant Arcana Burst (Rapid Resolve)' },
+  { value: 'lingering-turn', label: 'Lingering Echo (Turn-End Impact)' },
+];
+
+const SPELL_IMPACT_VFX_OPTIONS: { id: TargetImpactEffectId | 'none'; label: string }[] = [
+  { id: 'none', label: 'None' },
+  { id: 'curse', label: 'Soul Curse' },
+  { id: 'burn', label: 'Burn Flame' },
+  { id: 'poison', label: 'Venom Cloud' },
+  { id: 'strike', label: 'Crimson Impact' },
+  { id: 'heal', label: 'Divine Heal' },
+  { id: 'shield', label: 'Aegis Barrier' },
+  { id: 'drain', label: 'Soul Drain' },
+  { id: 'overcharge', label: 'Storm Surge' },
+];
 
 export const LibraryAbilitiesAnimationsStudio: React.FC<
   LibraryAbilitiesAnimationsStudioProps
@@ -280,6 +341,8 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     [cards, selectedCardId]
   );
 
+  const isSpellCard = selectedCard?.cardType === 'spell';
+
   // Remember the last chosen card so restarting the app returns to it.
   useEffect(() => {
     if (!selectedCard?.id) return;
@@ -288,9 +351,21 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     } catch {}
   }, [selectedCard?.id]);
 
+  const monsterCount = useMemo(
+    () => cards.filter((c) => c.cardType !== 'spell').length,
+    [cards]
+  );
+  const spellCount = useMemo(
+    () => cards.filter((c) => c.cardType === 'spell').length,
+    [cards]
+  );
+  const [cardCategoryFilter, setCardCategoryFilter] = useState<'all' | 'unit' | 'spell'>('all');
+
   const characterGroups = useMemo(() => {
     const groups = new Map<string, CardData[]>();
     for (const card of cards) {
+      if (cardCategoryFilter === 'spell' && card.cardType !== 'spell') continue;
+      if (cardCategoryFilter === 'unit' && card.cardType === 'spell') continue;
       const base = characterBaseKey(card);
       const list = groups.get(base) ?? [];
       list.push(card);
@@ -299,9 +374,10 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     return [...groups.entries()].map(([base, groupCards]) => ({
       base,
       label: characterDisplayName(groupCards),
+      isSpellGroup: groupCards.every((c) => c.cardType === 'spell'),
       cards: [...groupCards].sort((a, b) => cardLevelNumber(a) - cardLevelNumber(b)),
     }));
-  }, [cards]);
+  }, [cards, cardCategoryFilter]);
 
   const selectedCharacterGroup = useMemo(
     () =>
@@ -311,7 +387,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     [characterGroups, selectedCard]
   );
 
-  // Fast character search (filters the Step 1 grid by name/element/level).
+  // Fast character/spell search (filters the Step 1 grid by name/element/level).
   const [characterSearch, setCharacterSearch] = useState('');
   const filteredCharacterGroups = useMemo(() => {
     const q = characterSearch.trim().toLowerCase();
@@ -321,6 +397,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
         (c) =>
           c.name.toLowerCase().includes(q) ||
           c.element.toLowerCase().includes(q) ||
+          (c.cardType === 'spell' && 'spell scroll'.includes(q)) ||
           `lv${cardLevelNumber(c)}`.includes(q) ||
           `lvl${cardLevelNumber(c)}`.includes(q) ||
           g.label.toLowerCase().includes(q)
@@ -350,12 +427,38 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
         attackSpeed,
         attackSmoothness,
         attackBreakoutShowLocation,
+        spellTarget,
+        spellEffect,
+        spellCastTrigger,
+        spellImpactEffect,
+        spellEffectText,
+        spellPowerCost,
+        customAbilityStripUrl,
+        customAbilityFrameCount,
+        customAbilityBoxWidthPct,
+        customAbilityBoxHeightPct,
+        customAbilityCenterLeftPct,
+        customAbilityCenterTopPct,
       };
       draftCacheRef.current = { ...draftCacheRef.current, [selectedCard.id]: snapshot };
       savePersistedAbilityDrafts(draftCacheRef.current);
     }
     setSelectedCardId(nextId);
   }
+
+  const handleChooseCategoryFilter = (nextCat: 'all' | 'unit' | 'spell') => {
+    soundEngine.playClick();
+    setCardCategoryFilter(nextCat);
+    if (nextCat === 'spell' && selectedCard?.cardType !== 'spell') {
+      const firstSpell = cards.find((c) => c.cardType === 'spell');
+      if (firstSpell) selectCardAndStash(firstSpell.id);
+    } else if (nextCat === 'unit' && selectedCard?.cardType === 'spell') {
+      const firstMonster =
+        cards.find((c) => c.id === 'card-terrabane-lvl1') ??
+        cards.find((c) => c.cardType !== 'spell');
+      if (firstMonster) selectCardAndStash(firstMonster.id);
+    }
+  };
 
   const handleChooseCharacter = (base: string) => {
     const group = characterGroups.find((g) => g.base === base);
@@ -471,6 +574,45 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     resolveCardAttackPlayback(selectedCard).showBreakoutLocation
   );
 
+  // Spell Cast Action Studio states (slot-free, strike-free)
+  const [spellTarget, setSpellTarget] = useState<SpellTargetMode>(
+    () => selectedCard?.spellTarget ?? 'enemy-unit'
+  );
+  const [spellEffect, setSpellEffect] = useState<SpellEffectConfig>(
+    () => selectedCard?.spellEffect ?? { kind: 'damage', value: 120, bonusPower: 0 }
+  );
+  const [spellCastTrigger, setSpellCastTrigger] = useState<NonNullable<CardData['spellCastTrigger']>>(
+    () => selectedCard?.spellCastTrigger ?? 'on-cast'
+  );
+  const [spellImpactEffect, setSpellImpactEffect] = useState<TargetImpactEffectId | undefined>(
+    () => selectedCard?.spellImpactEffect
+  );
+  const [spellEffectText, setSpellEffectText] = useState<string>(
+    () => selectedCard?.effectText ?? ''
+  );
+  const [spellPowerCost, setSpellPowerCost] = useState<number>(() => selectedCard?.power ?? 2);
+  const [customAbilityStripUrl, setCustomAbilityStripUrl] = useState<string>(
+    () => selectedCard?.customAbilityStripUrl ?? ''
+  );
+  const [customAbilityFrameCount, setCustomAbilityFrameCount] = useState<number>(
+    () => selectedCard?.customAbilityFrameCount ?? 6
+  );
+  const [customAbilityBoxWidthPct, setCustomAbilityBoxWidthPct] = useState<number>(
+    () => selectedCard?.customAbilityBoxWidthPct ?? 160
+  );
+  const [customAbilityBoxHeightPct, setCustomAbilityBoxHeightPct] = useState<number>(
+    () => selectedCard?.customAbilityBoxHeightPct ?? 160
+  );
+  const [customAbilityCenterLeftPct, setCustomAbilityCenterLeftPct] = useState<number>(
+    () => selectedCard?.customAbilityCenterLeftPct ?? 50
+  );
+  const [customAbilityCenterTopPct, setCustomAbilityCenterTopPct] = useState<number>(
+    () => selectedCard?.customAbilityCenterTopPct ?? 50
+  );
+  const [spellStageScrollOpen, setSpellStageScrollOpen] = useState(false);
+  const [extractingSpellSheet, setExtractingSpellSheet] = useState(false);
+  const spellSheetInputRef = React.useRef<HTMLInputElement | null>(null);
+
   const [selectedExtractStage, setSelectedExtractStage] = useState<number | null>(null);
   const [sheetModalOpen, setSheetModalOpen] = useState(false);
 
@@ -490,13 +632,13 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     setDraftImpactConfig(savedTargetImpacts[selectedImpactEffectId]);
   }, [selectedImpactEffectId, savedTargetImpacts]);
 
+  const hydratedCardIdRef = React.useRef<string | null>(null);
+
   // Modals
   const [effectPreviewOpen, setEffectPreviewOpen] = useState(false);
   const [attackPreviewOpen, setAttackPreviewOpen] = useState(false);
   const [summonPreviewOpen, setSummonPreviewOpen] = useState(false);
   const [impactPreviewOpen, setImpactPreviewOpen] = useState(false);
-
-  const hydratedCardIdRef = React.useRef<string | null>(null);
 
   // Hydrate when switching cards in Column 1 — restore this card's own stashed tweaks if any.
   useEffect(() => {
@@ -526,10 +668,47 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
           ? cachedDraft.attackBreakoutShowLocation
           : cachedDraft.attackSequenceId === TERRABANE_EXTRACT_Z2_ID
       );
+      setSpellTarget(cachedDraft.spellTarget ?? selectedCard?.spellTarget ?? 'enemy-unit');
+      setSpellEffect(
+        cachedDraft.spellEffect ??
+          selectedCard?.spellEffect ?? { kind: 'damage', value: 120, bonusPower: 0 }
+      );
+      setSpellCastTrigger(
+        cachedDraft.spellCastTrigger ?? selectedCard?.spellCastTrigger ?? 'on-cast'
+      );
+      setSpellImpactEffect(
+        cachedDraft.spellImpactEffect !== undefined
+          ? cachedDraft.spellImpactEffect
+          : selectedCard?.spellImpactEffect
+      );
+      setSpellEffectText(cachedDraft.spellEffectText ?? selectedCard?.effectText ?? '');
+      setSpellPowerCost(cachedDraft.spellPowerCost ?? selectedCard?.power ?? 2);
+      setCustomAbilityStripUrl(
+        cachedDraft.customAbilityStripUrl ?? selectedCard?.customAbilityStripUrl ?? ''
+      );
+      setCustomAbilityFrameCount(
+        cachedDraft.customAbilityFrameCount ?? selectedCard?.customAbilityFrameCount ?? 6
+      );
+      setCustomAbilityBoxWidthPct(
+        cachedDraft.customAbilityBoxWidthPct ?? selectedCard?.customAbilityBoxWidthPct ?? 160
+      );
+      setCustomAbilityBoxHeightPct(
+        cachedDraft.customAbilityBoxHeightPct ?? selectedCard?.customAbilityBoxHeightPct ?? 160
+      );
+      setCustomAbilityCenterLeftPct(
+        cachedDraft.customAbilityCenterLeftPct ?? selectedCard?.customAbilityCenterLeftPct ?? 50
+      );
+      setCustomAbilityCenterTopPct(
+        cachedDraft.customAbilityCenterTopPct ?? selectedCard?.customAbilityCenterTopPct ?? 50
+      );
+      if (selectedCard?.cardType === 'spell') {
+        setCenterTab('ability');
+      }
       setSelectedExtractStage(null);
       setStageMode('idle');
       setStageLoop(false);
       setStagePaused(false);
+      setSpellStageScrollOpen(false);
       setTransformedPreviewCard(null);
       setWheelScrollPulseActive(false);
       setStudioNotice(null);
@@ -570,10 +749,27 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     );
     setAttackBreakoutShowLocation(resolveCardAttackPlayback(selectedCard).showBreakoutLocation);
 
+    setSpellTarget(selectedCard?.spellTarget ?? 'enemy-unit');
+    setSpellEffect(selectedCard?.spellEffect ?? { kind: 'damage', value: 120, bonusPower: 0 });
+    setSpellCastTrigger(selectedCard?.spellCastTrigger ?? 'on-cast');
+    setSpellImpactEffect(selectedCard?.spellImpactEffect);
+    setSpellEffectText(selectedCard?.effectText ?? '');
+    setSpellPowerCost(selectedCard?.power ?? 2);
+    setCustomAbilityStripUrl(selectedCard?.customAbilityStripUrl ?? '');
+    setCustomAbilityFrameCount(selectedCard?.customAbilityFrameCount ?? 6);
+    setCustomAbilityBoxWidthPct(selectedCard?.customAbilityBoxWidthPct ?? 160);
+    setCustomAbilityBoxHeightPct(selectedCard?.customAbilityBoxHeightPct ?? 160);
+    setCustomAbilityCenterLeftPct(selectedCard?.customAbilityCenterLeftPct ?? 50);
+    setCustomAbilityCenterTopPct(selectedCard?.customAbilityCenterTopPct ?? 50);
+    if (selectedCard?.cardType === 'spell') {
+      setCenterTab('ability');
+    }
+
     setSelectedExtractStage(null);
     setStageMode('idle');
     setStageLoop(false);
     setStagePaused(false);
+    setSpellStageScrollOpen(false);
     setTransformedPreviewCard(null);
     setWheelScrollPulseActive(false);
     setStudioSimSuperCapMs(MIN_SUPER_POWER_CAP_MS);
@@ -618,6 +814,18 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
       attackSpeed,
       attackSmoothness,
       attackBreakoutShowLocation,
+      spellTarget,
+      spellEffect,
+      spellCastTrigger,
+      spellImpactEffect,
+      spellEffectText,
+      spellPowerCost,
+      customAbilityStripUrl,
+      customAbilityFrameCount,
+      customAbilityBoxWidthPct,
+      customAbilityBoxHeightPct,
+      customAbilityCenterLeftPct,
+      customAbilityCenterTopPct,
     };
     draftCacheRef.current = { ...draftCacheRef.current, [selectedCard.id]: snapshot };
     savePersistedAbilityDrafts(draftCacheRef.current);
@@ -637,6 +845,18 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     attackSpeed,
     attackSmoothness,
     attackBreakoutShowLocation,
+    spellTarget,
+    spellEffect,
+    spellCastTrigger,
+    spellImpactEffect,
+    spellEffectText,
+    spellPowerCost,
+    customAbilityStripUrl,
+    customAbilityFrameCount,
+    customAbilityBoxWidthPct,
+    customAbilityBoxHeightPct,
+    customAbilityCenterLeftPct,
+    customAbilityCenterTopPct,
   ]);
 
   useEffect(() => {
@@ -689,6 +909,8 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
       abilitySequence: abilitySequenceId,
       abilitySpeed,
       abilitySmoothness,
+      customAbilityStripUrl: customAbilityStripUrl || undefined,
+      customAbilityFrameCount: customAbilityStripUrl ? customAbilityFrameCount : undefined,
       summonSequence: summonSequenceId,
       summonSpeed,
       summonSmoothness,
@@ -802,6 +1024,36 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     nextBreakoutShowLocation?: boolean
   ): CardData | null => {
     if (!selectedCard) return null;
+
+    if (selectedCard.cardType === 'spell') {
+      const updatedSpell: CardData = {
+        ...selectedCard,
+        power: Math.max(0, Math.min(10, Math.round(spellPowerCost))),
+        effectText: spellEffectText.trim() || selectedCard.effectText,
+        effectSlots: undefined,
+        wheelShape: undefined,
+        effectRuleMeta: undefined,
+        drawOnSummon: undefined,
+        attackMode: undefined,
+        spellTarget,
+        spellEffect,
+        spellCastTrigger,
+        spellImpactEffect,
+        abilitySequence: nextAbilitySeq,
+        abilitySpeed: clampAttackSpeed(nextAbilitySpd),
+        abilitySmoothness: clampAttackSmoothness(nextAbilitySm),
+        customAbilityStripUrl: customAbilityStripUrl || undefined,
+        customAbilityFrameCount: customAbilityStripUrl ? customAbilityFrameCount : undefined,
+        customAbilityBoxWidthPct,
+        customAbilityBoxHeightPct,
+        customAbilityCenterLeftPct,
+        customAbilityCenterTopPct,
+      };
+      onUpdateCard?.(updatedSpell);
+      if (noticeText) setStudioNotice(noticeText);
+      return updatedSpell;
+    }
+
     const primaryActive =
       nextSlots.find((s, i) => i > 0 && isWheelSlotActive(s)) ??
       nextSlots.find((s) => isWheelSlotActive(s));
@@ -913,6 +1165,23 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
   const handleSaveCard = (customNotice?: string): CardData | null => {
     soundEngine.playClick();
     if (!selectedCard) return null;
+    if (selectedCard.cardType === 'spell') {
+      return persistCardConfig(
+        draftSlots,
+        wheelShape,
+        ruleMeta,
+        abilitySequenceId,
+        abilitySpeed,
+        abilitySmoothness,
+        summonSequenceId,
+        summonSpeed,
+        summonSmoothness,
+        attackSequenceId,
+        attackSpeed,
+        attackSmoothness,
+        customNotice ?? `Saved Spell Action & Cast Animation settings onto ${selectedCard.name}.`
+      );
+    }
     const label = activeEffectMeta
       ? `${activeEffectMeta.label} (${activeEffectMeta.formatShortDetail(activeSlotValue)})`
       : 'Wheel configuration';
@@ -931,6 +1200,55 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
       attackSmoothness,
       customNotice ?? `Saved ${label} & animation settings onto ${selectedCard.name}.`
     );
+  };
+
+  const handleSpellSheetUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setExtractingSpellSheet(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to read image'));
+        reader.readAsDataURL(file);
+      });
+      const dims = await new Promise<{ w: number; h: number }>((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve({ w: img.naturalWidth || 1, h: img.naturalHeight || 1 });
+        img.onerror = () => reject(new Error('Invalid image'));
+        img.src = dataUrl;
+      });
+      if (dims.w >= dims.h * 3.4) {
+        const estimatedFrames = Math.max(1, Math.min(12, Math.round(dims.w / dims.h)));
+        setCustomAbilityStripUrl(dataUrl);
+        setCustomAbilityFrameCount(estimatedFrames);
+        setAbilitySequenceId('custom-movie-ability');
+        setStudioNotice(
+          `Loaded ${estimatedFrames}-frame horizontal spell strip onto ${selectedCard?.name ?? 'spell'}. Click Save Setting on That Card to keep it.`
+        );
+      } else {
+        const extracted = await extractSpellScrollStripFromSheetUrl(dataUrl, {
+          adaptiveBackground: true,
+        });
+        setCustomAbilityStripUrl(extracted.stripDataUrl);
+        setCustomAbilityFrameCount(extracted.frameCount || 6);
+        setAbilitySequenceId('custom-movie-ability');
+        setStudioNotice(
+          `Extracted 6-frame RGBA Spell Cast strip from sprite sheet! Click Test Spell Cast or Save Setting on That Card.`
+        );
+      }
+      setSelectedExtractStage(null);
+      setStagePaused(false);
+      setStageMode('ability');
+      setSpellStageScrollOpen(true);
+      setStageReplayToken((t) => t + 1);
+    } catch {
+      setStudioNotice('Could not extract spell sheet — please upload a PNG/WebP 3×2 sheet or 6-frame strip.');
+    } finally {
+      setExtractingSpellSheet(false);
+    }
   };
 
   const handlePlayGameWithCard = () => {
@@ -1069,6 +1387,45 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
   const handleResetSelectedCardToDefault = () => {
     soundEngine.playClick();
     if (!selectedCard) return;
+
+    if (selectedCard.cardType === 'spell') {
+      const nextSpell: CardData = {
+        ...selectedCard,
+        abilitySequence: 'spell-scroll-unroll',
+        abilitySpeed: 1,
+        abilitySmoothness: DEFAULT_CARD_ABILITY_SMOOTHNESS,
+        customAbilityStripUrl: undefined,
+        customAbilityFrameCount: undefined,
+        customAbilityBoxWidthPct: undefined,
+        customAbilityBoxHeightPct: undefined,
+        customAbilityCenterLeftPct: undefined,
+        customAbilityCenterTopPct: undefined,
+        spellCastTrigger: 'on-cast',
+      };
+      delete draftCacheRef.current[selectedCard.id];
+      savePersistedAbilityDrafts(draftCacheRef.current);
+      onUpdateCard?.(nextSpell);
+      setAbilitySequenceId('spell-scroll-unroll');
+      setAbilitySpeed(1);
+      setAbilitySmoothness(DEFAULT_CARD_ABILITY_SMOOTHNESS);
+      setCustomAbilityStripUrl('');
+      setCustomAbilityFrameCount(6);
+      setCustomAbilityBoxWidthPct(160);
+      setCustomAbilityBoxHeightPct(160);
+      setCustomAbilityCenterLeftPct(50);
+      setCustomAbilityCenterTopPct(50);
+      setSpellCastTrigger('on-cast');
+      setSpellTarget(nextSpell.spellTarget ?? 'enemy-unit');
+      setSpellEffect(nextSpell.spellEffect ?? { kind: 'damage', value: 120, bonusPower: 0 });
+      setSpellImpactEffect(nextSpell.spellImpactEffect);
+      setSpellEffectText(nextSpell.effectText);
+      setSpellPowerCost(nextSpell.power);
+      setSelectedExtractStage(null);
+      setStageMode('idle');
+      setSpellStageScrollOpen(false);
+      setStudioNotice(`Restored ${selectedCard.name} to cloned 6-frame Scroll Unroll defaults.`);
+      return;
+    }
 
     const isTerrabane =
       selectedCard.id.startsWith('card-terrabane-') ||
@@ -1559,23 +1916,45 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     attackSequenceId === TERRABANE_EXTRACT_Z1_ID ? autoLvl3Strike?.stripUrl : undefined;
 
   const previewCardWithDraft: CardData | null = selectedCard
-    ? {
-        ...selectedCard,
-        wheelShape,
-        effectRuleMeta: ruleMeta,
-        effectSlots: draftSlots,
-        effectText: buildEffectTextFromSlots(draftSlots),
-        abilitySequence: abilitySequenceId,
-        abilitySpeed,
-        abilitySmoothness,
-        summonSequence: summonSequenceId,
-        summonSpeed,
-        summonSmoothness,
-        attackSequence: attackSequenceId,
-        attackSpeed,
-        attackSmoothness,
-        attackBreakoutShowLocation,
-      }
+    ? selectedCard.cardType === 'spell'
+      ? {
+          ...selectedCard,
+          power: Math.max(0, Math.min(10, Math.round(spellPowerCost))),
+          effectText: spellEffectText || selectedCard.effectText,
+          effectSlots: undefined,
+          wheelShape: undefined,
+          effectRuleMeta: undefined,
+          spellTarget,
+          spellEffect,
+          spellCastTrigger,
+          spellImpactEffect,
+          abilitySequence: abilitySequenceId,
+          abilitySpeed,
+          abilitySmoothness,
+          customAbilityStripUrl: customAbilityStripUrl || undefined,
+          customAbilityFrameCount: customAbilityStripUrl ? customAbilityFrameCount : undefined,
+          customAbilityBoxWidthPct,
+          customAbilityBoxHeightPct,
+          customAbilityCenterLeftPct,
+          customAbilityCenterTopPct,
+        }
+      : {
+          ...selectedCard,
+          wheelShape,
+          effectRuleMeta: ruleMeta,
+          effectSlots: draftSlots,
+          effectText: buildEffectTextFromSlots(draftSlots),
+          abilitySequence: abilitySequenceId,
+          abilitySpeed,
+          abilitySmoothness,
+          summonSequence: summonSequenceId,
+          summonSpeed,
+          summonSmoothness,
+          attackSequence: attackSequenceId,
+          attackSpeed,
+          attackSmoothness,
+          attackBreakoutShowLocation,
+        }
     : null;
 
   return (
@@ -1585,10 +1964,12 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
         <div>
           <h2 className="font-display text-lg sm:text-xl font-bold tracking-wider text-[#f5d28c] flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-amber-300" />
-            ACTION STUDIO · WEBP &amp; WEBGL2
+            {isSpellCard ? 'SPELL CAST ACTION STUDIO · SLOT-FREE' : 'ACTION STUDIO · WEBP & WEBGL2'}
           </h2>
           <p className="text-xs text-[#c8b99f] mt-0.5">
-            Panel 1: Hero, Ability Slots, Card Location &amp; Wheel Shape → Panel 2: Tweak Ability / Summon Animations → Panel 3: Stage Preview &amp; Play.
+            {isSpellCard
+              ? 'Panel 1: Spell Trigger & Effect → Panel 2: 6-Frame Spell Cast Animation & Target Impact → Panel 3: Scroll Stage Preview.'
+              : 'Panel 1: Hero, Ability Slots, Card Location & Wheel Shape → Panel 2: Tweak Ability / Summon Animations → Panel 3: Stage Preview & Play.'}
           </p>
         </div>
 
@@ -1634,80 +2015,102 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
         </div>
       )}
 
-      {/* Saved Character Ability Presets (Auto-Saved + Built-In + Custom) */}
-      <div
-        data-testid="ability-presets-bar"
-        className="fantasy-inset rounded-xl px-4 py-3 border border-[#5f4a30] space-y-2.5"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Bookmark className="w-4 h-4 text-amber-300 shrink-0" />
-            <span className="font-display text-xs font-bold tracking-wider text-[#f3cf88]">
-              CHARACTER ABILITY PRESETS
-            </span>
-            <span className="text-[11px] text-[#b4a48a]">
-              Edits auto-save for your cards &amp; sync to cloud so Slot 2/3 setups are always ready.
+      {/* Saved Character Ability Presets (Hidden for Slot-Free Spells; replaced by clean Spell mode bar) */}
+      {isSpellCard ? (
+        <div
+          data-testid="spell-studio-mode-bar"
+          className="fantasy-inset rounded-xl px-4 py-2.5 border border-emerald-500/40 flex flex-wrap items-center justify-between gap-2"
+        >
+          <div className="flex items-center gap-2 text-xs text-emerald-200">
+            <Sparkles className="w-4 h-4 text-emerald-300 shrink-0" />
+            <span>
+              <strong className="font-display tracking-wider">SPELL SCROLL ACTION MODE:</strong>{' '}
+              Zero wheel slots &amp; zero strike — configure cast trigger, effect, 6-frame scroll unroll sheet, and target impact VFX.
             </span>
           </div>
-          <div className="flex items-center gap-1.5">
-            <input
-              type="text"
-              value={presetNameDraft}
-              onChange={(e) => setPresetNameDraft(e.target.value)}
-              placeholder="Preset name..."
-              aria-label="New ability preset name"
-              className={`${FILTER_INPUT_CLASS} w-40 sm:w-48`}
-            />
-            <button
-              type="button"
-              disabled={!selectedCard}
-              onClick={handleSaveNamedPreset}
-              className="btn-bronze-stone px-3 py-1.5 rounded-md font-display text-[10px] font-bold tracking-wider inline-flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
-            >
-              <Save className="w-3 h-3 text-amber-300" />
-              SAVE PRESET
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => handleChooseCategoryFilter('unit')}
+            className="btn-bronze-stone px-2.5 py-1 rounded-md font-display text-[10px] font-bold tracking-wider cursor-pointer"
+          >
+            SWITCH TO MONSTERS ({monsterCount})
+          </button>
         </div>
-
-        <div className="flex flex-wrap gap-1.5">
-          {abilityPresets.map((preset) => {
-            const matchesSelected = selectedCard?.id === preset.cardId;
-            return (
-              <div
-                key={preset.id}
-                className={`inline-flex items-center rounded-md border text-[10px] font-display font-bold tracking-wider transition-colors ${
-                  matchesSelected
-                    ? 'border-amber-400/80 bg-[#2d2113] text-amber-100'
-                    : 'border-[#54412b] bg-[#16120e] text-[#d6c6ac]'
-                }`}
+      ) : (
+        <div
+          data-testid="ability-presets-bar"
+          className="fantasy-inset rounded-xl px-4 py-3 border border-[#5f4a30] space-y-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Bookmark className="w-4 h-4 text-amber-300 shrink-0" />
+              <span className="font-display text-xs font-bold tracking-wider text-[#f3cf88]">
+                CHARACTER ABILITY PRESETS
+              </span>
+              <span className="text-[11px] text-[#b4a48a]">
+                Edits auto-save for your cards &amp; sync to cloud so Slot 2/3 setups are always ready.
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={presetNameDraft}
+                onChange={(e) => setPresetNameDraft(e.target.value)}
+                placeholder="Preset name..."
+                aria-label="New ability preset name"
+                className={`${FILTER_INPUT_CLASS} w-40 sm:w-48`}
+              />
+              <button
+                type="button"
+                disabled={!selectedCard}
+                onClick={handleSaveNamedPreset}
+                className="btn-bronze-stone px-3 py-1.5 rounded-md font-display text-[10px] font-bold tracking-wider inline-flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
               >
-                <button
-                  type="button"
-                  onClick={() => applyPresetToSelectedCard(preset)}
-                  title={`Apply "${preset.name}" onto ${selectedCard?.name ?? 'card'}`}
-                  className="px-2.5 py-1 cursor-pointer hover:text-amber-200 inline-flex items-center gap-1.5 whitespace-nowrap"
+                <Save className="w-3 h-3 text-amber-300" />
+                SAVE PRESET
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {abilityPresets.map((preset) => {
+              const matchesSelected = selectedCard?.id === preset.cardId;
+              return (
+                <div
+                  key={preset.id}
+                  className={`inline-flex items-center rounded-md border text-[10px] font-display font-bold tracking-wider transition-colors ${
+                    matchesSelected
+                      ? 'border-amber-400/80 bg-[#2d2113] text-amber-100'
+                      : 'border-[#54412b] bg-[#16120e] text-[#d6c6ac]'
+                  }`}
                 >
-                  <span className="text-[9px] text-amber-300/90">
-                    {preset.isBuiltIn ? 'PRESET' : preset.isAutoSaved ? 'AUTO' : 'SAVED'}
-                  </span>
-                  <span>{preset.name}</span>
-                </button>
-                {!preset.isBuiltIn && (
                   <button
                     type="button"
-                    onClick={() => handleDeletePreset(preset.id)}
-                    aria-label={`Delete preset ${preset.name}`}
-                    className="pr-2 pl-1 py-1 text-[#9b8b74] hover:text-rose-300 cursor-pointer"
+                    onClick={() => applyPresetToSelectedCard(preset)}
+                    title={`Apply "${preset.name}" onto ${selectedCard?.name ?? 'card'}`}
+                    className="px-2.5 py-1 cursor-pointer hover:text-amber-200 inline-flex items-center gap-1.5 whitespace-nowrap"
                   >
-                    <X className="w-3 h-3" />
+                    <span className="text-[9px] text-amber-300/90">
+                      {preset.isBuiltIn ? 'PRESET' : preset.isAutoSaved ? 'AUTO' : 'SAVED'}
+                    </span>
+                    <span>{preset.name}</span>
                   </button>
-                )}
-              </div>
-            );
-          })}
+                  {!preset.isBuiltIn && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeletePreset(preset.id)}
+                      aria-label={`Delete preset ${preset.name}`}
+                      className="pr-2 pl-1 py-1 text-[#9b8b74] hover:text-rose-300 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Full 6-Stage Reference Sheet Drawer */}
       {sheetModalOpen && activeExtractSpec.sheetUrl && (
@@ -1747,11 +2150,44 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
         >
           <div className="flex items-center justify-between gap-2 border-b border-[#443523] pb-2">
             <h3 className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
-              PANEL 1 · HERO, SLOTS, LOCATION &amp; SHAPE
+              {isSpellCard
+                ? 'PANEL 1 · SPELL ACTION & TRIGGER'
+                : 'PANEL 1 · HERO, SLOTS, LOCATION & SHAPE'}
             </h3>
             <span className="text-[10px] font-display font-bold tracking-wider text-[#cbb89a] tabular-nums">
-              {characterGroups.length} characters
+              {characterGroups.length} {cardCategoryFilter === 'spell' ? 'spells' : 'entries'}
             </span>
+          </div>
+
+          {/* Fast Category Filter: ALL | MONSTERS | SPELLS */}
+          <div className="grid grid-cols-3 gap-1">
+            {(
+              [
+                ['all', `ALL (${cards.length})`],
+                ['unit', `MONSTERS (${monsterCount})`],
+                ['spell', `SPELLS (${spellCount})`],
+              ] as const
+            ).map(([catId, label]) => {
+              const active = cardCategoryFilter === catId;
+              return (
+                <button
+                  key={catId}
+                  type="button"
+                  data-testid={`abilities-filter-${catId}`}
+                  aria-pressed={active}
+                  onClick={() => handleChooseCategoryFilter(catId)}
+                  className={`py-1.5 px-2 rounded-md border font-display text-[9.5px] font-bold tracking-wider cursor-pointer transition-all ${
+                    active
+                      ? catId === 'spell'
+                        ? 'border-emerald-400 bg-[#102920] text-emerald-100 shadow-[0_0_10px_rgba(16,185,129,0.28)]'
+                        : 'border-amber-400 bg-[#352614] text-amber-100 shadow-[0_0_10px_rgba(251,191,36,0.28)]'
+                      : 'border-[#4a3a27] bg-[#16120f] text-[#b8a78f] hover:border-[#8a6a3e]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
 
           {/* Active Card Banner */}
@@ -1769,15 +2205,22 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                   />
                 )}
                 <div className="min-w-0 flex-1">
-                  <div className="font-display text-xs font-bold tracking-wider text-[#f6e6c4] truncate">
-                    {selectedCard.name}
+                  <div className="font-display text-xs font-bold tracking-wider text-[#f6e6c4] truncate flex items-center gap-1.5">
+                    <span className="truncate">{selectedCard.name}</span>
+                    {isSpellCard && (
+                      <span className="px-1.5 py-0.2 rounded bg-emerald-950/90 border border-emerald-400/60 text-[8px] text-emerald-200 shrink-0">
+                        SPELL
+                      </span>
+                    )}
                   </div>
                   <div className="text-[10px] text-[#baa78b] flex items-center gap-1.5 mt-0.5">
                     <ElementEmblem element={selectedCard.element} className="w-3 h-3" />
                     <span>{selectedCard.element}</span>
                     <span>·</span>
                     <span className="text-amber-200 truncate">
-                      {buildEffectTextFromSlots(draftSlots) || 'No Ability'}
+                      {isSpellCard
+                        ? spellEffectText || selectedCard.effectText || 'Spell Scroll'
+                        : buildEffectTextFromSlots(draftSlots) || 'No Ability'}
                     </span>
                   </div>
                 </div>
@@ -1785,9 +2228,11 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
             )}
           </div>
 
-          {/* STEP 1 — CHOOSE CHARACTER (choice is remembered across restarts) */}
+          {/* STEP 1 — CHOOSE CHARACTER OR SPELL */}
           <div>
-            <span className={FILTER_LABEL_CLASS}>STEP 1 · CHOOSE CHARACTER</span>
+            <span className={FILTER_LABEL_CLASS}>
+              STEP 1 · CHOOSE {cardCategoryFilter === 'spell' ? 'SPELL SCROLL' : 'MONSTER / SPELL'}
+            </span>
             <div className="relative mb-1.5">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#8a7d6a] pointer-events-none" />
               <input
@@ -1799,7 +2244,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                     handleChooseCharacter(filteredCharacterGroups[0].base);
                   }
                 }}
-                placeholder="Fast search character… (name, element, LV)"
+                placeholder="Fast search monster or spell… (name, element)"
                 aria-label="Search characters in Abilities studio"
                 data-testid="abilities-character-search"
                 className={`${FILTER_INPUT_CLASS} w-full pl-8`}
@@ -1817,7 +2262,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
             </div>
             {filteredCharacterGroups.length === 0 ? (
               <p className="text-[10.5px] text-[#b8aa93] py-2">
-                No character matches “{characterSearch.trim()}”.
+                No card matches “{characterSearch.trim()}”.
               </p>
             ) : (
               <div className="space-y-1.5">
@@ -1832,377 +2277,963 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                 >
                   {filteredCharacterGroups.map((group) => (
                     <option key={group.base} value={group.base}>
-                      {group.label} (LV {group.cards.map((c) => cardLevelNumber(c)).join(' · ')})
+                      {group.label}{' '}
+                      {group.isSpellGroup
+                        ? '(SPELL)'
+                        : `(LV ${group.cards.map((c) => cardLevelNumber(c)).join(' · ')})`}
                     </option>
                   ))}
                 </select>
                 {selectedCharacterGroup && (
                   <p className="text-[9.5px] text-amber-200/80">
-                    {filteredCharacterGroups.length} characters · Active: {selectedCharacterGroup.label}
+                    {filteredCharacterGroups.length} entries · Active: {selectedCharacterGroup.label}
                   </p>
                 )}
               </div>
             )}
           </div>
 
-          {/* STEP 2 - CHOOSE LEVEL */}
-          {selectedCharacterGroup && (
-            <div>
-              <span className={FILTER_LABEL_CLASS}>
-                STEP 2 · CHOOSE LEVEL — {selectedCharacterGroup.label}
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {selectedCharacterGroup.cards.map((card) => {
-                  const lvl = cardLevelNumber(card);
-                  const active = selectedCard?.id === card.id;
-                  return (
+          {isSpellCard ? (
+            /* SLOT-FREE SPELL TRIGGER & EFFECT CONTROLS (ZERO SLOTS, ZERO WHEEL, ZERO STRIKE) */
+            <div data-testid="spell-action-panel1" className="space-y-2.5">
+              <div className="rounded-lg border border-emerald-500/40 bg-[#0d1814] p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display text-[10px] font-bold tracking-wider text-emerald-200">
+                    STEP 2 · CAST TRIGGER &amp; TARGET
+                  </span>
+                  <span className="text-[9px] font-display font-bold text-amber-200">
+                    {spellPowerCost} POWER
+                  </span>
+                </div>
+
+                <div>
+                  <label htmlFor="spell-cast-trigger-select" className={FILTER_LABEL_CLASS}>
+                    CAST TRIGGER TIMING
+                  </label>
+                  <select
+                    id="spell-cast-trigger-select"
+                    value={spellCastTrigger}
+                    onChange={(e) =>
+                      setSpellCastTrigger(
+                        e.target.value as NonNullable<CardData['spellCastTrigger']>
+                      )
+                    }
+                    className={`${FILTER_INPUT_CLASS} w-full cursor-pointer`}
+                  >
+                    {SPELL_CAST_TRIGGER_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value} className="bg-[#181412]">
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="spell-target-mode-select" className={FILTER_LABEL_CLASS}>
+                    TARGET RULE
+                  </label>
+                  <select
+                    id="spell-target-mode-select"
+                    value={spellTarget}
+                    onChange={(e) => setSpellTarget(e.target.value as SpellTargetMode)}
+                    className={`${FILTER_INPUT_CLASS} w-full cursor-pointer`}
+                  >
+                    {SPELL_TARGET_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value} className="bg-[#181412]">
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-[10px] text-[#cbb89a] mb-1">
+                    <span>Power Cost</span>
+                    <span className="font-mono-nums text-amber-200 font-bold">{spellPowerCost}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={8}
+                    step={1}
+                    value={spellPowerCost}
+                    onChange={(e) => setSpellPowerCost(Number(e.target.value))}
+                    aria-label="Spell power cost"
+                    className="w-full fantasy-slider"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-[#5a422a] bg-[#14110f] p-2.5 space-y-2">
+                <span className="font-display text-[10px] font-bold tracking-wider text-[#f3cf88] block">
+                  STEP 3 · SPELL EFFECT &amp; POTENCY
+                </span>
+                <div>
+                  <label htmlFor="spell-effect-kind-select" className={FILTER_LABEL_CLASS}>
+                    EFFECT KIND
+                  </label>
+                  <select
+                    id="spell-effect-kind-select"
+                    value={spellEffect.kind}
+                    onChange={(e) =>
+                      setSpellEffect((prev) => ({
+                        ...prev,
+                        kind: e.target.value as SpellEffectKind,
+                      }))
+                    }
+                    className={`${FILTER_INPUT_CLASS} w-full cursor-pointer`}
+                  >
+                    {SPELL_EFFECT_KIND_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value} className="bg-[#181412]">
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {spellEffect.kind === 'slay-below-hp' ? (
+                  <div>
+                    <div className="flex justify-between text-[10px] text-[#cbb89a] mb-1">
+                      <span>Slay Threshold HP</span>
+                      <span className="font-mono-nums text-amber-200 font-bold">
+                        &lt; {spellEffect.thresholdHp ?? 200} HP
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={50}
+                      max={600}
+                      step={25}
+                      value={spellEffect.thresholdHp ?? 200}
+                      onChange={(e) =>
+                        setSpellEffect((prev) => ({
+                          ...prev,
+                          thresholdHp: Number(e.target.value),
+                        }))
+                      }
+                      aria-label="Spell slay HP threshold"
+                      className="w-full fantasy-slider"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <div className="flex justify-between text-[10px] text-[#cbb89a] mb-1">
+                      <span>
+                        {spellEffect.kind === 'draw'
+                          ? 'Draw Cards'
+                          : spellEffect.kind === 'gain-power'
+                            ? 'Power Gained'
+                            : 'Effect Potency'}
+                      </span>
+                      <span className="font-mono-nums text-amber-200 font-bold">
+                        {spellEffect.value ?? 100}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={spellEffect.kind === 'draw' || spellEffect.kind === 'gain-power' ? 1 : 20}
+                      max={spellEffect.kind === 'draw' || spellEffect.kind === 'gain-power' ? 6 : 400}
+                      step={spellEffect.kind === 'draw' || spellEffect.kind === 'gain-power' ? 1 : 10}
+                      value={spellEffect.value ?? 100}
+                      onChange={(e) =>
+                        setSpellEffect((prev) => ({
+                          ...prev,
+                          value: Number(e.target.value),
+                        }))
+                      }
+                      aria-label="Spell effect potency"
+                      className="w-full fantasy-slider"
+                    />
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label htmlFor="spell-bonus-power" className={FILTER_LABEL_CLASS}>
+                      BONUS POWER ON CAST
+                    </label>
+                    <input
+                      id="spell-bonus-power"
+                      type="number"
+                      min={0}
+                      max={8}
+                      value={spellEffect.bonusPower ?? 0}
+                      onChange={(e) =>
+                        setSpellEffect((prev) => ({
+                          ...prev,
+                          bonusPower: Math.max(0, Math.min(8, Number(e.target.value) || 0)),
+                        }))
+                      }
+                      className={`${FILTER_INPUT_CLASS} w-full`}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="spell-duration-turns" className={FILTER_LABEL_CLASS}>
+                      DURATION TURNS
+                    </label>
+                    <input
+                      id="spell-duration-turns"
+                      type="number"
+                      min={1}
+                      max={6}
+                      value={spellEffect.durationTurns ?? 2}
+                      onChange={(e) =>
+                        setSpellEffect((prev) => ({
+                          ...prev,
+                          durationTurns: Math.max(1, Math.min(6, Number(e.target.value) || 1)),
+                        }))
+                      }
+                      className={`${FILTER_INPUT_CLASS} w-full`}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="spell-effect-text-edit" className={FILTER_LABEL_CLASS}>
+                    SCROLL EFFECT TEXT
+                  </label>
+                  <textarea
+                    id="spell-effect-text-edit"
+                    rows={3}
+                    value={spellEffectText}
+                    onChange={(e) => setSpellEffectText(e.target.value)}
+                    className={`${FILTER_INPUT_CLASS} w-full text-[10.5px] leading-snug resize-y`}
+                  />
+                </div>
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* STEP 2 - CHOOSE LEVEL */}
+              {selectedCharacterGroup && (
+                <div>
+                  <span className={FILTER_LABEL_CLASS}>
+                    STEP 2 · CHOOSE LEVEL — {selectedCharacterGroup.label}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedCharacterGroup.cards.map((card) => {
+                      const lvl = cardLevelNumber(card);
+                      const active = selectedCard?.id === card.id;
+                      return (
+                        <button
+                          key={card.id}
+                          type="button"
+                          data-testid={`abilities-level-${card.id}`}
+                          aria-pressed={active}
+                          onClick={() => handleChooseLevel(card.id)}
+                          className={`px-2.5 py-1 rounded-md border font-display text-[10px] font-bold tracking-wider cursor-pointer transition-all ${
+                            active
+                              ? 'border-amber-400 bg-amber-400/90 text-[#241a0c]'
+                              : 'border-[#4a3a27] bg-[#16120f] text-[#b8a78f] hover:border-[#8a6a3e]'
+                          }`}
+                        >
+                          LV {lvl}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* 5 Scroll Wheel Slots */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className={FILTER_LABEL_CLASS}>
+                    STEP 3 · WHEEL ABILITY — CHOOSE A SLOT ({draftSlots.filter((s) => isWheelSlotActive(s)).length}/5)
+                  </span>
+                  {draftSlots.slice(1).some((s) => isWheelSlotActive(s)) && (
                     <button
-                      key={card.id}
                       type="button"
-                      data-testid={`abilities-level-${card.id}`}
-                      aria-pressed={active}
-                      onClick={() => handleChooseLevel(card.id)}
-                      className={`px-2.5 py-1 rounded-md border font-display text-[10px] font-bold tracking-wider cursor-pointer transition-all ${
-                        active
-                          ? 'border-amber-400 bg-amber-400/90 text-[#241a0c]'
-                          : 'border-[#4a3a27] bg-[#16120f] text-[#b8a78f] hover:border-[#8a6a3e]'
+                      onClick={handleClearExtraSlots}
+                      className="inline-flex items-center gap-1 text-[9.5px] font-display font-bold tracking-wider text-[#a7977e] hover:text-rose-300 cursor-pointer"
+                    >
+                      <RotateCcw className="w-2.5 h-2.5" />
+                      Clear 2–5
+                    </button>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  {draftSlots.map((slot, slotIdx) => {
+                    const isSelected = selectedSlotIdx === slotIdx;
+                    const hasEffect = isWheelSlotActive(slot) && slot.effectId;
+                    const meta = hasEffect ? WHEEL_EFFECT_META[slot.effectId!] : null;
+
+                    return (
+                      <div
+                        key={`studio-slot-${slot.slotNumber}`}
+                        data-testid={slotIdx > 0 ? `forge-slot-${slot.slotNumber}` : 'forge-slot-1'}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => handleSelectWheelSlotInPanel1(slotIdx)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleSelectWheelSlotInPanel1(slotIdx);
+                          }
+                        }}
+                        className={`relative rounded-lg px-2.5 py-1.5 cursor-pointer transition-all flex items-center gap-2 ${
+                          isSelected
+                            ? 'border-2 border-amber-400 bg-gradient-to-r from-[#3a2b19] to-[#1b150f] shadow-[0_0_12px_rgba(251,191,36,0.25)]'
+                            : hasEffect
+                              ? 'border border-[#614b31] bg-[#181410] hover:border-amber-400/60'
+                              : 'border border-dashed border-[#493b2c] bg-[#14110f] hover:border-[#785e3a]'
+                        }`}
+                      >
+                        <span
+                          className={`w-5 h-5 rounded-full flex items-center justify-center font-display text-[10px] font-bold shrink-0 border ${
+                            isSelected
+                              ? 'bg-amber-400 text-[#221608] border-amber-200'
+                              : 'bg-[#221b15] text-[#cbb89a] border-[#5b472f]'
+                          }`}
+                        >
+                          {slot.slotNumber}
+                        </span>
+
+                        {meta ? (
+                          <WheelEffectBadge effectId={meta.id} size="sm" />
+                        ) : (
+                          <div className="w-7 h-7 rounded-lg border border-[#493b2c] bg-[#1d1814] flex items-center justify-center shrink-0">
+                            <Plus className="w-3.5 h-3.5 text-[#8c7b65]" />
+                          </div>
+                        )}
+
+                        <div className="flex-1 min-w-0">
+                          <div className="font-display text-[10.5px] font-bold tracking-wider text-[#f3e5c8] truncate flex items-center gap-1.5">
+                            <span className="truncate">
+                              {meta ? `Slot ${slot.slotNumber} · ${meta.label}` : `Slot ${slot.slotNumber} · Empty`}
+                            </span>
+                            {meta?.id === 'transform' && !isWheelSlotUnlocked(slot, simTurnsSurvived) && (
+                              <span className="px-1 py-0.2 rounded bg-amber-950/90 border border-amber-500/60 text-[8px] text-amber-300 shrink-0">
+                                LOCKED {simTurnsSurvived}/{getSlotRequiredTurns(slot)}T
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[9px] text-[#9c8c75] truncate">
+                            {meta
+                              ? meta.id === 'transform'
+                                ? `Survive ${getSlotRequiredTurns(slot)}T → ${
+                                    (slot.targetCardId
+                                      ? cards.find((c) => c.id === slot.targetCardId)?.name
+                                      : selectedCard
+                                        ? getDefaultNextEvolutionCard(selectedCard, cards)?.name
+                                        : undefined) ?? 'Next Tier'
+                                  } · ${(slot.durationMs / 1000).toFixed(1)}s`
+                                : `${meta.formatShortDetail(resolveSlotValue(slot))} · ${(slot.durationMs / 1000).toFixed(1)}s`
+                              : 'Click to assign an ability'}
+                          </div>
+                        </div>
+
+                        {slotIdx === 0 ? (
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={slot.enabled}
+                            aria-label="Toggle Slot 1 Strike Mode"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleToggleStrikeSlot();
+                            }}
+                            className={`relative w-8 h-4 rounded-full transition-colors cursor-pointer border shrink-0 ${
+                              slot.enabled
+                                ? 'bg-[#c58932] border-amber-200/80'
+                                : 'bg-[#2a231c] border-[#5a4733]'
+                            }`}
+                          >
+                            <span
+                              className={`absolute top-0.5 w-2.5 h-2.5 rounded-full bg-white shadow transition-transform ${
+                                slot.enabled ? 'left-[17px]' : 'left-0.5 opacity-60'
+                              }`}
+                            />
+                          </button>
+                        ) : hasEffect ? (
+                          <button
+                            type="button"
+                            aria-label={`Clear Slot ${slot.slotNumber}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleClearSlot(slotIdx);
+                            }}
+                            className="w-5 h-5 rounded-full bg-black/45 hover:bg-rose-900/80 border border-[#614b34] text-[#b8a78f] hover:text-white flex items-center justify-center shrink-0 cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* CARD LOCATION — Monster Cards */}
+              <div data-testid="panel1-card-location">
+                <span className={FILTER_LABEL_CLASS}>CARD LOCATION · ALL MONSTERS</span>
+                <div
+                  data-testid="breakout-location-controls"
+                  className="rounded-lg border border-amber-500/45 bg-[#15110d] p-2.5 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-display text-[9.5px] font-bold tracking-wider text-amber-200">
+                        {attackBreakoutShowLocation ? 'CHARACTER + LOCATION (ON)' : 'CHARACTER ONLY (OFF)'}
+                      </div>
+                      <div className="text-[8.5px] text-[#b4a48a] truncate">
+                        Enable or disable scene location backdrop for this card
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={attackBreakoutShowLocation}
+                      aria-label="Enable or disable card location backdrop"
+                      data-testid="toggle-breakout-location"
+                      onClick={() => handleToggleBreakoutLocation()}
+                      className={`relative w-10 h-5 rounded-full transition-colors cursor-pointer border shrink-0 ${
+                        attackBreakoutShowLocation
+                          ? 'bg-[#c58932] border-amber-200/80'
+                          : 'bg-[#2a231c] border-[#5a4733]'
                       }`}
                     >
-                      LV {lvl}
+                      <span
+                        className={`absolute top-0.5 w-3.5 h-3.5 rounded-full bg-white shadow transition-transform ${
+                          attackBreakoutShowLocation ? 'left-[21px]' : 'left-0.5 opacity-70'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      data-testid="breakout-location-off"
+                      aria-pressed={!attackBreakoutShowLocation}
+                      onClick={() => handleToggleBreakoutLocation(false)}
+                      className={`px-2 py-1.5 rounded-md border text-left cursor-pointer transition-all ${
+                        !attackBreakoutShowLocation
+                          ? 'border-amber-400 bg-[#362615] text-amber-100'
+                          : 'border-[#4b3b29] bg-[#14100d] text-[#b4a48a] hover:border-amber-400/50'
+                      }`}
+                    >
+                      <div className="font-display text-[9.5px] font-bold tracking-wider">LOCATION OFF</div>
+                      <div className="text-[8.5px] opacity-80">Character Only</div>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="breakout-location-on"
+                      aria-pressed={attackBreakoutShowLocation}
+                      onClick={() => handleToggleBreakoutLocation(true)}
+                      className={`px-2 py-1.5 rounded-md border text-left cursor-pointer transition-all flex items-center gap-2 ${
+                        attackBreakoutShowLocation
+                          ? 'border-amber-400 bg-[#362615] text-amber-100'
+                          : 'border-[#4b3b29] bg-[#14100d] text-[#b4a48a] hover:border-amber-400/50'
+                      }`}
+                    >
+                      {breakoutLocationPreviewUrl && (
+                        <img
+                          src={breakoutLocationPreviewUrl}
+                          alt=""
+                          className="w-6 h-8 rounded object-cover border border-amber-400/40 shrink-0"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <div className="font-display text-[9.5px] font-bold tracking-wider">LOCATION ON</div>
+                        <div className="text-[8.5px] opacity-80 truncate">Character + Scene</div>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Wheel Mode Shape */}
+              <div>
+                <span className={FILTER_LABEL_CLASS}>WHEEL MODE SHAPE</span>
+                <div className="grid grid-cols-5 gap-1">
+                  {WHEEL_SHAPE_OPTIONS.map((opt) => {
+                    const active = wheelShape === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-testid={`wheel-shape-${opt.id}`}
+                        aria-pressed={active}
+                        onClick={() => {
+                          soundEngine.playClick();
+                          setWheelShape(opt.id);
+                          if (selectedCard) {
+                            persistCardConfig(
+                              draftSlots,
+                              opt.id,
+                              ruleMeta,
+                              abilitySequenceId,
+                              abilitySpeed,
+                              abilitySmoothness,
+                              summonSequenceId,
+                              summonSpeed,
+                              summonSmoothness,
+                              attackSequenceId,
+                              attackSpeed,
+                              attackSmoothness,
+                              `Updated ${selectedCard.name} wheel shape to ${opt.label}.`
+                            );
+                          }
+                        }}
+                        className={`py-1.5 px-1 rounded-md border flex flex-col items-center gap-1 cursor-pointer transition-all ${
+                          active
+                            ? 'border-amber-400 bg-[#362715] text-amber-100 shadow-[0_0_10px_rgba(251,191,36,0.28)]'
+                            : 'border-[#4a3a27] bg-[#16120f] text-[#b8a78f] hover:border-[#8a6a3e]'
+                        }`}
+                      >
+                        <span
+                          className="w-4 h-4 block"
+                          style={{
+                            clipPath: opt.clipPath,
+                            background: active
+                              ? 'linear-gradient(155deg, #fde68a, #f97316)'
+                              : 'linear-gradient(155deg, #8b7e6b, #3a332b)',
+                          }}
+                        />
+                        <span className="font-display text-[8px] font-bold tracking-wider truncate w-full text-center">
+                          {opt.label.split(' ')[0]}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
+        </section>
+
+        {/* ============ COL 2 (4/12): DIRECT SLOT TWEAK OR SPELL CAST ANIMATION STUDIO ============ */}
+        <section className="lg:col-span-4 rounded-xl border border-[#6e5635] bg-gradient-to-b from-[#1a1511] to-[#110f0d] p-4 shadow-[0_12px_30px_rgba(0,0,0,0.65)] flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2 border-b border-[#443523] pb-2">
+            <h3 className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
+              {isSpellCard
+                ? 'PANEL 2 · SPELL ANIMATION & IMPACT'
+                : centerTab === 'summon'
+                  ? 'PANEL 2 · SUMMON ANIMATION'
+                  : selectedSlotIdx === 0
+                    ? 'PANEL 2 · SLOT 1 STRIKE & ANIMATION'
+                    : activeSlotEffectId
+                      ? `PANEL 2 · TWEAK SLOT ${selectedSlotIdx + 1}`
+                      : `PANEL 2 · ASSIGN SLOT ${selectedSlotIdx + 1}`}
+            </h3>
+            <span
+              className={`text-[10px] font-display font-bold ${
+                isSpellCard ? 'text-emerald-300' : 'text-amber-300'
+              }`}
+            >
+              {isSpellCard ? 'SPELL CAST' : `SLOT ${selectedSlotIdx + 1}`}
+            </span>
+          </div>
+
+          {isSpellCard ? (
+            <div data-testid="spell-action-panel2" className="space-y-3">
+              {/* 1. CHOOSE SPELL CAST ANIMATION SHEET */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className={FILTER_LABEL_CLASS}>1 · CHOOSE SPELL CAST ANIMATION SHEET</span>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      ref={spellSheetInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleSpellSheetUpload}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      disabled={extractingSpellSheet}
+                      onClick={() => spellSheetInputRef.current?.click()}
+                      className="px-2 py-0.5 rounded border border-emerald-400/60 bg-emerald-950/60 hover:bg-emerald-900/80 font-display text-[9px] font-bold tracking-wider text-emerald-200 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    >
+                      <Upload className="w-2.5 h-2.5" />
+                      {extractingSpellSheet ? 'EXTRACTING…' : 'EXTRACT 3×2 SHEET'}
+                    </button>
+                    {customAbilityStripUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playClick();
+                          setCustomAbilityStripUrl('');
+                          setAbilitySequenceId('spell-scroll-unroll');
+                        }}
+                        className="px-2 py-0.5 rounded border border-[#5a4733] bg-[#1a1410] hover:border-rose-400 font-display text-[9px] font-bold text-[#cbb89a] hover:text-rose-200 cursor-pointer"
+                      >
+                        CLEAR STRIP
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {abilitySequenceOptionsForCard(selectedCard)
+                  .filter((opt) => allowedAbilitySequenceIds.includes(opt.id))
+                  .map((seqOpt) => {
+                    const isSel = abilitySequenceId === seqOpt.id;
+                    return (
+                      <button
+                        key={seqOpt.id}
+                        type="button"
+                        aria-pressed={isSel}
+                        onClick={() => {
+                          soundEngine.playClick();
+                          setAbilitySequenceId(seqOpt.id);
+                          setSelectedExtractStage(null);
+                          setStageMode('ability');
+                          setSpellStageScrollOpen(true);
+                          setStagePaused(false);
+                          setStageReplayToken((t) => t + 1);
+                        }}
+                        className={`w-full px-3 py-2 rounded-lg border flex items-center gap-2.5 cursor-pointer text-left transition-all ${
+                          isSel
+                            ? 'bg-gradient-to-b from-[#1a3a2a] to-[#0e1f17] border-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.28)]'
+                            : 'bg-[#181310] border-[#5a442e] hover:border-emerald-400/60'
+                        }`}
+                      >
+                        {seqOpt.stages.length > 0 || (seqOpt.id === 'custom-movie-ability' && customAbilityStripUrl) ? (
+                          <AttackSequenceFrameThumb
+                            sequenceId={seqOpt.id}
+                            stageNumber={4}
+                            stripUrl={
+                              seqOpt.id === 'custom-movie-ability'
+                                ? customAbilityStripUrl || undefined
+                                : undefined
+                            }
+                            className="w-10 h-10 rounded border border-emerald-400/40 shrink-0"
+                          />
+                        ) : (
+                          <div className="w-10 h-10 rounded border border-[#5a442e] bg-[#120e0b] flex items-center justify-center shrink-0">
+                            <Sparkles className="w-4 h-4 text-[#b9a88e]" />
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="font-display text-[11px] font-bold tracking-wider text-[#f3ead8] truncate">
+                            {seqOpt.label}
+                          </div>
+                          <div className="text-[10px] text-[#b4a48a] truncate">
+                            {seqOpt.subtitle}
+                          </div>
+                        </div>
+                        {isSel && <Check className="w-4 h-4 text-emerald-300 shrink-0" />}
+                      </button>
+                    );
+                  })}
+              </div>
+
+              {/* 2. TWEAK SPELL CAST ANIMATION & OVERLAY GEOMETRY */}
+              <div className="rounded-lg border border-[#4a3a28] bg-[#14110f] p-2.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display text-[10px] font-bold tracking-wider text-[#f3cf88]">
+                    2 · TWEAK SPELL ANIMATION &amp; SCALE
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setAbilitySpeed(1.0);
+                      setAbilitySmoothness(DEFAULT_CARD_ABILITY_SMOOTHNESS);
+                      setCustomAbilityBoxWidthPct(160);
+                      setCustomAbilityBoxHeightPct(160);
+                      setCustomAbilityCenterLeftPct(50);
+                      setCustomAbilityCenterTopPct(50);
+                    }}
+                    className="text-[9.5px] font-display font-bold text-[#bfb097] hover:text-amber-200 cursor-pointer"
+                  >
+                    RESET
+                  </button>
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-[10px] text-[#cbb89a] mb-1">
+                    <span>Cast Speed</span>
+                    <span className="font-mono-nums text-amber-200 font-bold">
+                      {abilitySpeed.toFixed(2)}x
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.25}
+                    max={3.0}
+                    step={0.05}
+                    value={abilitySpeed}
+                    onChange={(e) => {
+                      setAbilitySpeed(clampAttackSpeed(Number(e.target.value)));
+                      setStageMode('ability');
+                      setStagePaused(false);
+                    }}
+                    aria-label="Spell cast playback speed"
+                    className="w-full fantasy-slider"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-[10px] text-[#cbb89a] mb-1">
+                    <span>60fps Smoothstep Blend</span>
+                    <span className="font-mono-nums text-amber-200 font-bold">
+                      {abilitySmoothness}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={abilitySmoothness}
+                    onChange={(e) => {
+                      setAbilitySmoothness(clampAttackSmoothness(Number(e.target.value)));
+                      setStageMode('ability');
+                      setStagePaused(false);
+                    }}
+                    aria-label="Spell cast smoothness blend"
+                    className="w-full fantasy-slider"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 pt-0.5">
+                  <div>
+                    <div className="flex justify-between text-[9.5px] text-[#cbb89a] mb-0.5">
+                      <span>Sheet Width</span>
+                      <span className="font-mono-nums text-amber-200">{customAbilityBoxWidthPct}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={80}
+                      max={280}
+                      step={5}
+                      value={customAbilityBoxWidthPct}
+                      onChange={(e) => setCustomAbilityBoxWidthPct(Number(e.target.value))}
+                      aria-label="Spell animation box width"
+                      className="w-full fantasy-slider"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-[9.5px] text-[#cbb89a] mb-0.5">
+                      <span>Sheet Length</span>
+                      <span className="font-mono-nums text-amber-200">{customAbilityBoxHeightPct}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={80}
+                      max={280}
+                      step={5}
+                      value={customAbilityBoxHeightPct}
+                      onChange={(e) => setCustomAbilityBoxHeightPct(Number(e.target.value))}
+                      aria-label="Spell animation box length"
+                      className="w-full fantasy-slider"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <div className="flex justify-between text-[9.5px] text-[#cbb89a] mb-0.5">
+                      <span>Center X</span>
+                      <span className="font-mono-nums text-amber-200">{customAbilityCenterLeftPct}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={20}
+                      max={80}
+                      step={1}
+                      value={customAbilityCenterLeftPct}
+                      onChange={(e) => setCustomAbilityCenterLeftPct(Number(e.target.value))}
+                      aria-label="Spell animation center X"
+                      className="w-full fantasy-slider"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-[9.5px] text-[#cbb89a] mb-0.5">
+                      <span>Center Y</span>
+                      <span className="font-mono-nums text-amber-200">{customAbilityCenterTopPct}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={20}
+                      max={80}
+                      step={1}
+                      value={customAbilityCenterTopPct}
+                      onChange={(e) => setCustomAbilityCenterTopPct(Number(e.target.value))}
+                      aria-label="Spell animation center Y"
+                      className="w-full fantasy-slider"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* 3. 6-STAGE SPELL SEQUENCE SCRUBBER */}
+              {(resolvedAbilitySpec.stages.length > 0 || customAbilityStripUrl) && (
+                <div className="space-y-2 rounded-lg border border-[#4a3a28] bg-[#14110f] p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-display text-[10px] font-bold tracking-wider text-[#f3cf88]">
+                      3 · 6-STAGE SPELL SEQUENCE
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setSelectedExtractStage(null);
+                        setStageMode('ability');
+                        setSpellStageScrollOpen(true);
+                        setStagePaused(false);
+                        setStageReplayToken((t) => t + 1);
+                      }}
+                      className={`px-2 py-0.5 rounded font-display text-[9px] font-bold tracking-wider border cursor-pointer ${
+                        selectedExtractStage === null
+                          ? 'bg-emerald-950/70 border-emerald-400/70 text-emerald-200'
+                          : 'bg-[#1d1712] border-[#5a4733] text-[#bfb097] hover:border-emerald-400/50'
+                      }`}
+                    >
+                      LIVE 60FPS
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(resolvedAbilitySpec.stages.length > 0
+                      ? resolvedAbilitySpec.stages
+                      : cardAbilitySequenceSpec('spell-scroll-unroll').stages
+                    ).map((st) => {
+                      const isStageSel = selectedExtractStage === st.stageNumber;
+                      return (
+                        <button
+                          key={st.stageNumber}
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playClick();
+                            setSelectedExtractStage(st.stageNumber);
+                            setStageMode('ability');
+                            setStagePaused(false);
+                          }}
+                          className={`rounded-lg border overflow-hidden text-left cursor-pointer transition-all bg-[#0e0b0a] ${
+                            isStageSel
+                              ? 'border-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.35)]'
+                              : 'border-[#4a3a27] hover:border-emerald-400/50'
+                          }`}
+                        >
+                          <div className="relative h-12 w-full">
+                            <AttackSequenceFrameThumb
+                              sequenceId={
+                                resolvedAbilitySpec.id === 'none' || resolvedAbilitySpec.id === 'custom-movie-ability'
+                                  ? 'spell-scroll-unroll'
+                                  : resolvedAbilitySpec.id
+                              }
+                              stageNumber={st.stageNumber}
+                              stripUrl={customAbilityStripUrl || undefined}
+                              className="w-full h-full"
+                            />
+                            <span className="absolute top-1 left-1 px-1 rounded bg-black/80 font-display text-[8px] font-bold text-emerald-300">
+                              F{st.stageNumber}
+                            </span>
+                          </div>
+                          <div className="px-1.5 py-1 border-t border-[#2b2218]">
+                            <div className="font-display text-[8px] font-bold tracking-wide text-[#f2e4c7] truncate">
+                              {st.stageTitle}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* 4. TARGET IMPACT VFX ON HIT */}
+              <div className="rounded-lg border border-orange-500/40 bg-[#18100a] p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display text-[10px] font-bold tracking-wider text-orange-200">
+                    4 · TARGET IMPACT VFX ON HIT
+                  </span>
+                  {spellImpactEffect && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playModalOpen();
+                        setSelectedImpactEffectId(spellImpactEffect);
+                        setImpactPreviewOpen(true);
+                      }}
+                      className="px-2 py-0.5 rounded border border-[#614a32] bg-[#140e09] text-[9px] font-display font-bold text-amber-200 cursor-pointer"
+                    >
+                      PREVIEW VFX
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  {SPELL_IMPACT_VFX_OPTIONS.map((opt) => {
+                    const active = (spellImpactEffect ?? 'none') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playClick();
+                          setSpellImpactEffect(opt.id === 'none' ? undefined : opt.id);
+                          if (opt.id !== 'none') setSelectedImpactEffectId(opt.id);
+                        }}
+                        className={`py-1 px-1.5 rounded border font-display text-[8.5px] font-bold tracking-wider cursor-pointer truncate ${
+                          active
+                            ? 'border-orange-400 bg-[#3a2010] text-orange-100'
+                            : 'border-[#4a3a27] bg-[#14100c] text-[#b4a48a] hover:border-orange-400/50'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleSaveCard()}
+                disabled={!selectedCard}
+                className="w-full btn-bronze-gold py-2 rounded-lg font-display text-xs font-bold tracking-wider cursor-pointer disabled:opacity-50"
+              >
+                SAVE SETTING ON THAT CARD
+              </button>
+            </div>
+          ) : (
+            <>
+              {/* Clean 2-Tab Switcher: ABILITY & SUMMON */}
+              <div className="grid grid-cols-2 gap-1.5">
+                {(
+                  [
+                    ['ability', 'ABILITY', Sparkles],
+                    ['summon', 'SUMMON', Flame],
+                  ] as [StudioCenterTab, string, React.ComponentType<{ className?: string }>][]
+                ).map(([tabId, label, Icon]) => {
+                  const active = centerTab === tabId;
+                  return (
+                    <button
+                      key={tabId}
+                      type="button"
+                      data-testid={`studio-tab-${tabId}`}
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setCenterTab(tabId);
+                        if (tabId === 'summon') {
+                          setExtractChannel('summon');
+                          setStageMode('summon');
+                          setStagePaused(false);
+                          setStageReplayToken((t) => t + 1);
+                        } else {
+                          const nextChannel = selectedSlotIdx === 0 ? 'attack' : 'ability';
+                          setExtractChannel(nextChannel);
+                          setStageMode('idle');
+                        }
+                      }}
+                      className={`py-2 px-2.5 rounded-md font-display text-[10.5px] font-bold tracking-wider cursor-pointer border inline-flex items-center justify-center gap-1.5 transition-all ${
+                        active
+                          ? 'btn-bronze-gold text-amber-100 border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.28)]'
+                          : 'bg-[#171310] text-[#b9a88e] border-[#4b3b29] hover:border-amber-400/60'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{label}</span>
                     </button>
                   );
                 })}
               </div>
-            </div>
-          )}
-
-          {/* 5 Scroll Wheel Slots */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className={FILTER_LABEL_CLASS}>
-                STEP 3 · WHEEL ABILITY — CHOOSE A SLOT ({draftSlots.filter((s) => isWheelSlotActive(s)).length}/5)
-              </span>
-              {draftSlots.slice(1).some((s) => isWheelSlotActive(s)) && (
-                <button
-                  type="button"
-                  onClick={handleClearExtraSlots}
-                  className="inline-flex items-center gap-1 text-[9.5px] font-display font-bold tracking-wider text-[#a7977e] hover:text-rose-300 cursor-pointer"
-                >
-                  <RotateCcw className="w-2.5 h-2.5" />
-                  Clear 2–5
-                </button>
-              )}
-            </div>
-
-            <div className="space-y-1.5">
-              {draftSlots.map((slot, slotIdx) => {
-                const isSelected = selectedSlotIdx === slotIdx;
-                const hasEffect = isWheelSlotActive(slot) && slot.effectId;
-                const meta = hasEffect ? WHEEL_EFFECT_META[slot.effectId!] : null;
-
-                return (
-                  <div
-                    key={`studio-slot-${slot.slotNumber}`}
-                    data-testid={slotIdx > 0 ? `forge-slot-${slot.slotNumber}` : 'forge-slot-1'}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => handleSelectWheelSlotInPanel1(slotIdx)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        handleSelectWheelSlotInPanel1(slotIdx);
-                      }
-                    }}
-                    className={`relative rounded-lg px-2.5 py-1.5 cursor-pointer transition-all flex items-center gap-2 ${
-                      isSelected
-                        ? 'border-2 border-amber-400 bg-gradient-to-r from-[#3a2b19] to-[#1b150f] shadow-[0_0_12px_rgba(251,191,36,0.25)]'
-                        : hasEffect
-                          ? 'border border-[#614b31] bg-[#181410] hover:border-amber-400/60'
-                          : 'border border-dashed border-[#493b2c] bg-[#14110f] hover:border-[#785e3a]'
-                    }`}
-                  >
-                    <span
-                      className={`w-5 h-5 rounded-full flex items-center justify-center font-display text-[10px] font-bold shrink-0 border ${
-                        isSelected
-                          ? 'bg-amber-400 text-[#221608] border-amber-200'
-                          : 'bg-[#221b15] text-[#cbb89a] border-[#5b472f]'
-                      }`}
-                    >
-                      {slot.slotNumber}
-                    </span>
-
-                    {meta ? (
-                      <WheelEffectBadge effectId={meta.id} size="sm" />
-                    ) : (
-                      <div className="w-7 h-7 rounded-lg border border-[#493b2c] bg-[#1d1814] flex items-center justify-center shrink-0">
-                        <Plus className="w-3.5 h-3.5 text-[#8c7b65]" />
-                      </div>
-                    )}
-
-                    <div className="flex-1 min-w-0">
-                      <div className="font-display text-[10.5px] font-bold tracking-wider text-[#f3e5c8] truncate flex items-center gap-1.5">
-                        <span className="truncate">
-                          {meta ? `Slot ${slot.slotNumber} · ${meta.label}` : `Slot ${slot.slotNumber} · Empty`}
-                        </span>
-                        {meta?.id === 'transform' && !isWheelSlotUnlocked(slot, simTurnsSurvived) && (
-                          <span className="px-1 py-0.2 rounded bg-amber-950/90 border border-amber-500/60 text-[8px] text-amber-300 shrink-0">
-                            LOCKED {simTurnsSurvived}/{getSlotRequiredTurns(slot)}T
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[9px] text-[#9c8c75] truncate">
-                        {meta
-                          ? meta.id === 'transform'
-                            ? `Survive ${getSlotRequiredTurns(slot)}T → ${
-                                (slot.targetCardId
-                                  ? cards.find((c) => c.id === slot.targetCardId)?.name
-                                  : selectedCard
-                                    ? getDefaultNextEvolutionCard(selectedCard, cards)?.name
-                                    : undefined) ?? 'Next Tier'
-                              } · ${(slot.durationMs / 1000).toFixed(1)}s`
-                            : `${meta.formatShortDetail(resolveSlotValue(slot))} · ${(slot.durationMs / 1000).toFixed(1)}s`
-                          : 'Click to assign an ability'}
-                      </div>
-                    </div>
-
-                    {slotIdx === 0 ? (
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={slot.enabled}
-                        aria-label="Toggle Slot 1 Strike Mode"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleToggleStrikeSlot();
-                        }}
-                        className={`relative w-8 h-4 rounded-full transition-colors cursor-pointer border shrink-0 ${
-                          slot.enabled
-                            ? 'bg-[#c58932] border-amber-200/80'
-                            : 'bg-[#2a231c] border-[#5a4733]'
-                        }`}
-                      >
-                        <span
-                          className={`absolute top-0.5 w-2.5 h-2.5 rounded-full bg-white shadow transition-transform ${
-                            slot.enabled ? 'left-[17px]' : 'left-0.5 opacity-60'
-                          }`}
-                        />
-                      </button>
-                    ) : hasEffect ? (
-                      <button
-                        type="button"
-                        aria-label={`Clear Slot ${slot.slotNumber}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleClearSlot(slotIdx);
-                        }}
-                        className="w-5 h-5 rounded-full bg-black/45 hover:bg-rose-900/80 border border-[#614b34] text-[#b8a78f] hover:text-white flex items-center justify-center shrink-0 cursor-pointer"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* CARD LOCATION — Always visible for ALL cards */}
-          <div data-testid="panel1-card-location">
-            <span className={FILTER_LABEL_CLASS}>CARD LOCATION · ALL CARDS</span>
-            <div
-              data-testid="breakout-location-controls"
-              className="rounded-lg border border-amber-500/45 bg-[#15110d] p-2.5 space-y-2"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="font-display text-[9.5px] font-bold tracking-wider text-amber-200">
-                    {attackBreakoutShowLocation ? 'CHARACTER + LOCATION (ON)' : 'CHARACTER ONLY (OFF)'}
-                  </div>
-                  <div className="text-[8.5px] text-[#b4a48a] truncate">
-                    Enable or disable scene location backdrop for this card
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={attackBreakoutShowLocation}
-                  aria-label="Enable or disable card location backdrop"
-                  data-testid="toggle-breakout-location"
-                  onClick={() => handleToggleBreakoutLocation()}
-                  className={`relative w-10 h-5 rounded-full transition-colors cursor-pointer border shrink-0 ${
-                    attackBreakoutShowLocation
-                      ? 'bg-[#c58932] border-amber-200/80'
-                      : 'bg-[#2a231c] border-[#5a4733]'
-                  }`}
-                >
-                  <span
-                    className={`absolute top-0.5 w-3.5 h-3.5 rounded-full bg-white shadow transition-transform ${
-                      attackBreakoutShowLocation ? 'left-[21px]' : 'left-0.5 opacity-70'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  data-testid="breakout-location-off"
-                  aria-pressed={!attackBreakoutShowLocation}
-                  onClick={() => handleToggleBreakoutLocation(false)}
-                  className={`px-2 py-1.5 rounded-md border text-left cursor-pointer transition-all ${
-                    !attackBreakoutShowLocation
-                      ? 'border-amber-400 bg-[#362615] text-amber-100'
-                      : 'border-[#4b3b29] bg-[#14100d] text-[#b4a48a] hover:border-amber-400/50'
-                  }`}
-                >
-                  <div className="font-display text-[9.5px] font-bold tracking-wider">LOCATION OFF</div>
-                  <div className="text-[8.5px] opacity-80">Character Only</div>
-                </button>
-                <button
-                  type="button"
-                  data-testid="breakout-location-on"
-                  aria-pressed={attackBreakoutShowLocation}
-                  onClick={() => handleToggleBreakoutLocation(true)}
-                  className={`px-2 py-1.5 rounded-md border text-left cursor-pointer transition-all flex items-center gap-2 ${
-                    attackBreakoutShowLocation
-                      ? 'border-amber-400 bg-[#362615] text-amber-100'
-                      : 'border-[#4b3b29] bg-[#14100d] text-[#b4a48a] hover:border-amber-400/50'
-                  }`}
-                >
-                  {breakoutLocationPreviewUrl && (
-                    <img
-                      src={breakoutLocationPreviewUrl}
-                      alt=""
-                      className="w-6 h-8 rounded object-cover border border-amber-400/40 shrink-0"
-                    />
-                  )}
-                  <div className="min-w-0">
-                    <div className="font-display text-[9.5px] font-bold tracking-wider">LOCATION ON</div>
-                    <div className="text-[8.5px] opacity-80 truncate">Character + Scene</div>
-                  </div>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Wheel Mode Shape */}
-          <div>
-            <span className={FILTER_LABEL_CLASS}>WHEEL MODE SHAPE</span>
-            <div className="grid grid-cols-5 gap-1">
-              {WHEEL_SHAPE_OPTIONS.map((opt) => {
-                const active = wheelShape === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    data-testid={`wheel-shape-${opt.id}`}
-                    aria-pressed={active}
-                    onClick={() => {
-                      soundEngine.playClick();
-                      setWheelShape(opt.id);
-                      if (selectedCard) {
-                        persistCardConfig(
-                          draftSlots,
-                          opt.id,
-                          ruleMeta,
-                          abilitySequenceId,
-                          abilitySpeed,
-                          abilitySmoothness,
-                          summonSequenceId,
-                          summonSpeed,
-                          summonSmoothness,
-                          attackSequenceId,
-                          attackSpeed,
-                          attackSmoothness,
-                          `Updated ${selectedCard.name} wheel shape to ${opt.label}.`
-                        );
-                      }
-                    }}
-                    className={`py-1.5 px-1 rounded-md border flex flex-col items-center gap-1 cursor-pointer transition-all ${
-                      active
-                        ? 'border-amber-400 bg-[#362715] text-amber-100 shadow-[0_0_10px_rgba(251,191,36,0.28)]'
-                        : 'border-[#4a3a27] bg-[#16120f] text-[#b8a78f] hover:border-[#8a6a3e]'
-                    }`}
-                  >
-                    <span
-                      className="w-4 h-4 block"
-                      style={{
-                        clipPath: opt.clipPath,
-                        background: active
-                          ? 'linear-gradient(155deg, #fde68a, #f97316)'
-                          : 'linear-gradient(155deg, #8b7e6b, #3a332b)',
-                      }}
-                    />
-                    <span className="font-display text-[8px] font-bold tracking-wider truncate w-full text-center">
-                      {opt.label.split(' ')[0]}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        {/* ============ COL 2 (4/12): DIRECT SLOT TWEAK, ABILITY ANIMATION & SUMMON ============ */}
-        <section className="lg:col-span-4 rounded-xl border border-[#6e5635] bg-gradient-to-b from-[#1a1511] to-[#110f0d] p-4 shadow-[0_12px_30px_rgba(0,0,0,0.65)] flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2 border-b border-[#443523] pb-2">
-            <h3 className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
-              {centerTab === 'summon'
-                ? 'PANEL 2 · SUMMON ANIMATION'
-                : selectedSlotIdx === 0
-                  ? 'PANEL 2 · SLOT 1 STRIKE & ANIMATION'
-                  : activeSlotEffectId
-                    ? `PANEL 2 · TWEAK SLOT ${selectedSlotIdx + 1}`
-                    : `PANEL 2 · ASSIGN SLOT ${selectedSlotIdx + 1}`}
-            </h3>
-            <span className="text-[10px] font-display font-bold text-amber-300">
-              SLOT {selectedSlotIdx + 1}
-            </span>
-          </div>
-
-          {/* Clean 2-Tab Switcher: ABILITY & SUMMON */}
-          <div className="grid grid-cols-2 gap-1.5">
-            {(
-              [
-                ['ability', 'ABILITY', Sparkles],
-                ['summon', 'SUMMON', Flame],
-              ] as [StudioCenterTab, string, React.ComponentType<{ className?: string }>][]
-            ).map(([tabId, label, Icon]) => {
-              const active = centerTab === tabId;
-              return (
-                <button
-                  key={tabId}
-                  type="button"
-                  data-testid={`studio-tab-${tabId}`}
-                  onClick={() => {
-                    soundEngine.playClick();
-                    setCenterTab(tabId);
-                    if (tabId === 'summon') {
-                      setExtractChannel('summon');
-                      setStageMode('summon');
-                      setStagePaused(false);
-                      setStageReplayToken((t) => t + 1);
-                    } else {
-                      const nextChannel = selectedSlotIdx === 0 ? 'attack' : 'ability';
-                      setExtractChannel(nextChannel);
-                      setStageMode('idle');
-                    }
-                  }}
-                  className={`py-2 px-2.5 rounded-md font-display text-[10.5px] font-bold tracking-wider cursor-pointer border inline-flex items-center justify-center gap-1.5 transition-all ${
-                    active
-                      ? 'btn-bronze-gold text-amber-100 border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.28)]'
-                      : 'bg-[#171310] text-[#b9a88e] border-[#4b3b29] hover:border-amber-400/60'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{label}</span>
-                </button>
-              );
-            })}
-          </div>
 
           {/* ---- TAB 1: ABILITY (SLOT 1 STRIKE OR SLOTS 2-5 CHOOSE -> TWEAK ABILITY -> CHOOSE ANIMATION -> TWEAK ANIMATION) ---- */}
-          {centerTab === 'ability' && (
+          {!isSpellCard && centerTab === 'ability' && (
             <div className="space-y-3">
               {selectedSlotIdx === 0 ? (
                 <>
@@ -3135,7 +4166,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
           )}
 
           {/* ---- TAB 2: SUMMON (CHOOSE SUMMON ANIMATION & TWEAK SUMMON ANIMATION) ---- */}
-          {centerTab === 'summon' && (
+          {!isSpellCard && centerTab === 'summon' && (
             <div className="space-y-3">
               {/* 1. Choose Summon Animation */}
               <div className="space-y-1.5">
@@ -3353,13 +4384,15 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
               </button>
             </div>
           )}
+            </>
+          )}
         </section>
 
-        {/* ============ COL 3 (4/12): INTERACTIVE SCROLL -> CLICK STAGE ============ */}
+        {/* ============ COL 3 (4/12): INTERACTIVE SCROLL -> CLICK STAGE / SPELL STAGE ============ */}
         <section className="lg:col-span-4 lg:sticky lg:top-4 rounded-xl border border-amber-400/45 bg-gradient-to-b from-[#1d1813] to-[#110f0d] p-4 shadow-[0_12px_30px_rgba(0,0,0,0.65)] flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2 border-b border-[#443523] pb-2">
             <h3 className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
-              PREVIEW ON THE FIELD
+              {isSpellCard ? 'SPELL CAST STAGE PREVIEW' : 'PREVIEW ON THE FIELD'}
             </h3>
             <div className="flex items-center gap-1.5">
               <button
@@ -3386,11 +4419,13 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                   setStageLoop(next);
                   if (next && stageMode === 'idle') {
                     setStageMode(
-                      centerTab === 'summon'
-                        ? 'summon'
-                        : selectedSlotIdx === 0
-                          ? 'attack'
-                          : 'ability'
+                      isSpellCard
+                        ? 'ability'
+                        : centerTab === 'summon'
+                          ? 'summon'
+                          : selectedSlotIdx === 0
+                            ? 'attack'
+                            : 'ability'
                     );
                   }
                   setStagePaused(false);
@@ -3409,65 +4444,118 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
           </div>
 
           {/* Interactive Transport Controls */}
-          <div className="grid grid-cols-3 gap-1.5">
-            <button
-              type="button"
-              data-testid="abilities-test-ability"
-              disabled={!selectedCard}
-              onClick={() => {
-                if (selectedSlotIdx === 0) {
+          {isSpellCard ? (
+            <div className="grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                data-testid="abilities-test-spell-cast"
+                disabled={!selectedCard}
+                onClick={() => {
                   soundEngine.playCardOverlay();
                   setSelectedExtractStage(null);
                   setStagePaused(false);
-                  setStageMode('attack');
-                  setStageReplayToken((t) => t + 1);
-                } else if (currentSlot && isWheelSlotActive(currentSlot) && currentSlot.effectId) {
-                  triggerSlotAnimationOnStage(selectedSlotIdx);
-                } else {
-                  soundEngine.playCardOverlay();
-                  setSelectedExtractStage(null);
-                  setStagePaused(false);
+                  setSpellStageScrollOpen(true);
                   setStageMode('ability');
                   setStageReplayToken((t) => t + 1);
-                }
-              }}
-              className="py-1.5 px-2 rounded-md border border-[#5d472d] bg-[#1a1510] hover:border-amber-400 font-display text-[9.5px] font-bold text-amber-100 inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
-            >
-              <Sparkles className="w-3 h-3 text-amber-300" />
-              TEST ABILITY
-            </button>
-            <button
-              type="button"
-              disabled={!selectedCard}
-              onClick={() => {
-                soundEngine.playCardOverlay();
-                setSelectedExtractStage(null);
-                setStagePaused(false);
-                setStageMode('summon');
-                setStageReplayToken((t) => t + 1);
-              }}
-              className="py-1.5 px-2 rounded-md border border-[#5d472d] bg-[#1a1510] hover:border-amber-400 font-display text-[9.5px] font-bold text-amber-100 inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
-            >
-              <Flame className="w-3 h-3 text-orange-300" />
-              TEST SUMMON
-            </button>
-            <button
-              type="button"
-              aria-pressed={stagePaused}
-              onClick={() => {
-                soundEngine.playClick();
-                setStagePaused((p) => !p);
-              }}
-              className={`py-1.5 px-2 rounded-md border font-display text-[9.5px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${
-                stagePaused
-                  ? 'border-amber-400 bg-[#3a2a16] text-amber-100'
-                  : 'border-[#5d472d] bg-[#1a1510] hover:border-amber-400 text-[#d8cab2]'
-              }`}
-            >
-              <Pause className="w-3 h-3" />
-              {stagePaused ? 'RESUME' : 'PAUSE'}
-            </button>
-          </div>
+                }}
+                className="py-1.5 px-2 rounded-md border border-emerald-400/70 bg-[#10261b] hover:border-emerald-300 font-display text-[9.5px] font-bold text-emerald-100 inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+              >
+                <Sparkles className="w-3 h-3 text-emerald-300" />
+                TEST SPELL CAST
+              </button>
+              <button
+                type="button"
+                disabled={!selectedCard}
+                onClick={() => {
+                  soundEngine.playClick();
+                  setSpellStageScrollOpen((v) => !v);
+                }}
+                className={`py-1.5 px-2 rounded-md border font-display text-[9.5px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${
+                  spellStageScrollOpen
+                    ? 'border-amber-400 bg-[#3a2a16] text-amber-100'
+                    : 'border-[#5d472d] bg-[#1a1510] hover:border-amber-400 text-[#d8cab2]'
+                }`}
+              >
+                {spellStageScrollOpen ? 'ROLL SHUT' : 'UNROLL SCROLL'}
+              </button>
+              <button
+                type="button"
+                aria-pressed={stagePaused}
+                onClick={() => {
+                  soundEngine.playClick();
+                  setStagePaused((p) => !p);
+                }}
+                className={`py-1.5 px-2 rounded-md border font-display text-[9.5px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${
+                  stagePaused
+                    ? 'border-amber-400 bg-[#3a2a16] text-amber-100'
+                    : 'border-[#5d472d] bg-[#1a1510] hover:border-amber-400 text-[#d8cab2]'
+                }`}
+              >
+                <Pause className="w-3 h-3" />
+                {stagePaused ? 'RESUME' : 'PAUSE'}
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                data-testid="abilities-test-ability"
+                disabled={!selectedCard}
+                onClick={() => {
+                  if (selectedSlotIdx === 0) {
+                    soundEngine.playCardOverlay();
+                    setSelectedExtractStage(null);
+                    setStagePaused(false);
+                    setStageMode('attack');
+                    setStageReplayToken((t) => t + 1);
+                  } else if (currentSlot && isWheelSlotActive(currentSlot) && currentSlot.effectId) {
+                    triggerSlotAnimationOnStage(selectedSlotIdx);
+                  } else {
+                    soundEngine.playCardOverlay();
+                    setSelectedExtractStage(null);
+                    setStagePaused(false);
+                    setStageMode('ability');
+                    setStageReplayToken((t) => t + 1);
+                  }
+                }}
+                className="py-1.5 px-2 rounded-md border border-[#5d472d] bg-[#1a1510] hover:border-amber-400 font-display text-[9.5px] font-bold text-amber-100 inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+              >
+                <Sparkles className="w-3 h-3 text-amber-300" />
+                TEST ABILITY
+              </button>
+              <button
+                type="button"
+                disabled={!selectedCard}
+                onClick={() => {
+                  soundEngine.playCardOverlay();
+                  setSelectedExtractStage(null);
+                  setStagePaused(false);
+                  setStageMode('summon');
+                  setStageReplayToken((t) => t + 1);
+                }}
+                className="py-1.5 px-2 rounded-md border border-[#5d472d] bg-[#1a1510] hover:border-amber-400 font-display text-[9.5px] font-bold text-amber-100 inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+              >
+                <Flame className="w-3 h-3 text-orange-300" />
+                TEST SUMMON
+              </button>
+              <button
+                type="button"
+                aria-pressed={stagePaused}
+                onClick={() => {
+                  soundEngine.playClick();
+                  setStagePaused((p) => !p);
+                }}
+                className={`py-1.5 px-2 rounded-md border font-display text-[9.5px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${
+                  stagePaused
+                    ? 'border-amber-400 bg-[#3a2a16] text-amber-100'
+                    : 'border-[#5d472d] bg-[#1a1510] hover:border-amber-400 text-[#d8cab2]'
+                }`}
+              >
+                <Pause className="w-3 h-3" />
+                {stagePaused ? 'RESUME' : 'PAUSE'}
+              </button>
+            </div>
+          )}
 
           {/* Turn Survival Simulator & WebGL2 Transform Test Strip */}
           {draftSlots.some((s) => isWheelSlotActive(s) && s.effectId === 'transform') && (
@@ -3638,85 +4726,132 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
             </div>
 
             {previewCardWithDraft ? (
-              <div
-                key={`studio-stage-${stageMode}-${stageReplayToken}-${stageLoop}-${transformedPreviewCard?.id ?? 'base'}`}
-                className="relative z-10 inline-flex items-center -ml-3 transition-transform duration-150 ease-out"
-                style={{
-                  transform: stage3dEnabled
-                    ? `rotateX(${stage3dTilt.rx}deg) rotateY(${stage3dTilt.ry}deg)`
-                    : 'none',
-                }}
-              >
+              isSpellCard ? (
                 <div
-                  ref={studioCardAnchorRef}
-                  className="relative"
-                  onMouseDown={(e) => {
-                    if (e.button !== 0 || activeSlotEffectId !== 'super-power' || !currentSlot) return;
-                    e.preventDefault();
-                    startStudioSuperPowerHold(currentSlot);
+                  key={`studio-spell-stage-${stageMode}-${stageReplayToken}-${stageLoop}`}
+                  className="relative z-10 inline-flex items-center justify-center transition-transform duration-150 ease-out"
+                  style={{
+                    transform: stage3dEnabled
+                      ? `rotateX(${stage3dTilt.rx}deg) rotateY(${stage3dTilt.ry}deg)`
+                      : 'none',
                   }}
                 >
-                  <BattleCardTile
-                    card={transformedPreviewCard ?? previewCardWithDraft}
-                    cachedArtMap={cachedArtMap}
-                    variant="board"
-                    cardScale={1.15}
-                    currentHealth={(transformedPreviewCard ?? previewCardWithDraft).health}
-                    maxHealth={(transformedPreviewCard ?? previewCardWithDraft).health}
-                    turnsSurvived={simTurnsSurvived}
-                    animState={transformedPreviewCard ? 'transform' : 'idle'}
-                    onClick={() => {
-                      if (suppressStageCardClickRef.current) return;
-                      triggerSlotAnimationOnStage(selectedSlotIdx);
+                  <div className="relative">
+                    <SpellScrollCard
+                      card={previewCardWithDraft}
+                      cachedArtMap={cachedArtMap}
+                      sizeMode="card"
+                      effectOpen={spellStageScrollOpen || stageMode === 'ability'}
+                      onToggleEffect={() => setSpellStageScrollOpen((v) => !v)}
+                    />
+                    {(stageMode === 'ability' || selectedExtractStage !== null) &&
+                      abilitySequenceId !== 'none' && (
+                        <CardAttackSequenceOverlay
+                          sequenceId={abilitySequenceId}
+                          mode="ability"
+                          stageNumber={selectedExtractStage}
+                          paused={stagePaused}
+                          replayKey={stageReplayToken}
+                          loop={stageLoop}
+                          speed={abilitySpeed}
+                          smoothness={abilitySmoothness}
+                          customStripUrl={customAbilityStripUrl || null}
+                          customFrameCount={customAbilityFrameCount}
+                          boxWidthPct={customAbilityBoxWidthPct}
+                          boxHeightPct={customAbilityBoxHeightPct}
+                          centerLeftPct={`${customAbilityCenterLeftPct}%`}
+                          centerTopPct={`${customAbilityCenterTopPct}%`}
+                          showStageBadge
+                        />
+                      )}
+                  </div>
+                </div>
+              ) : (
+                <div
+                  key={`studio-stage-${stageMode}-${stageReplayToken}-${stageLoop}-${transformedPreviewCard?.id ?? 'base'}`}
+                  className="relative z-10 inline-flex items-center -ml-3 transition-transform duration-150 ease-out"
+                  style={{
+                    transform: stage3dEnabled
+                      ? `rotateX(${stage3dTilt.rx}deg) rotateY(${stage3dTilt.ry}deg)`
+                      : 'none',
+                  }}
+                >
+                  <div
+                    ref={studioCardAnchorRef}
+                    className="relative"
+                    onMouseDown={(e) => {
+                      if (e.button !== 0 || activeSlotEffectId !== 'super-power' || !currentSlot) return;
+                      e.preventDefault();
+                      startStudioSuperPowerHold(currentSlot);
                     }}
-                    attackSequenceActive={stageMode === 'attack'}
-                    attackSequenceStage={stageMode === 'attack' ? selectedExtractStage : null}
-                    attackSequencePaused={stageMode === 'attack' ? stagePaused : false}
-                    attackSequenceReplayKey={stageMode === 'attack' ? stageReplayToken : undefined}
-                    attackSequenceLoop={stageLoop}
-                    showAttackSequenceStageBadge={stageMode === 'attack'}
-                    superPowerBreakoutActive={Boolean(studioSuperHold)}
-                    summonSequenceActive={stageMode === 'summon'}
-                    summonSequenceStage={stageMode === 'summon' ? selectedExtractStage : null}
-                    summonSequencePaused={stageMode === 'summon' ? stagePaused : false}
-                    summonSequenceReplayKey={stageMode === 'summon' ? stageReplayToken : undefined}
-                    summonSequenceLoop={stageLoop}
-                    showSummonSequenceStageBadge={stageMode === 'summon'}
-                    abilitySequenceActive={stageMode === 'ability'}
-                    abilitySequenceStage={stageMode === 'ability' ? selectedExtractStage : null}
-                    abilitySequencePaused={stageMode === 'ability' ? stagePaused : false}
-                    abilitySequenceReplayKey={stageMode === 'ability' ? stageReplayToken : undefined}
-                    abilitySequenceLoop={stageLoop}
-                    showAbilitySequenceStageBadge={stageMode === 'ability'}
-                    ariaLabel={`Interactive preview ${(transformedPreviewCard ?? previewCardWithDraft).name}`}
+                  >
+                    <BattleCardTile
+                      card={transformedPreviewCard ?? previewCardWithDraft}
+                      cachedArtMap={cachedArtMap}
+                      variant="board"
+                      cardScale={1.15}
+                      currentHealth={(transformedPreviewCard ?? previewCardWithDraft).health}
+                      maxHealth={(transformedPreviewCard ?? previewCardWithDraft).health}
+                      turnsSurvived={simTurnsSurvived}
+                      animState={transformedPreviewCard ? 'transform' : 'idle'}
+                      onClick={() => {
+                        if (suppressStageCardClickRef.current) return;
+                        triggerSlotAnimationOnStage(selectedSlotIdx);
+                      }}
+                      attackSequenceActive={stageMode === 'attack'}
+                      attackSequenceStage={stageMode === 'attack' ? selectedExtractStage : null}
+                      attackSequencePaused={stageMode === 'attack' ? stagePaused : false}
+                      attackSequenceReplayKey={stageMode === 'attack' ? stageReplayToken : undefined}
+                      attackSequenceLoop={stageLoop}
+                      showAttackSequenceStageBadge={stageMode === 'attack'}
+                      superPowerBreakoutActive={Boolean(studioSuperHold)}
+                      summonSequenceActive={stageMode === 'summon'}
+                      summonSequenceStage={stageMode === 'summon' ? selectedExtractStage : null}
+                      summonSequencePaused={stageMode === 'summon' ? stagePaused : false}
+                      summonSequenceReplayKey={stageMode === 'summon' ? stageReplayToken : undefined}
+                      summonSequenceLoop={stageLoop}
+                      showSummonSequenceStageBadge={stageMode === 'summon'}
+                      abilitySequenceActive={stageMode === 'ability'}
+                      abilitySequenceStage={stageMode === 'ability' ? selectedExtractStage : null}
+                      abilitySequencePaused={stageMode === 'ability' ? stagePaused : false}
+                      abilitySequenceReplayKey={stageMode === 'ability' ? stageReplayToken : undefined}
+                      abilitySequenceLoop={stageLoop}
+                      showAbilitySequenceStageBadge={stageMode === 'ability'}
+                      ariaLabel={`Interactive preview ${(transformedPreviewCard ?? previewCardWithDraft).name}`}
+                    />
+                  </div>
+
+                  <CardScrollWheel
+                    selectedIndex={selectedSlotIdx}
+                    slots={draftSlots}
+                    shape={wheelShape}
+                    showRuneHalo={false}
+                    haloColor={activeEffectMeta?.glow ?? 'rgba(217, 119, 6, 0.78)'}
+                    inline
+                    compact
+                    interactive
+                    turnsSurvived={simTurnsSurvived}
+                    onSelectSlot={(idx) => handleWheelSlotClickOnStage(idx)}
+                    onHoldStartSlot={(idx) => {
+                      setSelectedSlotIdx(idx);
+                      startStudioSuperPowerHold(draftSlots[idx]);
+                    }}
                   />
                 </div>
-
-                <CardScrollWheel
-                  selectedIndex={selectedSlotIdx}
-                  slots={draftSlots}
-                  shape={wheelShape}
-                  showRuneHalo={false}
-                  haloColor={activeEffectMeta?.glow ?? 'rgba(217, 119, 6, 0.78)'}
-                  inline
-                  compact
-                  interactive
-                  turnsSurvived={simTurnsSurvived}
-                  onSelectSlot={(idx) => handleWheelSlotClickOnStage(idx)}
-                  onHoldStartSlot={(idx) => {
-                    setSelectedSlotIdx(idx);
-                    startStudioSuperPowerHold(draftSlots[idx]);
-                  }}
-                />
-              </div>
+              )
             ) : (
-              <div className="relative z-10 text-xs text-[#9b8b74]">Panel 1: choose a character and level</div>
+              <div className="relative z-10 text-xs text-[#9b8b74]">Panel 1: choose a character or spell</div>
             )}
           </div>
 
           <div className="fantasy-inset rounded-lg px-3 py-2 text-[10.5px] text-[#d6c6ac] flex items-center justify-between gap-2">
             <span>
-              {centerTab === 'summon' ? (
+              {isSpellCard ? (
+                <>
+                  Click scroll to unroll, or <strong className="text-emerald-300">TEST SPELL CAST</strong> at{' '}
+                  <strong className="text-amber-200 tabular-nums">{abilitySpeed.toFixed(2)}x</strong>.
+                </>
+              ) : centerTab === 'summon' ? (
                 <>
                   Summon preview at{' '}
                   <strong className="text-amber-200 tabular-nums">{summonSpeed.toFixed(2)}x</strong>{' '}
@@ -3742,29 +4877,45 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
 
           {/* Modal Launcher & Play With Card */}
           <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              data-testid="abilities-full-stage-modal-btn"
-              disabled={!selectedCard}
-              onClick={() => {
-                soundEngine.playModalOpen();
-                if (centerTab === 'summon' || stageMode === 'summon') {
-                  setSummonPreviewOpen(true);
-                } else if (
-                  selectedSlotIdx === 0 ||
-                  stageMode === 'attack' ||
-                  activeSlotEffectId === 'strike'
-                ) {
-                  setAttackPreviewOpen(true);
-                } else {
-                  setEffectPreviewOpen(true);
-                }
-              }}
-              className="btn-bronze-stone py-2 rounded-lg font-display text-[10.5px] font-bold tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-            >
-              <Play className="w-3.5 h-3.5 text-amber-300 fill-current" />
-              FULL STAGE MODAL
-            </button>
+            {isSpellCard ? (
+              <button
+                type="button"
+                disabled={!selectedCard}
+                onClick={() => {
+                  soundEngine.playModalOpen();
+                  if (spellImpactEffect) setSelectedImpactEffectId(spellImpactEffect);
+                  setImpactPreviewOpen(true);
+                }}
+                className="btn-bronze-stone py-2 rounded-lg font-display text-[10.5px] font-bold tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-orange-300" />
+                PREVIEW TARGET IMPACT
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid="abilities-full-stage-modal-btn"
+                disabled={!selectedCard}
+                onClick={() => {
+                  soundEngine.playModalOpen();
+                  if (centerTab === 'summon' || stageMode === 'summon') {
+                    setSummonPreviewOpen(true);
+                  } else if (
+                    selectedSlotIdx === 0 ||
+                    stageMode === 'attack' ||
+                    activeSlotEffectId === 'strike'
+                  ) {
+                    setAttackPreviewOpen(true);
+                  } else {
+                    setEffectPreviewOpen(true);
+                  }
+                }}
+                className="btn-bronze-stone py-2 rounded-lg font-display text-[10.5px] font-bold tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Play className="w-3.5 h-3.5 text-amber-300 fill-current" />
+                FULL STAGE MODAL
+              </button>
+            )}
             <button
               type="button"
               data-testid="abilities-play-with-card-btn"

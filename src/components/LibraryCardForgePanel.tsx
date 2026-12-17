@@ -4,6 +4,10 @@ import {
   BookmarkPlus,
   Check,
   ChevronDown,
+  Copy,
+  Edit3,
+  Eye,
+  EyeOff,
   Hammer,
   LayoutGrid,
   Maximize2,
@@ -11,6 +15,7 @@ import {
   Palette,
   Plus,
   RotateCcw,
+  Scroll,
   Search,
   Sparkles,
   Trash2,
@@ -20,6 +25,7 @@ import {
 import type {
   ArtPresetKey,
   AttackIconId,
+  CardAbilitySequenceId,
   CardAttackRange,
   CardAttackSequenceId,
   CardData,
@@ -35,9 +41,9 @@ import type {
   RarityTier,
   SpellEffectConfig,
   SpellEffectKind,
-  SpellPortraitFrameStyle,
   SpellScrollConfig,
   SpellTargetMode,
+  TargetImpactEffectId,
   TypeShapeId,
 } from '../types/game';
 import { ART_PRESET_OPTIONS, FantasyArt } from './FantasyArt';
@@ -69,8 +75,13 @@ import {
   TERRABANE_XXV_BREAKOUT_ID,
   clampAttackSmoothness,
   clampAttackSpeed,
+  resolveCardAbilitySequenceId,
   resolveCardAttackSequenceId,
 } from '../game/attackSequences';
+import {
+  extractSpellScrollFrameFromImageUrl,
+  extractSpellScrollStripFromSheetUrl,
+} from '../game/spellScrollExtractor';
 import {
   ATTACK_ICON_OPTIONS,
   CARD_ATTACK_RANGES,
@@ -105,6 +116,8 @@ interface LibraryCardForgePanelProps {
   editingCard?: CardData | null;
   onSaveCard?: (card: CardData) => void;
   onUpdateCard?: (card: CardData) => void;
+  onDeleteCard?: (cardId: string) => void;
+  onEditCardById?: (cardId: string | null) => void;
   onCancelEdit?: () => void;
   onDeletePresetToArchive?: (preset: ForgePreset) => void;
   onDeleteEffectsToArchive?: (
@@ -1112,6 +1125,8 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
   editingCard = null,
   onSaveCard,
   onUpdateCard,
+  onDeleteCard,
+  onEditCardById,
   onCancelEdit,
   onDeletePresetToArchive,
   onDeleteEffectsToArchive,
@@ -1129,6 +1144,15 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
     ...DEFAULT_SPELL_SCROLL_CONFIG,
   }));
   const [previewSpellOpen, setPreviewSpellOpen] = useState(false);
+  const [spellAbilitySequence, setSpellAbilitySequence] = useState<CardAbilitySequenceId>('spell-scroll-unroll');
+  const [spellCustomStripUrl, setSpellCustomStripUrl] = useState<string>('');
+  const [spellCustomFrameCount, setSpellCustomFrameCount] = useState<number>(6);
+  const [spellImpactEffect, setSpellImpactEffect] = useState<TargetImpactEffectId | undefined>(undefined);
+  const [spellCastTrigger, setSpellCastTrigger] = useState<CardData['spellCastTrigger']>('on-cast');
+  const [extractSheetBusy, setExtractSheetBusy] = useState(false);
+  const [manageCategory, setManageCategory] = useState<'all' | 'unit' | 'spell'>('all');
+  const [manageSearch, setManageSearch] = useState('');
+  const [manageOpen, setManageOpen] = useState(true);
 
   const [name, setName] = useState(DEFAULT_FORGE_STATE.name);
   const [subtitle, setSubtitle] = useState(DEFAULT_FORGE_STATE.subtitle);
@@ -1273,10 +1297,10 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
       }
     };
   }, []);
-  // Kits (Extract X kit parts) stay hidden by default — user opens them on demand.
   const [kitsOpen, setKitsOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const extractSPlusInputRef = useRef<HTMLInputElement | null>(null);
+  const extractSheetInputRef = useRef<HTMLInputElement | null>(null);
   const colorPopoverRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -1547,7 +1571,11 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
     setClassification(editingCard.classification ?? DEFAULT_FORGE_STATE.classification);
     setNameColor(editingCard.nameColor);
     setClassificationColor(editingCard.classificationColor);
-    setEffectText(editingCard.effectText || DEFAULT_FORGE_STATE.effectText);
+    setEffectText(
+      editingCard.cardType === 'spell'
+        ? editingCard.effectText?.trim() || 'Slay an enemy unit below 200 Health. Add +2 Power to your pool.'
+        : editingCard.effectText || DEFAULT_FORGE_STATE.effectText
+    );
     setEffectTextEnabled(
       editingCard.cardType === 'spell' ? true : Boolean(editingCard.effectText?.trim())
     );
@@ -1589,6 +1617,11 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
     setAttackSequence(resolveCardAttackSequenceId(editingCard));
     setAttackSpeed(clampAttackSpeed(editingCard.attackSpeed));
     setAttackSmoothness(clampAttackSmoothness(editingCard.attackSmoothness));
+    setSpellAbilitySequence(resolveCardAbilitySequenceId(editingCard));
+    setSpellCustomStripUrl(editingCard.customAbilityStripUrl ?? '');
+    setSpellCustomFrameCount(editingCard.customAbilityFrameCount ?? 6);
+    setSpellImpactEffect(editingCard.spellImpactEffect);
+    setSpellCastTrigger(editingCard.spellCastTrigger ?? 'on-cast');
     setErrors([]);
     setSavedCard(null);
     setDeckNotice(null);
@@ -1633,9 +1666,13 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
       }
       if (!name || name === DEFAULT_FORGE_STATE.name) {
         setName('SOUL REAPING');
-        setSubtitle('DARK SORCERY');
+        setSubtitle('CURSED HARVEST');
+        setClassification('SPELL · NECROMANCY');
+        setSpellSchool('NECROMANCY');
         setRarity('EPIC');
         setSelectedElements(['DARK']);
+        setEffectText('Slay an enemy unit below 200 Health. Add +2 Power to your pool.');
+      } else if (!effectText.trim() || effectText === DEFAULT_FORGE_STATE.effectText) {
         setEffectText('Slay an enemy unit below 200 Health. Add +2 Power to your pool.');
       }
     }
@@ -1694,6 +1731,22 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
       attackSequence,
       attackSpeed,
       attackSmoothness,
+      abilitySequence: cardType === 'spell' ? spellAbilitySequence : editingCard?.abilitySequence,
+      abilitySpeed: editingCard?.abilitySpeed,
+      abilitySmoothness: editingCard?.abilitySmoothness,
+      customAbilityGifUrl: editingCard?.customAbilityGifUrl,
+      customAbilityStripUrl:
+        cardType === 'spell'
+          ? spellCustomStripUrl || editingCard?.customAbilityStripUrl
+          : editingCard?.customAbilityStripUrl,
+      customAbilityFrameCount:
+        cardType === 'spell'
+          ? spellCustomStripUrl
+            ? spellCustomFrameCount
+            : editingCard?.customAbilityFrameCount
+          : editingCard?.customAbilityFrameCount,
+      spellImpactEffect: cardType === 'spell' ? spellImpactEffect : undefined,
+      spellCastTrigger: cardType === 'spell' ? spellCastTrigger : undefined,
       customAttackGifUrl: editingCard?.customAttackGifUrl,
       customAttackStripUrl: editingCard?.customAttackStripUrl,
       customAttackFrameCount: editingCard?.customAttackFrameCount,
@@ -1756,6 +1809,17 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
       attackSequence,
       attackSpeed,
       attackSmoothness,
+      spellAbilitySequence,
+      spellCustomStripUrl,
+      spellCustomFrameCount,
+      spellImpactEffect,
+      spellCastTrigger,
+      editingCard?.abilitySequence,
+      editingCard?.abilitySpeed,
+      editingCard?.abilitySmoothness,
+      editingCard?.customAbilityGifUrl,
+      editingCard?.customAbilityStripUrl,
+      editingCard?.customAbilityFrameCount,
       editingCard?.customAttackGifUrl,
       editingCard?.customAttackStripUrl,
       editingCard?.customAttackFrameCount,
@@ -1792,6 +1856,8 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
       spellTarget: cardType === 'spell' ? spellTarget : undefined,
       spellEffect: cardType === 'spell' ? spellEffect : undefined,
       spellScrollConfig: cardType === 'spell' ? spellScrollConfig : undefined,
+      spellImpactEffect: cardType === 'spell' ? spellImpactEffect : undefined,
+      spellCastTrigger: cardType === 'spell' ? spellCastTrigger : undefined,
       name,
       subtitle: subtitleEnabled ? subtitle : undefined,
       classification,
@@ -1837,6 +1903,20 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
       attackSequence,
       attackSpeed,
       attackSmoothness,
+      abilitySequence: cardType === 'spell' ? spellAbilitySequence : editingCard?.abilitySequence,
+      abilitySpeed: editingCard?.abilitySpeed,
+      abilitySmoothness: editingCard?.abilitySmoothness,
+      customAbilityGifUrl: editingCard?.customAbilityGifUrl,
+      customAbilityStripUrl:
+        cardType === 'spell'
+          ? spellCustomStripUrl || editingCard?.customAbilityStripUrl
+          : editingCard?.customAbilityStripUrl,
+      customAbilityFrameCount:
+        cardType === 'spell'
+          ? spellCustomStripUrl
+            ? spellCustomFrameCount
+            : editingCard?.customAbilityFrameCount
+          : editingCard?.customAbilityFrameCount,
       customAttackGifUrl: editingCard?.customAttackGifUrl,
       customAttackStripUrl: editingCard?.customAttackStripUrl,
       customAttackFrameCount: editingCard?.customAttackFrameCount,
@@ -1869,6 +1949,48 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
         attackSequence,
         attackSpeed,
         attackSmoothness,
+        abilitySequence:
+          cardType === 'spell' ? spellAbilitySequence : editingCard.abilitySequence,
+        ...(typeof editingCard.abilitySpeed === 'number'
+          ? { abilitySpeed: editingCard.abilitySpeed }
+          : {}),
+        ...(typeof editingCard.abilitySmoothness === 'number'
+          ? { abilitySmoothness: editingCard.abilitySmoothness }
+          : {}),
+        ...(editingCard.customAbilityGifUrl
+          ? { customAbilityGifUrl: editingCard.customAbilityGifUrl }
+          : {}),
+        ...(cardType === 'spell' && (spellCustomStripUrl || editingCard.customAbilityStripUrl)
+          ? {
+              customAbilityStripUrl: spellCustomStripUrl || editingCard.customAbilityStripUrl,
+              customAbilityFrameCount: spellCustomStripUrl
+                ? spellCustomFrameCount
+                : editingCard.customAbilityFrameCount,
+            }
+          : editingCard.customAbilityStripUrl
+            ? {
+                customAbilityStripUrl: editingCard.customAbilityStripUrl,
+                customAbilityFrameCount: editingCard.customAbilityFrameCount,
+              }
+            : {}),
+        ...(typeof editingCard.customAbilityBoxWidthPct === 'number'
+          ? { customAbilityBoxWidthPct: editingCard.customAbilityBoxWidthPct }
+          : {}),
+        ...(typeof editingCard.customAbilityBoxHeightPct === 'number'
+          ? { customAbilityBoxHeightPct: editingCard.customAbilityBoxHeightPct }
+          : {}),
+        ...(typeof editingCard.customAbilityCenterLeftPct === 'number'
+          ? { customAbilityCenterLeftPct: editingCard.customAbilityCenterLeftPct }
+          : {}),
+        ...(typeof editingCard.customAbilityCenterTopPct === 'number'
+          ? { customAbilityCenterTopPct: editingCard.customAbilityCenterTopPct }
+          : {}),
+        ...(cardType === 'spell' && spellImpactEffect
+          ? { spellImpactEffect }
+          : {}),
+        ...(cardType === 'spell' && spellCastTrigger
+          ? { spellCastTrigger }
+          : {}),
         ...(typeof editingCard.attackBreakoutShowLocation === 'boolean'
           ? { attackBreakoutShowLocation: editingCard.attackBreakoutShowLocation }
           : {}),
@@ -1891,8 +2013,23 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
       onUpdateCard(updatedCard);
       setSavedCard(updatedCard);
     } else {
-      onSaveCard?.(result.sanitized);
-      setSavedCard(result.sanitized);
+      const cardToCreate: CardData =
+        cardType === 'spell'
+          ? {
+              ...result.sanitized,
+              abilitySequence: spellAbilitySequence,
+              ...(spellCustomStripUrl
+                ? {
+                    customAbilityStripUrl: spellCustomStripUrl,
+                    customAbilityFrameCount: spellCustomFrameCount,
+                  }
+                : {}),
+              ...(spellImpactEffect ? { spellImpactEffect } : {}),
+              ...(spellCastTrigger ? { spellCastTrigger } : {}),
+            }
+          : result.sanitized;
+      onSaveCard?.(cardToCreate);
+      setSavedCard(cardToCreate);
     }
     soundEngine.playCardOverlay();
   };
@@ -2355,7 +2492,14 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
 
   const spellScrollCardPresets = useMemo(() => {
     const pool = allCards && allCards.length > 0 ? allCards : SEED_CARDS;
-    return pool.filter((c) => c.cardType === 'spell');
+    const seen = new Set<string>();
+    return pool.filter((c) => {
+      if (c.cardType !== 'spell') return false;
+      const key = c.name.trim().toUpperCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   }, [allCards]);
 
   const createdCardPresets = useMemo(() => {
@@ -3253,7 +3397,11 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
     setClassification(card.classification ?? DEFAULT_FORGE_STATE.classification);
     setNameColor(card.nameColor);
     setClassificationColor(card.classificationColor);
-    setEffectText(card.effectText || DEFAULT_FORGE_STATE.effectText);
+    setEffectText(
+      card.cardType === 'spell'
+        ? card.effectText?.trim() || 'Slay an enemy unit below 200 Health. Add +2 Power to your pool.'
+        : card.effectText || DEFAULT_FORGE_STATE.effectText
+    );
     setEffectTextEnabled(card.cardType === 'spell' ? true : Boolean(card.effectText?.trim()));
     setPower(card.power);
     setAttackRange(card.attackRange ?? 'melee');
@@ -3290,6 +3438,11 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
     setAttackSequence(resolveCardAttackSequenceId(card));
     setAttackSpeed(clampAttackSpeed(card.attackSpeed));
     setAttackSmoothness(clampAttackSmoothness(card.attackSmoothness));
+    setSpellAbilitySequence(resolveCardAbilitySequenceId(card));
+    setSpellCustomStripUrl(card.customAbilityStripUrl ?? '');
+    setSpellCustomFrameCount(card.customAbilityFrameCount ?? 6);
+    setSpellImpactEffect(card.spellImpactEffect);
+    setSpellCastTrigger(card.spellCastTrigger ?? 'on-cast');
     setSavedCard(null);
     if (noticeLabel) {
       setPresetNotice(`Loaded "${noticeLabel}"`);
@@ -3301,7 +3454,7 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
     setCardType('spell');
     setName('SOUL REAPING');
     setSubtitle('CURSED HARVEST');
-    setSubtitleEnabled(false);
+    setSubtitleEnabled(true);
     setRarity('EPIC');
     setSelectedElements(['DARK']);
     setClassification('SPELL · NECROMANCY');
@@ -3324,29 +3477,98 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
       setArtKey('spell-soul-reaping');
       setCustomArtUrl('');
     }
+    setSpellAbilitySequence('spell-scroll-unroll');
+    setSpellCustomStripUrl('');
+    setSpellCustomFrameCount(6);
     setSpellScrollConfig({
       ...DEFAULT_SPELL_SCROLL_CONFIG,
       showClosedTitle: false,
-      bannerScale: 100,
-      bannerCurve: 0,
-      bannerTiltDeg: 0,
-      bannerOffsetY: 0,
-      bannerLetterSpacing: 0.1,
-      bannerColor: 'bone',
-      portraitWidthPct: 70.5,
-      portraitHeightPct: 74.5,
-      portraitOffsetX: 0,
-      portraitOffsetY: 0,
       portraitFrameStyle: 'none',
-      bottomBarThickness: 100,
-      bottomBarOffsetY: 0,
+      portraitBorderPx: 0,
+      portraitRadiusPx: 0,
     });
     setPresetNotice(
       customImgUrl
-        ? 'Loaded picture into Extract S+ (100% Reference Chained Scroll)'
-        : 'Applied Extract S+ (100% Reference Chained Scroll)'
+        ? 'Loaded picture into Extract S+ (100% Cloned Chained Scroll)'
+        : 'Applied Extract S+ (100% Cloned Chained Scroll + Auto-Fit Portrait)'
     );
     setSavedCard(null);
+  };
+
+  const handleExtractSpellSheetUpload = async (imageUrl: string) => {
+    setExtractSheetBusy(true);
+    try {
+      const [frameCutout, stripOut] = await Promise.all([
+        extractSpellScrollFrameFromImageUrl(imageUrl, { adaptiveBackground: true }),
+        extractSpellScrollStripFromSheetUrl(imageUrl, { adaptiveBackground: true }),
+      ]);
+      soundEngine.playCardOverlay();
+      setCardType('spell');
+      setEffectTextEnabled(true);
+      setSubtitleEnabled(true);
+      setSpellAbilitySequence('custom-movie-ability');
+      setSpellCustomStripUrl(stripOut.stripDataUrl);
+      setSpellCustomFrameCount(stripOut.frameCount || 6);
+      setSpellScrollConfig((prev) => ({
+        ...prev,
+        portraitFrameStyle: 'none',
+        portraitBorderPx: 0,
+        portraitRadiusPx: 0,
+        portraitWidthPct: Math.max(66, frameCutout.portraitAperturePct.width || 70.5),
+        portraitHeightPct: Math.max(68, frameCutout.portraitAperturePct.height || 74.0),
+      }));
+      setPresetNotice(
+        'Extracted 3×2 Scroll Sheet: Auto-fitted Scroll & 6-Frame Cast Animation Strip ready!'
+      );
+      setSavedCard(null);
+    } catch {
+      setPresetNotice('Could not extract 3×2 sheet — ensure it is a 3×2 scroll animation sheet.');
+    } finally {
+      setExtractSheetBusy(false);
+    }
+  };
+
+  const handleStartNewSpellTemplate = () => {
+    soundEngine.playClick();
+    onCancelEdit?.();
+    setSelectedPresetId('');
+    setCardType('spell');
+    setSpellSchool('NECROMANCY');
+    setSpellTarget('enemy-unit');
+    setSpellEffect({
+      kind: 'slay-below-hp',
+      thresholdHp: 200,
+      bonusPower: 2,
+      value: 200,
+    });
+    setSpellScrollConfig({ ...DEFAULT_SPELL_SCROLL_CONFIG });
+    setPreviewSpellOpen(false);
+    setName('NEW SPELL SCROLL');
+    setSubtitle('ARCANE INCANTATION');
+    setSubtitleEnabled(true);
+    setRarity('RARE');
+    setSelectedElements(['DARK']);
+    setClassification('SPELL · NECROMANCY');
+    setEffectText('Slay an enemy unit below 200 Health. Add +2 Power to your pool.');
+    setEffectTextEnabled(true);
+    setPower(2);
+    setAttack(0);
+    setHealth(0);
+    setCardWidth(100);
+    setCardHeight(100);
+    setArtKey('spell-soul-reaping');
+    setCustomArtUrl('');
+    setArtScale(100);
+    setArtPanX(0);
+    setArtPanY(0);
+    setSpellAbilitySequence('spell-scroll-unroll');
+    setSpellCustomStripUrl('');
+    setSpellCustomFrameCount(6);
+    setSpellImpactEffect('curse');
+    setSpellCastTrigger('on-cast');
+    setForgePreviewView('normal');
+    setSavedCard(null);
+    setPresetNotice('Ready to forge a brand-new Spell Scroll.');
   };
 
   const handleSavePreset = () => {
@@ -3406,7 +3628,13 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
       artPanY,
       createdAt: Date.now(),
     };
-    const next = [newPreset, ...presets];
+    const normNewKey = `${newPreset.cardType ?? 'unit'}::${label.toUpperCase()}::${(name ?? '').trim().toUpperCase()}`;
+    const filteredExisting = presets.filter(
+      (p) =>
+        `${p.cardType ?? 'unit'}::${p.name.trim().toUpperCase()}::${(p.cardName ?? '').trim().toUpperCase()}` !==
+        normNewKey
+    );
+    const next = [newPreset, ...filteredExisting];
     setPresets(next);
     savePersistedForgePresets(next);
     setSelectedPresetId(newPreset.id);
@@ -3660,6 +3888,11 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
     setAttackSequence(TERRABANE_XXV_BREAKOUT_ID);
     setAttackSpeed(DEFAULT_CARD_ATTACK_SPEED);
     setAttackSmoothness(DEFAULT_CARD_ATTACK_SMOOTHNESS);
+    setSpellAbilitySequence('spell-scroll-unroll');
+    setSpellCustomStripUrl('');
+    setSpellCustomFrameCount(6);
+    setSpellImpactEffect(undefined);
+    setSpellCastTrigger('on-cast');
     setKitsOpen(false);
     setGallerySearch('');
     setErrors([]);
@@ -3960,6 +4193,250 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
           )}
         </div>
       </div>
+
+      {/* Manage Monsters & Spells Parity Browser */}
+      {(() => {
+        const libraryPool = allCards && allCards.length > 0 ? allCards : SEED_CARDS;
+        const spellCount = libraryPool.filter((c) => c.cardType === 'spell').length;
+        const monsterCount = libraryPool.length - spellCount;
+        const q = manageSearch.trim().toLowerCase();
+        const filteredPool = libraryPool
+          .filter((c) => {
+            if (manageCategory === 'spell' && c.cardType !== 'spell') return false;
+            if (manageCategory === 'unit' && c.cardType === 'spell') return false;
+            if (
+              q &&
+              !`${c.name} ${c.spellSchool ?? ''} ${c.classification ?? ''} ${c.element}`
+                .toLowerCase()
+                .includes(q)
+            ) {
+              return false;
+            }
+            return true;
+          })
+          .sort((a, b) => {
+            if (manageCategory === 'all') {
+              if ((a.cardType === 'spell') !== (b.cardType === 'spell')) {
+                return a.cardType === 'spell' ? -1 : 1;
+              }
+            }
+            return Number(Boolean(b.isCustom)) - Number(Boolean(a.isCustom));
+          });
+        const visibleCards = q ? filteredPool.slice(0, 48) : filteredPool.slice(0, 32);
+
+        return (
+          <div className="rounded-xl border border-emerald-500/35 bg-gradient-to-b from-[#121614] to-[#0c0e0d] px-4 py-3 shadow-[0_8px_24px_rgba(0,0,0,0.55)] space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-display text-xs font-bold tracking-wider text-amber-200 mr-1">
+                  MANAGE CARDS &amp; SPELLS
+                </span>
+                {(
+                  [
+                    { id: 'all', label: `ALL (${libraryPool.length})` },
+                    { id: 'unit', label: `MONSTERS (${monsterCount})` },
+                    { id: 'spell', label: `SPELLS (${spellCount})` },
+                  ] as const
+                ).map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setManageCategory(cat.id);
+                      setManageOpen(true);
+                    }}
+                    className={`px-2.5 py-1 rounded border font-display text-[10px] font-bold tracking-wider cursor-pointer transition-all ${
+                      manageCategory === cat.id
+                        ? cat.id === 'spell'
+                          ? 'border-emerald-400 bg-emerald-950/85 text-emerald-100 shadow-[0_0_10px_rgba(16,185,129,0.28)]'
+                          : 'border-amber-400 bg-[#3a2a16] text-amber-100 shadow-[0_0_10px_rgba(251,191,36,0.24)]'
+                        : 'border-[#4a3a27] bg-[#141210] text-[#b9a88e] hover:border-amber-400/70'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleStartNewSpellTemplate}
+                  className="px-2.5 py-1 rounded border border-emerald-400/65 bg-emerald-950/75 hover:bg-emerald-900/80 font-display text-[10px] font-bold tracking-wider text-emerald-100 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Scroll className="w-3 h-3 text-emerald-300" />
+                  + NEW SPELL
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onCancelEdit?.();
+                    handleResetForge();
+                  }}
+                  className="px-2.5 py-1 rounded border border-amber-500/60 bg-[#2d2114] hover:border-amber-300 font-display text-[10px] font-bold tracking-wider text-amber-100 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3 text-amber-300" />
+                  + NEW MONSTER
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playClick();
+                    setManageOpen((v) => !v);
+                  }}
+                  className="btn-bronze-stone px-2.5 py-1 rounded font-display text-[10px] font-bold tracking-wider text-[#d8c7ab] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <ChevronDown
+                    className={`w-3 h-3 transition-transform ${manageOpen ? 'rotate-180' : ''}`}
+                  />
+                  {manageOpen ? 'HIDE LIST' : 'SHOW LIST'}
+                </button>
+              </div>
+            </div>
+
+            {manageOpen && (
+              <div className="space-y-2 pt-1 border-t border-white/10">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="relative flex-1 min-w-[200px] max-w-sm">
+                    <Search className="w-3.5 h-3.5 text-[#9b8c76] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={manageSearch}
+                      onChange={(e) => setManageSearch(e.target.value)}
+                      placeholder={
+                        manageCategory === 'spell'
+                          ? 'Filter spells by name or school...'
+                          : 'Filter monsters & spells by name...'
+                      }
+                      className="w-full rounded-md border border-[#4a3a27] bg-[#0b0e0d] pl-8 pr-7 py-1 text-[11px] text-[#f5ebd6] placeholder:text-[#6e614e] focus:outline-none focus:border-emerald-400"
+                    />
+                    {manageSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setManageSearch('')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[#9b8c76] hover:text-amber-200 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                  <span className="text-[10px] text-[#9cb0a6]">
+                    Showing {visibleCards.length} of {filteredPool.length} · Click Edit to update directly or Clone to create a copy
+                  </span>
+                </div>
+
+                {visibleCards.length === 0 ? (
+                  <div className="text-[11px] text-[#9b8c76] py-2">
+                    No matching cards found. Click &ldquo;+ NEW SPELL&rdquo; or &ldquo;+ NEW MONSTER&rdquo; above to create one.
+                  </div>
+                ) : (
+                  <div className="flex gap-2 overflow-x-auto pb-1.5">
+                    {visibleCards.map((c) => {
+                      const isSpell = c.cardType === 'spell';
+                      const isEditingThis = editingCard?.id === c.id;
+                      return (
+                        <div
+                          key={c.id}
+                          className={`shrink-0 w-[210px] rounded-lg border p-2 flex flex-col gap-1.5 transition-all ${
+                            isEditingThis
+                              ? isSpell
+                                ? 'border-emerald-400 bg-emerald-950/60 shadow-[0_0_12px_rgba(16,185,129,0.3)]'
+                                : 'border-amber-400 bg-[#2d2215] shadow-[0_0_12px_rgba(251,191,36,0.28)]'
+                              : isSpell
+                                ? 'border-emerald-500/35 bg-[#0f1916] hover:border-emerald-400/75'
+                                : 'border-[#4a3a27] bg-[#14110e] hover:border-amber-400/60'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className="w-10 h-10 rounded border border-white/15 overflow-hidden bg-black shrink-0">
+                              <FantasyArt
+                                artKey={c.artKey}
+                                customArtUrl={c.customArtUrl}
+                                cachedArtMap={cachedArtMap}
+                                alt={c.name}
+                              />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1">
+                                <span
+                                  className={`px-1 py-0.2 rounded text-[7.5px] font-display font-bold uppercase ${
+                                    isSpell
+                                      ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/40'
+                                      : 'bg-amber-500/20 text-amber-200 border border-amber-400/40'
+                                  }`}
+                                >
+                                  {isSpell ? 'SPELL' : 'UNIT'}
+                                </span>
+                                <span className="text-[9px] font-mono-nums text-[#cbb89a]">
+                                  P{formatStatDisplay(c.power)}
+                                  {!isSpell ? ` · ${formatStatDisplay(c.attack)}/${formatStatDisplay(c.health)}` : ''}
+                                </span>
+                              </div>
+                              <div className="font-display text-[10.5px] font-bold text-[#f5ebd6] truncate mt-0.5">
+                                {c.name}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                soundEngine.playClick();
+                                onEditCardById?.(c.id);
+                                applyCardToForge(c, c.name);
+                              }}
+                              className="flex-1 py-1 rounded border border-amber-400/50 bg-[#2b2013] hover:border-amber-300 text-[9px] font-display font-bold text-amber-100 inline-flex items-center justify-center gap-1 cursor-pointer"
+                            >
+                              <Edit3 className="w-2.5 h-2.5" />
+                              EDIT
+                            </button>
+                            <button
+                              type="button"
+                              title="Clone into a new copy"
+                              onClick={() => {
+                                soundEngine.playClick();
+                                onCancelEdit?.();
+                                applyCardToForge(
+                                  {
+                                    ...c,
+                                    name: `${c.name} COPY`,
+                                  },
+                                  `${c.name} (Copy)`
+                                );
+                              }}
+                              className="px-2 py-1 rounded border border-sky-400/45 bg-sky-950/50 hover:border-sky-300 text-[9px] font-display font-bold text-sky-100 inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Copy className="w-2.5 h-2.5" />
+                            </button>
+                            {onDeleteCard && (
+                              <button
+                                type="button"
+                                title={`Delete ${c.name}`}
+                                onClick={() => {
+                                  soundEngine.playClick();
+                                  if (editingCard?.id === c.id) {
+                                    onCancelEdit?.();
+                                  }
+                                  onDeleteCard(c.id);
+                                }}
+                                className="px-2 py-1 rounded border border-rose-500/50 bg-rose-950/55 hover:bg-rose-900/75 text-[9px] font-display font-bold text-rose-200 inline-flex items-center cursor-pointer"
+                              >
+                                <Trash2 className="w-2.5 h-2.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Extract X kit parts — hidden by default, opened on demand via SHOW KIT PARTS */}
       <div className="rounded-xl border border-[#5b472f] bg-gradient-to-b from-[#171411] to-[#0f0e0c] px-4 py-3 shadow-[0_8px_24px_rgba(0,0,0,0.55)] space-y-2.5">
@@ -5114,25 +5591,25 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
                 </span>
               </div>
 
-              {/* EXTRACT S+ (100% REFERENCE MATCH FROM PICTURE OR REPLICA) */}
+              {/* EXTRACT S+ (100% REFERENCE CLONE + 3x2 SHEET STRIP EXTRACTOR) */}
               <div className="rounded-lg border border-emerald-400/50 bg-gradient-to-r from-emerald-950/90 via-[#10241e] to-emerald-950/90 p-2.5 space-y-2 shadow-[0_0_16px_rgba(16,185,129,0.22)]">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <div>
                     <div className="font-display text-[10px] font-extrabold tracking-wider text-emerald-200 flex items-center gap-1.5">
                       <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                      EXTRACT S+ (100% REFERENCE MATCH)
+                      EXTRACT S+ (CLONE SCROLL &amp; 3×2 SHEET)
                     </div>
                     <div className="text-[8.5px] text-[#a5c2b4] leading-tight">
-                      Crowned shield badge, gold-bordered banner, chains, and 100% transparent portrait.
+                      Clean chained scroll with auto-fitted portrait (no extra inner/outer frames) + 6-frame unroll sheet.
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => applyExtractSPlusReference()}
                       className="btn-bronze-gold px-2.5 py-1 rounded text-[9.5px] font-display font-bold tracking-wider cursor-pointer"
                     >
-                      1-CLICK 100% REPLICA
+                      1-CLICK CLONE SCROLL
                     </button>
                     <button
                       type="button"
@@ -5140,6 +5617,16 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
                       className="btn-bronze-purple px-2 py-1 rounded text-[9.5px] font-display font-bold tracking-wider flex items-center gap-1 cursor-pointer"
                     >
                       <Upload className="w-3 h-3" /> LOAD PICTURE
+                    </button>
+                    <button
+                      type="button"
+                      disabled={extractSheetBusy}
+                      onClick={() => extractSheetInputRef.current?.click()}
+                      title="Extract a 3×2 spell scroll sheet into a clean frame + 6-frame battle cast animation strip"
+                      className="px-2 py-1 rounded border border-emerald-400/60 bg-emerald-950/80 hover:bg-emerald-900/80 text-[9.5px] font-display font-bold tracking-wider text-emerald-100 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    >
+                      <Upload className="w-3 h-3 text-emerald-300" />
+                      {extractSheetBusy ? 'EXTRACTING...' : 'EXTRACT 3×2 SHEET'}
                     </button>
                     <input
                       ref={extractSPlusInputRef}
@@ -5153,6 +5640,24 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
                         reader.onload = () => {
                           if (typeof reader.result === 'string') {
                             applyExtractSPlusReference(reader.result as string);
+                          }
+                        };
+                        reader.readAsDataURL(file);
+                        e.target.value = '';
+                      }}
+                    />
+                    <input
+                      ref={extractSheetInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          if (typeof reader.result === 'string') {
+                            void handleExtractSpellSheetUpload(reader.result);
                           }
                         };
                         reader.readAsDataURL(file);
@@ -5236,11 +5741,11 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
                     }}
                     className="w-full rounded border border-emerald-500/35 bg-[#0a0f0e] px-2 py-1 text-[10.5px] text-emerald-100 focus:outline-none focus:border-emerald-400 cursor-pointer"
                   >
-                    <option value="enemy-unit">Enemy Unit</option>
-                    <option value="ally-unit">Ally Unit</option>
-                    <option value="all-enemies">All Enemies</option>
-                    <option value="all-allies">All Allies</option>
-                    <option value="none">Instant (No Target)</option>
+                    <option value="enemy-unit">Enemy Unit (Click Target)</option>
+                    <option value="ally-unit">Ally Unit (Click Target)</option>
+                    <option value="all-enemies">All Enemies (Instant Cast)</option>
+                    <option value="all-allies">All Allies (Instant Cast)</option>
+                    <option value="none">Instant Self (No Target)</option>
                   </select>
                 </div>
               </div>
@@ -5338,72 +5843,461 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
                 />
               </div>
 
-              {/* SPELL SCROLL & PORTRAIT DESIGNER — Two Frames (Portrait Inside + Scroll Card), Banner Line/Incline, Closed Text & Thin Bottom Rod */}
+              {/* SCROLL SCALE (WIDTH & LENGTH), AUTO-FIT PORTRAIT & UNROLLED TEXT CONTROLS */}
               <div className="pt-2.5 mt-2 border-t border-emerald-500/30 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <span className="font-display text-[9.5px] font-bold tracking-[0.12em] text-amber-300">
-                    SCROLL &amp; PORTRAIT DESIGNER
+                    SCROLL SCALE, PORTRAIT FIT &amp; TEXT POSITION
                   </span>
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => {
-                        soundEngine.playClick();
-                        setSpellScrollConfig({ ...DEFAULT_SPELL_SCROLL_CONFIG });
-                        setSavedCard(null);
+                        soundEngine.playCardOverlay();
+                        setPreviewSpellOpen((v) => !v);
                       }}
-                      className="px-2 py-0.5 rounded border border-emerald-400/50 bg-emerald-950/60 text-[9px] font-display font-bold text-emerald-200 hover:border-emerald-300 cursor-pointer"
+                      className="px-2 py-0.5 rounded border border-emerald-400/60 bg-emerald-950/75 text-[9px] font-display font-bold text-emerald-100 hover:border-emerald-300 inline-flex items-center gap-1 cursor-pointer"
                     >
-                      ORIGINAL THIN LOOK
+                      {previewSpellOpen ? <EyeOff className="w-2.5 h-2.5" /> : <Eye className="w-2.5 h-2.5" />}
+                      {previewSpellOpen ? 'CLOSE UNROLL' : 'UNROLL TO EDIT TEXT'}
                     </button>
                     <button
                       type="button"
                       onClick={() => {
                         soundEngine.playClick();
-                        setSpellScrollConfig({
-                          ...DEFAULT_SPELL_SCROLL_CONFIG,
-                          bottomBarThickness: 100,
-                          bottomBarOffsetY: 0,
-                          portraitHeightPct: 62,
-                        });
+                        setSpellScrollConfig({ ...DEFAULT_SPELL_SCROLL_CONFIG });
+                        setCardWidth(100);
+                        setCardHeight(100);
                         setSavedCard(null);
                       }}
                       className="px-2 py-0.5 rounded border border-[#5b472f] bg-[#16120e] text-[9px] font-display font-bold text-[#d8c7ab] hover:border-amber-400/60 cursor-pointer"
                     >
-                      THICK ROLLER
+                      RESET ALL
                     </button>
                   </div>
                 </div>
 
-                {/* 1. Closed Title Overlay Toggle ("SOUL REAPING" over art) */}
-                <label className="flex items-center justify-between gap-2 rounded border border-emerald-500/25 bg-[#080e0c] px-2.5 py-1.5 cursor-pointer">
-                  <div>
-                    <div className="text-[10px] font-display font-bold text-emerald-100">
-                      SHOW CARD TITLE OVER ART (CLOSED)
-                    </div>
-                    <div className="text-[9px] text-[#9cb0a6]">
-                      Turn OFF to remove &quot;{name || 'SOUL REAPING'}&quot; text from closed portrait.
-                    </div>
+                {/* 1. Scroll Width & Length (Full Scroll Scale) */}
+                <div className="rounded border border-emerald-500/30 bg-[#0b0f0e] p-2 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[9.5px] font-display font-bold text-emerald-200">
+                      SCROLL SCALE (WIDTH × LENGTH)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setSpellScrollConfig((prev) => ({
+                          ...prev,
+                          scrollWidthPct: 100,
+                          scrollHeightPct: 100,
+                          scrollFrameScaleX: 100,
+                          scrollFrameScaleY: 100,
+                        }));
+                        setSavedCard(null);
+                      }}
+                      className="text-[8.5px] text-emerald-300 hover:underline cursor-pointer"
+                    >
+                      Reset 100×100%
+                    </button>
                   </div>
-                  <input
-                    type="checkbox"
-                    checked={spellScrollConfig.showClosedTitle}
-                    onChange={(e) => {
-                      setSpellScrollConfig((prev) => ({
-                        ...prev,
-                        showClosedTitle: e.target.checked,
-                      }));
-                      setSavedCard(null);
-                    }}
-                    className="accent-emerald-400 w-4 h-4 shrink-0"
-                  />
-                </label>
+                  <div className="grid grid-cols-2 gap-2 text-[9.5px] text-[#b9a88e]">
+                    <label className="space-y-0.5">
+                      <div className="flex justify-between">
+                        <span>Scroll Width</span>
+                        <span className="font-mono-nums text-emerald-200">{spellScrollConfig.scrollWidthPct}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={60}
+                        max={160}
+                        step={1}
+                        value={spellScrollConfig.scrollWidthPct}
+                        onChange={(e) => {
+                          setSpellScrollConfig((prev) => ({
+                            ...prev,
+                            scrollWidthPct: Number(e.target.value),
+                          }));
+                          setSavedCard(null);
+                        }}
+                        className="w-full accent-emerald-400"
+                      />
+                    </label>
+                    <label className="space-y-0.5">
+                      <div className="flex justify-between">
+                        <span>Scroll Length</span>
+                        <span className="font-mono-nums text-emerald-200">{spellScrollConfig.scrollHeightPct}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={60}
+                        max={160}
+                        step={1}
+                        value={spellScrollConfig.scrollHeightPct}
+                        onChange={(e) => {
+                          setSpellScrollConfig((prev) => ({
+                            ...prev,
+                            scrollHeightPct: Number(e.target.value),
+                          }));
+                          setSavedCard(null);
+                        }}
+                        className="w-full accent-emerald-400"
+                      />
+                    </label>
+                    <label className="space-y-0.5">
+                      <div className="flex justify-between">
+                        <span>Frame Fine Width</span>
+                        <span className="font-mono-nums text-amber-200">{spellScrollConfig.scrollFrameScaleX}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={85}
+                        max={118}
+                        step={1}
+                        value={spellScrollConfig.scrollFrameScaleX}
+                        onChange={(e) => {
+                          setSpellScrollConfig((prev) => ({
+                            ...prev,
+                            scrollFrameScaleX: Number(e.target.value),
+                          }));
+                          setSavedCard(null);
+                        }}
+                        className="w-full accent-amber-400"
+                      />
+                    </label>
+                    <label className="space-y-0.5">
+                      <div className="flex justify-between">
+                        <span>Frame Fine Length</span>
+                        <span className="font-mono-nums text-amber-200">{spellScrollConfig.scrollFrameScaleY}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={85}
+                        max={118}
+                        step={1}
+                        value={spellScrollConfig.scrollFrameScaleY}
+                        onChange={(e) => {
+                          setSpellScrollConfig((prev) => ({
+                            ...prev,
+                            scrollFrameScaleY: Number(e.target.value),
+                          }));
+                          setSavedCard(null);
+                        }}
+                        className="w-full accent-amber-400"
+                      />
+                    </label>
+                  </div>
+                </div>
 
-                {/* 2. Top Banner Text ("SPELL: NECROMANCY") Line, Arch Curve & Incline */}
+                {/* 2. Auto-Fit Portrait Aperture (No Inner Frame Border!) */}
+                <div className="rounded border border-[#3e3324] bg-[#0b0f0e] p-2 space-y-1.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[9.5px] font-display font-bold text-sky-200">
+                      PORTRAIT FIT INSIDE SCROLL
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setSpellScrollConfig((prev) => ({
+                          ...prev,
+                          portraitWidthPct: 70.5,
+                          portraitHeightPct: 74.0,
+                          portraitOffsetX: 0,
+                          portraitOffsetY: 0,
+                          portraitFrameStyle: 'none',
+                          portraitBorderPx: 0,
+                          portraitRadiusPx: 0,
+                        }));
+                        setSavedCard(null);
+                      }}
+                      className="px-1.5 py-0.5 rounded border border-sky-400/50 bg-sky-950/60 text-[8.5px] font-display font-bold text-sky-200 cursor-pointer"
+                    >
+                      AUTO-FIT (70.5×74%)
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-[9.5px] text-[#b9a88e]">
+                    <label className="space-y-0.5">
+                      <div className="flex justify-between">
+                        <span>Portrait Width</span>
+                        <span className="font-mono-nums text-sky-200">{spellScrollConfig.portraitWidthPct}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={52}
+                        max={82}
+                        step={0.5}
+                        value={spellScrollConfig.portraitWidthPct}
+                        onChange={(e) => {
+                          setSpellScrollConfig((prev) => ({
+                            ...prev,
+                            portraitWidthPct: Number(e.target.value),
+                            portraitFrameStyle: 'none',
+                            portraitBorderPx: 0,
+                          }));
+                          setSavedCard(null);
+                        }}
+                        className="w-full accent-sky-400"
+                      />
+                    </label>
+                    <label className="space-y-0.5">
+                      <div className="flex justify-between">
+                        <span>Portrait Length</span>
+                        <span className="font-mono-nums text-sky-200">{spellScrollConfig.portraitHeightPct}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={54}
+                        max={84}
+                        step={0.5}
+                        value={spellScrollConfig.portraitHeightPct}
+                        onChange={(e) => {
+                          setSpellScrollConfig((prev) => ({
+                            ...prev,
+                            portraitHeightPct: Number(e.target.value),
+                            portraitFrameStyle: 'none',
+                            portraitBorderPx: 0,
+                          }));
+                          setSavedCard(null);
+                        }}
+                        className="w-full accent-sky-400"
+                      />
+                    </label>
+                    <label className="space-y-0.5">
+                      <div className="flex justify-between">
+                        <span>Portrait X</span>
+                        <span className="font-mono-nums text-sky-200">{spellScrollConfig.portraitOffsetX}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={-12}
+                        max={12}
+                        step={0.5}
+                        value={spellScrollConfig.portraitOffsetX}
+                        onChange={(e) => {
+                          setSpellScrollConfig((prev) => ({
+                            ...prev,
+                            portraitOffsetX: Number(e.target.value),
+                          }));
+                          setSavedCard(null);
+                        }}
+                        className="w-full accent-sky-400"
+                      />
+                    </label>
+                    <label className="space-y-0.5">
+                      <div className="flex justify-between">
+                        <span>Portrait Y</span>
+                        <span className="font-mono-nums text-sky-200">{spellScrollConfig.portraitOffsetY}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={-12}
+                        max={12}
+                        step={0.5}
+                        value={spellScrollConfig.portraitOffsetY}
+                        onChange={(e) => {
+                          setSpellScrollConfig((prev) => ({
+                            ...prev,
+                            portraitOffsetY: Number(e.target.value),
+                          }));
+                          setSavedCard(null);
+                        }}
+                        className="w-full accent-sky-400"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* 3. Unrolled Parchment Text Position & Size */}
+                <div className="rounded border border-amber-500/35 bg-[#0b0f0e] p-2 space-y-2">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[9.5px] font-display font-bold text-amber-200">
+                      UNROLLED TEXT POSITION &amp; FONT SIZE
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setSpellScrollConfig((prev) => ({
+                          ...prev,
+                          textOffsetX: 0,
+                          textOffsetY: 0,
+                          textScale: 100,
+                          titleOffsetY: 0,
+                          titleFontScale: 100,
+                          effectTextOffsetY: 0,
+                          effectFontScale: 100,
+                          textLineHeight: 1.35,
+                        }));
+                        setSavedCard(null);
+                      }}
+                      className="text-[8.5px] text-amber-300 hover:underline cursor-pointer"
+                    >
+                      Center Text
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-[9.5px] text-[#b9a88e]">
+                    <label className="space-y-0.5">
+                      <div className="flex justify-between">
+                        <span>Text Pos X</span>
+                        <span className="font-mono-nums text-amber-200">{spellScrollConfig.textOffsetX}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={-24}
+                        max={24}
+                        step={0.5}
+                        value={spellScrollConfig.textOffsetX}
+                        onChange={(e) => {
+                          if (!previewSpellOpen) setPreviewSpellOpen(true);
+                          setSpellScrollConfig((prev) => ({ ...prev, textOffsetX: Number(e.target.value) }));
+                          setSavedCard(null);
+                        }}
+                        className="w-full accent-amber-400"
+                      />
+                    </label>
+                    <label className="space-y-0.5">
+                      <div className="flex justify-between">
+                        <span>Text Pos Y</span>
+                        <span className="font-mono-nums text-amber-200">{spellScrollConfig.textOffsetY}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={-24}
+                        max={24}
+                        step={0.5}
+                        value={spellScrollConfig.textOffsetY}
+                        onChange={(e) => {
+                          if (!previewSpellOpen) setPreviewSpellOpen(true);
+                          setSpellScrollConfig((prev) => ({ ...prev, textOffsetY: Number(e.target.value) }));
+                          setSavedCard(null);
+                        }}
+                        className="w-full accent-amber-400"
+                      />
+                    </label>
+                    <label className="space-y-0.5">
+                      <div className="flex justify-between">
+                        <span>All Text Size</span>
+                        <span className="font-mono-nums text-amber-200">{spellScrollConfig.textScale}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={65}
+                        max={150}
+                        step={2}
+                        value={spellScrollConfig.textScale}
+                        onChange={(e) => {
+                          if (!previewSpellOpen) setPreviewSpellOpen(true);
+                          setSpellScrollConfig((prev) => ({ ...prev, textScale: Number(e.target.value) }));
+                          setSavedCard(null);
+                        }}
+                        className="w-full accent-amber-400"
+                      />
+                    </label>
+                    <label className="space-y-0.5">
+                      <div className="flex justify-between">
+                        <span>Line Spacing</span>
+                        <span className="font-mono-nums text-amber-200">{spellScrollConfig.textLineHeight}</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={1.0}
+                        max={1.8}
+                        step={0.05}
+                        value={spellScrollConfig.textLineHeight}
+                        onChange={(e) => {
+                          if (!previewSpellOpen) setPreviewSpellOpen(true);
+                          setSpellScrollConfig((prev) => ({ ...prev, textLineHeight: Number(e.target.value) }));
+                          setSavedCard(null);
+                        }}
+                        className="w-full accent-amber-400"
+                      />
+                    </label>
+                    <label className="space-y-0.5">
+                      <div className="flex justify-between">
+                        <span>Title Y Offset</span>
+                        <span className="font-mono-nums text-amber-200">{spellScrollConfig.titleOffsetY}px</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={-24}
+                        max={24}
+                        step={1}
+                        value={spellScrollConfig.titleOffsetY}
+                        onChange={(e) => {
+                          if (!previewSpellOpen) setPreviewSpellOpen(true);
+                          setSpellScrollConfig((prev) => ({ ...prev, titleOffsetY: Number(e.target.value) }));
+                          setSavedCard(null);
+                        }}
+                        className="w-full accent-amber-400"
+                      />
+                    </label>
+                    <label className="space-y-0.5">
+                      <div className="flex justify-between">
+                        <span>Title Font Size</span>
+                        <span className="font-mono-nums text-amber-200">{spellScrollConfig.titleFontScale}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={70}
+                        max={150}
+                        step={2}
+                        value={spellScrollConfig.titleFontScale}
+                        onChange={(e) => {
+                          if (!previewSpellOpen) setPreviewSpellOpen(true);
+                          setSpellScrollConfig((prev) => ({ ...prev, titleFontScale: Number(e.target.value) }));
+                          setSavedCard(null);
+                        }}
+                        className="w-full accent-amber-400"
+                      />
+                    </label>
+                    <label className="space-y-0.5">
+                      <div className="flex justify-between">
+                        <span>Effect Y Offset</span>
+                        <span className="font-mono-nums text-amber-200">{spellScrollConfig.effectTextOffsetY}px</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={-24}
+                        max={24}
+                        step={1}
+                        value={spellScrollConfig.effectTextOffsetY}
+                        onChange={(e) => {
+                          if (!previewSpellOpen) setPreviewSpellOpen(true);
+                          setSpellScrollConfig((prev) => ({ ...prev, effectTextOffsetY: Number(e.target.value) }));
+                          setSavedCard(null);
+                        }}
+                        className="w-full accent-amber-400"
+                      />
+                    </label>
+                    <label className="space-y-0.5">
+                      <div className="flex justify-between">
+                        <span>Effect Font Size</span>
+                        <span className="font-mono-nums text-amber-200">{spellScrollConfig.effectFontScale}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={70}
+                        max={150}
+                        step={2}
+                        value={spellScrollConfig.effectFontScale}
+                        onChange={(e) => {
+                          if (!previewSpellOpen) setPreviewSpellOpen(true);
+                          setSpellScrollConfig((prev) => ({ ...prev, effectFontScale: Number(e.target.value) }));
+                          setSavedCard(null);
+                        }}
+                        className="w-full accent-amber-400"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* 4. Top Banner Ribbon & Power Crest Alignment */}
                 <div className="rounded border border-[#3e3324] bg-[#0b0f0e] p-2 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[9.5px] font-display font-bold text-amber-200">
-                      BANNER TEXT (SPELL: {spellSchool || 'NECROMANCY'})
+                      RIBBON BANNER (SPELL: {spellSchool || 'NECROMANCY'}) &amp; POWER CREST
                     </span>
                     <button
                       type="button"
@@ -5416,14 +6310,14 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
                       }}
                       className="px-1.5 py-0.5 rounded border border-amber-500/40 bg-[#1a140e] text-[8.5px] font-display font-bold text-amber-200 cursor-pointer"
                     >
-                      COLOR: {spellScrollConfig.bannerColor === 'bone' ? 'CREAM WHITE' : 'ELEMENT'}
+                      {spellScrollConfig.bannerColor === 'bone' ? 'CREAM' : 'ELEMENT'}
                     </button>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2 text-[9.5px] text-[#b9a88e]">
                     <label className="space-y-0.5">
                       <div className="flex justify-between">
-                        <span>Text Size</span>
+                        <span>Banner Size</span>
                         <span className="font-mono-nums text-emerald-200">{spellScrollConfig.bannerScale}%</span>
                       </div>
                       <input
@@ -5441,310 +6335,116 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
                     </label>
                     <label className="space-y-0.5">
                       <div className="flex justify-between">
-                        <span>Arch Curve</span>
-                        <span className="font-mono-nums text-emerald-200">{spellScrollConfig.bannerCurve}</span>
+                        <span>Banner X / Y</span>
+                        <span className="font-mono-nums text-emerald-200">
+                          {spellScrollConfig.bannerOffsetX}% / {spellScrollConfig.bannerOffsetY}%
+                        </span>
                       </div>
-                      <input
-                        type="range"
-                        min={-16}
-                        max={16}
-                        step={1}
-                        value={spellScrollConfig.bannerCurve}
-                        onChange={(e) => {
-                          setSpellScrollConfig((prev) => ({ ...prev, bannerCurve: Number(e.target.value) }));
-                          setSavedCard(null);
-                        }}
-                        className="w-full accent-emerald-400"
-                      />
-                    </label>
-                    <label className="space-y-0.5">
-                      <div className="flex justify-between">
-                        <span>Line Incline</span>
-                        <span className="font-mono-nums text-emerald-200">{spellScrollConfig.bannerTiltDeg}°</span>
-                      </div>
-                      <input
-                        type="range"
-                        min={-12}
-                        max={12}
-                        step={0.5}
-                        value={spellScrollConfig.bannerTiltDeg}
-                        onChange={(e) => {
-                          setSpellScrollConfig((prev) => ({ ...prev, bannerTiltDeg: Number(e.target.value) }));
-                          setSavedCard(null);
-                        }}
-                        className="w-full accent-emerald-400"
-                      />
-                    </label>
-                    <label className="space-y-0.5">
-                      <div className="flex justify-between">
-                        <span>Vertical Y</span>
-                        <span className="font-mono-nums text-emerald-200">{spellScrollConfig.bannerOffsetY}%</span>
-                      </div>
-                      <input
-                        type="range"
-                        min={-6}
-                        max={6}
-                        step={0.2}
-                        value={spellScrollConfig.bannerOffsetY}
-                        onChange={(e) => {
-                          setSpellScrollConfig((prev) => ({ ...prev, bannerOffsetY: Number(e.target.value) }));
-                          setSavedCard(null);
-                        }}
-                        className="w-full accent-emerald-400"
-                      />
-                    </label>
-                  </div>
-                </div>
-
-                {/* 3. Inner Portrait Frame (Frame 1 — Inside Portrait Window) */}
-                <div className="rounded border border-[#3e3324] bg-[#0b0f0e] p-2 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-1">
-                    <span className="text-[9.5px] font-display font-bold text-sky-200">
-                      INNER PORTRAIT FRAME
-                    </span>
-                    <div className="flex flex-wrap gap-1">
-                      {(['none', 'stone', 'bronze', 'iron', 'emerald', 'gold'] as SpellPortraitFrameStyle[]).map((st) => (
-                        <button
-                          key={st}
-                          type="button"
-                          onClick={() => {
-                            setSpellScrollConfig((prev) => ({ ...prev, portraitFrameStyle: st }));
+                      <div className="grid grid-cols-2 gap-1">
+                        <input
+                          type="range"
+                          min={-12}
+                          max={12}
+                          step={0.5}
+                          value={spellScrollConfig.bannerOffsetX}
+                          onChange={(e) => {
+                            setSpellScrollConfig((prev) => ({ ...prev, bannerOffsetX: Number(e.target.value) }));
                             setSavedCard(null);
                           }}
-                          className={`px-1.5 py-0.5 rounded text-[8.5px] font-display font-bold uppercase border cursor-pointer ${
-                            spellScrollConfig.portraitFrameStyle === st
-                              ? 'bg-sky-800/60 border-sky-400 text-sky-100'
-                              : 'bg-[#15181c] border-[#384049] text-[#a5b2c2] hover:border-sky-400/50'
-                          }`}
-                        >
-                          {st}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 text-[9.5px] text-[#b9a88e]">
-                    <label className="space-y-0.5">
-                      <div className="flex justify-between">
-                        <span>Inner Border</span>
-                        <span className="font-mono-nums text-sky-200">{spellScrollConfig.portraitBorderPx}px</span>
-                      </div>
-                      <input
-                        type="range"
-                        min={0}
-                        max={8}
-                        step={1}
-                        value={spellScrollConfig.portraitBorderPx}
-                        onChange={(e) => {
-                          setSpellScrollConfig((prev) => ({ ...prev, portraitBorderPx: Number(e.target.value) }));
-                          setSavedCard(null);
-                        }}
-                        className="w-full accent-sky-400"
-                      />
-                    </label>
-                    <label className="space-y-0.5">
-                      <div className="flex justify-between">
-                        <span>Corner Radius</span>
-                        <span className="font-mono-nums text-sky-200">{spellScrollConfig.portraitRadiusPx}px</span>
-                      </div>
-                      <input
-                        type="range"
-                        min={0}
-                        max={20}
-                        step={1}
-                        value={spellScrollConfig.portraitRadiusPx}
-                        onChange={(e) => {
-                          setSpellScrollConfig((prev) => ({ ...prev, portraitRadiusPx: Number(e.target.value) }));
-                          setSavedCard(null);
-                        }}
-                        className="w-full accent-sky-400"
-                      />
-                    </label>
-                    <label className="space-y-0.5">
-                      <div className="flex justify-between">
-                        <span>Portrait Width</span>
-                        <span className="font-mono-nums text-sky-200">{spellScrollConfig.portraitWidthPct}%</span>
-                      </div>
-                      <input
-                        type="range"
-                        min={48}
-                        max={74}
-                        step={0.5}
-                        value={spellScrollConfig.portraitWidthPct}
-                        onChange={(e) => {
-                          setSpellScrollConfig((prev) => ({ ...prev, portraitWidthPct: Number(e.target.value) }));
-                          setSavedCard(null);
-                        }}
-                        className="w-full accent-sky-400"
-                      />
-                    </label>
-                    <label className="space-y-0.5">
-                      <div className="flex justify-between">
-                        <span>Portrait Height</span>
-                        <span className="font-mono-nums text-sky-200">{spellScrollConfig.portraitHeightPct}%</span>
-                      </div>
-                      <input
-                        type="range"
-                        min={50}
-                        max={78}
-                        step={0.5}
-                        value={spellScrollConfig.portraitHeightPct}
-                        onChange={(e) => {
-                          setSpellScrollConfig((prev) => ({ ...prev, portraitHeightPct: Number(e.target.value) }));
-                          setSavedCard(null);
-                        }}
-                        className="w-full accent-sky-400"
-                      />
-                    </label>
-                    <label className="space-y-0.5">
-                      <div className="flex justify-between">
-                        <span>Portrait X</span>
-                        <span className="font-mono-nums text-sky-200">{spellScrollConfig.portraitOffsetX}%</span>
-                      </div>
-                      <input
-                        type="range"
-                        min={-10}
-                        max={10}
-                        step={0.5}
-                        value={spellScrollConfig.portraitOffsetX}
-                        onChange={(e) => {
-                          setSpellScrollConfig((prev) => ({ ...prev, portraitOffsetX: Number(e.target.value) }));
-                          setSavedCard(null);
-                        }}
-                        className="w-full accent-sky-400"
-                      />
-                    </label>
-                    <label className="space-y-0.5">
-                      <div className="flex justify-between">
-                        <span>Portrait Y</span>
-                        <span className="font-mono-nums text-sky-200">{spellScrollConfig.portraitOffsetY}%</span>
-                      </div>
-                      <input
-                        type="range"
-                        min={-10}
-                        max={10}
-                        step={0.5}
-                        value={spellScrollConfig.portraitOffsetY}
-                        onChange={(e) => {
-                          setSpellScrollConfig((prev) => ({ ...prev, portraitOffsetY: Number(e.target.value) }));
-                          setSavedCard(null);
-                        }}
-                        className="w-full accent-sky-400"
-                      />
-                    </label>
-                  </div>
-                </div>
-
-                {/* 4. Outer Scroll Frame & Thin Bottom Bar (Frame 2 — Scroll Card) */}
-                <div className="rounded border border-[#3e3324] bg-[#0b0f0e] p-2 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-1">
-                    <span className="text-[9.5px] font-display font-bold text-amber-300">
-                      OUTER SCROLL FRAME &amp; BOTTOM ROD
-                    </span>
-                    <div className="flex gap-1">
-                      {[
-                        { label: 'THIN (48%)', val: 48, off: -2 },
-                        { label: 'SLIM (56%)', val: 56, off: -1.5 },
-                        { label: 'FULL (100%)', val: 100, off: 0 },
-                      ].map((p) => (
-                        <button
-                          key={p.label}
-                          type="button"
-                          onClick={() => {
-                            setSpellScrollConfig((prev) => ({
-                              ...prev,
-                              bottomBarThickness: p.val,
-                              bottomBarOffsetY: p.off,
-                            }));
+                          className="w-full accent-emerald-400"
+                        />
+                        <input
+                          type="range"
+                          min={-6}
+                          max={6}
+                          step={0.2}
+                          value={spellScrollConfig.bannerOffsetY}
+                          onChange={(e) => {
+                            setSpellScrollConfig((prev) => ({ ...prev, bannerOffsetY: Number(e.target.value) }));
                             setSavedCard(null);
                           }}
-                          className={`px-1.5 py-0.5 rounded text-[8px] font-display font-bold border cursor-pointer ${
-                            spellScrollConfig.bottomBarThickness === p.val
-                              ? 'bg-amber-800/50 border-amber-400 text-amber-100'
-                              : 'bg-[#17120d] border-[#423221] text-[#cbb899]'
-                          }`}
-                        >
-                          {p.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 text-[9.5px] text-[#b9a88e]">
-                    <label className="space-y-0.5">
-                      <div className="flex justify-between">
-                        <span>Bottom Bar Thinness</span>
-                        <span className="font-mono-nums text-amber-200">{spellScrollConfig.bottomBarThickness}%</span>
+                          className="w-full accent-emerald-400"
+                        />
                       </div>
-                      <input
-                        type="range"
-                        min={30}
-                        max={125}
-                        step={1}
-                        value={spellScrollConfig.bottomBarThickness}
-                        onChange={(e) => {
-                          setSpellScrollConfig((prev) => ({ ...prev, bottomBarThickness: Number(e.target.value) }));
-                          setSavedCard(null);
-                        }}
-                        className="w-full accent-amber-400"
-                      />
                     </label>
                     <label className="space-y-0.5">
                       <div className="flex justify-between">
-                        <span>Bottom Bar Y</span>
-                        <span className="font-mono-nums text-amber-200">{spellScrollConfig.bottomBarOffsetY}%</span>
+                        <span>Power Crest X / Y</span>
+                        <span className="font-mono-nums text-emerald-200">
+                          {spellScrollConfig.powerOffsetX}% / {spellScrollConfig.powerOffsetY}%
+                        </span>
                       </div>
-                      <input
-                        type="range"
-                        min={-10}
-                        max={10}
-                        step={0.5}
-                        value={spellScrollConfig.bottomBarOffsetY}
-                        onChange={(e) => {
-                          setSpellScrollConfig((prev) => ({ ...prev, bottomBarOffsetY: Number(e.target.value) }));
-                          setSavedCard(null);
-                        }}
-                        className="w-full accent-amber-400"
-                      />
+                      <div className="grid grid-cols-2 gap-1">
+                        <input
+                          type="range"
+                          min={-12}
+                          max={12}
+                          step={0.5}
+                          value={spellScrollConfig.powerOffsetX}
+                          onChange={(e) => {
+                            setSpellScrollConfig((prev) => ({ ...prev, powerOffsetX: Number(e.target.value) }));
+                            setSavedCard(null);
+                          }}
+                          className="w-full accent-emerald-400"
+                        />
+                        <input
+                          type="range"
+                          min={-12}
+                          max={12}
+                          step={0.5}
+                          value={spellScrollConfig.powerOffsetY}
+                          onChange={(e) => {
+                            setSpellScrollConfig((prev) => ({ ...prev, powerOffsetY: Number(e.target.value) }));
+                            setSavedCard(null);
+                          }}
+                          className="w-full accent-emerald-400"
+                        />
+                      </div>
                     </label>
                     <label className="space-y-0.5">
                       <div className="flex justify-between">
-                        <span>Scroll Frame Width</span>
-                        <span className="font-mono-nums text-amber-200">{spellScrollConfig.scrollFrameScaleX}%</span>
+                        <span>Power Crest Size</span>
+                        <span className="font-mono-nums text-emerald-200">{spellScrollConfig.powerScale}%</span>
                       </div>
                       <input
                         type="range"
-                        min={80}
-                        max={120}
-                        step={1}
-                        value={spellScrollConfig.scrollFrameScaleX}
+                        min={70}
+                        max={140}
+                        step={2}
+                        value={spellScrollConfig.powerScale}
                         onChange={(e) => {
-                          setSpellScrollConfig((prev) => ({ ...prev, scrollFrameScaleX: Number(e.target.value) }));
+                          setSpellScrollConfig((prev) => ({ ...prev, powerScale: Number(e.target.value) }));
                           setSavedCard(null);
                         }}
-                        className="w-full accent-amber-400"
-                      />
-                    </label>
-                    <label className="space-y-0.5">
-                      <div className="flex justify-between">
-                        <span>Scroll Frame Height</span>
-                        <span className="font-mono-nums text-amber-200">{spellScrollConfig.scrollFrameScaleY}%</span>
-                      </div>
-                      <input
-                        type="range"
-                        min={80}
-                        max={120}
-                        step={1}
-                        value={spellScrollConfig.scrollFrameScaleY}
-                        onChange={(e) => {
-                          setSpellScrollConfig((prev) => ({ ...prev, scrollFrameScaleY: Number(e.target.value) }));
-                          setSavedCard(null);
-                        }}
-                        className="w-full accent-amber-400"
+                        className="w-full accent-emerald-400"
                       />
                     </label>
                   </div>
                 </div>
+
+                {/* 5. Closed Title Overlay Toggle */}
+                <label className="flex items-center justify-between gap-2 rounded border border-emerald-500/25 bg-[#080e0c] px-2.5 py-1.5 cursor-pointer">
+                  <div>
+                    <div className="text-[10px] font-display font-bold text-emerald-100">
+                      SHOW CARD TITLE OVER ART (CLOSED)
+                    </div>
+                    <div className="text-[9px] text-[#9cb0a6]">
+                      Turn OFF to keep sealed portrait clean until unrolled.
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={spellScrollConfig.showClosedTitle}
+                    onChange={(e) => {
+                      setSpellScrollConfig((prev) => ({
+                        ...prev,
+                        showClosedTitle: e.target.checked,
+                      }));
+                      setSavedCard(null);
+                    }}
+                    className="accent-emerald-400 w-4 h-4 shrink-0"
+                  />
+                </label>
               </div>
             </div>
           )}
@@ -7940,6 +8640,16 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
                 <option value="" className="bg-[#151210]">
                   — Choose a card or saved preset —
                 </option>
+                {spellScrollCardPresets.length > 0 && (
+                  <optgroup label="SPELL SCROLLS · EXTRACT S" className="bg-[#151210] text-emerald-300">
+                    {spellScrollCardPresets.map((c) => (
+                      <option key={c.id} value={`card:${c.id}`} className="bg-[#151210] text-[#f5ebd6]">
+                        {c.isCustom ? '★ ' : '✦ '}
+                        {c.name} · P{formatStatDisplay(c.power)} · {c.spellSchool ?? 'SPELL'}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
                 <optgroup label="THE EXTRACT X · TERRABANE (LVL 1 – 6)" className="bg-[#151210] text-amber-300">
                   {terrabaneCardPresets.map((c) => (
                     <option key={c.id} value={`card:${c.id}`} className="bg-[#151210] text-[#f5ebd6]">
@@ -8511,16 +9221,6 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
                     </option>
                   ))}
                 </optgroup>
-                {spellScrollCardPresets.length > 0 && (
-                  <optgroup label="SPELL SCROLLS · EXTRACT AUTO" className="bg-[#151210] text-emerald-300">
-                    {spellScrollCardPresets.map((c) => (
-                      <option key={c.id} value={`card:${c.id}`} className="bg-[#151210] text-[#f5ebd6]">
-                        {c.isCustom ? '★ ' : '✦ '}
-                        {c.name} · P{formatStatDisplay(c.power)} · {c.spellSchool ?? 'SPELL'}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
                 {createdCardPresets.length > 0 && (
                   <optgroup label="CREATED & LIBRARY CARDS" className="bg-[#151210] text-amber-200">
                     {createdCardPresets.map((c) => (

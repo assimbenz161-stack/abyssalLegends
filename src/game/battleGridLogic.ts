@@ -595,6 +595,9 @@ export function canSpellTargetUnit(
   if (spellCard.cardType !== 'spell') return false;
   if (!targetUnit || targetUnit.currentHealth <= 0) return false;
   const targetRule = spellCard.spellTarget ?? 'none';
+  if (targetRule === 'any-unit') {
+    return true;
+  }
   if (targetRule === 'enemy-unit') {
     return targetSide !== casterSide;
   }
@@ -705,9 +708,9 @@ export function castSpellCard(
   let killsAcc = 0;
   let intendedDrawCount = 0;
 
-  if (targetRule === 'enemy-unit' || targetRule === 'ally-unit') {
+  if (targetRule === 'enemy-unit' || targetRule === 'ally-unit' || targetRule === 'any-unit') {
     const resolvedTargetSide: 'player' | 'enemy' =
-      targetSide ?? (targetRule === 'enemy-unit' ? (side === 'player' ? 'enemy' : 'player') : side);
+      targetSide ?? (targetRule === 'ally-unit' ? side : side === 'player' ? 'enemy' : 'player');
     if (
       targetSlot === undefined ||
       targetSlot < 0 ||
@@ -796,7 +799,17 @@ export function castSpellCard(
         targetGraveyard.push(targetUnit.card);
         if (resolvedTargetSide !== side) killsAcc += 1;
       } else {
-        targetBoard[targetSlot] = { ...targetUnit, currentHealth: nextHp };
+        let survivingUnit: BattleBoardUnit = { ...targetUnit, currentHealth: nextHp };
+        if (card.spellImpactEffect) {
+          survivingUnit = attachCustomSpellTargetImpact(
+            survivingUnit,
+            card.spellImpactEffect,
+            card.name,
+            targetImpacts,
+            { turnsRemaining: effect.durationTurns ?? 2 }
+          );
+        }
+        targetBoard[targetSlot] = survivingUnit;
       }
       dmgAcc += rawDmg;
       events.push({
@@ -817,10 +830,10 @@ export function castSpellCard(
       );
       targetBoard[targetSlot] = attachCustomSpellTargetImpact(
         { ...targetUnit, currentHealth: roundStat(targetUnit.currentHealth + actualHeal) },
-        'heal',
+        card.spellImpactEffect ?? 'heal',
         card.name,
         targetImpacts,
-        { tickHeal: 0, turnsRemaining: 1 }
+        { tickHeal: 0, turnsRemaining: effect.durationTurns ?? 1 }
       );
       events.push({
         side: resolvedTargetSide,
@@ -901,7 +914,17 @@ export function castSpellCard(
         oppGraveyard.push(unit.card);
         killsAcc += 1;
       } else {
-        oppBoard[slot] = { ...unit, currentHealth: nextHp };
+        let survivingEnemy: BattleBoardUnit = { ...unit, currentHealth: nextHp };
+        if (card.spellImpactEffect) {
+          survivingEnemy = attachCustomSpellTargetImpact(
+            survivingEnemy,
+            card.spellImpactEffect,
+            card.name,
+            targetImpacts,
+            { turnsRemaining: effect.durationTurns ?? 2 }
+          );
+        }
+        oppBoard[slot] = survivingEnemy;
       }
       dmgAcc += dmg;
       events.push({

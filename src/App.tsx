@@ -20,6 +20,8 @@ import {
   MAX_BATTLE_DECK_COPIES,
   MAX_BATTLE_DECK_SIZE,
   STORAGE_KEYS,
+  deduplicateAndSanitizeCards,
+  deduplicateForgePresets,
   loadPersistedBattleDecks,
   loadCharacterAbilityPresets,
   loadPersistedCards,
@@ -215,7 +217,7 @@ export default function App() {
     const deletedSeeds = new Set(deletedSeedIds);
     const missing = SEED_CARDS.filter((c) => !known.has(c.id) && !deletedSeeds.has(c.id));
     if (missing.length === 0) return;
-    const merged = [...cards, ...missing];
+    const merged = deduplicateAndSanitizeCards([...cards, ...missing]);
     setCards(merged);
     savePersistedCards(merged);
   }, [cards, deletedSeedIds]);
@@ -436,15 +438,19 @@ export default function App() {
           setSettings(restoredSettings);
         }
 
-        // 2. Hydrate cards (preserving custom attack, health, and forged cards)
+        // 2. Hydrate cards (preserving custom attack, health, and forged cards, while purging duplicates & legacy Soul Reaper)
+        let hydratedCards = cardsRef.current;
         if (Array.isArray(candidate.cards) && candidate.cards.length > 0) {
-          const validCards = stripLegacyCoreCards(
-            candidate.cards.filter(
-              (c): c is CardData =>
-                Boolean(c && typeof c === 'object' && typeof c.id === 'string' && typeof c.name === 'string')
+          const validCards = deduplicateAndSanitizeCards(
+            stripLegacyCoreCards(
+              candidate.cards.filter(
+                (c): c is CardData =>
+                  Boolean(c && typeof c === 'object' && typeof c.id === 'string' && typeof c.name === 'string')
+              )
             )
           );
           if (validCards.length > 0) {
+            hydratedCards = validCards;
             setCards(validCards);
             savePersistedCards(validCards);
           }
@@ -452,7 +458,7 @@ export default function App() {
 
         // 3. Hydrate battle decks & chosen heroes
         if (candidate.battleDecks && typeof candidate.battleDecks === 'object') {
-          const restoredDecks = sanitizeBattleDecksState(candidate.battleDecks, candidate.cards || cardsRef.current);
+          const restoredDecks = sanitizeBattleDecksState(candidate.battleDecks, hydratedCards);
           if (restoredDecks) {
             setBattleDecks(restoredDecks);
             savePersistedBattleDecks(restoredDecks);
@@ -465,7 +471,7 @@ export default function App() {
 
         // 4. Hydrate presets and impacts
         if (Array.isArray(candidate.forgePresets)) {
-          savePersistedForgePresets(candidate.forgePresets);
+          savePersistedForgePresets(deduplicateForgePresets(candidate.forgePresets));
         }
         if (Array.isArray(candidate.abilityPresets)) {
           saveCharacterAbilityPresets(sanitizeCharacterAbilityPresets(candidate.abilityPresets));
@@ -515,7 +521,16 @@ export default function App() {
 
   const handleSaveCustomCard = (newCard: CardData) => {
     setCards((prev) => {
-      const updated = [newCard, ...prev];
+      const normalizedNewName = newCard.name.trim().toUpperCase();
+      const filtered = prev.filter(
+        (c) =>
+          c.id !== newCard.id &&
+          !(
+            (c.cardType === 'spell') === (newCard.cardType === 'spell') &&
+            c.name.trim().toUpperCase() === normalizedNewName
+          )
+      );
+      const updated = deduplicateAndSanitizeCards([newCard, ...filtered]);
       savePersistedCards(updated);
       return updated;
     });
@@ -523,15 +538,18 @@ export default function App() {
 
   const handleUpdateCustomCard = (updatedCard: CardData) => {
     setCards((prev) => {
-      const updated = prev.map((c) => (c.id === updatedCard.id ? updatedCard : c));
+      const updated = deduplicateAndSanitizeCards(
+        prev.map((c) => (c.id === updatedCard.id ? updatedCard : c))
+      );
       savePersistedCards(updated);
       return updated;
     });
   };
 
   const handleReplaceAllCards = useCallback((nextCards: CardData[]) => {
-    setCards(nextCards);
-    savePersistedCards(nextCards);
+    const clean = deduplicateAndSanitizeCards(nextCards);
+    setCards(clean);
+    savePersistedCards(clean);
   }, []);
 
   const handleAddCardToBattleDeck = (cardId: string): boolean => {
@@ -859,10 +877,12 @@ export default function App() {
       // 1) Cards & Forged Cards must be restored first so deck validation uses the imported pool
       if (selected.cards && availableCategories.includes('cards')) {
         if (Array.isArray(obj.cards)) {
-          const validCards = stripLegacyCoreCards(
-            obj.cards.filter(
-              (c): c is CardData =>
-                Boolean(c && typeof c === 'object' && typeof (c as CardData).id === 'string' && typeof (c as CardData).name === 'string')
+          const validCards = deduplicateAndSanitizeCards(
+            stripLegacyCoreCards(
+              obj.cards.filter(
+                (c): c is CardData =>
+                  Boolean(c && typeof c === 'object' && typeof (c as CardData).id === 'string' && typeof (c as CardData).name === 'string')
+              )
             )
           );
           if (validCards.length > 0 || obj.cards.length === 0) {
@@ -879,9 +899,11 @@ export default function App() {
           savePersistedDeletedSeedIds(validSeedIds);
         }
         if (Array.isArray(obj.forgePresets)) {
-          const validPresets = obj.forgePresets.filter(
-            (p): p is ForgePreset =>
-              Boolean(p && typeof p === 'object' && typeof (p as ForgePreset).id === 'string' && typeof (p as ForgePreset).name === 'string')
+          const validPresets = deduplicateForgePresets(
+            obj.forgePresets.filter(
+              (p): p is ForgePreset =>
+                Boolean(p && typeof p === 'object' && typeof (p as ForgePreset).id === 'string' && typeof (p as ForgePreset).name === 'string')
+            )
           );
           savePersistedForgePresets(validPresets);
         }
@@ -1092,8 +1114,9 @@ export default function App() {
         } else {
           let bumped = false;
           if (snapshot.cards) {
-            setCards(snapshot.cards);
-            savePersistedCards(snapshot.cards);
+            const cleanCards = deduplicateAndSanitizeCards(snapshot.cards);
+            setCards(cleanCards);
+            savePersistedCards(cleanCards);
             bumped = true;
           }
           if (snapshot.deletedSeedIds) {
@@ -1114,7 +1137,7 @@ export default function App() {
             savePersistedSettings(snapshot.settings);
           }
           if (snapshot.forgePresets) {
-            savePersistedForgePresets(snapshot.forgePresets);
+            savePersistedForgePresets(deduplicateForgePresets(snapshot.forgePresets));
             bumped = true;
           }
           if (snapshot.extractYPresets) {

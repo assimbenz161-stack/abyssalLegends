@@ -98,6 +98,7 @@ import { ElementEmblem, RarityGemIcon } from './PowerSocketIcon';
 import { FantasyArt } from './FantasyArt';
 import { GameCard } from './GameCard';
 import { SpellScrollCard } from './SpellScrollCard';
+import { CardAttackSequenceOverlay } from './CardAttackSequenceOverlay';
 import { BattleVfxCanvas, type BattleVfxHandle } from './BattleVfxCanvas';
 import { SuperPowerHoldOverlay } from './SuperPowerHoldOverlay';
 import { preloadExtractZ3SuperFrames } from '../game/extractZ3SuperSheet';
@@ -193,8 +194,11 @@ function computeZoomPreviewPosition(
     0.5,
     Math.min(2.0, (target.card.cardHeight ?? target.card.cardScale ?? 100) / 100)
   );
-  const baseCardW = Math.round(228 * cardWidthFactor);
-  const baseCardH = Math.round(316 * cardHeightFactor);
+  const isSpell = target.card.cardType === 'spell';
+  const spellWScale = isSpell ? (target.card.spellScrollConfig?.scrollWidthPct ?? 100) / 100 : 1;
+  const spellHScale = isSpell ? (target.card.spellScrollConfig?.scrollHeightPct ?? 100) / 100 : 1;
+  const baseCardW = Math.round((isSpell ? 224 : 228) * cardWidthFactor * spellWScale);
+  const baseCardH = Math.round((isSpell ? Math.round((224 * 1200) / 896) : 316) * cardHeightFactor * spellHScale);
   const pad = 12;
 
   // Clamp the visual scale to the viewport while preserving the center point.
@@ -2642,19 +2646,38 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     setDragSource(null);
     setGrid(res.nextState);
 
+    const abilityPlayback = resolveCardAbilityPlayback(card);
+    const castShowcaseMs = Math.max(
+      1050,
+      abilityPlayback.sequenceId !== 'none' ? abilityPlayback.durationMs + 140 : 1050
+    );
     const showcaseToken = ++spellCastShowcaseTokenRef.current;
     setSpellCastShowcase({ card, token: showcaseToken });
     scheduleTimeout(() => {
       if (spellCastShowcaseTokenRef.current === showcaseToken) {
         setSpellCastShowcase(null);
       }
-    }, 1050);
+    }, castShowcaseMs);
 
     const beam = getElementBeamColors(card.element);
+    const spellModeOverride: EffectModeId | undefined =
+      card.spellImpactEffect === 'burn'
+        ? 'strike'
+        : card.spellImpactEffect === 'curse' || card.spellImpactEffect === 'poison' || card.spellImpactEffect === 'drain'
+          ? 'curse'
+          : card.spellImpactEffect === 'heal'
+            ? 'heal'
+            : card.spellImpactEffect === 'shield'
+              ? 'shield'
+              : card.spellImpactEffect === 'overcharge'
+                ? 'lightning'
+                : card.spellImpactEffect === 'strike'
+                  ? 'strike'
+                  : undefined;
     if (res.events.length > 0) {
       scheduleTimeout(() => {
         res.events.forEach((ev) => {
-          playHitVfx(ev, card);
+          playHitVfx(ev, card, spellModeOverride);
           const pos = getSlotCenter(
             ev.mode === 'heal' || ev.mode === 'shield' ? ev.side : ev.side === 'player' ? 'enemy' : 'player',
             ev.toSlot
@@ -2805,10 +2828,22 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         return;
       }
       if (card.cardType === 'spell') {
-        const nextIdx = selectedHandIdxRef.current === handIndex ? null : handIndex;
-        setSelectedHandIdx(nextIdx);
-        if (nextIdx === null) return;
         const targetRule = card.spellTarget ?? 'none';
+        const requiresBoardTarget =
+          targetRule === 'enemy-unit' || targetRule === 'ally-unit' || targetRule === 'any-unit';
+
+        if (selectedHandIdxRef.current === handIndex) {
+          if (!requiresBoardTarget) {
+            executeSpellCast(handIndex);
+            return;
+          }
+          setSelectedHandIdx(null);
+          setCombatLog(`Cancelled ${card.name} target selection.`);
+          return;
+        }
+
+        soundEngine.playClick();
+        setSelectedHandIdx(handIndex);
         if (targetRule === 'enemy-unit') {
           setCombatLog(
             `✦ SPELL READY: Click a glowing Enemy unit to cast ${card.name} (${cost} Power)!`
@@ -2817,9 +2852,13 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           setCombatLog(
             `✦ SPELL READY: Click a glowing Allied unit to cast ${card.name} (${cost} Power)!`
           );
+        } else if (targetRule === 'any-unit') {
+          setCombatLog(
+            `✦ SPELL READY: Click any glowing unit on the board to cast ${card.name} (${cost} Power)!`
+          );
         } else {
           setCombatLog(
-            `✦ SPELL READY: Double-click ${card.name} or drag it onto the arena to cast (${cost} Power)!`
+            `✦ SPELL ARMED: Click ${card.name} again (or drag onto arena) to cast (${cost} Power)!`
           );
         }
         return;
@@ -3040,11 +3079,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       const rawPendingSpell = currentGrid.playerHand[pendingHandIdx];
       const pendingSpell = rawPendingSpell ? cardFromLibrary(rawPendingSpell) : null;
       if (pendingSpell?.cardType === 'spell') {
-        if ((pendingSpell.spellTarget ?? 'none') === 'ally-unit') {
+        const pRule = pendingSpell.spellTarget ?? 'none';
+        if (pRule === 'ally-unit' || pRule === 'any-unit') {
           executeSpellCast(pendingHandIdx, 'player', slotIndex);
           return;
         }
-        if ((pendingSpell.spellTarget ?? 'none') === 'enemy-unit') {
+        if (pRule === 'enemy-unit') {
           setCombatLog(`${pendingSpell.name} targets an ENEMY unit!`);
           return;
         }
@@ -3152,11 +3192,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       const rawPendingSpell = currentGrid.playerHand[pendingHandIdx];
       const pendingSpell = rawPendingSpell ? cardFromLibrary(rawPendingSpell) : null;
       if (pendingSpell?.cardType === 'spell') {
-        if ((pendingSpell.spellTarget ?? 'none') === 'enemy-unit') {
+        const pRule = pendingSpell.spellTarget ?? 'none';
+        if (pRule === 'enemy-unit' || pRule === 'any-unit') {
           executeSpellCast(pendingHandIdx, 'enemy', targetSlot);
           return;
         }
-        if ((pendingSpell.spellTarget ?? 'none') === 'ally-unit') {
+        if (pRule === 'ally-unit') {
           setCombatLog(`${pendingSpell.name} targets an ALLIED unit!`);
           return;
         }
@@ -3334,7 +3375,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         setHandDrag(null);
         setDragSource(null);
         const targetRule = resolvedCard.spellTarget ?? 'none';
-        if (targetRule === 'enemy-unit' || targetRule === 'ally-unit') {
+        if (targetRule === 'enemy-unit' || targetRule === 'ally-unit' || targetRule === 'any-unit') {
           const under = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
           const attrEl = under?.closest('[data-board-target]') as HTMLElement | null;
           const attr = attrEl?.getAttribute('data-board-target') ?? '';
@@ -3347,7 +3388,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             executeSpellCast(index, dropSide, dropSlot);
           } else {
             setCombatLog(
-              `Drop ${resolvedCard.name} onto a glowing ${targetRule === 'enemy-unit' ? 'Enemy' : 'Allied'} unit to cast.`
+              `Drop ${resolvedCard.name} onto a glowing ${targetRule === 'enemy-unit' ? 'Enemy' : targetRule === 'ally-unit' ? 'Allied' : 'Target'} unit to cast.`
             );
           }
           return;
@@ -4292,6 +4333,20 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         ref={arenaViewportRef}
         className={`relative z-20 flex-1 min-h-0 flex flex-col items-center justify-center px-1 sm:px-2 py-0.5 ${arenaShake ? 'animate-arena-shake' : ''}`}
       >
+        {activeSelectedSpellCard && (
+          <div
+            data-testid="armed-spell-prompt"
+            className="pointer-events-none absolute top-1.5 left-1/2 -translate-x-1/2 z-[64] px-3.5 py-1 rounded-md border border-emerald-400/75 bg-[#091c14]/90 text-emerald-100 font-display text-[10px] font-bold tracking-wider shadow-[0_6px_18px_rgba(0,0,0,0.75)] whitespace-nowrap"
+          >
+            {activeSelectedSpellCard.spellTarget === 'enemy-unit'
+              ? `✦ ${activeSelectedSpellCard.name}: CLICK GLOWING ENEMY TARGET`
+              : activeSelectedSpellCard.spellTarget === 'ally-unit'
+                ? `✦ ${activeSelectedSpellCard.name}: CLICK GLOWING ALLY TARGET`
+                : activeSelectedSpellCard.spellTarget === 'any-unit'
+                  ? `✦ ${activeSelectedSpellCard.name}: CLICK ANY GLOWING UNIT`
+                  : `✦ ${activeSelectedSpellCard.name}: CLICK SPELL AGAIN TO ACTIVATE`}
+          </div>
+        )}
         <div
           ref={arenaScrollRef}
           className="w-full overflow-x-auto sm:overflow-visible no-scrollbar px-2 sm:px-0 py-1 flex sm:justify-center sm:items-center"
@@ -5118,24 +5173,44 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         </div>
       )}
 
-      {/* CENTER ARENA UNROLLED SPELL CAST SHOWCASE */}
-      {spellCastShowcase && (
-        <div
-          key={`spell-cast-${spellCastShowcase.token}`}
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-[68] flex items-center justify-center"
-        >
-          <div className="scale-110 sm:scale-125 drop-shadow-[0_0_38px_rgba(52,211,153,0.55)] animate-[pulse_0.9s_ease-out_1]">
-            <SpellScrollCard
-              card={spellCastShowcase.card}
-              cachedArtMap={cachedArtMap}
-              sizeMode="card"
-              effectOpen
-              disableClickToggle
-            />
+      {/* CENTER ARENA UNROLLED SPELL CAST SHOWCASE + 6-FRAME SPELL ANIMATION SHEET */}
+      {spellCastShowcase && (() => {
+        const castPlayback = resolveCardAbilityPlayback(spellCastShowcase.card);
+        return (
+          <div
+            key={`spell-cast-${spellCastShowcase.token}`}
+            data-testid="spell-cast-showcase"
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-0 z-[68] flex items-center justify-center"
+          >
+            <div className="relative scale-100 sm:scale-110 max-h-[90vh] drop-shadow-[0_0_38px_rgba(52,211,153,0.55)]">
+              <SpellScrollCard
+                card={spellCastShowcase.card}
+                cachedArtMap={cachedArtMap}
+                sizeMode="card"
+                effectOpen
+                disableClickToggle
+              />
+              {castPlayback.sequenceId !== 'none' && (
+                <CardAttackSequenceOverlay
+                  sequenceId={castPlayback.sequenceId}
+                  mode="ability"
+                  replayKey={spellCastShowcase.token}
+                  speed={castPlayback.speed}
+                  smoothness={castPlayback.smoothness}
+                  customStripUrl={castPlayback.stripUrl}
+                  customFrameCount={castPlayback.frameCount}
+                  customGifUrl={castPlayback.gifUrl}
+                  boxWidthPct={castPlayback.boxWidthPct}
+                  boxHeightPct={castPlayback.boxHeightPct}
+                  centerLeftPct={castPlayback.centerLeftPct}
+                  centerTopPct={castPlayback.centerTopPct}
+                />
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* FLOATING 3D BOARD MONSTER — only for Drag-ability monsters repositioning across player slots */}
       {boardDrag && (

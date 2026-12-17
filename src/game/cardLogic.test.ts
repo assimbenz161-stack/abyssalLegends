@@ -14,6 +14,8 @@ import {
   clampStatValue,
   computeEvolutionStatProgression,
   createCombatant,
+  deduplicateAndSanitizeCards,
+  deduplicateForgePresets,
   deleteCharacterAbilityPreset,
   formatCombatAttackBanner,
   formatStatDisplay,
@@ -24,6 +26,7 @@ import {
   getEvolutionPackCards,
   getExplainBannerText,
   isEvolutionLockedTier,
+  isLegacySoulReaperCard,
   loadCharacterAbilityPresets,
   loadPersistedBattleDecks,
   loadPersistedCards,
@@ -3777,7 +3780,157 @@ test('validateAndBuildCustomCard builds Spell Scroll cards with zero attack/heal
   assert.equal(res.sanitized?.spellEffect?.kind, 'slay-below-hp');
   assert.equal(res.sanitized?.spellEffect?.thresholdHp, 220);
   assert.equal(res.sanitized?.spellEffect?.bonusPower, 2);
+
+  const clonedScrollRes = validateAndBuildCustomCard({
+    name: 'SOUL REAPING CLONE',
+    subtitle: 'CHAINED DECREE',
+    classification: 'SPELL · NECROMANCY',
+    cardType: 'spell',
+    spellSchool: 'NECROMANCY',
+    spellTarget: 'any-unit',
+    spellCastTrigger: 'on-cast',
+    spellImpactEffect: 'curse',
+    spellEffect: {
+      kind: 'damage',
+      value: 140,
+      durationTurns: 2,
+    },
+    spellScrollConfig: {
+      scrollWidthPct: 112,
+      scrollHeightPct: 96,
+      portraitFrameStyle: 'none',
+      portraitBorderPx: 0,
+      textOffsetX: 6,
+      textOffsetY: -10,
+      textScale: 108,
+      titleOffsetY: -4,
+      titleFontScale: 110,
+      effectTextOffsetY: 5,
+      effectFontScale: 94,
+    },
+    element: 'DARK',
+    power: 3,
+    attack: 0,
+    health: 0,
+    rarity: 'LEGENDARY',
+    effectText: 'Strike any unit for 140 damage and inflict Soul Hex.',
+    artKey: 'spell-soul-reaping',
+    sockets: [],
+  });
+  assert.equal(clonedScrollRes.valid, true);
+  assert.equal(clonedScrollRes.sanitized?.spellCastTrigger, 'on-cast');
+  assert.equal(clonedScrollRes.sanitized?.spellImpactEffect, 'curse');
+  assert.equal(clonedScrollRes.sanitized?.spellScrollConfig?.scrollWidthPct, 112);
+  assert.equal(clonedScrollRes.sanitized?.spellScrollConfig?.scrollHeightPct, 96);
+  assert.equal(clonedScrollRes.sanitized?.spellScrollConfig?.portraitFrameStyle, 'none');
+  assert.equal(clonedScrollRes.sanitized?.spellScrollConfig?.portraitBorderPx, 0);
+  assert.equal(clonedScrollRes.sanitized?.spellScrollConfig?.textOffsetX, 6);
+  assert.equal(clonedScrollRes.sanitized?.spellScrollConfig?.textOffsetY, -10);
+  assert.equal(clonedScrollRes.sanitized?.spellScrollConfig?.textScale, 108);
 });
+
+test('stripEffectsFromCard preserves spell effectText and deduplicateAndSanitizeCards purges Soul Reaper & duplicate names', () => {
+  const soulReapingSeed = SEED_CARDS.find((c) => c.id === 'card-spell-soul-reaping');
+  assert.ok(soulReapingSeed);
+
+  const afterStrip = stripEffectsFromCard(soulReapingSeed);
+  assert.equal(afterStrip.effectText, soulReapingSeed.effectText);
+  assert.equal(afterStrip.spellSchool, 'NECROMANCY');
+
+  const afterReset = resetAllCharactersAndApplyCrimsonhornExample(SEED_CARDS);
+  const resetSpell = afterReset.find((c) => c.id === 'card-spell-soul-reaping');
+  assert.equal(resetSpell?.effectText, 'Slay an enemy unit below 200 Health. Add +2 Power to your pool.');
+
+  assert.equal(isLegacySoulReaperCard({ id: 'custom-1', name: 'SOUL REAPER' }), true);
+  assert.equal(isLegacySoulReaperCard(soulReapingSeed), false);
+
+  const wipedSoulReaping = { ...soulReapingSeed, effectText: '' };
+  const dupSoulReaping = { ...soulReapingSeed, id: 'custom-dup-soul-reaping', isCustom: true };
+  const oldSoulReaper = { ...soulReapingSeed, id: 'custom-soul-reaper', name: 'SOUL REAPER', isCustom: true };
+  const terrabaneSeed = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl1')!;
+  const dupTerrabane = { ...terrabaneSeed, id: 'custom-dup-terrabane', isCustom: true };
+
+  const cleaned = deduplicateAndSanitizeCards([
+    oldSoulReaper,
+    dupSoulReaping,
+    wipedSoulReaping,
+    dupTerrabane,
+    terrabaneSeed,
+  ]);
+  assert.equal(cleaned.length, 2);
+  assert.equal(cleaned.some((c) => c.id === 'custom-soul-reaper'), false);
+  assert.equal(cleaned.filter((c) => c.name === 'SOUL REAPING').length, 1);
+  assert.equal(cleaned.find((c) => c.id === 'card-spell-soul-reaping')?.effectText, soulReapingSeed.effectText);
+  assert.equal(cleaned.filter((c) => c.name === 'TERRABANE LVL 1').length, 1);
+  assert.equal(cleaned.find((c) => c.name === 'TERRABANE LVL 1')?.id, 'card-terrabane-lvl1');
+
+  const presets: ForgePreset[] = [
+    {
+      id: 'p-reaper',
+      name: 'Soul Reaper Old',
+      cardType: 'spell',
+      power: 2,
+      attack: 0,
+      health: 0,
+      cardFrame: 'default',
+      cardStyle: 'classic',
+      powerStyle: 'default',
+      typeShape: 'default',
+      typeWidth: 100,
+      typeHeight: 100,
+      typeOffsetX: 0,
+      typeOffsetY: 0,
+      cardWidth: 100,
+      cardHeight: 100,
+      createdAt: 1,
+    },
+    {
+      id: 'p-1',
+      name: 'SOUL REAPING',
+      cardName: 'SOUL REAPING',
+      cardType: 'spell',
+      power: 2,
+      attack: 0,
+      health: 0,
+      cardFrame: 'default',
+      cardStyle: 'classic',
+      powerStyle: 'default',
+      typeShape: 'default',
+      typeWidth: 100,
+      typeHeight: 100,
+      typeOffsetX: 0,
+      typeOffsetY: 0,
+      cardWidth: 100,
+      cardHeight: 100,
+      createdAt: 2,
+    },
+    {
+      id: 'p-2',
+      name: 'soul reaping',
+      cardName: 'SOUL REAPING',
+      cardType: 'spell',
+      power: 2,
+      attack: 0,
+      health: 0,
+      cardFrame: 'default',
+      cardStyle: 'classic',
+      powerStyle: 'default',
+      typeShape: 'default',
+      typeWidth: 100,
+      typeHeight: 100,
+      typeOffsetX: 0,
+      typeOffsetY: 0,
+      cardWidth: 100,
+      cardHeight: 100,
+      createdAt: 3,
+    },
+  ];
+  const dedupedPresets = deduplicateForgePresets(presets);
+  assert.equal(dedupedPresets.length, 1);
+  assert.equal(dedupedPresets[0].id, 'p-1');
+});
+
+
 
 
 

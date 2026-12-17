@@ -67,9 +67,96 @@ export const LEGACY_CORE_CARD_IDS = new Set<string>([
   'card-abyssal-oracle',
 ]);
 
-/** Strip retired standalone legacy cards from any card pool (saved, cloud, or backup). */
+export function isLegacySoulReaperCard(
+  item: Pick<CardData, 'id' | 'name' | 'artKey'> | { id?: string; name?: string; cardName?: string; artKey?: string } | null | undefined
+): boolean {
+  if (!item) return false;
+  if (item.id && LEGACY_CORE_CARD_IDS.has(item.id)) return true;
+  const hay = `${item.id ?? ''} ${item.name ?? ''} ${'cardName' in item ? (item.cardName ?? '') : ''} ${item.artKey ?? ''}`;
+  return /\bsoul\s*reaper\b/i.test(hay) || /soul[-_]?reaper/i.test(hay);
+}
+
+/** Strip retired legacy cards from any card pool (saved, cloud, or backup). */
 export function stripLegacyCoreCards(cards: CardData[]): CardData[] {
-  return cards.filter((c) => c && !LEGACY_CORE_CARD_IDS.has(c.id));
+  return cards.filter((c) => c && !isLegacySoulReaperCard(c));
+}
+
+/**
+ * Purge legacy Soul Reaper cards, repair untouched seed spells whose effectText
+ * was wiped to empty string, and deduplicate cards by ID and normalized (cardType + name).
+ */
+export function deduplicateAndSanitizeCards(cards: CardData[]): CardData[] {
+  const seedById = new Map(SEED_CARDS.map((s) => [s.id, s]));
+  const seenIds = new Set<string>();
+  const seenTypeAndName = new Set<string>();
+
+  // Process canonical SEED_CARDS IDs first if present in array so seed IDs always win over stale duplicates of the same name.
+  const ordered = [
+    ...cards.filter((c) => c && seedById.has(c.id)),
+    ...cards.filter((c) => c && !seedById.has(c.id)),
+  ];
+
+  const dedupedByKey: CardData[] = [];
+  for (const raw of ordered) {
+    if (!raw || typeof raw.id !== 'string' || typeof raw.name !== 'string') continue;
+    if (isLegacySoulReaperCard(raw)) continue;
+    if (seenIds.has(raw.id)) continue;
+
+    const normalizedName = raw.name.trim().toUpperCase();
+    const typeAndNameKey = `${raw.cardType === 'spell' ? 'spell' : 'unit'}::${normalizedName}`;
+    if (normalizedName && seenTypeAndName.has(typeAndNameKey)) continue;
+
+    let card = raw;
+    const seed = seedById.get(card.id);
+    if (seed && seed.cardType === 'spell' && card.cardType === 'spell') {
+      const hasEffect = Boolean(card.effectText && card.effectText.trim().length > 0);
+      card = {
+        ...card,
+        effectText: hasEffect ? card.effectText : seed.effectText,
+        subtitle: card.subtitle?.trim() ? card.subtitle : seed.subtitle,
+        classification: card.classification?.trim() ? card.classification : seed.classification,
+        spellSchool: card.spellSchool ?? seed.spellSchool,
+        spellTarget: card.spellTarget ?? seed.spellTarget,
+        spellEffect: card.spellEffect ?? seed.spellEffect,
+        artKey: card.artKey || seed.artKey,
+      };
+    }
+
+    seenIds.add(card.id);
+    if (normalizedName) seenTypeAndName.add(typeAndNameKey);
+    dedupedByKey.push(card);
+  }
+
+  // Restore original relative ordering for surviving IDs while keeping canonical cards intact.
+  const survivingById = new Map(dedupedByKey.map((c) => [c.id, c]));
+  const result: CardData[] = [];
+  const emitted = new Set<string>();
+  for (const raw of cards) {
+    if (!raw || typeof raw.id !== 'string') continue;
+    const clean = survivingById.get(raw.id);
+    if (clean && !emitted.has(clean.id)) {
+      result.push(clean);
+      emitted.add(clean.id);
+    }
+  }
+  return result;
+}
+
+export function deduplicateForgePresets(presets: ForgePreset[]): ForgePreset[] {
+  const seenIds = new Set<string>();
+  const seenNames = new Set<string>();
+  const result: ForgePreset[] = [];
+  for (const p of presets) {
+    if (!p || typeof p.id !== 'string' || typeof p.name !== 'string') continue;
+    if (isLegacySoulReaperCard(p)) continue;
+    if (seenIds.has(p.id)) continue;
+    const normKey = `${p.cardType === 'spell' ? 'spell' : 'unit'}::${p.name.trim().toUpperCase()}::${(p.cardName ?? '').trim().toUpperCase()}`;
+    if (seenNames.has(normKey)) continue;
+    seenIds.add(p.id);
+    seenNames.add(normKey);
+    result.push(p);
+  }
+  return result;
 }
 
 /** Battle Deck Builder limits (see BattleDeckBuilderView). */
@@ -281,6 +368,8 @@ export function validateAndBuildCustomCard(input: {
   spellTarget?: SpellTargetMode;
   spellEffect?: SpellEffectConfig;
   spellScrollConfig?: CardData['spellScrollConfig'];
+  spellImpactEffect?: CardData['spellImpactEffect'];
+  spellCastTrigger?: CardData['spellCastTrigger'];
   element: ElementType;
   secondaryElement?: ElementType;
   power: number;
@@ -372,7 +461,7 @@ export function validateAndBuildCustomCard(input: {
   if (input.allowEmptyEffect && trimmedEffect.length > 0 && trimmedEffect.length < 6) {
     errors.push('Card effect description must be at least 6 characters.');
   }
-  if (input.sockets.length === 0 || input.sockets.length > 5) {
+  if (input.cardType !== 'spell' && (input.sockets.length === 0 || input.sockets.length > 5)) {
     errors.push('Assign between 1 and 5 power-up sockets.');
   }
 
@@ -433,6 +522,8 @@ export function validateAndBuildCustomCard(input: {
     ...(isSpell && input.spellTarget ? { spellTarget: input.spellTarget } : {}),
     ...(isSpell && input.spellEffect ? { spellEffect: input.spellEffect } : {}),
     ...(isSpell && input.spellScrollConfig ? { spellScrollConfig: input.spellScrollConfig } : {}),
+    ...(isSpell && input.spellImpactEffect ? { spellImpactEffect: input.spellImpactEffect } : {}),
+    ...(isSpell && input.spellCastTrigger ? { spellCastTrigger: input.spellCastTrigger } : {}),
     element: input.element,
     ...(input.secondaryElement && input.secondaryElement !== input.element
       ? { secondaryElement: input.secondaryElement }
@@ -998,8 +1089,11 @@ export function savePersistedDeletedSeedIds(ids: string[]): void {
   }
 }
 
-/** Strip every effect, slot customization, aura, beam, and summon art from a card. */
+/** Strip every effect, slot customization, aura, beam, and summon art from a monster card (spells preserve their effect text). */
 export function stripEffectsFromCard(card: CardData): CardData {
+  if (card.cardType === 'spell') {
+    return card;
+  }
   return {
     ...card,
     effectText: '',
@@ -1278,6 +1372,7 @@ export function loadPersistedCards(): CardData[] {
     // One-time migration: strip all legacy default effects & recompute effectText strictly from assigned wheel slots.
     if (!localStorage.getItem(STORAGE_KEYS.EFFECTS_RESET_V2)) {
       merged = merged.map((c) => {
+        if (c.cardType === 'spell') return c;
         const cleanSlots = c.effectSlots ? getCardWheelSlots(c) : undefined;
         return {
           ...c,
@@ -1716,6 +1811,15 @@ export function loadPersistedCards(): CardData[] {
         return updated;
       });
       localStorage.setItem(STORAGE_KEYS.MALAKOR_DRAG_ABILITY_V1, '1');
+    }
+
+    const cleanedAndDeduped = deduplicateAndSanitizeCards(merged);
+    if (
+      cleanedAndDeduped.length !== merged.length ||
+      cleanedAndDeduped.some((c, i) => c !== merged[i])
+    ) {
+      merged = cleanedAndDeduped;
+      changed = true;
     }
 
     if (changed) {
@@ -2468,10 +2572,15 @@ export function loadPersistedForgePresets(): ForgePreset[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
+    const filtered = parsed.filter(
       (p): p is ForgePreset =>
         Boolean(p && typeof p.id === 'string' && typeof p.name === 'string')
     );
+    const deduped = deduplicateForgePresets(filtered);
+    if (deduped.length !== filtered.length) {
+      localStorage.setItem(STORAGE_KEYS.FORGE_PRESETS, JSON.stringify(deduped));
+    }
+    return deduped;
   } catch {
     return [];
   }
@@ -2479,7 +2588,7 @@ export function loadPersistedForgePresets(): ForgePreset[] {
 
 export function savePersistedForgePresets(presets: ForgePreset[]): void {
   try {
-    localStorage.setItem(STORAGE_KEYS.FORGE_PRESETS, JSON.stringify(presets));
+    localStorage.setItem(STORAGE_KEYS.FORGE_PRESETS, JSON.stringify(deduplicateForgePresets(presets)));
   } catch {
     // Ignore
   }
@@ -2779,25 +2888,32 @@ export function applyCharacterAbilityPresetToCard(
 
 export function sanitizeCharacterAbilityPresets(raw: unknown): CharacterAbilityPreset[] {
   if (!Array.isArray(raw)) return [];
-  return raw
-    .filter((p): p is CharacterAbilityPreset => {
-      if (!p || typeof p !== 'object') return false;
-      const obj = p as Partial<CharacterAbilityPreset>;
-      return (
-        typeof obj.id === 'string' &&
-        obj.id.length > 0 &&
-        typeof obj.name === 'string' &&
-        obj.name.length > 0 &&
-        typeof obj.cardId === 'string' &&
-        Array.isArray(obj.effectSlots) &&
-        !obj.isBuiltIn
-      );
-    })
-    .map((p) => ({
-      ...p,
+  const seenIds = new Set<string>();
+  const valid: CharacterAbilityPreset[] = [];
+  for (const p of raw) {
+    if (!p || typeof p !== 'object') continue;
+    const obj = p as Partial<CharacterAbilityPreset>;
+    if (
+      typeof obj.id !== 'string' ||
+      obj.id.length === 0 ||
+      typeof obj.name !== 'string' ||
+      obj.name.length === 0 ||
+      typeof obj.cardId !== 'string' ||
+      !Array.isArray(obj.effectSlots) ||
+      obj.isBuiltIn ||
+      seenIds.has(obj.id) ||
+      isLegacySoulReaperCard({ id: obj.cardId, name: obj.name, cardName: obj.cardName })
+    ) {
+      continue;
+    }
+    seenIds.add(obj.id);
+    valid.push({
+      ...(p as CharacterAbilityPreset),
       isBuiltIn: false,
-      effectSlots: p.effectSlots.slice(0, 5).map((s) => ({ ...s })),
-    }));
+      effectSlots: obj.effectSlots.slice(0, 5).map((s) => ({ ...s })),
+    });
+  }
+  return valid;
 }
 
 export function loadCharacterAbilityPresets(): CharacterAbilityPreset[] {

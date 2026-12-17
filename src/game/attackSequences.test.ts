@@ -847,3 +847,40 @@ test('Extract Auto LVL3 registry wires per-family Z2 location backdrop and Z3 he
   assert.equal(getCardWheelSlots(SEED_CARDS.find((c) => c.id === 'card-ironclad-lvl1')!)[1].effectId, null);
 });
 
+test('Spell Scroll cards default to 6-frame spell-scroll-unroll playback without slots and support custom strip box overrides', () => {
+  const spellCard = SEED_CARDS.find((c) => c.cardType === 'spell')!;
+  assert.ok(spellCard, 'SEED_CARDS should include spell cards');
+  assert.equal(defaultAbilitySequenceForCard(spellCard), 'spell-scroll-unroll');
+  assert.equal(resolveCardAbilitySequenceId(spellCard), 'spell-scroll-unroll');
+  assert.deepEqual(abilitySequenceIdsForCard(spellCard), ['spell-scroll-unroll', 'none']);
+
+  const playback = resolveCardAbilityPlayback(spellCard);
+  assert.equal(playback.sequenceId, 'spell-scroll-unroll');
+  assert.equal(playback.frameCount, 6);
+  assert.equal(playback.stripUrl, '/assets/aistudio/spell_scroll_unroll_strip.png');
+  assert.ok(playback.durationMs >= 1000);
+
+  const stripDisk = path.join(process.cwd(), 'public', playback.stripUrl!);
+  assert.ok(fs.existsSync(stripDisk), `Missing spell scroll strip at ${stripDisk}`);
+  assert.ok(fs.statSync(stripDisk).size > 5000);
+
+  const customSpellPlayback = resolveCardAbilityPlayback({
+    id: 'custom-spell-1',
+    cardType: 'spell',
+    abilitySequence: 'custom-movie-ability',
+    customAbilityStripUrl: 'data:image/png;base64,iVBORw0KGgo=',
+    customAbilityFrameCount: 6,
+    customAbilityBoxWidthPct: 162,
+    customAbilityBoxHeightPct: 134,
+    customAbilityCenterLeftPct: 48,
+    customAbilityCenterTopPct: 52,
+    abilitySpeed: 1.5,
+  });
+  assert.equal(customSpellPlayback.sequenceId, 'custom-movie-ability');
+  assert.equal(customSpellPlayback.boxWidthPct, 162);
+  assert.equal(customSpellPlayback.boxHeightPct, 134);
+  assert.equal(customSpellPlayback.centerLeftPct, '48%');
+  assert.equal(customSpellPlayback.centerTopPct, '52%');
+});
+
+

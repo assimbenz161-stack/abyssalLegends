@@ -2070,6 +2070,8 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
             editingCard={editingForgeCard}
             onSaveCard={onSaveCard}
             onUpdateCard={onUpdateCard}
+            onDeleteCard={onDeleteCustomCard}
+            onEditCardById={(cardId) => setEditingForgeCardId(cardId)}
             onCancelEdit={() => setEditingForgeCardId(null)}
             onDeletePresetToArchive={onArchiveDeletedPreset}
             onDeleteEffectsToArchive={onArchiveDeletedEffects}

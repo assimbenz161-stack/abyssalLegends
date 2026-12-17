@@ -2350,10 +2350,38 @@ export interface SpellScrollConfig {
   scrollFrameScaleX?: number;
   /** Outer scroll frame vertical scale % (80 - 120, default 100). */
   scrollFrameScaleY?: number;
-  /** Bottom wooden/brass scroll rod vertical thickness % (30 - 125, default 54 = thin slim bar). */
+  /** Bottom wooden/brass scroll rod vertical thickness % (30 - 125, default 100). */
   bottomBarThickness?: number;
-  /** Bottom scroll rod vertical position adjustment % (-10 to +10, default -1.5). */
+  /** Bottom scroll rod vertical position adjustment % (-10 to +10, default 0). */
   bottomBarOffsetY?: number;
+  /** Unified scroll card width % (60 - 160, default 100). Scales frame + portrait + parchment together. */
+  scrollWidthPct?: number;
+  /** Unified scroll card length/height % (60 - 160, default 100). Scales frame + portrait + parchment together. */
+  scrollHeightPct?: number;
+  /** Power badge horizontal offset % (-12 to +12, default 0). */
+  powerOffsetX?: number;
+  /** Power badge vertical offset % (-12 to +12, default 0). */
+  powerOffsetY?: number;
+  /** Power badge text scale % (65 - 150, default 100). */
+  powerScale?: number;
+  /** School banner horizontal offset % (-12 to +12, default 0). */
+  bannerOffsetX?: number;
+  /** Unrolled parchment copy horizontal offset % (-24 to +24, default 0). */
+  textOffsetX?: number;
+  /** Unrolled parchment copy vertical offset % (-24 to +24, default 0). */
+  textOffsetY?: number;
+  /** Unrolled parchment copy master scale % (65 - 150, default 100). */
+  textScale?: number;
+  /** Card title extra vertical nudge inside parchment (-20 to +20 px, default 0). */
+  titleOffsetY?: number;
+  /** Card title font scale % (70 - 150, default 100). */
+  titleFontScale?: number;
+  /** Effect body extra vertical nudge inside parchment (-20 to +20 px, default 0). */
+  effectTextOffsetY?: number;
+  /** Effect body font scale % (70 - 150, default 100). */
+  effectFontScale?: number;
+  /** Effect body line-height multiplier (1.0 - 1.8, default 1.35). */
+  textLineHeight?: number;
 }
 
 export interface CardData {
@@ -2367,8 +2395,12 @@ export interface CardData {
   spellTarget?: SpellTargetMode;
   /** Structured gameplay effect configuration executed when the spell resolves. */
   spellEffect?: SpellEffectConfig;
-  /** Per-card chained spell scroll layout, banner, portrait inner frame & thin bottom-bar customization. */
+  /** Per-card chained spell scroll layout, banner, portrait fit, scale & text positioning. */
   spellScrollConfig?: SpellScrollConfig;
+  /** Optional Target Impact VFX effect ID played on target units when casting this spell. */
+  spellImpactEffect?: TargetImpactEffectId;
+  /** Optional cast trigger behavior note/timing ('instant-burst' | 'on-cast' | 'lingering-turn'). */
+  spellCastTrigger?: 'instant-burst' | 'on-cast' | 'lingering-turn';
   element: ElementType;
   /** Optional second element/type (up to 2 types per forged card). */
   secondaryElement?: ElementType;
@@ -2570,6 +2602,7 @@ export type CardSummonSequenceId =
 export type CardAbilitySequenceId =
   | 'none'
   | 'terrabane-ability-draw'
+  | 'spell-scroll-unroll'
   | 'custom-movie-ability';
 
 export interface ExtractYPreset {
