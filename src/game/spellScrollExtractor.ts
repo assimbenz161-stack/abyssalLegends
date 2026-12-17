@@ -1,12 +1,13 @@
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
 
 export const DEFAULT_SPELL_SCROLL_FRAME_URL = BUNDLED_ART_URLS.spellScrollFrameClean;
+export const DEFAULT_EXTRACT_S_PLUS_FRAME_URL = BUNDLED_ART_URLS.spellScrollFrameSPlus;
 export const DEFAULT_SPELL_SCROLL_PARCHMENT_URL = BUNDLED_ART_URLS.spellScrollParchmentClean;
 export const DEFAULT_EXTRACT_S_SHEET_URL = BUNDLED_ART_URLS.spellExtractSSheet;
 export const DEFAULT_EXTRACT_S_CLEAN_SHEET_URL = BUNDLED_ART_URLS.spellExtractSCleanSheet;
 
 export const EXTRACT_S_FRAME_PROMPT =
-  'Isolated single dark fantasy chained scroll card FRAME ONLY on flat solid pure black (#000000) background with zero glow outside and completely empty solid pure black (#000000) inside the rectangular portrait window: top hanging iron chains, top rolled aged parchment bar with bronze spool end caps, centered emerald gem orb bezel (blank), arched dark nameplate ribbon below orb (blank), weathered stone inner border, heavy hanging iron chains with bronze/iron padlocks on both left and right sides, and bottom wooden/bronze scroll roller bar with gothic center finial crest.';
+  'Isolated single dark fantasy chained scroll card FRAME ONLY on flat solid pure black (#000000) background with zero glow outside and completely empty solid pure black (#000000) inside the rectangular portrait window: top horizontal rolled aged parchment roller with round bronze end caps, top center dark metal spiked crown shield badge (blank), horizontal rectangular black nameplate with thin double gold borders below it (blank), heavy hanging iron chains on both sides with bronze padlocks (left at 1/3, right at 1/2) and diagonal draping chains from center top, slender bronze rectangular frame, and sharp gothic fleur-de-lis finial centered at the bottom.';
 
 export const EXTRACT_S_SHEET_PROMPT =
   '6-frame (3x2 grid) Extract S Chained Parchment Spell Scroll animation sheet on solid flat pure black (#000000) background: Frame 1 scroll rolled shut exposing full transparent portrait window; Frame 2 parchment unrolling 35% downward from top roller; Frame 3 parchment unrolling 65% downward; Frame 4 parchment 100% unrolled to bottom bar; Frame 5 parchment rolling back upward toward top bar; Frame 6 scroll rolled shut again. Keep chains, padlocks, spools, top gem orb, and ribbon identical across all 6 frames with zero text inside.';

@@ -23,6 +23,7 @@ export const BUNDLED_ART_URLS = {
   soulReapingSheet: '/assets/aistudio/a614c197-4527-4e67-ad60-8c06ba1c9392_55f5aec4.webp',
   spellSoulReapingArt: '/assets/aistudio/spell_soul_reaping_art.webp',
   spellScrollFrameClean: '/assets/aistudio/spell_scroll_frame_clean.png',
+  spellScrollFrameSPlus: '/assets/aistudio/spell_scroll_frame_s_plus.png',
   spellScrollParchmentClean: '/assets/aistudio/spell_scroll_parchment_clean.png',
   spellExtractSSheet: '/assets/aistudio/spell_extract_s_sheet.jpg',
   spellExtractSCleanSheet: '/assets/aistudio/spell_extract_s_clean_sheet.png',

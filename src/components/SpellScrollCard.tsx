@@ -23,22 +23,22 @@ export interface SpellScrollTheme {
 export const DEFAULT_SPELL_SCROLL_CONFIG: Required<SpellScrollConfig> = {
   showClosedTitle: false,
   bannerScale: 100,
-  bannerCurve: 4,
+  bannerCurve: 0,
   bannerTiltDeg: 0,
-  bannerOffsetY: -0.4,
-  bannerLetterSpacing: 0.05,
+  bannerOffsetY: 0,
+  bannerLetterSpacing: 0.1,
   bannerColor: 'bone',
-  portraitWidthPct: 60.5,
-  portraitHeightPct: 65.5,
-  portraitOffsetX: -0.3,
-  portraitOffsetY: -0.8,
+  portraitWidthPct: 70.5,
+  portraitHeightPct: 74.5,
+  portraitOffsetX: 0,
+  portraitOffsetY: 0,
   portraitFrameStyle: 'none',
   portraitBorderPx: 0,
   portraitRadiusPx: 0,
   scrollFrameScaleX: 100,
   scrollFrameScaleY: 100,
-  bottomBarThickness: 54,
-  bottomBarOffsetY: -1.5,
+  bottomBarThickness: 100,
+  bottomBarOffsetY: 0,
 };
 
 export function resolveSpellScrollConfig(
@@ -300,18 +300,18 @@ export const SpellScrollCard: React.FC<SpellScrollCardProps> = ({
   const rollerTopPct = Math.max(0, Math.min(84, resolvedProgress * 84));
 
   // Inner Portrait Aperture positioning & optional frame border
-  const portraitLeftPct = 48.9 - cfg.portraitWidthPct / 2 + cfg.portraitOffsetX;
-  const portraitTopPct = 20.2 + cfg.portraitOffsetY;
+  const portraitLeftPct = 50.1 - cfg.portraitWidthPct / 2 + cfg.portraitOffsetX;
+  const portraitTopPct = 14.2 + cfg.portraitOffsetY;
   const portraitFrameSpec = PORTRAIT_FRAME_STYLE_MAP[cfg.portraitFrameStyle];
   const resolvedPortraitBorderPx =
     cfg.portraitBorderPx > 0 ? cfg.portraitBorderPx : portraitFrameSpec.defaultWidth;
 
   // Curved / angled SVG banner text scaling (never truncates with '...')
-  const rawBaseFontSize = Math.max(10.5, Math.min(15, 224 / Math.max(12, fullBannerText.length)));
+  const rawBaseFontSize = Math.max(10, Math.min(14, 220 / Math.max(12, fullBannerText.length)));
   const svgBannerFontSize = rawBaseFontSize * (cfg.bannerScale / 100);
   const bannerFillColor = cfg.bannerColor === 'element' ? theme.ribbonAccent : '#f4ebd9';
   const curveDrop = cfg.bannerCurve * 0.45;
-  const bannerPathD = `M 14,${24 + curveDrop} Q 120,${24 - cfg.bannerCurve} 226,${24 + curveDrop}`;
+  const bannerPathD = `M 10,${20 + curveDrop} Q 120,${20 - cfg.bannerCurve} 230,${20 + curveDrop}`;
 
   // Playable / selected crisp frame highlight (matches Monster card thin blue highlight when thickness is ~1.5px)
   const hlThickness =
@@ -518,7 +518,7 @@ export const SpellScrollCard: React.FC<SpellScrollCardProps> = ({
         )}
       </div>
 
-      {/* LAYER 3: Real Extracted Empty Chained Scroll Frame (split top/sides + adjustable thin bottom bar) */}
+      {/* LAYER 3: Real Extracted Empty Chained Scroll Frame */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 z-20"
@@ -527,83 +527,88 @@ export const SpellScrollCard: React.FC<SpellScrollCardProps> = ({
           transformOrigin: 'center',
         }}
       >
-        {/* Upper frame, top orb bezel, curved banner, side stone walls & chains */}
-        <img
-          src={frameUrl}
-          alt=""
-          referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-fill select-none"
-          style={{
-            clipPath: 'inset(0 0 18.5% 0)',
-          }}
-        />
-        {/* Bottom Scroll Rod Bar (scalable thickness from thin rod to full wooden roller) */}
-        <img
-          src={frameUrl}
-          alt=""
-          referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-fill select-none"
-          style={{
-            clipPath: 'inset(81.5% 0 0 0)',
-            transformOrigin: '50% 81.5%',
-            transform: `translateY(${cfg.bottomBarOffsetY}%) scaleY(${cfg.bottomBarThickness / 100})`,
-          }}
-        />
+        {cfg.bottomBarThickness >= 95 && cfg.bottomBarOffsetY === 0 ? (
+          <img
+            src={frameUrl}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 w-full h-full object-fill select-none"
+          />
+        ) : (
+          <>
+            <img
+              src={frameUrl}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 w-full h-full object-fill select-none"
+              style={{
+                clipPath: 'inset(0 0 11.5% 0)',
+              }}
+            />
+            <img
+              src={frameUrl}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 w-full h-full object-fill select-none"
+              style={{
+                clipPath: 'inset(88.5% 0 0 0)',
+                transformOrigin: '50% 88.5%',
+                transform: `translateY(${cfg.bottomBarOffsetY}%) scaleY(${cfg.bottomBarThickness / 100})`,
+              }}
+            />
+          </>
+        )}
       </div>
 
-      {/* LAYER 4A: Interactive Power Orb ('2') — Click to scroll parchment top-to-bottom & back up */}
+      {/* LAYER 4A: Crowned Shield Power Badge ('2') — Click to toggle scroll unroll */}
       <button
         type="button"
         onClick={handlePowerOrbClick}
         aria-label={`Power ${powerVal} — Toggle ${card.name} scroll effect`}
         title={
           isRolledOpen
-            ? 'Click Power orb to roll scroll back up'
-            : 'Click Power orb to unroll spell effect'
+            ? 'Click Power badge to roll scroll back up'
+            : 'Click Power badge to unroll spell effect'
         }
-        className={`absolute z-30 -translate-x-1/2 -translate-y-1/2 rounded-full flex flex-col items-center justify-center transition-transform duration-200 ${
+        className={`absolute z-30 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center justify-center transition-transform duration-200 ${
           allowOrbToggle || !disableClickToggle
             ? 'cursor-pointer hover:scale-110 active:scale-95'
             : 'pointer-events-none'
         }`}
         style={{
-          left: '48.5%',
-          top: '13.9%',
-          width: '12.8%',
-          height: '10.6%',
-          background: card.element === 'DARK' ? 'transparent' : theme.orbTint,
-          boxShadow: isRolledOpen
-            ? `0 0 14px ${theme.gemGlow}, inset 0 0 6px rgba(255,255,255,0.45)`
-            : `0 0 8px ${theme.gemGlow}`,
+          left: '50.1%',
+          top: '11.2%',
+          width: '15.5%',
+          height: '12%',
         }}
       >
         <span
           className={`${
-            isHand ? 'text-[4px]' : compact ? 'text-[4.8px]' : 'text-[6px]'
-          } font-display font-extrabold tracking-[0.12em] text-white/95 leading-none uppercase drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]`}
+            isHand ? 'text-[3.8px]' : compact ? 'text-[4.5px]' : 'text-[5.8px]'
+          } font-display font-extrabold tracking-[0.14em] text-[#d6c7ab] leading-none uppercase drop-shadow-[0_1px_2px_rgba(0,0,0,1)]`}
         >
           POWER
         </span>
         <span
           className={`${
-            isHand ? 'text-[10px]' : compact ? 'text-[13px]' : 'text-[17px] sm:text-[18px]'
-          } font-display font-black text-white leading-none tabular-nums drop-shadow-[0_1px_3px_rgba(0,0,0,1)]`}
+            isHand ? 'text-[11px]' : compact ? 'text-[14px]' : 'text-[18px] sm:text-[19px]'
+          } font-display font-black text-white leading-none tabular-nums drop-shadow-[0_2px_4px_rgba(0,0,0,1)] mt-0.5`}
         >
           {powerVal}
         </span>
       </button>
 
-      {/* LAYER 4B: Dark Arched School Nameplate Text (SPELL: NECROMANCY — zero truncation, adjustable arch & incline) */}
+      {/* LAYER 4B: Dark Rectangular School Nameplate Text (SPELL: NECROMANCY — 100% matched to gold-bordered banner) */}
       <div
         onClick={handleBodyToggle}
         className={`absolute z-30 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center ${
           disableClickToggle ? 'pointer-events-none' : 'cursor-pointer'
         }`}
         style={{
-          left: '48.6%',
-          top: `${20.8 + cfg.bannerOffsetY}%`,
-          width: '54%',
-          height: '6.5%',
+          left: '50.1%',
+          top: `${18.3 + cfg.bannerOffsetY}%`,
+          width: '53.8%',
+          height: '5.8%',
           transform: `translate(-50%, -50%) rotate(${cfg.bannerTiltDeg}deg)`,
         }}
       >

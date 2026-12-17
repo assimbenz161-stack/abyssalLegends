@@ -1276,6 +1276,7 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
   // Kits (Extract X kit parts) stay hidden by default — user opens them on demand.
   const [kitsOpen, setKitsOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const extractSPlusInputRef = useRef<HTMLInputElement | null>(null);
   const colorPopoverRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -3295,6 +3296,59 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
     }
   };
 
+  const applyExtractSPlusReference = (customImgUrl?: string) => {
+    soundEngine.playCardOverlay();
+    setCardType('spell');
+    setName('SOUL REAPING');
+    setSubtitle('CURSED HARVEST');
+    setSubtitleEnabled(false);
+    setRarity('EPIC');
+    setSelectedElements(['DARK']);
+    setClassification('SPELL · NECROMANCY');
+    setPower(2);
+    setAttack(0);
+    setHealth(0);
+    setEffectText('Slay an enemy unit below 200 Health. Add +2 Power to your pool.');
+    setEffectTextEnabled(true);
+    setSpellSchool('NECROMANCY');
+    setSpellTarget('enemy-unit');
+    setSpellEffect({
+      kind: 'slay-below-hp',
+      thresholdHp: 200,
+      bonusPower: 2,
+      value: 200,
+    });
+    if (customImgUrl) {
+      setCustomArtUrl(customImgUrl);
+    } else {
+      setArtKey('spell-soul-reaping');
+      setCustomArtUrl('');
+    }
+    setSpellScrollConfig({
+      ...DEFAULT_SPELL_SCROLL_CONFIG,
+      showClosedTitle: false,
+      bannerScale: 100,
+      bannerCurve: 0,
+      bannerTiltDeg: 0,
+      bannerOffsetY: 0,
+      bannerLetterSpacing: 0.1,
+      bannerColor: 'bone',
+      portraitWidthPct: 70.5,
+      portraitHeightPct: 74.5,
+      portraitOffsetX: 0,
+      portraitOffsetY: 0,
+      portraitFrameStyle: 'none',
+      bottomBarThickness: 100,
+      bottomBarOffsetY: 0,
+    });
+    setPresetNotice(
+      customImgUrl
+        ? 'Loaded picture into Extract S+ (100% Reference Chained Scroll)'
+        : 'Applied Extract S+ (100% Reference Chained Scroll)'
+    );
+    setSavedCard(null);
+  };
+
   const handleSavePreset = () => {
     soundEngine.playClick();
     const label =
@@ -5050,7 +5104,7 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
           </div>
 
           {cardType === 'spell' && (
-            <div className="rounded-lg border border-emerald-500/40 bg-[#0d1714]/85 p-2.5 space-y-2">
+            <div className="rounded-lg border border-emerald-500/40 bg-[#0d1714]/85 p-2.5 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="font-display text-[9.5px] font-bold tracking-[0.14em] text-emerald-300">
                   SPELL SCROLL MECHANICS
@@ -5058,6 +5112,99 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
                 <span className="text-[9px] font-mono-nums text-emerald-200/80">
                   CHAINED SCROLL
                 </span>
+              </div>
+
+              {/* EXTRACT S+ (100% REFERENCE MATCH FROM PICTURE OR REPLICA) */}
+              <div className="rounded-lg border border-emerald-400/50 bg-gradient-to-r from-emerald-950/90 via-[#10241e] to-emerald-950/90 p-2.5 space-y-2 shadow-[0_0_16px_rgba(16,185,129,0.22)]">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <div>
+                    <div className="font-display text-[10px] font-extrabold tracking-wider text-emerald-200 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                      EXTRACT S+ (100% REFERENCE MATCH)
+                    </div>
+                    <div className="text-[8.5px] text-[#a5c2b4] leading-tight">
+                      Crowned shield badge, gold-bordered banner, chains, and 100% transparent portrait.
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => applyExtractSPlusReference()}
+                      className="btn-bronze-gold px-2.5 py-1 rounded text-[9.5px] font-display font-bold tracking-wider cursor-pointer"
+                    >
+                      1-CLICK 100% REPLICA
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => extractSPlusInputRef.current?.click()}
+                      className="btn-bronze-purple px-2 py-1 rounded text-[9.5px] font-display font-bold tracking-wider flex items-center gap-1 cursor-pointer"
+                    >
+                      <Upload className="w-3 h-3" /> LOAD PICTURE
+                    </button>
+                    <input
+                      ref={extractSPlusInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          if (typeof reader.result === 'string') {
+                            applyExtractSPlusReference(reader.result as string);
+                          }
+                        };
+                        reader.readAsDataURL(file);
+                        e.target.value = '';
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* Quick Picture Selector for Extract S+ */}
+                <div className="space-y-1 pt-1 border-t border-emerald-500/25">
+                  <span className="text-[8.5px] font-display font-bold text-[#c7b9a2]">
+                    QUICK EXTRACT S+ PICTURES:
+                  </span>
+                  <div className="grid grid-cols-6 gap-1.5">
+                    {[
+                      { key: 'spell-soul-reaping', name: 'Soul Reaping (Necromancy)' },
+                      { key: 'spell-cinder-tempest', name: 'Cinder Tempest (Pyromancy)' },
+                      { key: 'spell-glacial-ward', name: 'Glacial Ward (Cryomancy)' },
+                      { key: 'spell-aether-surge', name: 'Aether Surge (Arcane)' },
+                      { key: 'spell-venom-blight', name: 'Venom Blight (Alchemy)' },
+                      { key: 'spell-sanctum-mend', name: 'Sanctum Mend (Divinity)' },
+                    ].map((sp) => {
+                      const isActive = !customArtUrl && artKey === sp.key;
+                      return (
+                        <button
+                          key={sp.key}
+                          type="button"
+                          title={sp.name}
+                          onClick={() => {
+                            soundEngine.playClick();
+                            setCustomArtUrl('');
+                            setArtKey(sp.key as ArtPresetKey);
+                            setSavedCard(null);
+                          }}
+                          className={`relative rounded aspect-[3/4] overflow-hidden border cursor-pointer transition-all ${
+                            isActive
+                              ? 'border-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.55)] scale-105'
+                              : 'border-[#3f4a43] opacity-75 hover:opacity-100'
+                          }`}
+                        >
+                          <FantasyArt
+                            artKey={sp.key as ArtPresetKey}
+                            cachedArtMap={cachedArtMap}
+                            alt={sp.name}
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
