@@ -15,36 +15,47 @@ const GLOBAL_DEFAULT_SETTINGS_FILE = path.resolve(
   '.data',
   'global-default-settings.json'
 );
+const GLOBAL_DEFAULT_GAME_FILE = path.resolve(
+  __dirname,
+  '.data',
+  'global-default-game.json'
+);
 
-function isPlainSettingsPayload(value: unknown): value is Record<string, unknown> {
+function isValidSettingsPayload(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const entries = Object.entries(value as Record<string, unknown>);
-  if (entries.length === 0 || entries.length > 128) return false;
+  if (entries.length === 0 || entries.length > 256) return false;
   for (const [key, val] of entries) {
     if (!key || key.length > 64) return false;
     if (
       typeof val === 'string' ||
       typeof val === 'number' ||
-      typeof val === 'boolean'
+      typeof val === 'boolean' ||
+      val === null ||
+      val === undefined
     ) {
       continue;
     }
     if (Array.isArray(val)) {
-      if (val.length > 24 || val.some((item) => typeof item !== 'string')) return false;
+      if (val.length > 100) return false;
       continue;
     }
     if (val && typeof val === 'object') {
-      const subEntries = Object.entries(val as Record<string, unknown>);
-      if (
-        subEntries.length > 32 ||
-        subEntries.some(([, subVal]) => typeof subVal !== 'boolean')
-      ) {
-        return false;
-      }
+      // Allow deep nested objects like heroConfig and heroProfilesByCardId
       continue;
     }
     return false;
   }
+  return true;
+}
+
+function isValidGameBackupPayload(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const obj = value as Record<string, unknown>;
+  if (obj.cards !== undefined && !Array.isArray(obj.cards)) return false;
+  if (obj.settings !== undefined && (typeof obj.settings !== 'object' || Array.isArray(obj.settings))) return false;
+  if (obj.battleDecks !== undefined && (typeof obj.battleDecks !== 'object' || Array.isArray(obj.battleDecks))) return false;
+  if (obj.chosenHeroIds !== undefined && !Array.isArray(obj.chosenHeroIds)) return false;
   return true;
 }
 
@@ -61,13 +72,13 @@ function getAiClient(apiKey: string): GoogleGenAI {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '4mb' }));
+  app.use(express.json({ limit: '15mb' }));
 
   app.get('/api/global-default-settings', async (_req, res) => {
     try {
       const raw = await fs.readFile(GLOBAL_DEFAULT_SETTINGS_FILE, 'utf8');
       const parsed = JSON.parse(raw) as unknown;
-      if (!isPlainSettingsPayload(parsed)) {
+      if (!isValidSettingsPayload(parsed)) {
         res.json({ settings: null });
         return;
       }
@@ -81,12 +92,12 @@ async function startServer() {
     try {
       const body = req.body as { settings?: unknown } | null;
       const candidate = body?.settings;
-      if (!isPlainSettingsPayload(candidate)) {
+      if (!isValidSettingsPayload(candidate)) {
         res.status(400).json({ error: 'Invalid settings payload.' });
         return;
       }
       const serialized = JSON.stringify(candidate, null, 2);
-      if (serialized.length > 65536) {
+      if (serialized.length > 524288) {
         res.status(400).json({ error: 'Settings payload exceeds allowed size.' });
         return;
       }
@@ -95,6 +106,41 @@ async function startServer() {
       res.json({ ok: true, settings: candidate });
     } catch {
       res.status(500).json({ error: 'Failed to save global default settings.' });
+    }
+  });
+
+  app.get('/api/global-default-game', async (_req, res) => {
+    try {
+      const raw = await fs.readFile(GLOBAL_DEFAULT_GAME_FILE, 'utf8');
+      const parsed = JSON.parse(raw) as unknown;
+      if (!isValidGameBackupPayload(parsed)) {
+        res.json({ game: null });
+        return;
+      }
+      res.json({ game: parsed });
+    } catch {
+      res.json({ game: null });
+    }
+  });
+
+  app.post('/api/global-default-game', async (req, res) => {
+    try {
+      const body = req.body as { game?: unknown } | null;
+      const candidate = body?.game;
+      if (!isValidGameBackupPayload(candidate)) {
+        res.status(400).json({ error: 'Invalid full game backup payload.' });
+        return;
+      }
+      const serialized = JSON.stringify(candidate, null, 2);
+      if (serialized.length > 15728640) {
+        res.status(400).json({ error: 'Game backup payload exceeds allowed size.' });
+        return;
+      }
+      await fs.mkdir(path.dirname(GLOBAL_DEFAULT_GAME_FILE), { recursive: true });
+      await fs.writeFile(GLOBAL_DEFAULT_GAME_FILE, serialized, 'utf8');
+      res.json({ ok: true, savedAt: Date.now() });
+    } catch {
+      res.status(500).json({ error: 'Failed to save global default game.' });
     }
   });
 

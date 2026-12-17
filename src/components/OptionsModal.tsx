@@ -139,24 +139,34 @@ const BACKUP_CATEGORY_OPTIONS: {
   description: string;
 }[] = [
   {
+    id: 'cards',
+    label: 'CARDS & FORGED CARDS (WITH CUSTOM ATTACK & STATS)',
+    description: 'Custom forged cards, edited card attacks & health, forge & ability presets & deleted seed state.',
+  },
+  {
     id: 'settings',
-    label: 'SETTINGS BACKUP',
-    description: 'Audio, board sizes, hover timings, scroll wheel & admin preferences.',
+    label: 'SETTINGS & HEROES LAB CONFIGURATION',
+    description: 'Heroes Lab role profiles & frames, audio, board sizes, hover timings & admin preferences.',
   },
   {
     id: 'decks',
-    label: 'DECKS BACKUP',
+    label: 'DECKS & HERO SQUAD BACKUP',
     description: 'All saved battle decks, commanders & chosen hero squad.',
-  },
-  {
-    id: 'cards',
-    label: 'CARDS & FORGED CARDS',
-    description: 'Custom forged cards, edited cards, forge & ability presets & deleted seed state.',
   },
   {
     id: 'targetImpacts',
     label: 'TARGET IMPACTS & EFFECTS',
     description: 'Continuous target impact visuals, timings, speeds & opacity settings.',
+  },
+  {
+    id: 'battlefieldVfx',
+    label: 'BATTLEFIELD VFX PRESETS',
+    description: 'Battlefield floor circles, summon vortex, ability banners & impact visuals.',
+  },
+  {
+    id: 'campaign',
+    label: 'CAMPAIGN PROGRESS & DIALOGUES',
+    description: 'Campaign acts, completed stages, earned reward packs, and custom dialogue stores.',
   },
   {
     id: 'deletedItems',
@@ -175,6 +185,8 @@ const DEFAULT_BACKUP_SELECTION: Record<BackupCategoryId, boolean> = {
   decks: true,
   cards: true,
   targetImpacts: true,
+  battlefieldVfx: true,
+  campaign: true,
   deletedItems: true,
   customArt: true,
 };
@@ -184,6 +196,7 @@ interface BackupCounts {
   cards: number;
   forgedCards: number;
   forgePresets: number;
+  heroProfiles?: number;
   deletedItems: number;
   customArt: number;
 }
@@ -222,6 +235,12 @@ interface OptionsModalProps {
   onCloudSignOut?: () => Promise<void> | void;
   onCloudSyncNow?: () => Promise<void> | void;
   onSaveAsGlobalDefault?: (settings: GameSettings) => Promise<void> | void;
+  onSaveAllAsGlobalDefault?: () => Promise<{
+    cardsCount: number;
+    heroProfilesCount: number;
+    decksCount: number;
+    savedAt: number;
+  } | void>;
 }
 
 export const OptionsModal: React.FC<OptionsModalProps> = ({
@@ -244,6 +263,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
   onCloudSignOut,
   onCloudSyncNow,
   onSaveAsGlobalDefault,
+  onSaveAllAsGlobalDefault,
 }) => {
   const [position, setPosition] = useState(() => ({
     x: typeof window !== 'undefined' ? window.innerWidth / 2 : 0,
@@ -410,7 +430,37 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
     });
   };
 
+  const handleSaveAllAsGlobalClick = async () => {
+    if (!onSaveAllAsGlobalDefault || isSavingGlobalDefault) return;
+    setIsSavingGlobalDefault(true);
+    setGlobalDefaultStatus(null);
+    try {
+      const res = await onSaveAllAsGlobalDefault();
+      soundEngine.playCardOverlay();
+      const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const details =
+        res && typeof res === 'object' && 'cardsCount' in res
+          ? `Global Save Successful! Saved ${res.cardsCount} cards with custom attacks/stats, ${res.heroProfilesCount} hero lab profiles, ${res.decksCount} decks & all settings at ${timeStr}.`
+          : `All cards, hero lab adjustments, decks, and settings saved as global defaults at ${timeStr}!`;
+      setGlobalDefaultStatus({
+        type: 'saved',
+        text: details,
+      });
+    } catch (err: any) {
+      setGlobalDefaultStatus({
+        type: 'error',
+        text: err?.message || 'Could not save full game state to server.',
+      });
+    } finally {
+      setIsSavingGlobalDefault(false);
+    }
+  };
+
   const handleSaveAsGlobalDefaultClick = async () => {
+    if (onSaveAllAsGlobalDefault) {
+      await handleSaveAllAsGlobalClick();
+      return;
+    }
     if (!onSaveAsGlobalDefault || isSavingGlobalDefault) return;
     setIsSavingGlobalDefault(true);
     setGlobalDefaultStatus(null);
@@ -428,6 +478,47 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
       });
     } finally {
       setIsSavingGlobalDefault(false);
+    }
+  };
+
+  const handleExportFullGameUnified = () => {
+    try {
+      const fullSelection: Record<BackupCategoryId, boolean> = {
+        settings: true,
+        decks: true,
+        cards: true,
+        targetImpacts: true,
+        battlefieldVfx: true,
+        campaign: true,
+        deletedItems: true,
+        customArt: true,
+      };
+      const payload = onExportBackup
+        ? onExportBackup(fullSelection)
+        : {
+            format: 'abyssal-legends-full-backup',
+            version: 3,
+            exportedAt: new Date().toISOString(),
+            categories: Object.keys(fullSelection) as BackupCategoryId[],
+            settings,
+          };
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const fileName = `abyssal-legends-full-unified-backup-${dateStr}.json`;
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      soundEngine.playClick();
+      setBackupError(null);
+      setBackupMessage('Complete full-game unified backup downloaded successfully.');
+    } catch {
+      setBackupMessage(null);
+      setBackupError('Could not export full unified backup.');
     }
   };
 
@@ -451,6 +542,8 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
       decks: checked,
       cards: checked,
       targetImpacts: checked,
+      battlefieldVfx: checked,
+      campaign: checked,
       deletedItems: checked,
       customArt: checked,
     });
@@ -462,7 +555,13 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
       case 'decks':
         return `${backupCounts.decks} ${backupCounts.decks === 1 ? 'deck' : 'decks'}`;
       case 'cards':
-        return `${backupCounts.forgedCards} forged · ${backupCounts.cards} cards · ${backupCounts.forgePresets} presets`;
+        return `${backupCounts.forgedCards} custom · ${backupCounts.cards} cards · ${backupCounts.forgePresets} presets`;
+      case 'settings':
+        return backupCounts.heroProfiles ? `${backupCounts.heroProfiles} hero profiles · UI sizes` : 'UI sizes & audio';
+      case 'battlefieldVfx':
+        return 'Floor circles & auras';
+      case 'campaign':
+        return 'Acts, stages & dialogue';
       case 'deletedItems':
         return `${backupCounts.deletedItems} archived`;
       case 'customArt':
@@ -767,7 +866,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             ALL PANELS
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
-            {onSaveAsGlobalDefault && (
+            {(onSaveAllAsGlobalDefault || onSaveAsGlobalDefault) && (
               <button
                 type="button"
                 data-testid="save-global-default-btn"
@@ -775,8 +874,8 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 onClick={handleSaveAsGlobalDefaultClick}
                 className="px-2.5 py-1 rounded border border-emerald-400/60 bg-[#10261b] hover:border-emerald-300 text-[9.5px] font-display font-bold tracking-wider text-emerald-200 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
               >
-                <Save className="w-3 h-3" />
-                {isSavingGlobalDefault ? 'SAVING...' : 'SAVE AS GLOBAL DEFAULT'}
+                <Save className="w-3 h-3 text-amber-200" />
+                {isSavingGlobalDefault ? 'SAVING ALL...' : 'SAVE ALL AS GLOBAL DEFAULT'}
               </button>
             )}
             <button
@@ -818,9 +917,91 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             onToggle={() => handleToggleSection('store-all-data')}
           >
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
+              {/* MASTER GLOBAL SAVE & UNIFIED EXPORT BANNER */}
+              <div className="p-3.5 rounded-xl border-2 border-[#b58b4b] bg-gradient-to-b from-[#2e241c] to-[#1a1410] shadow-[0_6px_20px_rgba(0,0,0,0.7)] space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
+                      <span className="font-display text-xs font-bold tracking-wider text-[#ffe39f]">
+                        GLOBAL MASTER SAVE &amp; UNIFIED BACKUP
+                      </span>
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-[#d7c8b0]">
+                      Persists <strong>all cards with customized attacks/stats</strong>, <strong>Heroes Lab profiles &amp; frames</strong>, <strong>battle decks</strong>, and <strong>visual settings</strong> as permanent global defaults (on server disk and local storage). Automatically restored on fresh reloads.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Telemetry chips */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 py-1 text-[10px]">
+                  <div className="flex flex-col p-2 rounded-lg bg-[#14100c] border border-[#5a442e]">
+                    <span className="text-[#a89981] font-display text-[9px] uppercase tracking-wider">Cards Collection</span>
+                    <span className="font-mono-nums font-bold text-amber-200 text-xs">
+                      {backupCounts?.cards ?? 0} cards
+                    </span>
+                    <span className="text-[9px] text-[#8e7e68] truncate">
+                      {backupCounts?.forgedCards ?? 0} custom forged
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col p-2 rounded-lg bg-[#14100c] border border-[#5a442e]">
+                    <span className="text-[#a89981] font-display text-[9px] uppercase tracking-wider">Heroes Lab</span>
+                    <span className="font-mono-nums font-bold text-amber-200 text-xs">
+                      {backupCounts?.heroProfiles ?? Object.keys(settings.heroConfig?.heroProfilesByCardId ?? {}).length} profiles
+                    </span>
+                    <span className="text-[9px] text-[#8e7e68] truncate">
+                      Frame &amp; stat overrides
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col p-2 rounded-lg bg-[#14100c] border border-[#5a442e]">
+                    <span className="text-[#a89981] font-display text-[9px] uppercase tracking-wider">Battle Decks</span>
+                    <span className="font-mono-nums font-bold text-amber-200 text-xs">
+                      {backupCounts?.decks ?? 0} decks
+                    </span>
+                    <span className="text-[9px] text-[#8e7e68] truncate">
+                      Equipped lead squad
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col p-2 rounded-lg bg-[#14100c] border border-[#5a442e]">
+                    <span className="text-[#a89981] font-display text-[9px] uppercase tracking-wider">Display &amp; VFX</span>
+                    <span className="font-mono-nums font-bold text-emerald-300 text-xs">
+                      Full Sync
+                    </span>
+                    <span className="text-[9px] text-[#8e7e68] truncate">
+                      Sizes, timings &amp; auras
+                    </span>
+                  </div>
+                </div>
+
+                {/* Primary Dual Actions */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={isSavingGlobalDefault}
+                    onClick={handleSaveAllAsGlobalClick}
+                    className="btn-bronze-orange py-2.5 px-3 rounded-lg flex items-center justify-center gap-2 font-display text-[11px] font-bold tracking-wider text-white shadow-md cursor-pointer disabled:opacity-50"
+                  >
+                    <Save className="w-4 h-4 text-amber-200" />
+                    {isSavingGlobalDefault ? 'SAVING EVERYTHING...' : 'SAVE ALL AS GLOBAL DEFAULT'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleExportFullGameUnified}
+                    className="btn-bronze-purple py-2.5 px-3 rounded-lg flex items-center justify-center gap-2 font-display text-[11px] font-bold tracking-wider text-amber-100 shadow-md cursor-pointer"
+                  >
+                    <Download className="w-4 h-4 text-amber-200" />
+                    EXPORT FULL GAME (UNIFIED JSON)
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#4a3a27]">
                 <p className="text-[10.5px] leading-relaxed text-[#b8aa93]">
-                  Check any combination below to bundle into one JSON backup file, or pick which data to restore when importing.
+                  Or customize categories below to export a targeted JSON backup file, or pick which data to restore when importing.
                 </p>
                 <span className="shrink-0 text-[9.5px] font-mono-nums font-bold px-2 py-0.5 rounded bg-[#181310] border border-[#5a442e] text-amber-200">
                   {selectedCategoryCount}/{BACKUP_CATEGORY_OPTIONS.length}

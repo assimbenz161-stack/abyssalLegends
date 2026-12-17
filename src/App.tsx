@@ -34,6 +34,7 @@ import {
   sanitizeDeletedItems,
   sanitizeSettings,
   saveCharacterAbilityPresets,
+  saveLocalGlobalDefaultGame,
   saveLocalGlobalDefaultSettings,
   savePersistedBattleDecks,
   savePersistedCards,
@@ -42,6 +43,7 @@ import {
   savePersistedDeletedSeedIds,
   savePersistedForgePresets,
   savePersistedSettings,
+  loadLocalGlobalDefaultGame,
   stripLegacyCoreCards,
 } from './game/cardLogic';
 import { enterFullscreenOnPlay } from './utils/fullscreen';
@@ -50,7 +52,10 @@ import {
   sanitizeTargetImpacts,
   savePersistedTargetImpacts,
 } from './game/targetImpactVisuals';
-import { savePersistedBattlefieldVfx } from './game/battlefieldVfxExtractY';
+import {
+  loadPersistedBattlefieldVfx,
+  savePersistedBattlefieldVfx,
+} from './game/battlefieldVfxExtractY';
 import {
   loadPersistedAppScreen,
   loadPersistedLibrariesTabs,
@@ -171,6 +176,7 @@ export default function App() {
   deletedItemsRef.current = deletedItems;
   const deletedSeedIdsRef = useRef(deletedSeedIds);
   deletedSeedIdsRef.current = deletedSeedIds;
+  const pushAllLocalSlotsToCloudRef = useRef<((uid: string) => Promise<void>) | null>(null);
 
   const [screen, setScreen] = useState<AppScreen>(() => {
     if (typeof window !== 'undefined') {
@@ -298,24 +304,185 @@ export default function App() {
     }
   }, []);
 
-  // Hydrate server-side global default settings on startup so fresh sessions inherit them automatically.
+  const handleSaveAllAsGlobalDefault = useCallback(async () => {
+    const liveCards = cardsRef.current;
+    const liveSettings = settingsRef.current;
+    const liveDecks = battleDecksRef.current;
+    const liveHeroes = chosenHeroIdsRef.current;
+    const liveImpacts = targetImpactsRef.current;
+    const liveDeleted = deletedItemsRef.current;
+    const liveDeletedSeeds = deletedSeedIdsRef.current;
+    const liveForgePresets = loadPersistedForgePresets();
+    const liveAbilityPresets = loadCharacterAbilityPresets().filter((p) => !p.isBuiltIn);
+    const liveVfx = loadPersistedBattlefieldVfx() as unknown as Record<string, unknown>;
+
+    let customCardBackKeys: string[] = [];
+    try {
+      const rawKeys = localStorage.getItem('saved_custom_card_back_keys');
+      if (rawKeys) {
+        const parsed = JSON.parse(rawKeys);
+        if (Array.isArray(parsed)) {
+          customCardBackKeys = parsed.filter((k): k is string => typeof k === 'string' && k.length > 0);
+        }
+      }
+    } catch {
+      // Ignore
+    }
+
+    const fullSnapshot: FullGameBackupFile = {
+      format: 'abyssal-legends-full-backup',
+      version: 3,
+      exportedAt: new Date().toISOString(),
+      categories: [
+        'settings',
+        'decks',
+        'cards',
+        'targetImpacts',
+        'battlefieldVfx',
+        'deletedItems',
+        'customArt',
+        'campaign',
+      ],
+      settings: liveSettings,
+      battleDecks: liveDecks,
+      chosenHeroIds: liveHeroes,
+      cards: liveCards,
+      forgePresets: liveForgePresets,
+      abilityPresets: liveAbilityPresets,
+      deletedSeedIds: liveDeletedSeeds,
+      targetImpacts: liveImpacts,
+      battlefieldVfx: liveVfx,
+      deletedItems: liveDeleted,
+      customArt: cachedArtMap,
+      customCardBackKeys,
+      campaignState,
+      campaignDialogues,
+    };
+
+    // 1. Save to local storage
+    saveLocalGlobalDefaultGame(fullSnapshot);
+    saveLocalGlobalDefaultSettings(liveSettings);
+    savePersistedCards(liveCards);
+    savePersistedBattleDecks(liveDecks);
+    savePersistedDeck(liveHeroes);
+    savePersistedSettings(liveSettings);
+    savePersistedTargetImpacts(liveImpacts);
+    savePersistedForgePresets(liveForgePresets);
+    saveCharacterAbilityPresets(liveAbilityPresets);
+    savePersistedCampaignState(campaignState);
+    savePersistedCampaignDialogues(campaignDialogues);
+
+    // 2. Persist to server endpoints
+    const [gameRes, settingsRes] = await Promise.all([
+      fetch('/api/global-default-game', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ game: fullSnapshot }),
+      }),
+      fetch('/api/global-default-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings: liveSettings }),
+      }),
+    ]);
+
+    if (!gameRes.ok || !settingsRes.ok) {
+      throw new Error('Server could not persist global defaults.');
+    }
+
+    // 3. Sync to cloud slots if user is signed in
+    if (cloudUser?.uid && pushAllLocalSlotsToCloudRef.current) {
+      pushAllLocalSlotsToCloudRef.current(cloudUser.uid).catch(() => {});
+    }
+
+    return {
+      cardsCount: liveCards.length,
+      heroProfilesCount: Object.keys(liveSettings.heroConfig?.heroProfilesByCardId ?? {}).length,
+      decksCount: liveDecks.decks.length,
+      savedAt: Date.now(),
+    };
+  }, [cachedArtMap, campaignState, campaignDialogues, cloudUser]);
+
+  // Hydrate server-side or local global default game on startup so fresh sessions inherit all custom cards, hero lab adjustments & decks automatically.
   useEffect(() => {
     let active = true;
-    fetch('/api/global-default-settings')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { settings?: unknown } | null) => {
-        if (!active || !data?.settings || typeof data.settings !== 'object') return;
-        const normalized = saveLocalGlobalDefaultSettings(sanitizeSettings(data.settings));
-        if (!hadSavedSettingsOnBootRef.current) {
-          setSettings({
-            ...normalized,
-            optionsSectionsOpen: { ...DEFAULT_OPTIONS_SECTIONS_OPEN },
-          });
+    (async () => {
+      try {
+        const res = await fetch('/api/global-default-game');
+        const data = res.ok ? await res.json() : null;
+        const candidate: FullGameBackupFile | null =
+          data?.game && typeof data.game === 'object' && data.game.format === 'abyssal-legends-full-backup'
+            ? (data.game as FullGameBackupFile)
+            : loadLocalGlobalDefaultGame();
+
+        if (!active || !candidate) {
+          // If no full game default exists, check fallback visual settings
+          if (!active) return;
+          const settingsRes = await fetch('/api/global-default-settings').then((r) => r.ok ? r.json() : null).catch(() => null);
+          if (settingsRes?.settings && typeof settingsRes.settings === 'object' && !hadSavedSettingsOnBootRef.current) {
+            const normalized = saveLocalGlobalDefaultSettings(sanitizeSettings(settingsRes.settings));
+            setSettings({
+              ...normalized,
+              optionsSectionsOpen: { ...DEFAULT_OPTIONS_SECTIONS_OPEN },
+            });
+          }
+          return;
         }
-      })
-      .catch(() => {
+
+        // 1. Hydrate settings (including Heroes Lab profiles & configs)
+        if (candidate.settings && typeof candidate.settings === 'object') {
+          const restoredSettings = sanitizeSettings(candidate.settings);
+          saveLocalGlobalDefaultSettings(restoredSettings);
+          setSettings(restoredSettings);
+        }
+
+        // 2. Hydrate cards (preserving custom attack, health, and forged cards)
+        if (Array.isArray(candidate.cards) && candidate.cards.length > 0) {
+          const validCards = stripLegacyCoreCards(
+            candidate.cards.filter(
+              (c): c is CardData =>
+                Boolean(c && typeof c === 'object' && typeof c.id === 'string' && typeof c.name === 'string')
+            )
+          );
+          if (validCards.length > 0) {
+            setCards(validCards);
+            savePersistedCards(validCards);
+          }
+        }
+
+        // 3. Hydrate battle decks & chosen heroes
+        if (candidate.battleDecks && typeof candidate.battleDecks === 'object') {
+          const restoredDecks = sanitizeBattleDecksState(candidate.battleDecks, candidate.cards || cardsRef.current);
+          if (restoredDecks) {
+            setBattleDecks(restoredDecks);
+            savePersistedBattleDecks(restoredDecks);
+          }
+        }
+        if (Array.isArray(candidate.chosenHeroIds) && candidate.chosenHeroIds.length > 0) {
+          setChosenHeroIds(candidate.chosenHeroIds);
+          savePersistedDeck(candidate.chosenHeroIds);
+        }
+
+        // 4. Hydrate presets and impacts
+        if (Array.isArray(candidate.forgePresets)) {
+          savePersistedForgePresets(candidate.forgePresets);
+        }
+        if (Array.isArray(candidate.abilityPresets)) {
+          saveCharacterAbilityPresets(sanitizeCharacterAbilityPresets(candidate.abilityPresets));
+        }
+        if (candidate.targetImpacts) {
+          const restoredImpacts = sanitizeTargetImpacts(candidate.targetImpacts);
+          setTargetImpacts(restoredImpacts);
+          savePersistedTargetImpacts(restoredImpacts);
+        }
+        if (candidate.battlefieldVfx) {
+          savePersistedBattlefieldVfx(candidate.battlefieldVfx as any);
+        }
+      } catch {
         // Offline or unreachable: retain local defaults without erroring
-      });
+      }
+    })();
+
     return () => {
       active = false;
     };
@@ -552,13 +719,21 @@ export default function App() {
 
   const handleExportBackup = useCallback(
     (selected: Record<BackupCategoryId, boolean>): FullGameBackupFile => {
-      const categories = (
-        ['settings', 'decks', 'cards', 'targetImpacts', 'deletedItems', 'customArt'] as BackupCategoryId[]
-      ).filter((cat) => selected[cat]);
+      const allPossible: BackupCategoryId[] = [
+        'settings',
+        'decks',
+        'cards',
+        'targetImpacts',
+        'battlefieldVfx',
+        'deletedItems',
+        'customArt',
+        'campaign',
+      ];
+      const categories = allPossible.filter((cat) => selected[cat]);
 
       const backup: FullGameBackupFile = {
         format: 'abyssal-legends-full-backup',
-        version: 2,
+        version: 3,
         exportedAt: new Date().toISOString(),
         categories,
       };
@@ -579,6 +754,9 @@ export default function App() {
       if (selected.targetImpacts) {
         backup.targetImpacts = targetImpacts;
       }
+      if (selected.battlefieldVfx) {
+        backup.battlefieldVfx = loadPersistedBattlefieldVfx() as unknown as Record<string, unknown>;
+      }
       if (selected.deletedItems) {
         backup.deletedItems = deletedItems;
       }
@@ -598,6 +776,10 @@ export default function App() {
           // Ignore malformed localStorage entry
         }
       }
+      if (selected.campaign) {
+        backup.campaignState = campaignState;
+        backup.campaignDialogues = campaignDialogues;
+      }
 
       return backup;
     },
@@ -610,6 +792,8 @@ export default function App() {
       targetImpacts,
       deletedItems,
       cachedArtMap,
+      campaignState,
+      campaignDialogues,
     ]
   );
 
@@ -652,12 +836,16 @@ export default function App() {
         availableCategories.push('cards');
       }
       if (obj.targetImpacts !== undefined) availableCategories.push('targetImpacts');
+      if (obj.battlefieldVfx !== undefined) availableCategories.push('battlefieldVfx');
       if (Array.isArray(obj.deletedItems)) availableCategories.push('deletedItems');
       if (
         (obj.customArt && typeof obj.customArt === 'object' && !Array.isArray(obj.customArt)) ||
         Array.isArray(obj.customCardBackKeys)
       ) {
         availableCategories.push('customArt');
+      }
+      if (obj.campaignState !== undefined || obj.campaignDialogues !== undefined) {
+        availableCategories.push('campaign');
       }
 
       if (availableCategories.length === 0) {
@@ -732,11 +920,12 @@ export default function App() {
         importedCategories.push('decks');
       }
 
-      // 3) Settings Backup
+      // 3) Settings Backup (including Heroes Lab profiles)
       if (selected.settings && obj.settings !== undefined) {
         const restored = sanitizeSettings(obj.settings);
         soundEngine.setVolume(restored.soundVolume);
         setSettings(restored);
+        savePersistedSettings(restored);
         importedCategories.push('settings');
       }
 
@@ -748,7 +937,13 @@ export default function App() {
         importedCategories.push('targetImpacts');
       }
 
-      // 5) Deleted Stuff Archive
+      // 5) Battlefield VFX
+      if (selected.battlefieldVfx && obj.battlefieldVfx !== undefined && typeof obj.battlefieldVfx === 'object') {
+        savePersistedBattlefieldVfx(obj.battlefieldVfx as any);
+        importedCategories.push('battlefieldVfx');
+      }
+
+      // 6) Deleted Stuff Archive
       if (selected.deletedItems && Array.isArray(obj.deletedItems)) {
         const restoredDeleted = sanitizeDeletedItems(obj.deletedItems);
         setDeletedItems(restoredDeleted);
@@ -756,7 +951,7 @@ export default function App() {
         importedCategories.push('deletedItems');
       }
 
-      // 6) Custom Artwork & Card Backs
+      // 7) Custom Artwork & Card Backs
       if (selected.customArt && availableCategories.includes('customArt')) {
         if (obj.customArt && typeof obj.customArt === 'object' && !Array.isArray(obj.customArt)) {
           const importedArt: Record<string, string> = {};
@@ -782,6 +977,19 @@ export default function App() {
         }
         importedCategories.push('customArt');
         shouldBumpSyncKey = true;
+      }
+
+      // 8) Campaign State & Dialogues
+      if (selected.campaign && availableCategories.includes('campaign')) {
+        if (obj.campaignState && typeof obj.campaignState === 'object') {
+          setCampaignState(obj.campaignState as CampaignState);
+          savePersistedCampaignState(obj.campaignState as CampaignState);
+        }
+        if (obj.campaignDialogues && typeof obj.campaignDialogues === 'object') {
+          setCampaignDialogues(obj.campaignDialogues as CampaignDialogueStore);
+          savePersistedCampaignDialogues(obj.campaignDialogues as CampaignDialogueStore);
+        }
+        importedCategories.push('campaign');
       }
 
       if (shouldBumpSyncKey) {
@@ -849,6 +1057,7 @@ export default function App() {
       cloudKnownSlotsRef.current.add(c)
     );
   }, []);
+  pushAllLocalSlotsToCloudRef.current = pushAllLocalSlotsToCloud;
 
   // Auth listener: hydrates from Firestore on login or seeds cloud for first-time account
   useEffect(() => {
@@ -1469,6 +1678,7 @@ export default function App() {
         settings={settings}
         onUpdateSettings={handleUpdateSettings}
         onSaveAsGlobalDefault={handleSaveAsGlobalDefault}
+        onSaveAllAsGlobalDefault={handleSaveAllAsGlobalDefault}
         onClose={() => setOptionsOpen(false)}
         onOpenCardForge={() => {
           setOptionsOpen(false);
@@ -1490,6 +1700,7 @@ export default function App() {
           cards: cards.length,
           forgedCards: cards.filter((c) => c.isCustom).length,
           forgePresets: optionsOpen ? loadPersistedForgePresets().length : 0,
+          heroProfiles: Object.keys(settings.heroConfig?.heroProfilesByCardId ?? {}).length,
           deletedItems: deletedItems.length,
           customArt: Object.keys(cachedArtMap).length,
         }}

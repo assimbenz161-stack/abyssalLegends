@@ -3243,12 +3243,14 @@ export type BackupCategoryId =
   | 'decks'
   | 'cards'
   | 'targetImpacts'
+  | 'battlefieldVfx'
   | 'deletedItems'
-  | 'customArt';
+  | 'customArt'
+  | 'campaign';
 
 export interface FullGameBackupFile {
   format: 'abyssal-legends-full-backup';
-  version: 2;
+  version: 2 | 3;
   exportedAt: string;
   categories: BackupCategoryId[];
   settings?: GameSettings;
@@ -3259,9 +3261,12 @@ export interface FullGameBackupFile {
   abilityPresets?: CharacterAbilityPreset[];
   deletedSeedIds?: string[];
   targetImpacts?: TargetImpactsMap;
+  battlefieldVfx?: Record<string, unknown>;
   deletedItems?: DeletedArchiveItem[];
   customArt?: Record<string, string>;
   customCardBackKeys?: string[];
+  campaignState?: CampaignState;
+  campaignDialogues?: CampaignDialogueStore;
 }
 
 export type CampaignStageType = 'skirmish' | 'ally' | 'boss' | 'final-boss';

@@ -24,14 +24,13 @@ test('cardDisplaySettingsFromSettings defaults to showing subtitles with field r
       disableRarityEffectButton: true,
     }),
     {
+      ...DEFAULT_CARD_DISPLAY_SETTINGS,
       disableSubtitleInHand: true,
       disableNameInHand: true,
       disableSubtitleInField: true,
       disableFieldCardHoverScale: true,
       disableRarityEffectInField: false,
       disableRarityEffectButton: true,
-      heroNoAttack: false,
-      heroNames: DEFAULT_CARD_DISPLAY_SETTINGS.heroNames,
     }
   );
 });

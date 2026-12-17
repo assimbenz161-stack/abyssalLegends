@@ -11,6 +11,7 @@ import type {
   DeletedArchiveItem,
   ElementType,
   ForgePreset,
+  FullGameBackupFile,
   GameSettings,
   PowerSocketId,
   RarityTier,
@@ -48,6 +49,7 @@ export const STORAGE_KEYS = {
   MALAKOR_DRAG_ABILITY_V1: 'abyssal_legends_malakor_drag_ability_v1',
   OPTIONS_SECTIONS_OPEN_V3: 'abyssal_legends_options_open_v3',
   GLOBAL_DEFAULT_SETTINGS: 'abyssal_legends_global_default_settings_v1',
+  GLOBAL_DEFAULT_GAME: 'abyssal_legends_global_default_game_v1',
 };
 
 export const LEGACY_CORE_CARD_IDS = new Set<string>([
@@ -2140,6 +2142,29 @@ export function saveLocalGlobalDefaultSettings(settings: GameSettings): GameSett
     // Ignore quota errors
   }
   return clean;
+}
+
+export function saveLocalGlobalDefaultGame(backup: FullGameBackupFile): void {
+  try {
+    localStorage.setItem(STORAGE_KEYS.GLOBAL_DEFAULT_GAME, JSON.stringify(backup));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export function loadLocalGlobalDefaultGame(): FullGameBackupFile | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(STORAGE_KEYS.GLOBAL_DEFAULT_GAME);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && parsed.format === 'abyssal-legends-full-backup') {
+      return parsed as FullGameBackupFile;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export function getEffectiveDefaultSettings(): GameSettings {
