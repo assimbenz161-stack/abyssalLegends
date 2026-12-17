@@ -14,6 +14,12 @@ interface FantasyArtProps {
 }
 
 export const ART_PRESET_OPTIONS: { key: ArtPresetKey; label: string }[] = [
+  { key: 'spell-soul-reaping', label: 'Spell — Soul Reaping (Necromancy)' },
+  { key: 'spell-cinder-tempest', label: 'Spell — Cinder Tempest (Pyromancy)' },
+  { key: 'spell-glacial-ward', label: 'Spell — Glacial Ward (Cryomancy)' },
+  { key: 'spell-aether-surge', label: 'Spell — Aether Surge (Arcane)' },
+  { key: 'spell-venom-blight', label: 'Spell — Venom Blight (Alchemical)' },
+  { key: 'spell-sanctum-mend', label: 'Spell — Sanctum Mend (Holy)' },
   { key: 'ironclad-warrior', label: 'Ironclad Warrior (Evolution)' },
   { key: 'emberfang-warrior', label: 'Emberfang — Blazing Claws' },
   { key: 'emberfang-blade', label: 'Emberfang — Steel Saber' },
@@ -1024,6 +1030,12 @@ const FALLBACK_PAINTED_VARIANT: Record<
   'ignissa-lvl4': { src: BUNDLED_CARD_ART['ignissa-lvl4']! },
   'ignissa-lvl5': { src: BUNDLED_CARD_ART['ignissa-lvl5']! },
   'ignissa-lvl6': { src: BUNDLED_CARD_ART['ignissa-lvl6']! },
+  'spell-soul-reaping': { src: BUNDLED_CARD_ART['spell-soul-reaping']! },
+  'spell-cinder-tempest': { src: BUNDLED_CARD_ART['spell-cinder-tempest']!, filter: 'saturate(1.2) contrast(1.06)' },
+  'spell-glacial-ward': { src: BUNDLED_CARD_ART['spell-glacial-ward']!, filter: 'saturate(1.15) hue-rotate(-6deg)' },
+  'spell-aether-surge': { src: BUNDLED_CARD_ART['spell-aether-surge']!, filter: 'saturate(1.2) contrast(1.08)' },
+  'spell-venom-blight': { src: BUNDLED_CARD_ART['spell-venom-blight']!, filter: 'saturate(1.18) brightness(0.95)' },
+  'spell-sanctum-mend': { src: BUNDLED_CARD_ART['spell-sanctum-mend']!, filter: 'saturate(1.15) brightness(1.06)' },
 };
 
 export const FantasyArt: React.FC<FantasyArtProps> = ({

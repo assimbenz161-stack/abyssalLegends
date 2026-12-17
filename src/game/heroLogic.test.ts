@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SEED_CARDS } from '../data/seedCards.ts';
+import { SEED_CARDS, SEED_SPELL_CARDS } from '../data/seedCards.ts';
 import { sanitizeSettings, DEFAULT_SETTINGS } from './cardLogic.ts';
 import {
   ARENA_FIELD_AND_PILE_PRESETS,
@@ -195,3 +195,21 @@ test('ARENA_FIELD_AND_PILE_PRESETS includes campaign banner, map, stage orb, and
   assert.ok(skullPresets.length >= 2);
   assert.ok(orbPresets.length >= 1);
 });
+
+test('Spell Scroll cards are never Heroes even if heroNames matches their title', () => {
+  const soulReaping = SEED_SPELL_CARDS.find((c) => c.id === 'card-spell-soul-reaping');
+  assert.ok(soulReaping);
+  const forcedHeroConfig = sanitizeHeroConfig({
+    ...DEFAULT_HERO_CONFIG,
+    heroNames: [...DEFAULT_HERO_CONFIG.heroNames, 'SOUL REAPING'],
+  });
+  assert.equal(isCardHero(soulReaping, DEFAULT_HERO_CONFIG), false);
+  assert.equal(isCardHero(soulReaping, forcedHeroConfig), false);
+
+  const summaries = buildCharacterFamilySummaries(SEED_CARDS, forcedHeroConfig);
+  const spellSummary = summaries.find((s) => s.baseName === 'SOUL REAPING');
+  if (spellSummary) {
+    assert.equal(spellSummary.isHero, false);
+  }
+});
+

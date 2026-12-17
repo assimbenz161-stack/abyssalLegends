@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   beginNextPlayerTurn,
+  canSpellTargetUnit,
+  castSpellCard,
   CENTER_SLOT_INDEX,
   checkBattleGridVictory,
   computeSuperPowerStrikeMetrics,
@@ -28,7 +30,7 @@ import {
 import { DEFAULT_TARGET_IMPACTS } from './targetImpactVisuals';
 import { clampSlotDurationMs, getCardWheelSlots, stepNonEmptyWheelSlot } from './effectVisuals';
 import { reorderDeckCardIds, roundStat } from './cardLogic';
-import { SEED_CARDS } from '../data/seedCards';
+import { SEED_CARDS, SEED_SPELL_CARDS } from '../data/seedCards';
 
 test('createInitialBattleGridState places initial hero and enemy commander in Center Slot 5 (index 4)', () => {
   const state = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1', 'card-dawnblade-lvl1']);
@@ -1230,3 +1232,124 @@ test('heroNoAttack zeroes player commander attack, blocks unarmed strike, and st
       (playerHero?.currentHealth ?? 0)
   );
 });
+
+test('Spell Scroll cards cannot be summoned to slots, are skipped by AI summon picker, and resolve castSpellCard effects', () => {
+  const soulReaping = SEED_SPELL_CARDS.find((c) => c.id === 'card-spell-soul-reaping')!;
+  const cinderTempest = SEED_SPELL_CARDS.find((c) => c.id === 'card-spell-cinder-tempest')!;
+  const glacialWard = SEED_SPELL_CARDS.find((c) => c.id === 'card-spell-glacial-ward')!;
+  const aetherSurge = SEED_SPELL_CARDS.find((c) => c.id === 'card-spell-aether-surge')!;
+  const venomBlight = SEED_SPELL_CARDS.find((c) => c.id === 'card-spell-venom-blight')!;
+
+  let state = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1']);
+  state = {
+    ...state,
+    playerPower: 6,
+    playerHand: [soulReaping, cinderTempest, glacialWard, aetherSurge, venomBlight],
+    enemyHand: [soulReaping, cinderTempest],
+    enemyPower: 10,
+  };
+
+  // Spells cannot be summoned as board units
+  const summonBlocked = summonCardToSlot(state, 'player', 0, 2, 'spell-unit-nope');
+  assert.equal(summonBlocked.summoned, false);
+  assert.equal(summonBlocked.nextState.playerBoard[2], null);
+
+  // Enemy AI skips spell cards when picking units to summon
+  assert.equal(pickEnemySummonHandIndex(state), -1);
+
+  // Targeting validation respects enemy-unit vs ally-unit
+  const playerHero = state.playerBoard[CENTER_SLOT_INDEX]!;
+  const enemyBoss = state.enemyBoard[CENTER_SLOT_INDEX]!;
+  assert.equal(canSpellTargetUnit(soulReaping, 'enemy', enemyBoss, 'player'), true);
+  assert.equal(canSpellTargetUnit(soulReaping, 'player', playerHero, 'player'), false);
+  assert.equal(canSpellTargetUnit(glacialWard, 'player', playerHero, 'player'), true);
+  assert.equal(canSpellTargetUnit(glacialWard, 'enemy', enemyBoss, 'player'), false);
+
+  // Soul Reaping refuses targets with >= 200 HP
+  state.enemyBoard[CENTER_SLOT_INDEX] = {
+    ...enemyBoss,
+    currentHealth: 240,
+    maxHealth: 240,
+  };
+  const reapFail = castSpellCard(state, 'player', 0, 'enemy', CENTER_SLOT_INDEX);
+  assert.equal(reapFail.cast, false);
+  assert.equal(reapFail.reason, 'TARGET_TOO_HIGH_HP');
+
+  // Place a wounded non-commander enemy in slot 1 (< 200 HP) and cast Soul Reaping -> slay + +2 Power
+  const gruntCard = SEED_CARDS.find((c) => c.id === 'card-frostveil-lvl1')!;
+  state.enemyBoard[1] = {
+    uid: 'enemy-grunt-1',
+    card: gruntCard,
+    attack: 20,
+    currentHealth: 150,
+    maxHealth: 150,
+    isCommander: false,
+    hasAttacked: false,
+  };
+  const reapOk = castSpellCard(state, 'player', 0, 'enemy', 1);
+  assert.equal(reapOk.cast, true);
+  assert.equal(reapOk.bonusPowerAdded, 2);
+  // Started with 6 Power, spent 2, gained +2 => still 6
+  assert.equal(reapOk.nextState.playerPower, 6);
+  assert.equal(reapOk.nextState.enemyBoard[1], null);
+  assert.ok(reapOk.nextState.enemyGraveyard.some((c) => c.id === gruntCard.id));
+  assert.ok(reapOk.nextState.playerGraveyard.some((c) => c.id === soulReaping.id));
+
+  // Cast Cinder Tempest (now index 0 after Soul Reaping left hand) -> AoE hits enemy commander
+  const beforeBossHp = reapOk.nextState.enemyBoard[CENTER_SLOT_INDEX]!.currentHealth;
+  const cinderRes = castSpellCard(reapOk.nextState, 'player', 0);
+  assert.equal(cinderRes.cast, true);
+  assert.equal(
+    cinderRes.nextState.enemyBoard[CENTER_SLOT_INDEX]!.currentHealth,
+    beforeBossHp - 75
+  );
+
+  // Cast Glacial Ward (now index 0) on player commander -> adds +140 Armor Shield
+  const beforePlayerHp = cinderRes.nextState.playerBoard[CENTER_SLOT_INDEX]!.currentHealth;
+  const wardRes = castSpellCard(
+    { ...cinderRes.nextState, playerPower: 6 },
+    'player',
+    0,
+    'player',
+    CENTER_SLOT_INDEX
+  );
+  assert.equal(wardRes.cast, true);
+  assert.equal(
+    wardRes.nextState.playerBoard[CENTER_SLOT_INDEX]!.currentHealth,
+    beforePlayerHp + 140
+  );
+
+  // Cast Venom Blight (now index 1, after Aether Surge at 0) -> inflicts poison DoT & ticks
+  const blightRes = castSpellCard(
+    { ...wardRes.nextState, playerPower: 6 },
+    'player',
+    1,
+    'enemy',
+    CENTER_SLOT_INDEX,
+    undefined,
+    DEFAULT_TARGET_IMPACTS
+  );
+  assert.equal(blightRes.cast, true);
+  const poisonedBoss = blightRes.nextState.enemyBoard[CENTER_SLOT_INDEX]!;
+  assert.ok(poisonedBoss.activeImpacts?.some((i) => i.effectId === 'poison' && i.tickDamage === 45));
+
+  const tickRes = processBoardTargetImpactTicks(blightRes.nextState, 'enemy', 'start-of-turn');
+  assert.equal(
+    tickRes.nextState.enemyBoard[CENTER_SLOT_INDEX]!.currentHealth,
+    poisonedBoss.currentHealth - 45
+  );
+
+  // Cast Aether Surge (index 0) -> draws 2 cards and adds +2 Power
+  const surgeInputState = {
+    ...tickRes.nextState,
+    playerPower: 4,
+    playerHand: [aetherSurge],
+  };
+  const surgeRes = castSpellCard(surgeInputState, 'player', 0);
+  assert.equal(surgeRes.cast, true);
+  assert.equal(surgeRes.drawn, 2);
+  assert.equal(surgeRes.nextState.playerHand.length, 2);
+  // 4 power - 2 cost + 2 bonus = 4
+  assert.equal(surgeRes.nextState.playerPower, 4);
+});
+

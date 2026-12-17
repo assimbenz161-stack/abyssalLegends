@@ -44,6 +44,9 @@ import {
   type ExtractAutoProfile,
 } from '../game/extractAutoPipeline';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
+import { SEED_SPELL_CARDS } from '../data/seedCards';
+import { FantasyArt } from './FantasyArt';
+import { SpellScrollCard } from './SpellScrollCard';
 import {
   EXTRACT_Z3_HERO_URL,
   preloadExtractZ3SuperFrames,
@@ -90,10 +93,17 @@ import {
   extractHeroCircleFrameFromImageUrl,
   type BrowserHeroFrameCutoutOutput,
 } from '../game/heroFrameExtractor';
+import {
+  EXTRACT_S_FRAME_PROMPT,
+  EXTRACT_S_SHEET_PROMPT,
+  extractSpellScrollFrameFromImageUrl,
+  type BrowserSpellScrollCutoutOutput,
+} from '../game/spellScrollExtractor';
 import { soundEngine } from '../audio/soundEngine';
 
 export type ExtractTutorialSection =
   | 'extract-auto'
+  | 'extract-s'
   | 'extract-z-showcase'
   | 'extract-z3-super-power'
   | 'battlefield-vfx'
@@ -166,6 +176,16 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
   >('overview');
   const [autoCopiedKey, setAutoCopiedKey] = useState<string | null>(null);
   const [autoAppliedToast, setAutoAppliedToast] = useState<string | null>(null);
+  const [spellAutoFrameIndex, setSpellAutoFrameIndex] = useState<number>(0);
+  const [spellAutoPlaying, setSpellAutoPlaying] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!spellAutoPlaying) return;
+    const timer = window.setInterval(() => {
+      setSpellAutoFrameIndex((prev) => (prev + 1) % 6);
+    }, 650);
+    return () => window.clearInterval(timer);
+  }, [spellAutoPlaying]);
 
   // Extract Auto: Hero Circle Frame interactive method & cutout lab state
   const autoFrameFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -181,6 +201,63 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
   const [autoFrameTargetSide, setAutoFrameTargetSide] = useState<'player' | 'enemy'>('player');
   const [autoFrameCutoutMode, setAutoFrameCutoutMode] = useState<'hollow-frame' | 'solid-backdrop'>(
     'hollow-frame'
+  );
+
+  // Extract S (Chained Spell Scroll + 100% Transparent Portrait Studio) state
+  const extractSFileInputRef = useRef<HTMLInputElement | null>(null);
+  const extractSPortraitInputRef = useRef<HTMLInputElement | null>(null);
+  const [extractSSourceUrl, setExtractSSourceUrl] = useState<string>(
+    BUNDLED_ART_URLS.spellExtractSSheet
+  );
+  const [extractSIsSixFrameSheet, setExtractSIsSixFrameSheet] = useState<boolean>(true);
+  const [extractSExtTol, setExtractSExtTol] = useState<number>(16);
+  const [extractSIntTol, setExtractSIntTol] = useState<number>(38);
+  const [extractSCutout, setExtractSCutout] = useState<BrowserSpellScrollCutoutOutput | null>(null);
+  const [extractSBusy, setExtractSBusy] = useState<boolean>(false);
+  const [extractSStatus, setExtractSStatus] = useState<string>('');
+  const [extractSCardDraft, setExtractSCardDraft] = useState<CardData>(() => ({
+    ...SEED_SPELL_CARDS[0],
+  }));
+  const [extractSFrameIndex, setExtractSFrameIndex] = useState<number>(0);
+  const [extractSPlaying, setExtractSPlaying] = useState<boolean>(false);
+  const [extractSUseCustomFrame, setExtractSUseCustomFrame] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!extractSPlaying) return;
+    const timer = window.setInterval(() => {
+      setExtractSFrameIndex((prev) => (prev + 1) % 6);
+    }, 650);
+    return () => window.clearInterval(timer);
+  }, [extractSPlaying]);
+
+  const runExtractSCutout = useCallback(
+    async (
+      sourceUrl: string,
+      extTol: number,
+      intTol: number,
+      isSheet: boolean
+    ) => {
+      setExtractSBusy(true);
+      setExtractSStatus('');
+      try {
+        const result = await extractSpellScrollFrameFromImageUrl(sourceUrl, {
+          exteriorTolerance: extTol,
+          interiorTolerance: intTol,
+          isSixFrameSheet: isSheet,
+        });
+        setExtractSCutout(result);
+        setExtractSStatus(
+          `Extracted 100% transparent PNG (${result.width}×${result.height}) — ${result.interiorPixelsCleared.toLocaleString()} portrait pixels carved!`
+        );
+      } catch (err) {
+        setExtractSStatus(
+          err instanceof Error ? err.message : 'Extract S frame cutout failed'
+        );
+      } finally {
+        setExtractSBusy(false);
+      }
+    },
+    []
   );
 
   const z3CasterRef = useRef<HTMLDivElement | null>(null);
@@ -459,6 +536,9 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
           'solid-backdrop'
         );
         setAutoSubTab('frame-method');
+      } else if (profile.extractionMode === 'spell-scroll') {
+        setSpellAutoFrameIndex(0);
+        setAutoSubTab('simulator');
       }
     },
     [
@@ -561,6 +641,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
 
   const sectionTabs: { id: ExtractTutorialSection; label: string; icon: React.ReactNode }[] = [
     { id: 'extract-auto', label: '0. ✨ EXTRACT AUTO (ALL-IN-ONE PIPELINE)', icon: <Wand2 className="w-4 h-4 text-amber-300" /> },
+    { id: 'extract-s', label: '1S. 📜 EXTRACT S · SPELL SCROLL', icon: <Sparkles className="w-4 h-4 text-emerald-300" /> },
     { id: 'extract-z-showcase', label: '1. EXTRACT Z STANDARD (FIELD FRAME)', icon: <Sword className="w-4 h-4 text-amber-300" /> },
     { id: 'extract-z3-super-power', label: '2. EXTRACT Z3 · SUPER POWER', icon: <Flame className="w-4 h-4 text-orange-400" /> },
     { id: 'attack-sequences', label: '3. SUMMON, ABILITY & STRIKE CHANNELS', icon: <Video className="w-4 h-4 text-amber-300" /> },
@@ -1423,7 +1504,169 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
           )}
 
           {/* SubTab 2: Live Simulator */}
-          {autoSubTab === 'simulator' && (
+          {autoSubTab === 'simulator' && activeAutoProfile.extractionMode === 'spell-scroll' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-7 fantasy-panel rounded-xl p-5 space-y-4 border border-emerald-500/45 bg-[#0e1513]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[10px] font-display font-bold px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/45 text-emerald-200">
+                      EXTRACT AUTO · CHAINED SPELL SCROLL STANDARD
+                    </span>
+                    <h3 className="font-display text-base font-bold tracking-wider text-[#f3cf88] mt-1 flex items-center gap-2">
+                      <Wand2 className="w-4 h-4 text-emerald-300" />
+                      6-FRAME SPELL SCROLL EXTRACTOR &amp; UNROLL SIMULATOR
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setSpellAutoPlaying((p) => !p);
+                    }}
+                    className="btn-bronze-gold px-3.5 py-1.5 rounded-lg text-xs font-display font-bold tracking-wider cursor-pointer"
+                  >
+                    {spellAutoPlaying ? 'PAUSE 6-FRAME CYCLE' : 'PLAY 6-FRAME UNROLL'}
+                  </button>
+                </div>
+
+                <p className="text-xs text-[#d6c9b2] leading-relaxed">
+                  <strong>Extract S Pipeline:</strong> Generates the empty chained scroll 6-frame sheet + standalone frame with a <strong>100% full-transparent portrait window</strong>. Click the <strong>Power &apos;2&apos; orb</strong> directly on the scroll (or scrub F1–F6) to roll the parchment down from top to bottom and back up!
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="fantasy-inset rounded-lg p-2.5 space-y-1.5">
+                    <div className="text-[10px] font-display font-bold text-amber-200">
+                      1. EXTRACT S 6-FRAME SHEET
+                    </div>
+                    <img
+                      src={
+                        activeAutoProfile.spellScrollSpec?.spriteSheetUrl ||
+                        BUNDLED_ART_URLS.spellExtractSSheet
+                      }
+                      alt="Extract S 6-Frame Blank Spell Scroll Sheet"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-32 object-cover rounded border border-[#4f3c26]"
+                    />
+                  </div>
+                  <div
+                    className="fantasy-inset rounded-lg p-2.5 space-y-1.5 flex flex-col items-center"
+                    style={{
+                      backgroundImage:
+                        'linear-gradient(45deg, #1b1d24 25%, transparent 25%), linear-gradient(-45deg, #1b1d24 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #1b1d24 75%), linear-gradient(-45deg, transparent 75%, #1b1d24 75%)',
+                      backgroundSize: '14px 14px',
+                      backgroundPosition: '0 0, 0 7px, 7px -7px, -7px 0',
+                      backgroundColor: '#262a34',
+                    }}
+                  >
+                    <div className="w-full text-[10px] font-display font-bold text-emerald-300 bg-black/75 px-1.5 py-0.5 rounded">
+                      2. 100% TRANSPARENT FRAME
+                    </div>
+                    <img
+                      src={
+                        activeAutoProfile.spellScrollSpec?.emptyFrameUrl ||
+                        BUNDLED_ART_URLS.spellScrollFrameClean
+                      }
+                      alt="Empty transparent chained scroll frame"
+                      referrerPolicy="no-referrer"
+                      className="h-32 object-contain"
+                    />
+                  </div>
+                  <div className="fantasy-inset rounded-lg p-2.5 space-y-1.5 flex flex-col items-center">
+                    <div className="w-full text-[10px] font-display font-bold text-sky-300">
+                      3. SWAPPABLE PORTRAIT
+                    </div>
+                    <img
+                      src={
+                        activeAutoProfile.spellScrollSpec?.extractedArtUrl ||
+                        BUNDLED_ART_URLS.spellSoulReapingArt
+                      }
+                      alt="Swappable clean spell portrait"
+                      referrerPolicy="no-referrer"
+                      className="h-32 aspect-[3/4] object-cover rounded border border-emerald-500/45 shadow-[0_0_16px_rgba(16,185,129,0.28)]"
+                    />
+                  </div>
+                </div>
+
+                {/* Frame 1-6 Scrubber */}
+                <div className="space-y-2 rounded-lg border border-emerald-500/35 bg-black/40 p-3">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-display font-bold text-emerald-200">
+                      {activeAutoProfile.spellScrollSpec?.frameDescriptions[spellAutoFrameIndex] ??
+                        `Frame ${spellAutoFrameIndex + 1}`}
+                    </span>
+                    <span className="font-mono-nums text-amber-300">
+                      Frame {spellAutoFrameIndex + 1} / 6
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-6 gap-1.5">
+                    {[0, 1, 2, 3, 4, 5].map((idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playClick();
+                          setSpellAutoPlaying(false);
+                          setSpellAutoFrameIndex(idx);
+                        }}
+                        className={`py-1.5 rounded font-display text-[10.5px] font-bold border cursor-pointer transition-all ${
+                          spellAutoFrameIndex === idx
+                            ? 'bg-emerald-700/45 border-emerald-300 text-emerald-100 shadow-[0_0_10px_rgba(16,185,129,0.45)]'
+                            : 'bg-[#121614] border-[#3a4b44] text-[#9eb2a8] hover:border-emerald-400/50'
+                        }`}
+                      >
+                        F{idx + 1}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setActiveSection('extract-s');
+                    }}
+                    className="btn-bronze-stone px-3.5 py-1.5 rounded-lg text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    Open Full 1S. Extract S Studio <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Live Chained Spell Scroll Card Viewport */}
+              <div className="lg:col-span-5 fantasy-panel rounded-xl p-5 flex flex-col items-center space-y-3 border border-emerald-500/45">
+                <div className="w-full flex items-center justify-between">
+                  <span className="font-display font-bold tracking-wider text-emerald-300 text-xs flex items-center gap-1.5">
+                    <Eye className="w-3.5 h-3.5" /> LIVE EXTRACT S SCROLL
+                  </span>
+                  <span className="text-[10px] font-display font-bold text-amber-200 bg-black/50 px-2 py-0.5 rounded border border-amber-500/40">
+                    CLICK POWER &apos;2&apos; OR F1–F6
+                  </span>
+                </div>
+                <SpellScrollCard
+                  card={
+                    activeAutoProfile.card && activeAutoProfile.card.cardType === 'spell'
+                      ? activeAutoProfile.card
+                      : SEED_SPELL_CARDS[0]
+                  }
+                  cachedArtMap={cachedArtMap}
+                  unrollProgress={
+                    spellAutoPlaying || spellAutoFrameIndex > 0
+                      ? activeAutoProfile.spellScrollSpec?.unrollProgressSteps[spellAutoFrameIndex] ??
+                        0
+                      : undefined
+                  }
+                  showNameFooterWhenClosed
+                />
+                <p className="text-[11px] text-center text-[#b8c4bc]">
+                  Click the <strong>POWER 2</strong> orb at top center to unroll the painted parchment down &amp; back up, or scrub F1–F6.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {autoSubTab === 'simulator' && activeAutoProfile.extractionMode !== 'spell-scroll' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               <div className="lg:col-span-7 fantasy-panel rounded-xl p-5 space-y-4">
                 <h3 className="font-display text-base font-bold tracking-wider text-amber-300 flex items-center gap-2">
@@ -1819,6 +2062,575 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* ===== 1S. EXTRACT S · CHAINED SPELL SCROLL & 100% TRANSPARENT PORTRAIT ===== */}
+      {activeSection === 'extract-s' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Left: Live Chained Spell Scroll Card + F1-F6 Unroll Scrubber */}
+            <div className="lg:col-span-5 fantasy-panel rounded-xl p-5 flex flex-col items-center space-y-4 border border-emerald-500/45 bg-gradient-to-b from-[#0f1614] via-[#131917] to-[#0d1110]">
+              <div className="w-full flex items-center justify-between gap-2">
+                <span className="font-display font-bold tracking-wider text-emerald-300 text-xs flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-emerald-400" />
+                  1S. LIVE EXTRACT S SPELL SCROLL
+                </span>
+                <span className="text-[10px] font-display font-bold text-amber-200 bg-black/60 px-2 py-0.5 rounded border border-amber-500/40">
+                  CLICK POWER &apos;{extractSCardDraft.power}&apos; TO SCROLL
+                </span>
+              </div>
+
+              <div className="py-2 flex justify-center w-full">
+                <SpellScrollCard
+                  card={extractSCardDraft}
+                  cachedArtMap={cachedArtMap}
+                  customFrameUrl={
+                    extractSUseCustomFrame && extractSCutout && !extractSIsSixFrameSheet
+                      ? extractSCutout.dataUrl
+                      : undefined
+                  }
+                  unrollProgress={
+                    extractSPlaying || extractSFrameIndex > 0
+                      ? [0, 0.36, 0.68, 1, 0.42, 0][extractSFrameIndex]
+                      : undefined
+                  }
+                  showNameFooterWhenClosed
+                />
+              </div>
+
+              <p className="text-[11px] text-center text-[#b8c4bc] leading-relaxed">
+                Click the top{' '}
+                <strong className="text-emerald-300">Power &apos;{extractSCardDraft.power}&apos;</strong>{' '}
+                orb to unroll the painted parchment from top to bottom and reveal the spell effect — click again to roll it back up.
+              </p>
+
+              {/* 6-Frame F1-F6 Scrubber matching Extract S Sheet */}
+              <div className="w-full space-y-2 rounded-lg border border-emerald-500/35 bg-black/45 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display text-[10.5px] font-bold text-emerald-200">
+                    {
+                      [
+                        'F1 · Closed Scroll (100% Portrait)',
+                        'F2 · Unrolling Down (36%)',
+                        'F3 · Unrolling Down (68%)',
+                        'F4 · Full Effect Open (100%)',
+                        'F5 · Rolling Back Up (42%)',
+                        'F6 · Closed Again (0%)',
+                      ][extractSFrameIndex]
+                    }
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setExtractSPlaying((p) => !p);
+                    }}
+                    className="btn-bronze-gold px-2.5 py-1 rounded text-[10px] font-display font-bold cursor-pointer"
+                  >
+                    {extractSPlaying ? 'PAUSE' : 'PLAY F1–F6'}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-6 gap-1.5">
+                  {[0, 1, 2, 3, 4, 5].map((idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setExtractSPlaying(false);
+                        setExtractSFrameIndex(idx);
+                      }}
+                      className={`py-1.5 rounded font-display text-[10.5px] font-bold border cursor-pointer transition-all ${
+                        extractSFrameIndex === idx
+                          ? 'bg-emerald-700/45 border-emerald-300 text-emerald-100 shadow-[0_0_10px_rgba(16,185,129,0.45)]'
+                          : 'bg-[#121614] border-[#3a4b44] text-[#9eb2a8] hover:border-emerald-400/50'
+                      }`}
+                    >
+                      F{idx + 1}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {extractSCutout && !extractSIsSixFrameSheet && (
+                <label className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-emerald-400/40 bg-emerald-950/35 text-xs text-emerald-200 cursor-pointer">
+                  <span className="font-display font-bold text-[11px]">
+                    Apply My Extracted Frame Above
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={extractSUseCustomFrame}
+                    onChange={(e) => setExtractSUseCustomFrame(e.target.checked)}
+                    className="accent-emerald-400 w-4 h-4"
+                  />
+                </label>
+              )}
+            </div>
+
+            {/* Right: Swappable Portrait & Effect Text Editor + Reference Gallery */}
+            <div className="lg:col-span-7 space-y-5">
+              {/* Easy Portrait & Effect Swapper */}
+              <div className="fantasy-panel rounded-xl p-5 space-y-4 border border-amber-500/40">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[10px] font-display font-bold px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/45 text-emerald-200">
+                      100% FULL-TRANSPARENT PORTRAIT CUTOUT
+                    </span>
+                    <h3 className="font-display text-base font-bold tracking-wider text-[#f3cf88] mt-1">
+                      SWAP PORTRAIT, POWER ORB &amp; EFFECT TEXT INSTANTLY
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setExtractSCardDraft({ ...SEED_SPELL_CARDS[0] });
+                      setExtractSFrameIndex(0);
+                      setExtractSPlaying(false);
+                    }}
+                    className="btn-bronze-stone px-2.5 py-1.5 rounded-lg text-[10.5px] font-display font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" /> RESET DEFAULT
+                  </button>
+                </div>
+
+                {/* Preset Spell Cards */}
+                <div className="space-y-1.5">
+                  <div className="text-[10.5px] font-display font-bold text-[#cbb899]">
+                    QUICK SPELL PRESETS (OR PICK A PORTRAIT):
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {SEED_SPELL_CARDS.slice(0, 6).map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playClick();
+                          setExtractSCardDraft((prev) => ({
+                            ...preset,
+                            customArtUrl:
+                              prev.id === preset.id ? prev.customArtUrl : preset.customArtUrl,
+                          }));
+                        }}
+                        className={`px-2.5 py-1 rounded-md text-[10.5px] font-display font-bold border cursor-pointer transition-all ${
+                          extractSCardDraft.id === preset.id
+                            ? 'bg-emerald-800/45 border-emerald-400 text-emerald-100'
+                            : 'bg-[#17120d] border-[#423221] text-[#d6c9b2] hover:border-amber-400/55'
+                        }`}
+                      >
+                        {preset.name} ({preset.power})
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Quick Portrait Swapper Thumbnails + Custom Upload */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10.5px] font-display font-bold text-[#cbb899]">
+                      SWAP PORTRAIT INSIDE TRANSPARENT FRAME:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => extractSPortraitInputRef.current?.click()}
+                      className="btn-bronze-purple px-2.5 py-1 rounded text-[10px] font-display font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Upload className="w-3 h-3" /> UPLOAD PORTRAIT
+                    </button>
+                    <input
+                      ref={extractSPortraitInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          if (typeof reader.result === 'string') {
+                            setExtractSCardDraft((prev) => ({
+                              ...prev,
+                              customArtUrl: reader.result as string,
+                            }));
+                          }
+                        };
+                        reader.readAsDataURL(file);
+                        e.target.value = '';
+                      }}
+                    />
+                  </div>
+                  <div className="grid grid-cols-6 gap-2">
+                    {SEED_SPELL_CARDS.slice(0, 6).map((sp) => {
+                      const activePortrait =
+                        !extractSCardDraft.customArtUrl && extractSCardDraft.artKey === sp.artKey;
+                      return (
+                        <button
+                          key={`thumb-${sp.id}`}
+                          type="button"
+                          title={`Use ${sp.name} art`}
+                          onClick={() => {
+                            soundEngine.playClick();
+                            setExtractSCardDraft((prev) => ({
+                              ...prev,
+                              artKey: sp.artKey,
+                              customArtUrl: sp.customArtUrl,
+                            }));
+                          }}
+                          className={`relative rounded-md overflow-hidden aspect-[3/4] border-2 cursor-pointer transition-all ${
+                            activePortrait
+                              ? 'border-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.55)] scale-[1.03]'
+                              : 'border-[#4a3927] opacity-80 hover:opacity-100'
+                          }`}
+                        >
+                          <FantasyArt
+                            artKey={sp.artKey}
+                            customArtUrl={sp.customArtUrl}
+                            cachedArtMap={cachedArtMap}
+                            alt={sp.name}
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Live Text Inputs */}
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                  <label className="sm:col-span-5 space-y-1">
+                    <span className="text-[10px] font-display font-bold text-[#cbb899]">
+                      SPELL TITLE
+                    </span>
+                    <input
+                      type="text"
+                      value={extractSCardDraft.name}
+                      onChange={(e) =>
+                        setExtractSCardDraft((prev) => ({ ...prev, name: e.target.value }))
+                      }
+                      className="w-full px-2.5 py-1.5 rounded bg-[#14100c] border border-[#4a3826] text-xs text-[#f3e6cc] focus:border-emerald-400 outline-none"
+                    />
+                  </label>
+                  <label className="sm:col-span-4 space-y-1">
+                    <span className="text-[10px] font-display font-bold text-[#cbb899]">
+                      SPELL SCHOOL RIBBON
+                    </span>
+                    <input
+                      type="text"
+                      value={extractSCardDraft.spellSchool ?? ''}
+                      placeholder="NECROMANCY"
+                      onChange={(e) =>
+                        setExtractSCardDraft((prev) => ({
+                          ...prev,
+                          spellSchool: e.target.value,
+                        }))
+                      }
+                      className="w-full px-2.5 py-1.5 rounded bg-[#14100c] border border-[#4a3826] text-xs text-[#f3e6cc] focus:border-emerald-400 outline-none"
+                    />
+                  </label>
+                  <label className="sm:col-span-3 space-y-1">
+                    <span className="text-[10px] font-display font-bold text-[#cbb899]">
+                      POWER ORB
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={99}
+                      value={extractSCardDraft.power}
+                      onChange={(e) =>
+                        setExtractSCardDraft((prev) => ({
+                          ...prev,
+                          power: Math.max(0, Number(e.target.value) || 0),
+                        }))
+                      }
+                      className="w-full px-2.5 py-1.5 rounded bg-[#14100c] border border-[#4a3826] text-xs text-emerald-200 font-bold focus:border-emerald-400 outline-none"
+                    />
+                  </label>
+                  <label className="sm:col-span-12 space-y-1">
+                    <span className="text-[10px] font-display font-bold text-[#cbb899]">
+                      PARCHMENT EFFECT TEXT (CLICK POWER ORB OR F4 TO VIEW UNROLLED)
+                    </span>
+                    <textarea
+                      rows={2}
+                      value={extractSCardDraft.effectText}
+                      onChange={(e) =>
+                        setExtractSCardDraft((prev) => ({
+                          ...prev,
+                          effectText: e.target.value,
+                        }))
+                      }
+                      className="w-full px-2.5 py-1.5 rounded bg-[#14100c] border border-[#4a3826] text-xs text-[#f3e6cc] focus:border-emerald-400 outline-none resize-none"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {/* 3 Generated Reference Assets (100% Transparent Proof) */}
+              <div className="fantasy-panel rounded-xl p-5 space-y-3 border border-[#4f3c26]">
+                <div className="text-xs font-display font-bold text-[#f3cf88] flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-amber-300" />
+                  EXTRACT S CLEAN LAYER ASSETS (ALPHA = 0 PORTRAIT OPENING)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="fantasy-inset rounded-lg p-2.5 space-y-1.5">
+                    <div className="text-[10px] font-display font-bold text-amber-200">
+                      1. 6-FRAME EXTRACT S SHEET
+                    </div>
+                    <img
+                      src={BUNDLED_ART_URLS.spellExtractSSheet}
+                      alt="Extract S 6-Frame Chained Scroll Sheet"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-36 object-cover rounded border border-[#4f3c26]"
+                    />
+                  </div>
+                  <div
+                    className="fantasy-inset rounded-lg p-2.5 space-y-1.5 flex flex-col items-center"
+                    style={{
+                      backgroundImage:
+                        'linear-gradient(45deg, #1b1d24 25%, transparent 25%), linear-gradient(-45deg, #1b1d24 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #1b1d24 75%), linear-gradient(-45deg, transparent 75%, #1b1d24 75%)',
+                      backgroundSize: '14px 14px',
+                      backgroundPosition: '0 0, 0 7px, 7px -7px, -7px 0',
+                      backgroundColor: '#262a34',
+                    }}
+                  >
+                    <div className="w-full text-[10px] font-display font-bold text-emerald-300 bg-black/80 px-1.5 py-0.5 rounded">
+                      2. EMPTY FRAME (ALPHA = 0)
+                    </div>
+                    <img
+                      src={BUNDLED_ART_URLS.spellScrollFrameClean}
+                      alt="100% Transparent Chained Scroll Frame"
+                      referrerPolicy="no-referrer"
+                      className="h-36 object-contain"
+                    />
+                  </div>
+                  <div
+                    className="fantasy-inset rounded-lg p-2.5 space-y-1.5 flex flex-col items-center"
+                    style={{
+                      backgroundImage:
+                        'linear-gradient(45deg, #1b1d24 25%, transparent 25%), linear-gradient(-45deg, #1b1d24 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #1b1d24 75%), linear-gradient(-45deg, transparent 75%, #1b1d24 75%)',
+                      backgroundSize: '14px 14px',
+                      backgroundPosition: '0 0, 0 7px, 7px -7px, -7px 0',
+                      backgroundColor: '#262a34',
+                    }}
+                  >
+                    <div className="w-full text-[10px] font-display font-bold text-amber-300 bg-black/80 px-1.5 py-0.5 rounded">
+                      3. BLANK PARCHMENT + DOWEL
+                    </div>
+                    <img
+                      src={BUNDLED_ART_URLS.spellScrollParchmentClean}
+                      alt="Aged Parchment and Bottom Roller"
+                      referrerPolicy="no-referrer"
+                      className="h-36 object-contain"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Client-Side Extract S Carve Runner */}
+              <div className="fantasy-panel rounded-xl p-5 space-y-4 border border-emerald-500/35">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="font-display text-sm font-bold text-emerald-200 flex items-center gap-2">
+                      <Wand2 className="w-4 h-4 text-emerald-400" />
+                      EXTRACT S BROWSER CUTOUT TESTER
+                    </h4>
+                    <p className="text-[11px] text-[#b8c4bc]">
+                      Flood-carves exterior black and inner portrait aperture to 100% transparency (`alpha = 0`) on any single scroll frame or 6-frame sheet.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => extractSFileInputRef.current?.click()}
+                      className="btn-bronze-stone px-3 py-1.5 rounded-lg text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Upload className="w-3.5 h-3.5" /> UPLOAD IMAGE
+                    </button>
+                    <input
+                      ref={extractSFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          if (typeof reader.result === 'string') {
+                            const url = reader.result;
+                            setExtractSSourceUrl(url);
+                            void runExtractSCutout(url, extractSExtTol, extractSIntTol, extractSIsSixFrameSheet);
+                          }
+                        };
+                        reader.readAsDataURL(file);
+                        e.target.value = '';
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={extractSBusy}
+                      onClick={() => {
+                        soundEngine.playClick();
+                        void runExtractSCutout(
+                          extractSSourceUrl,
+                          extractSExtTol,
+                          extractSIntTol,
+                          extractSIsSixFrameSheet
+                        );
+                      }}
+                      className="btn-bronze-gold px-3 py-1.5 rounded-lg text-xs font-display font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {extractSBusy ? 'CARVING...' : 'RUN EXTRACT S CARVE'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center text-[11px] bg-black/40 p-3 rounded-lg border border-[#3a4b44]">
+                  <label className="flex items-center gap-2 text-emerald-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={extractSIsSixFrameSheet}
+                      onChange={(e) => setExtractSIsSixFrameSheet(e.target.checked)}
+                      className="accent-emerald-400"
+                    />
+                    <span className="font-display font-bold">3×2 Six-Frame Sheet</span>
+                  </label>
+                  <label className="space-y-1">
+                    <div className="flex justify-between text-[#cbb899]">
+                      <span>Exterior Tolerance</span>
+                      <span className="font-mono-nums text-emerald-300">{extractSExtTol}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={6}
+                      max={40}
+                      value={extractSExtTol}
+                      onChange={(e) => setExtractSExtTol(Number(e.target.value))}
+                      className="w-full accent-emerald-400"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <div className="flex justify-between text-[#cbb899]">
+                      <span>Inner Portrait Tol</span>
+                      <span className="font-mono-nums text-emerald-300">{extractSIntTol}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={10}
+                      max={65}
+                      value={extractSIntTol}
+                      onChange={(e) => setExtractSIntTol(Number(e.target.value))}
+                      className="w-full accent-emerald-400"
+                    />
+                  </label>
+                </div>
+
+                {extractSStatus && (
+                  <div className="text-xs px-3 py-2 rounded-lg bg-emerald-950/50 border border-emerald-500/45 text-emerald-200 flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>{extractSStatus}</span>
+                  </div>
+                )}
+
+                {extractSCutout && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                    <div
+                      className="rounded-lg p-2 border border-emerald-400/50 flex items-center justify-center"
+                      style={{
+                        backgroundImage:
+                          'linear-gradient(45deg, #1b1d24 25%, transparent 25%), linear-gradient(-45deg, #1b1d24 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #1b1d24 75%), linear-gradient(-45deg, transparent 75%, #1b1d24 75%)',
+                        backgroundSize: '14px 14px',
+                        backgroundPosition: '0 0, 0 7px, 7px -7px, -7px 0',
+                        backgroundColor: '#262a34',
+                      }}
+                    >
+                      <img
+                        src={extractSCutout.dataUrl}
+                        alt="Extracted 100% transparent Extract S result"
+                        className="max-h-48 object-contain"
+                      />
+                    </div>
+                    <div className="space-y-2 text-xs text-[#d6c9b2]">
+                      <div>
+                        Dimensions:{' '}
+                        <strong className="text-emerald-200">
+                          {extractSCutout.width} × {extractSCutout.height}
+                        </strong>
+                      </div>
+                      <div>
+                        Exterior Cleared:{' '}
+                        <strong className="text-amber-200">
+                          {extractSCutout.exteriorPixelsCleared.toLocaleString()} px
+                        </strong>
+                      </div>
+                      <div>
+                        Portrait Aperture Cleared:{' '}
+                        <strong className="text-emerald-300">
+                          {extractSCutout.interiorPixelsCleared.toLocaleString()} px (100% transparent)
+                        </strong>
+                      </div>
+                      <a
+                        href={extractSCutout.dataUrl}
+                        download="extract_s_transparent.png"
+                        className="inline-flex items-center gap-1.5 btn-bronze-gold px-3 py-1.5 rounded-lg text-xs font-display font-bold"
+                      >
+                        <Download className="w-3.5 h-3.5" /> DOWNLOAD CLEAN PNG
+                      </a>
+                    </div>
+                  </div>
+                )}
+
+                {/* Copyable Extract S Prompts */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div className="p-2.5 rounded-lg bg-[#140f0b] border border-[#4f3c26] space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-display font-bold text-amber-200">
+                        EXTRACT S EMPTY FRAME PROMPT
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyAutoPrompt('extract-s-frame', EXTRACT_S_FRAME_PROMPT)}
+                        className="text-[10px] font-display font-bold text-emerald-300 flex items-center gap-1 cursor-pointer"
+                      >
+                        {autoCopiedKey === 'extract-s-frame' ? (
+                          <Check className="w-3 h-3" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                        {autoCopiedKey === 'extract-s-frame' ? 'COPIED' : 'COPY'}
+                      </button>
+                    </div>
+                    <p className="text-[10px] text-[#b4a48a] line-clamp-3 leading-snug">
+                      {EXTRACT_S_FRAME_PROMPT}
+                    </p>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-[#140f0b] border border-[#4f3c26] space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-display font-bold text-emerald-200">
+                        EXTRACT S 6-FRAME SHEET PROMPT
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyAutoPrompt('extract-s-sheet', EXTRACT_S_SHEET_PROMPT)}
+                        className="text-[10px] font-display font-bold text-emerald-300 flex items-center gap-1 cursor-pointer"
+                      >
+                        {autoCopiedKey === 'extract-s-sheet' ? (
+                          <Check className="w-3 h-3" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                        {autoCopiedKey === 'extract-s-sheet' ? 'COPIED' : 'COPY'}
+                      </button>
+                    </div>
+                    <p className="text-[10px] text-[#b4a48a] line-clamp-3 leading-snug">
+                      {EXTRACT_S_SHEET_PROMPT}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

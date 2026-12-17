@@ -24,6 +24,9 @@ export interface CardDisplaySettings {
   disableRarityEffectButton: boolean;
   heroNoAttack: boolean;
   heroNames: readonly string[];
+  spellHandWidthScale: number;
+  spellHandHeightScale: number;
+  spellHighlightThickness: number;
 }
 
 export const DEFAULT_CARD_DISPLAY_SETTINGS: CardDisplaySettings = {
@@ -35,6 +38,9 @@ export const DEFAULT_CARD_DISPLAY_SETTINGS: CardDisplaySettings = {
   disableRarityEffectButton: false,
   heroNoAttack: false,
   heroNames: DEFAULT_HERO_NAMES,
+  spellHandWidthScale: 1.0,
+  spellHandHeightScale: 1.0,
+  spellHighlightThickness: 1.5,
 };
 
 export function cardDisplaySettingsFromSettings(
@@ -52,6 +58,9 @@ export function cardDisplaySettingsFromSettings(
     disableRarityEffectButton: Boolean(settings?.disableRarityEffectButton),
     heroNoAttack: Boolean(settings?.heroConfig?.heroNoAttack),
     heroNames: settings?.heroConfig?.heroNames ?? DEFAULT_HERO_NAMES,
+    spellHandWidthScale: Math.max(0.7, Math.min(1.5, settings?.spellHandWidthScale ?? 1.0)),
+    spellHandHeightScale: Math.max(0.7, Math.min(1.5, settings?.spellHandHeightScale ?? 1.0)),
+    spellHighlightThickness: Math.max(0, Math.min(6, settings?.spellHighlightThickness ?? 1.5)),
   };
 }
 

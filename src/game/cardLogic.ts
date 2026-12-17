@@ -5,6 +5,7 @@ import { DEFAULT_HERO_CONFIG, sanitizeHeroConfig } from './heroLogic';
 import type {
   BattleDecksState,
   CardData,
+  CardType,
   CharacterAbilityPreset,
   CombatantState,
   DeletedArchiveItem,
@@ -13,6 +14,8 @@ import type {
   GameSettings,
   PowerSocketId,
   RarityTier,
+  SpellEffectConfig,
+  SpellTargetMode,
   StatusState,
 } from '../types/game';
 
@@ -271,6 +274,11 @@ export interface CardValidationResult {
 export function validateAndBuildCustomCard(input: {
   id?: string;
   name: string;
+  cardType?: CardType;
+  spellSchool?: string;
+  spellTarget?: SpellTargetMode;
+  spellEffect?: SpellEffectConfig;
+  spellScrollConfig?: CardData['spellScrollConfig'];
   element: ElementType;
   secondaryElement?: ElementType;
   power: number;
@@ -413,16 +421,23 @@ export function validateAndBuildCustomCard(input: {
   const clampedHealthOffsetY =
     typeof input.healthOffsetY === 'number' ? clampNumber(input.healthOffsetY, -24, 24) : 0;
 
+  const isSpell = input.cardType === 'spell';
+  const trimmedSpellSchool = input.spellSchool?.trim().toUpperCase();
   const sanitized: CardData = {
     id: input.id || `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     name: trimmedName.slice(0, 26),
+    ...(isSpell ? { cardType: 'spell' as const } : {}),
+    ...(isSpell && trimmedSpellSchool ? { spellSchool: trimmedSpellSchool.slice(0, 22) } : {}),
+    ...(isSpell && input.spellTarget ? { spellTarget: input.spellTarget } : {}),
+    ...(isSpell && input.spellEffect ? { spellEffect: input.spellEffect } : {}),
+    ...(isSpell && input.spellScrollConfig ? { spellScrollConfig: input.spellScrollConfig } : {}),
     element: input.element,
     ...(input.secondaryElement && input.secondaryElement !== input.element
       ? { secondaryElement: input.secondaryElement }
       : {}),
     power: clampStatValue(input.power, 0, 100, 0),
-    attack: clampStatValue(input.attack, 0, 1000, 0),
-    health: clampStatValue(input.health, 1, 1000, 0),
+    attack: isSpell ? 0 : clampStatValue(input.attack, 0, 1000, 0),
+    health: isSpell ? 0 : clampStatValue(input.health, 1, 1000, 0),
     rarity: input.rarity,
     effectText: trimmedEffect.slice(0, 220),
     artKey: input.artKey,
@@ -430,7 +445,11 @@ export function validateAndBuildCustomCard(input: {
     sockets: input.sockets.slice(0, 5),
     ...(trimmedSubtitle ? { subtitle: trimmedSubtitle.slice(0, 48) } : {}),
     ...(sanitizedNameColor ? { nameColor: sanitizedNameColor } : {}),
-    ...(trimmedClass ? { classification: trimmedClass.slice(0, 32) } : {}),
+    ...(trimmedClass
+      ? { classification: trimmedClass.slice(0, 32) }
+      : isSpell && trimmedSpellSchool
+      ? { classification: `SPELL · ${trimmedSpellSchool.slice(0, 22)}` }
+      : {}),
     ...(sanitizedClassColor ? { classificationColor: sanitizedClassColor } : {}),
     ...(input.attackRange ? { attackRange: input.attackRange } : {}),
     ...(input.cardFrame && input.cardFrame !== 'default' ? { cardFrame: input.cardFrame } : {}),
@@ -2031,6 +2050,9 @@ export const DEFAULT_SETTINGS: GameSettings = {
   monsterSlotScale: 1.0,
   heroSlotScale: 1.0,
   handCardScale: 1.0,
+  spellHandWidthScale: 1.0,
+  spellHandHeightScale: 1.0,
+  spellHighlightThickness: 1.5,
   enemyHandCardScale: 1.0,
   deckScale: 1.0,
   graveyardScale: 1.0,
@@ -2172,6 +2194,9 @@ export function sanitizeSettings(input: unknown): GameSettings {
       monsterSlotScale: Math.max(0.6, Math.min(1.5, parsed.monsterSlotScale ?? 1.0)),
       heroSlotScale: Math.max(0.6, Math.min(1.5, parsed.heroSlotScale ?? 1.0)),
       handCardScale: Math.max(0.6, Math.min(1.5, parsed.handCardScale ?? 1.0)),
+      spellHandWidthScale: Math.max(0.7, Math.min(1.5, parsed.spellHandWidthScale ?? 1.0)),
+      spellHandHeightScale: Math.max(0.7, Math.min(1.5, parsed.spellHandHeightScale ?? 1.0)),
+      spellHighlightThickness: Math.max(0, Math.min(6, parsed.spellHighlightThickness ?? 1.5)),
       enemyHandCardScale: Math.max(0.6, Math.min(1.5, parsed.enemyHandCardScale ?? 1.0)),
       deckScale: Math.max(0.6, Math.min(1.5, parsed.deckScale ?? 1.0)),
       graveyardScale: Math.max(0.6, Math.min(1.5, parsed.graveyardScale ?? 1.0)),

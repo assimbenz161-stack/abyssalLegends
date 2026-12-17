@@ -20,9 +20,21 @@ export const BUNDLED_ART_URLS = {
   campaignStage1Portrait: '/assets/aistudio/campaign_stage1_forest_crossing.png',
   campaignBossSkullClean: '/assets/aistudio/campaign_boss_skull_clean.png',
   campaignStageOrbClean: '/assets/aistudio/campaign_stage_orb_clean.png',
+  soulReapingSheet: '/assets/aistudio/a614c197-4527-4e67-ad60-8c06ba1c9392_55f5aec4.webp',
+  spellSoulReapingArt: '/assets/aistudio/spell_soul_reaping_art.webp',
+  spellScrollFrameClean: '/assets/aistudio/spell_scroll_frame_clean.png',
+  spellScrollParchmentClean: '/assets/aistudio/spell_scroll_parchment_clean.png',
+  spellExtractSSheet: '/assets/aistudio/spell_extract_s_sheet.jpg',
+  spellExtractSCleanSheet: '/assets/aistudio/spell_extract_s_clean_sheet.png',
 } as const;
 
 export const BUNDLED_CARD_ART: Partial<Record<ArtPresetKey, string>> = {
+  'spell-soul-reaping': '/assets/aistudio/spell_soul_reaping_art.webp',
+  'spell-cinder-tempest': '/src/assets/images/drakos_lvl5_portrait.jpg',
+  'spell-glacial-ward': '/src/assets/images/kryovex_lvl5_portrait.jpg',
+  'spell-aether-surge': '/src/assets/images/astralon_lvl5_portrait.jpg',
+  'spell-venom-blight': '/src/assets/images/blightfang_lvl5_portrait.jpg',
+  'spell-sanctum-mend': '/src/assets/images/celestara_lvl5_portrait.jpg',
   'ironclad-warrior': '/assets/ironclad_warrior.png',
   'emberfang-warrior': '/assets/emberfang_warrior.png',
   'emberfang-blade': '/assets/emberfang_blade.png',
@@ -1181,4 +1193,10 @@ export const AI_ART_PROMPTS: Record<string, { prompt: string; aspectRatio: '1:1'
   'ignissa-lvl4': { aspectRatio: '1:1', prompt: 'Ignissa Level 4 caldera elemental colossus with island shoulders and lavafall hair rising from a volcano' },
   'ignissa-lvl5': { aspectRatio: '1:1', prompt: 'Ignissa Level 5 magmaheart archon elemental with plate-tectonic armor splitting the earth apart' },
   'ignissa-lvl6': { aspectRatio: '1:1', prompt: 'Ignissa Level 6 worldfire elemental sovereign whose body is the molten heart of the planet cracked open with light' },
+  'spell-soul-reaping': { aspectRatio: '3:4', prompt: 'Spectral emerald necromancy spell illustration of luminous ghostly hands rising from dark mist with fading spirit wisps, painterly dark fantasy spell scroll art' },
+  'spell-cinder-tempest': { aspectRatio: '3:4', prompt: 'Whirling vortex of molten magma and obsidian cinders erupting across a dark battlefield, pyromancy spell scroll artwork' },
+  'spell-glacial-ward': { aspectRatio: '3:4', prompt: 'Crystalline frost barrier of jagged glacial runes shimmering with sapphire light, cryomancy spell scroll artwork' },
+  'spell-aether-surge': { aspectRatio: '3:4', prompt: 'Explosive celestial arcane glyph channeling twin streams of violet and gold mana threads, arcane spell scroll artwork' },
+  'spell-venom-blight': { aspectRatio: '3:4', prompt: 'Swirling cloud of emerald miasma and toxic thorns erupting from a shattered alchemy flask, venom spell scroll artwork' },
+  'spell-sanctum-mend': { aspectRatio: '3:4', prompt: 'Golden beam of radiant cathedral light showering healing feathers and runic halos onto the battlefield, divine spell scroll artwork' },
 };

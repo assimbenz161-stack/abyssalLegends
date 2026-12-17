@@ -551,7 +551,13 @@ export type ArtPresetKey =
   | 'ignissa-lvl3'
   | 'ignissa-lvl4'
   | 'ignissa-lvl5'
-  | 'ignissa-lvl6';
+  | 'ignissa-lvl6'
+  | 'spell-soul-reaping'
+  | 'spell-cinder-tempest'
+  | 'spell-glacial-ward'
+  | 'spell-aether-surge'
+  | 'spell-venom-blight'
+  | 'spell-sanctum-mend';
 
 export type SkillVfxType =
   | 'flame'
@@ -2276,15 +2282,99 @@ export type HealthIconId =
   | 'gem'
   | 'none';
 
+export type CardType = 'unit' | 'spell';
+
+export type SpellTargetMode =
+  | 'enemy-unit'
+  | 'ally-unit'
+  | 'any-unit'
+  | 'all-enemies'
+  | 'all-allies'
+  | 'none';
+
+export type SpellEffectKind =
+  | 'slay-below-hp'
+  | 'damage'
+  | 'aoe-damage'
+  | 'heal'
+  | 'shield'
+  | 'draw'
+  | 'gain-power'
+  | 'curse-burn'
+  | 'curse-poison';
+
+export interface SpellEffectConfig {
+  kind: SpellEffectKind;
+  /** HP threshold for conditional execute spells such as Soul Reaping (< 200 HP). */
+  thresholdHp?: number;
+  /** Primary numeric magnitude (damage, heal, shield, draw count, etc.). */
+  value?: number;
+  /** Bonus Power added to the caster's current pool on cast (e.g. +2 Power). */
+  bonusPower?: number;
+  /** Optional turn duration for lingering burn/poison/shield effects. */
+  durationTurns?: number;
+}
+
+export type SpellPortraitFrameStyle = 'none' | 'stone' | 'bronze' | 'iron' | 'emerald' | 'gold';
+
+export interface SpellScrollConfig {
+  /** Whether to show the bottom card title overlay ("SOUL REAPING") while rolled shut (default false). */
+  showClosedTitle?: boolean;
+  /** School banner text scale % (65 - 140, default 100). */
+  bannerScale?: number;
+  /** Banner text curved arch amount (-16 to +16, default 4). */
+  bannerCurve?: number;
+  /** Banner text line incline/tilt degrees (-12 to +12, default 0). */
+  bannerTiltDeg?: number;
+  /** Banner vertical offset % (-6 to +6, default -0.4). */
+  bannerOffsetY?: number;
+  /** Banner letter spacing in em (0 - 0.25, default 0.05). */
+  bannerLetterSpacing?: number;
+  /** Banner text color preset ('bone' = classic cream-white, 'element' = school tint). */
+  bannerColor?: 'bone' | 'element';
+  /** Inner portrait aperture width % (48 - 74, default 60.5). */
+  portraitWidthPct?: number;
+  /** Inner portrait aperture height % (50 - 78, default 65.5). */
+  portraitHeightPct?: number;
+  /** Inner portrait aperture horizontal offset % (-10 to +10, default -0.3). */
+  portraitOffsetX?: number;
+  /** Inner portrait aperture vertical offset % (-10 to +10, default -0.8). */
+  portraitOffsetY?: number;
+  /** Inner frame style around portrait inside scroll ('none' | 'stone' | 'bronze' | 'iron' | 'emerald' | 'gold'). */
+  portraitFrameStyle?: SpellPortraitFrameStyle;
+  /** Inner portrait frame border thickness px (0 - 8, default 0). */
+  portraitBorderPx?: number;
+  /** Inner portrait corner radius px (0 - 20, default 0). */
+  portraitRadiusPx?: number;
+  /** Outer scroll frame horizontal scale % (80 - 120, default 100). */
+  scrollFrameScaleX?: number;
+  /** Outer scroll frame vertical scale % (80 - 120, default 100). */
+  scrollFrameScaleY?: number;
+  /** Bottom wooden/brass scroll rod vertical thickness % (30 - 125, default 54 = thin slim bar). */
+  bottomBarThickness?: number;
+  /** Bottom scroll rod vertical position adjustment % (-10 to +10, default -1.5). */
+  bottomBarOffsetY?: number;
+}
+
 export interface CardData {
   id: string;
   name: string;
+  /** Card category: 'unit' (default monster/hero) or 'spell' (chained scroll spell). */
+  cardType?: CardType;
+  /** Spell school ribbon label on chained scroll header (e.g. 'NECROMANCY', 'PYROMANCY'). */
+  spellSchool?: string;
+  /** Targeting rule when casting this spell from hand. */
+  spellTarget?: SpellTargetMode;
+  /** Structured gameplay effect configuration executed when the spell resolves. */
+  spellEffect?: SpellEffectConfig;
+  /** Per-card chained spell scroll layout, banner, portrait inner frame & thin bottom-bar customization. */
+  spellScrollConfig?: SpellScrollConfig;
   element: ElementType;
   /** Optional second element/type (up to 2 types per forged card). */
   secondaryElement?: ElementType;
   power: number; // 0 - 100
   attack: number; // 0 - 1000
-  health: number; // 0 - 1000
+  health: number; // 0 - 1000 (0 allowed for spells)
   rarity: RarityTier;
   effectText: string;
   artKey: ArtPresetKey;
@@ -2573,6 +2663,11 @@ export interface ForgePreset {
   artScale?: number;
   artPanX?: number;
   artPanY?: number;
+  cardType?: CardType;
+  spellSchool?: string;
+  spellTarget?: SpellTargetMode;
+  spellEffect?: SpellEffectConfig;
+  spellScrollConfig?: SpellScrollConfig;
   createdAt: number;
 }
 
@@ -2827,6 +2922,12 @@ export interface GameSettings {
   heroSlotScale: number;
   /** Scale multiplier for hand cards. Default 1.0. Range 0.6 to 1.5. */
   handCardScale: number;
+  /** Visual width multiplier for spell scroll cards in hand (keeps outer slot box identical). Default 1.0. Range 0.7 to 1.5. */
+  spellHandWidthScale?: number;
+  /** Visual height multiplier for spell scroll cards in hand (keeps outer slot box identical). Default 1.0. Range 0.7 to 1.5. */
+  spellHandHeightScale?: number;
+  /** Outer playable/selected highlight border thickness (px) on spell cards in hand (0 = off, ~1.5 = matches monster card thin blue border). */
+  spellHighlightThickness?: number;
   /** Scale multiplier for enemy hand cards. Default 1.0. Range 0.6 to 1.5. */
   enemyHandCardScale: number;
   /** Scale multiplier for deck piles. Default 1.0. Range 0.6 to 1.5. */

@@ -3,9 +3,13 @@ import { ArrowLeft, CheckCircle2, PlusCircle, Upload, AlertCircle, Sparkles } fr
 import type {
   ArtPresetKey,
   CardData,
+  CardType,
   ElementType,
   PowerSocketId,
   RarityTier,
+  SpellEffectConfig,
+  SpellEffectKind,
+  SpellTargetMode,
 } from '../types/game';
 import { ART_PRESET_OPTIONS, FantasyArt } from './FantasyArt';
 import { POWER_SOCKET_LIST, POWER_SOCKETS } from '../data/powerSockets';
@@ -40,12 +44,42 @@ const RARITIES: RarityTier[] = [
   'LEGENDARY',
 ];
 
+const SPELL_TARGET_OPTIONS: Array<{ id: SpellTargetMode; label: string }> = [
+  { id: 'enemy-unit', label: 'Single Enemy Unit' },
+  { id: 'ally-unit', label: 'Single Allied Unit' },
+  { id: 'all-enemies', label: 'All Enemy Units' },
+  { id: 'all-allies', label: 'All Allied Units' },
+  { id: 'none', label: 'Global / No Target' },
+];
+
+const SPELL_EFFECT_KIND_OPTIONS: Array<{ id: SpellEffectKind; label: string }> = [
+  { id: 'slay-below-hp', label: 'Slay Below HP' },
+  { id: 'damage', label: 'Direct Damage' },
+  { id: 'aoe-damage', label: 'AoE Enemy Damage' },
+  { id: 'heal', label: 'Restore Health' },
+  { id: 'shield', label: 'Grant Armor Shield' },
+  { id: 'draw', label: 'Draw Cards' },
+  { id: 'gain-power', label: 'Add Power Pool' },
+  { id: 'curse-burn', label: 'Ignite Burn Curse' },
+  { id: 'curse-poison', label: 'Inflict Poison Curse' },
+];
+
 export const CreateCardView: React.FC<CreateCardViewProps> = ({
   cachedArtMap,
   onSaveCard,
   onBack,
   onGoToLibrary,
 }) => {
+  const [cardType, setCardType] = useState<CardType>('unit');
+  const [spellSchool, setSpellSchool] = useState('NECROMANCY');
+  const [spellTarget, setSpellTarget] = useState<SpellTargetMode>('enemy-unit');
+  const [spellEffect, setSpellEffect] = useState<SpellEffectConfig>({
+    kind: 'slay-below-hp',
+    thresholdHp: 200,
+    bonusPower: 2,
+    value: 120,
+  });
+  const [previewScrollOpen, setPreviewScrollOpen] = useState(true);
   const [name, setName] = useState('INFERNAL WARDEN');
   const [element, setElement] = useState<ElementType>('FIRE');
   const [power, setPower] = useState(84);
@@ -71,13 +105,45 @@ export const CreateCardView: React.FC<CreateCardViewProps> = ({
   const [errors, setErrors] = useState<string[]>([]);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
+  const handleCardTypeSwitch = (nextType: CardType) => {
+    soundEngine.playClick();
+    setCardType(nextType);
+    setSavedNotice(null);
+    setErrors([]);
+    if (nextType === 'spell') {
+      if (name === 'INFERNAL WARDEN') setName('SOUL REAPING');
+      if (element === 'FIRE' && power === 84) {
+        setElement('DARK');
+        setPower(2);
+        setRarity('EPIC');
+        setArtKey('spell-soul-reaping');
+        setEffectText('Slay an enemy unit below 200 Health. Add +2 Power to your pool.');
+      }
+      setAttack(0);
+      setHealth(0);
+    } else {
+      if (name === 'SOUL REAPING') setName('INFERNAL WARDEN');
+      if (health <= 0) setHealth(320);
+      if (attack <= 0) setAttack(240);
+      if (artKey.startsWith('spell-')) setArtKey('ironclad-warrior');
+    }
+  };
+
   const previewCard: CardData = {
     id: 'preview-custom',
-    name: (name.trim() || 'UNNAMED HERO').toUpperCase(),
+    name: (name.trim() || (cardType === 'spell' ? 'UNNAMED SPELL' : 'UNNAMED HERO')).toUpperCase(),
+    cardType,
+    ...(cardType === 'spell'
+      ? {
+          spellSchool: spellSchool.trim().toUpperCase() || 'ARCANE',
+          spellTarget,
+          spellEffect,
+        }
+      : {}),
     element,
     power,
-    attack,
-    health,
+    attack: cardType === 'spell' ? 0 : attack,
+    health: cardType === 'spell' ? 0 : health,
     rarity,
     effectText: effectText.trim() || 'Describe this card ability...',
     artKey,
@@ -142,10 +208,14 @@ export const CreateCardView: React.FC<CreateCardViewProps> = ({
     e.preventDefault();
     const res = validateAndBuildCustomCard({
       name,
+      cardType,
+      spellSchool: cardType === 'spell' ? spellSchool : undefined,
+      spellTarget: cardType === 'spell' ? spellTarget : undefined,
+      spellEffect: cardType === 'spell' ? spellEffect : undefined,
       element,
       power,
-      attack,
-      health,
+      attack: cardType === 'spell' ? 0 : attack,
+      health: cardType === 'spell' ? 0 : health,
       rarity,
       effectText,
       artKey,
@@ -233,10 +303,168 @@ export const CreateCardView: React.FC<CreateCardViewProps> = ({
             </div>
           )}
 
+          <div className="fantasy-inset rounded-lg p-3 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-display font-bold text-amber-200">CARD CATEGORY</div>
+              <div className="text-[11px] text-[#b4a68f]">
+                Choose a battlefield Unit or an interactive Chained Spell Scroll.
+              </div>
+            </div>
+            <div className="inline-flex rounded-lg overflow-hidden border border-[#5b472f] bg-[#120f0d]">
+              <button
+                type="button"
+                onClick={() => handleCardTypeSwitch('unit')}
+                className={`px-3.5 py-2 text-xs font-display font-bold tracking-wider cursor-pointer transition-colors ${
+                  cardType === 'unit'
+                    ? 'bg-amber-400 text-[#1d1408]'
+                    : 'text-[#cbb89a] hover:text-amber-200'
+                }`}
+              >
+                UNIT / MONSTER
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCardTypeSwitch('spell')}
+                className={`px-3.5 py-2 text-xs font-display font-bold tracking-wider border-l border-[#5b472f] cursor-pointer transition-colors ${
+                  cardType === 'spell'
+                    ? 'bg-emerald-500 text-[#041b13]'
+                    : 'text-[#cbb89a] hover:text-emerald-200'
+                }`}
+              >
+                SPELL SCROLL
+              </button>
+            </div>
+          </div>
+
+          {cardType === 'spell' && (
+            <div className="rounded-lg border border-emerald-500/45 bg-emerald-950/20 p-3.5 space-y-3">
+              <div className="text-xs font-display font-bold tracking-wider text-emerald-200">
+                CHAINED SPELL SCROLL CONFIGURATION
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label htmlFor="duel-spell-school" className="block text-[11px] font-display font-bold text-amber-200 mb-1">
+                    SPELL SCHOOL
+                  </label>
+                  <input
+                    id="duel-spell-school"
+                    type="text"
+                    maxLength={24}
+                    value={spellSchool}
+                    onChange={(e) => setSpellSchool(e.target.value.toUpperCase())}
+                    placeholder="NECROMANCY"
+                    className="w-full fantasy-inset rounded-lg px-3 py-2 text-xs text-[#f3ead8]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="duel-spell-target" className="block text-[11px] font-display font-bold text-amber-200 mb-1">
+                    TARGET RULE
+                  </label>
+                  <select
+                    id="duel-spell-target"
+                    value={spellTarget}
+                    onChange={(e) => setSpellTarget(e.target.value as SpellTargetMode)}
+                    className="w-full fantasy-inset rounded-lg px-3 py-2 text-xs text-[#f3ead8]"
+                  >
+                    {SPELL_TARGET_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id} className="bg-[#181412]">
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="duel-spell-kind" className="block text-[11px] font-display font-bold text-amber-200 mb-1">
+                    EFFECT TYPE
+                  </label>
+                  <select
+                    id="duel-spell-kind"
+                    value={spellEffect.kind}
+                    onChange={(e) =>
+                      setSpellEffect((prev) => ({
+                        ...prev,
+                        kind: e.target.value as SpellEffectKind,
+                      }))
+                    }
+                    className="w-full fantasy-inset rounded-lg px-3 py-2 text-xs text-[#f3ead8]"
+                  >
+                    {SPELL_EFFECT_KIND_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id} className="bg-[#181412]">
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {spellEffect.kind === 'slay-below-hp' ? (
+                  <div>
+                    <label htmlFor="duel-spell-threshold" className="block text-[11px] font-display font-bold text-amber-200 mb-1">
+                      SLAY BELOW HP
+                    </label>
+                    <input
+                      id="duel-spell-threshold"
+                      type="number"
+                      min={1}
+                      max={1000}
+                      value={spellEffect.thresholdHp ?? 200}
+                      onChange={(e) =>
+                        setSpellEffect((prev) => ({
+                          ...prev,
+                          thresholdHp: Math.max(1, Number(e.target.value) || 200),
+                        }))
+                      }
+                      className="w-full fantasy-inset rounded-lg px-3 py-2 text-xs font-mono-nums text-[#f3ead8]"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label htmlFor="duel-spell-value" className="block text-[11px] font-display font-bold text-amber-200 mb-1">
+                      EFFECT VALUE (DMG / HEAL / CARDS)
+                    </label>
+                    <input
+                      id="duel-spell-value"
+                      type="number"
+                      min={1}
+                      max={1000}
+                      value={spellEffect.value ?? 100}
+                      onChange={(e) =>
+                        setSpellEffect((prev) => ({
+                          ...prev,
+                          value: Math.max(1, Number(e.target.value) || 1),
+                        }))
+                      }
+                      className="w-full fantasy-inset rounded-lg px-3 py-2 text-xs font-mono-nums text-[#f3ead8]"
+                    />
+                  </div>
+                )}
+                <div>
+                  <label htmlFor="duel-spell-bonus-power" className="block text-[11px] font-display font-bold text-sky-300 mb-1">
+                    BONUS POWER GAINED
+                  </label>
+                  <input
+                    id="duel-spell-bonus-power"
+                    type="number"
+                    min={0}
+                    max={20}
+                    value={spellEffect.bonusPower ?? 0}
+                    onChange={(e) =>
+                      setSpellEffect((prev) => ({
+                        ...prev,
+                        bonusPower: Math.max(0, Number(e.target.value) || 0),
+                      }))
+                    }
+                    className="w-full fantasy-inset rounded-lg px-3 py-2 text-xs font-mono-nums text-[#f3ead8]"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="card-name-input" className="block text-xs font-display font-bold text-amber-200 mb-1.5">
-                CARD NAME
+                {cardType === 'spell' ? 'SPELL NAME' : 'CARD NAME'}
               </label>
               <input
                 id="card-name-input"
@@ -244,7 +472,7 @@ export const CreateCardView: React.FC<CreateCardViewProps> = ({
                 maxLength={26}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. TERRABANE LVL 1"
+                placeholder={cardType === 'spell' ? 'e.g. SOUL REAPING' : 'e.g. TERRABANE LVL 1'}
                 className="w-full fantasy-inset rounded-lg px-3.5 py-2.5 text-sm text-[#f3ead8] focus:outline-none focus:ring-2 focus:ring-amber-400"
               />
             </div>
@@ -271,7 +499,7 @@ export const CreateCardView: React.FC<CreateCardViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label htmlFor="card-power-input" className="block text-xs font-display font-bold text-sky-300 mb-1.5">
-                POWER (0–100)
+                {cardType === 'spell' ? 'CAST POWER COST (0–100)' : 'POWER (0–100)'}
               </label>
               <input
                 id="card-power-input"
@@ -295,25 +523,31 @@ export const CreateCardView: React.FC<CreateCardViewProps> = ({
                 min={0}
                 max={1000}
                 step={1}
-                value={Math.round(attack)}
+                disabled={cardType === 'spell'}
+                value={cardType === 'spell' ? 0 : Math.round(attack)}
                 onChange={(e) => setAttack(Math.round(Number(e.target.value) || 0))}
-                className="w-full fantasy-inset rounded-lg px-3.5 py-2.5 text-sm font-mono-nums text-[#f3ead8] focus:outline-none focus:ring-2 focus:ring-amber-400"
+                className={`w-full fantasy-inset rounded-lg px-3.5 py-2.5 text-sm font-mono-nums text-[#f3ead8] focus:outline-none focus:ring-2 focus:ring-amber-400 ${
+                  cardType === 'spell' ? 'opacity-45 cursor-not-allowed' : ''
+                }`}
               />
             </div>
 
             <div>
               <label htmlFor="card-health-input" className="block text-xs font-display font-bold text-emerald-300 mb-1.5">
-                HEALTH (1–1000)
+                {cardType === 'spell' ? 'HEALTH (0 · SPELL)' : 'HEALTH (1–1000)'}
               </label>
               <input
                 id="card-health-input"
                 type="number"
-                min={1}
+                min={cardType === 'spell' ? 0 : 1}
                 max={1000}
                 step={1}
-                value={Math.round(health)}
+                disabled={cardType === 'spell'}
+                value={cardType === 'spell' ? 0 : Math.round(health)}
                 onChange={(e) => setHealth(Math.round(Number(e.target.value) || 1))}
-                className="w-full fantasy-inset rounded-lg px-3.5 py-2.5 text-sm font-mono-nums text-[#f3ead8] focus:outline-none focus:ring-2 focus:ring-amber-400"
+                className={`w-full fantasy-inset rounded-lg px-3.5 py-2.5 text-sm font-mono-nums text-[#f3ead8] focus:outline-none focus:ring-2 focus:ring-amber-400 ${
+                  cardType === 'spell' ? 'opacity-45 cursor-not-allowed' : ''
+                }`}
               />
             </div>
           </div>
@@ -515,10 +749,32 @@ export const CreateCardView: React.FC<CreateCardViewProps> = ({
 
         {/* Live Interactive Card Preview */}
         <div className="lg:col-span-5 fantasy-panel rounded-xl p-6 flex flex-col items-center">
-          <h2 className="font-display text-sm font-bold tracking-widest text-amber-200 mb-4">
-            LIVE CARD PREVIEW
-          </h2>
-          <GameCard card={previewCard} cachedArtMap={cachedArtMap} socketLayout="bottom" />
+          <div className="w-full flex items-center justify-between gap-2 mb-4">
+            <h2 className="font-display text-sm font-bold tracking-widest text-amber-200">
+              LIVE CARD PREVIEW
+            </h2>
+            {cardType === 'spell' && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playClick();
+                  setPreviewScrollOpen((v) => !v);
+                }}
+                className="px-2.5 py-1 rounded border border-emerald-500/60 bg-emerald-950/50 hover:bg-emerald-900/60 text-[10px] font-display font-bold tracking-wider text-emerald-200 cursor-pointer"
+              >
+                {previewScrollOpen ? 'ROLL SCROLL SHUT' : 'UNROLL SCROLL'}
+              </button>
+            )}
+          </div>
+          <GameCard
+            card={previewCard}
+            cachedArtMap={cachedArtMap}
+            socketLayout={cardType === 'spell' ? 'none' : 'bottom'}
+            effectOpen={cardType === 'spell' ? previewScrollOpen : undefined}
+            onToggleEffect={
+              cardType === 'spell' ? () => setPreviewScrollOpen((v) => !v) : undefined
+            }
+          />
           <div className="mt-5 w-full fantasy-inset rounded-lg p-3.5 space-y-1.5">
             <div className="text-xs font-display font-bold text-amber-200">
               EQUIPPED SOCKETS ({sockets.length}/5):

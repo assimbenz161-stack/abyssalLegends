@@ -21,6 +21,8 @@ import type {
 import {
   MAX_SUPER_POWER_CAP_MS,
   beginNextPlayerTurn,
+  canSpellTargetUnit,
+  castSpellCard,
   checkBattleGridVictory,
   createInitialBattleGridState,
   drawCardForSide,
@@ -93,6 +95,7 @@ import { getScrollWheelModeTitle } from './CardScrollWheel';
 import { ElementEmblem, RarityGemIcon } from './PowerSocketIcon';
 import { FantasyArt } from './FantasyArt';
 import { GameCard } from './GameCard';
+import { SpellScrollCard } from './SpellScrollCard';
 import { BattleVfxCanvas, type BattleVfxHandle } from './BattleVfxCanvas';
 import { SuperPowerHoldOverlay } from './SuperPowerHoldOverlay';
 import { preloadExtractZ3SuperFrames } from '../game/extractZ3SuperSheet';
@@ -690,6 +693,10 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const campaignReportedRef = useRef(false);
 
   const [selectedHandIdx, setSelectedHandIdx] = useState<number | null>(null);
+  const selectedHandIdxRef = useRef<number | null>(selectedHandIdx);
+  selectedHandIdxRef.current = selectedHandIdx;
+  const [spellCastShowcase, setSpellCastShowcase] = useState<{ card: CardData; token: number } | null>(null);
+  const spellCastShowcaseTokenRef = useRef(0);
   const [dragSource, setDragSource] = useState<
     { type: 'hand'; index: number } | { type: 'board'; slot: number } | null
   >(null);
@@ -2308,6 +2315,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     setBoardDrag(null);
     document.body.classList.remove('abyssal-card-grabbing');
     setSelectedHandIdx(null);
+    setSpellCastShowcase(null);
     setDragSource(null);
     setSelectedAttackerSlot(null);
     // A fresh match re-deals the whole hand: do not slide it like a draw.
@@ -2463,6 +2471,153 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     }, 360);
   };
 
+  const executeSpellCast = (
+    handIndex: number,
+    targetSide?: 'player' | 'enemy',
+    targetSlot?: number
+  ) => {
+    if (phaseRef.current !== 'player' || isPausedRef.current || resultSnapshotRef.current) return;
+    const currentGrid = gridRef.current;
+    const rawCard = currentGrid.playerHand[handIndex];
+    if (!rawCard) return;
+    const card = cardFromLibrary(rawCard);
+    if (card.cardType !== 'spell') return;
+
+    const syncedGrid: BattleGridState =
+      card === rawCard
+        ? currentGrid
+        : {
+            ...currentGrid,
+            playerHand: currentGrid.playerHand.map((c, idx) => (idx === handIndex ? card : c)),
+          };
+
+    const summonCost = getCardSummonPowerCost(card, Boolean(settings.allCardsCostOnePower));
+    const res = castSpellCard(
+      syncedGrid,
+      'player',
+      handIndex,
+      targetSide,
+      targetSlot,
+      combatOptionsRef.current,
+      activeTargetImpacts,
+      true
+    );
+
+    if (!res.cast) {
+      if (res.reason === 'INSUFFICIENT_POWER') {
+        setCombatLog(
+          `Not enough Power to cast ${card.name} — costs ${summonCost} Power (you have ${syncedGrid.playerPower}/${syncedGrid.playerMaxPower}).`
+        );
+      } else if (res.reason === 'TARGET_TOO_HIGH_HP') {
+        const threshold = card.spellEffect?.thresholdHp ?? 200;
+        showBannerNotice(`TARGET MUST BE BELOW ${threshold} HP!`, 'damage');
+        setCombatLog(
+          `${card.name} requires a target below ${threshold} Health!`
+        );
+      } else if (res.reason === 'INVALID_TARGET') {
+        const wantEnemy = (card.spellTarget ?? 'none') === 'enemy-unit';
+        setCombatLog(
+          `Click a valid ${wantEnemy ? 'Enemy' : 'Allied'} unit on the board to cast ${card.name}.`
+        );
+      }
+      return;
+    }
+
+    soundEngine.playCardOverlay();
+    closeHoverImmediately();
+    setHoveredHandIdx(null);
+    setSelectedHandIdx(null);
+    setSelectedAttackerSlot(null);
+    setDragSource(null);
+    setGrid(res.nextState);
+
+    const showcaseToken = ++spellCastShowcaseTokenRef.current;
+    setSpellCastShowcase({ card, token: showcaseToken });
+    scheduleTimeout(() => {
+      if (spellCastShowcaseTokenRef.current === showcaseToken) {
+        setSpellCastShowcase(null);
+      }
+    }, 1050);
+
+    const beam = getElementBeamColors(card.element);
+    if (res.events.length > 0) {
+      scheduleTimeout(() => {
+        res.events.forEach((ev) => {
+          playHitVfx(ev, card);
+          const pos = getSlotCenter(
+            ev.mode === 'heal' || ev.mode === 'shield' ? ev.side : ev.side === 'player' ? 'enemy' : 'player',
+            ev.toSlot
+          );
+          vfxRef.current?.spawnShockwave(pos.x, pos.y, ev.color || beam.color);
+        });
+      }, 80);
+    } else if (typeof window !== 'undefined') {
+      vfxRef.current?.spawnShockwave(window.innerWidth * 0.5, window.innerHeight * 0.44, beam.color);
+    }
+
+    const totalBurst = res.events.reduce((acc, e) => acc + e.damage, 0);
+    const totalHeal = res.events.reduce((acc, e) => acc + (e.heal ?? 0), 0);
+    const anyKo = res.events.some((e) => e.ko);
+    const intendedDraw = res.intendedDraw ?? 0;
+
+    if (anyKo) {
+      showBannerNotice(
+        `SPELL: ${card.name}${res.bonusPowerAdded > 0 ? ` · +${res.bonusPowerAdded} PWR` : ''}`,
+        'damage'
+      );
+      setCombatLog(
+        `✦ ${card.name} slain target!${res.bonusPowerAdded > 0 ? ` Added +${res.bonusPowerAdded} Power.` : ''}`
+      );
+    } else if (totalBurst > 0) {
+      showBannerNotice(
+        `SPELL: ${card.name} · ${totalBurst} DMG`,
+        'damage'
+      );
+      setCombatLog(`✦ ${card.name} dealt ${totalBurst} spell damage!`);
+    } else if (totalHeal > 0) {
+      const isShield = card.spellEffect?.kind === 'shield';
+      showBannerNotice(
+        `SPELL: ${card.name} · +${totalHeal} ${isShield ? 'SHIELD' : 'HP'}`,
+        isShield ? 'shield' : 'heal'
+      );
+      setCombatLog(`✦ ${card.name} granted +${totalHeal} ${isShield ? 'Shield' : 'Health'}!`);
+    } else if (intendedDraw > 0) {
+      showBannerNotice(
+        `SPELL: ${card.name} · DRAW ${intendedDraw}${res.bonusPowerAdded > 0 ? ` · +${res.bonusPowerAdded} PWR` : ''}`,
+        'draw'
+      );
+      setCombatLog(
+        `✦ ${card.name} drawing ${intendedDraw} card${intendedDraw === 1 ? '' : 's'}${res.bonusPowerAdded > 0 ? ` and +${res.bonusPowerAdded} Power` : ''}!`
+      );
+    } else {
+      showBannerNotice(`SPELL CAST: ${card.name}`, 'buff');
+      setCombatLog(`✦ Cast spell ${card.name}!`);
+    }
+
+    if (intendedDraw > 0) {
+      const multi = intendedDraw > 1 ? Math.max(1, settings.drawMultipleSpeed * intendedDraw) : 1;
+      drawMultiSpeedRef.current = multi;
+      let rem = intendedDraw;
+      const gap = Math.max(80, Math.round((settings.cardDrawSpeedMs + 150) / multi));
+      const drawOne = () => {
+        setGrid((current) => drawCardForSide(current, 'player'));
+        rem--;
+        if (rem > 0) {
+          scheduleTimeout(drawOne, gap);
+        } else {
+          scheduleTimeout(() => {
+            drawMultiSpeedRef.current = 1;
+          }, gap);
+        }
+      };
+      scheduleTimeout(drawOne, 220);
+    }
+
+    scheduleTimeout(() => {
+      finishIfEnded(gridRef.current);
+    }, 380);
+  };
+
   const handleMoveOrSwapSlot = (fromSlot: number, toSlot: number) => {
     if (phaseRef.current !== 'player' || isPausedRef.current || resultSnapshotRef.current) return;
     const currentGrid = gridRef.current;
@@ -2538,6 +2693,26 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         );
         return;
       }
+      if (card.cardType === 'spell') {
+        const nextIdx = selectedHandIdxRef.current === handIndex ? null : handIndex;
+        setSelectedHandIdx(nextIdx);
+        if (nextIdx === null) return;
+        const targetRule = card.spellTarget ?? 'none';
+        if (targetRule === 'enemy-unit') {
+          setCombatLog(
+            `✦ SPELL READY: Click a glowing Enemy unit to cast ${card.name} (${cost} Power)!`
+          );
+        } else if (targetRule === 'ally-unit') {
+          setCombatLog(
+            `✦ SPELL READY: Click a glowing Allied unit to cast ${card.name} (${cost} Power)!`
+          );
+        } else {
+          setCombatLog(
+            `✦ SPELL READY: Double-click ${card.name} or drag it onto the arena to cast (${cost} Power)!`
+          );
+        }
+        return;
+      }
       setSelectedHandIdx((prev) => (prev === handIndex ? null : handIndex));
       setCombatLog(
         `Click any glowing Slot (1–9) to summon ${card.name} (${cost} Power) or double-click card.`
@@ -2558,6 +2733,18 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         );
         return;
       }
+      if (card.cardType === 'spell') {
+        const targetRule = card.spellTarget ?? 'none';
+        if (targetRule === 'enemy-unit' || targetRule === 'ally-unit') {
+          setSelectedHandIdx(handIndex);
+          setCombatLog(
+            `✦ SPELL READY: Click a glowing ${targetRule === 'enemy-unit' ? 'Enemy' : 'Allied'} unit to cast ${card.name}!`
+          );
+          return;
+        }
+        executeSpellCast(handIndex);
+        return;
+      }
     }
     const openSlot = QUICK_SUMMON_PRIORITY.find((idx) => currentGrid.playerBoard[idx] === null);
     if (openSlot === undefined) {
@@ -2569,6 +2756,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
 
   const handleSummonToSlot = (slotIndex: number) => {
     if (selectedHandIdx === null) return;
+    const card = gridRef.current.playerHand[selectedHandIdx];
+    if (card?.cardType === 'spell') return;
     executeSummon(selectedHandIdx, slotIndex);
   };
 
@@ -2577,6 +2766,16 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     setDragSource(null);
     if (!payload) return;
     if (payload.type === 'hand') {
+      const card = gridRef.current.playerHand[payload.index];
+      if (card?.cardType === 'spell') {
+        const targetRule = card.spellTarget ?? 'none';
+        if (targetRule === 'ally-unit') {
+          executeSpellCast(payload.index, 'player', slotIndex);
+        } else if (targetRule === 'none' || targetRule === 'all-enemies' || targetRule === 'all-allies') {
+          executeSpellCast(payload.index);
+        }
+        return;
+      }
       executeSummon(payload.index, slotIndex);
     }
   };
@@ -2718,6 +2917,22 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     const currentAttackerSlot = selectedAttackerSlotRef.current;
     const unit = currentGrid.playerBoard[slotIndex];
     if (!unit) return;
+
+    const pendingHandIdx = selectedHandIdxRef.current;
+    if (pendingHandIdx !== null) {
+      const rawPendingSpell = currentGrid.playerHand[pendingHandIdx];
+      const pendingSpell = rawPendingSpell ? cardFromLibrary(rawPendingSpell) : null;
+      if (pendingSpell?.cardType === 'spell') {
+        if ((pendingSpell.spellTarget ?? 'none') === 'ally-unit') {
+          executeSpellCast(pendingHandIdx, 'player', slotIndex);
+          return;
+        }
+        if ((pendingSpell.spellTarget ?? 'none') === 'enemy-unit') {
+          setCombatLog(`${pendingSpell.name} targets an ENEMY unit!`);
+          return;
+        }
+      }
+    }
     setSelectedHandIdx(null);
 
     if (currentAttackerSlot !== null && currentAttackerSlot !== slotIndex) {
@@ -2802,6 +3017,22 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     const currentGrid = gridRef.current;
     const enemyUnit = currentGrid.enemyBoard[targetSlot];
     if (!enemyUnit) return;
+
+    const pendingHandIdx = selectedHandIdxRef.current;
+    if (pendingHandIdx !== null) {
+      const rawPendingSpell = currentGrid.playerHand[pendingHandIdx];
+      const pendingSpell = rawPendingSpell ? cardFromLibrary(rawPendingSpell) : null;
+      if (pendingSpell?.cardType === 'spell') {
+        if ((pendingSpell.spellTarget ?? 'none') === 'enemy-unit') {
+          executeSpellCast(pendingHandIdx, 'enemy', targetSlot);
+          return;
+        }
+        if ((pendingSpell.spellTarget ?? 'none') === 'ally-unit') {
+          setCombatLog(`${pendingSpell.name} targets an ALLIED unit!`);
+          return;
+        }
+      }
+    }
 
     const currentAttackerSlot = selectedAttackerSlotRef.current;
     if (currentAttackerSlot === null) {
@@ -2938,10 +3169,11 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       lastY = ev.clientY;
       lastTime = now;
 
-      const hoverSlot = findSlot(ev.clientX, ev.clientY);
+      const hoverSlot =
+        resolvedCard.cardType === 'spell' ? null : findSlot(ev.clientX, ev.clientY);
       setHandDrag({
         index,
-        card: cardFromLibrary(card),
+        card: resolvedCard,
         x: ev.clientX,
         y: ev.clientY,
         tiltX: Math.max(-14, Math.min(14, -vy * 7)),
@@ -2968,6 +3200,41 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       };
       window.addEventListener('click', blockClick, true);
       window.setTimeout(() => window.removeEventListener('click', blockClick, true), 250);
+
+      if (resolvedCard.cardType === 'spell') {
+        setHandDrag(null);
+        setDragSource(null);
+        const targetRule = resolvedCard.spellTarget ?? 'none';
+        if (targetRule === 'enemy-unit' || targetRule === 'ally-unit') {
+          const under = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
+          const attrEl = under?.closest('[data-board-target]') as HTMLElement | null;
+          const attr = attrEl?.getAttribute('data-board-target') ?? '';
+          const [dropSide, dropSlotStr] = attr.split(':');
+          const dropSlot = Number(dropSlotStr);
+          if (
+            (dropSide === 'enemy' || dropSide === 'player') &&
+            Number.isFinite(dropSlot)
+          ) {
+            executeSpellCast(index, dropSide, dropSlot);
+          } else {
+            setCombatLog(
+              `Drop ${resolvedCard.name} onto a glowing ${targetRule === 'enemy-unit' ? 'Enemy' : 'Allied'} unit to cast.`
+            );
+          }
+          return;
+        }
+        const arenaRect = arenaViewportRef.current?.getBoundingClientRect();
+        const droppedOnArena = arenaRect
+          ? ev.clientY >= arenaRect.top - 40 && ev.clientY <= arenaRect.bottom + 30
+          : ev.clientY < window.innerHeight * 0.72;
+        if (droppedOnArena) {
+          executeSpellCast(index);
+        } else {
+          setCombatLog(`Drag ${resolvedCard.name} onto the battlefield to cast.`);
+        }
+        return;
+      }
+
       const slot = findSlot(ev.clientX, ev.clientY);
       setHandDrag(null);
       setDragSource(null);
@@ -3555,13 +3822,23 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     activeHandIndexForSummon !== null && grid.playerHand[activeHandIndexForSummon]
       ? cardFromLibrary(grid.playerHand[activeHandIndexForSummon])
       : null;
-  const canSummon =
-    phase === 'player' &&
+  const activeHandAfforded =
     Boolean(activeHandCardForSummon) &&
     getCardSummonPowerCost(
       activeHandCardForSummon!,
       Boolean(settings.allCardsCostOnePower)
-    ) <= grid.playerPower &&
+    ) <= grid.playerPower;
+  const activeSelectedSpellCard =
+    phase === 'player' &&
+    !isPaused &&
+    activeHandAfforded &&
+    activeHandCardForSummon?.cardType === 'spell'
+      ? activeHandCardForSummon
+      : null;
+  const canSummon =
+    phase === 'player' &&
+    activeHandAfforded &&
+    activeHandCardForSummon?.cardType !== 'spell' &&
     !isPaused;
   const canMoveBoard = phase === 'player' && isDraggingBoard && !isPaused;
   const heroSummonDurationMs = Math.max(300, settings.heroSummonTransitionMs ?? 1200);
@@ -3923,8 +4200,13 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   maxHealth={unit.maxHealth}
                   attackOverride={unit.attack}
                   isCommander={unit.isCommander}
-                  isValidTarget={phase === 'player' && selectedAttackerSlot !== null}
-                  targetColor={selectedTargetColor}
+                  isValidTarget={
+                    phase === 'player' &&
+                    (selectedAttackerSlot !== null ||
+                      (activeSelectedSpellCard !== null &&
+                        canSpellTargetUnit(activeSelectedSpellCard, 'enemy', unit, 'player')))
+                  }
+                  targetColor={activeSelectedSpellCard ? 'green' : selectedTargetColor}
                   isSpent={unit.hasAttacked}
                   isDraggingActive={isDraggingActive}
                   isSummoning={Boolean((heroRevealActive && idx === 4) || summoningKeys[unit.uid])}
@@ -4163,12 +4445,14 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   isSelected={selectedAttackerSlot === idx}
                   isValidTarget={
                     phase === 'player' &&
-                    selectedIsHealer &&
-                    selectedAttackerSlot !== null &&
-                    selectedAttackerSlot !== idx &&
-                    unit.currentHealth > 0
+                    ((selectedIsHealer &&
+                      selectedAttackerSlot !== null &&
+                      selectedAttackerSlot !== idx &&
+                      unit.currentHealth > 0) ||
+                      (activeSelectedSpellCard !== null &&
+                        canSpellTargetUnit(activeSelectedSpellCard, 'player', unit, 'player')))
                   }
-                  targetColor={selectedTargetColor}
+                  targetColor={activeSelectedSpellCard ? 'green' : selectedTargetColor}
                   isSpent={unit.hasAttacked}
                   isDragOrigin={boardDrag?.slot === idx}
                   canBoardDrag={canDragThisUnit}
@@ -4694,6 +4978,25 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             isPlayable
             cardScale={settings.handCardScale}
           />
+        </div>
+      )}
+
+      {/* CENTER ARENA UNROLLED SPELL CAST SHOWCASE */}
+      {spellCastShowcase && (
+        <div
+          key={`spell-cast-${spellCastShowcase.token}`}
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-[68] flex items-center justify-center"
+        >
+          <div className="scale-110 sm:scale-125 drop-shadow-[0_0_38px_rgba(52,211,153,0.55)] animate-[pulse_0.9s_ease-out_1]">
+            <SpellScrollCard
+              card={spellCastShowcase.card}
+              cachedArtMap={cachedArtMap}
+              sizeMode="card"
+              effectOpen
+              disableClickToggle
+            />
+          </div>
         </div>
       )}
 

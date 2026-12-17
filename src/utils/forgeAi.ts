@@ -1,4 +1,4 @@
-import type { ElementType, RarityTier } from '../types/game';
+import type { CardType, ElementType, RarityTier } from '../types/game';
 
 export const FORGE_ELEMENTS: ElementType[] = [
   'DARK',
@@ -20,6 +20,8 @@ export const FORGE_RARITIES: RarityTier[] = [
 
 /** Every editable stat on the Battle Card Forge form. */
 export interface ForgeCardDraft {
+  cardType?: CardType;
+  spellSchool?: string;
   name: string;
   element: ElementType;
   power: number;
@@ -38,17 +40,25 @@ export interface ForgeAnalysis {
   balanceNote: string;
 }
 
-export type ForgeFieldKey = keyof ForgeCardDraft;
+export type ForgeFieldKey =
+  | 'name'
+  | 'element'
+  | 'power'
+  | 'attack'
+  | 'health'
+  | 'rarity'
+  | 'effectText'
+  | 'artPrompt';
 
 const FORGE_SYSTEM_PROMPT = [
   'You are the card designer engine for "Abyssal Legends", a dark fantasy tactical card battler.',
-  'You design balanced, flavorful cards that fit a game where POWER is a 0-100 deploy cost,',
-  'ATTACK is 0-1000 damage, HEALTH is 1-1000, and RARITY tiers are COMMON, UNCOMMON, RARE, EPIC, LEGENDARY.',
+  'You design balanced, flavorful cards (Unit monsters OR Chained Spell Scrolls) that fit a game where POWER is a 0-100 cast/deploy cost,',
+  'ATTACK is 0-1000 damage (0 for Spell Scrolls), HEALTH is 1-1000 (0 for Spell Scrolls), and RARITY tiers are COMMON, UNCOMMON, RARE, EPIC, LEGENDARY.',
   'Elements are: DARK, FIRE, LIGHT, POISON / DARK, LIGHTNING, FROST, EARTH.',
   'Always answer with a single valid JSON object and nothing else — no markdown fences, no commentary.',
-  'Keep card names uppercase and 3-26 characters. Effect text must be 6-220 characters and describe a concrete in-battle trigger.',
-  'Stat guidance: COMMON ~ power 10-35, UNCOMMON ~ 30-55, RARE ~ 50-72, EPIC ~ 68-86, LEGENDARY ~ 82-100.',
-  'Attack and health should track rarity (COMMON ~ 60-250, LEGENDARY ~ 600-950).',
+  'Keep card names uppercase and 3-26 characters. Effect text must be 6-220 characters and describe a concrete in-battle trigger or spell effect.',
+  'Unit stat guidance: COMMON ~ power 10-35, UNCOMMON ~ 30-55, RARE ~ 50-72, EPIC ~ 68-86, LEGENDARY ~ 82-100; Attack and health track rarity.',
+  'Spell Scroll guidance: power cost is typically 1-12, attack MUST be 0, health MUST be 0, and effect text clearly specifies target/damage/heal/execute/draw/power bonus.',
 ].join(' ');
 
 async function callForgeApi(system: string, prompt: string): Promise<string> {
@@ -107,28 +117,37 @@ function cleanText(value: unknown, max: number): string {
  */
 export async function generateForgeDraft(
   concept: string,
-  fields: ForgeFieldKey[]
+  fields: ForgeFieldKey[],
+  cardType: CardType = 'unit'
 ): Promise<Partial<ForgeCardDraft>> {
-  const wants = fields.length > 0 ? fields : (Object.keys({} as ForgeCardDraft) as ForgeFieldKey[]);
+  const isSpell = cardType === 'spell';
+  const wants =
+    fields.length > 0
+      ? fields
+      : (['name', 'element', 'power', 'attack', 'health', 'rarity', 'effectText', 'artPrompt'] as ForgeFieldKey[]);
   const prompt = [
-    `Design a card for this concept: "${concept.trim()}"`,
+    `Design a ${isSpell ? 'CHAINED SPELL SCROLL card' : 'BATTLE UNIT / MONSTER card'} for this concept: "${concept.trim()}"`,
     `Return JSON containing exactly these keys: ${wants.join(', ')}.`,
     'Value formats:',
     '- name: uppercase string, 3-26 chars',
     '- element: one of the allowed elements',
-    '- power: integer 0-100',
-    '- attack: integer 0-1000',
-    '- health: integer 1-1000',
+    isSpell ? '- power: integer 1-16 (spell cast power cost)' : '- power: integer 0-100',
+    isSpell ? '- attack: 0 (spells have 0 attack)' : '- attack: integer 0-1000',
+    isSpell ? '- health: 0 (spells have 0 health)' : '- health: integer 1-1000',
     '- rarity: one of COMMON, UNCOMMON, RARE, EPIC, LEGENDARY',
-    '- effectText: 6-220 chars describing an in-battle trigger',
-    '- artPrompt: a vivid 15-40 word image prompt for a dark fantasy character portrait, no text or borders',
+    isSpell
+      ? '- effectText: 6-220 chars describing the exact spell resolution (e.g. Slay an enemy unit below 200 Health, Deal 80 damage to all enemies, Draw 2 cards, Heal 150 HP)'
+      : '- effectText: 6-220 chars describing an in-battle trigger',
+    isSpell
+      ? '- artPrompt: a vivid 15-40 word image prompt for dark fantasy spell magic / arcane sorcery / spectral relic artwork inside a scroll, no text, no scroll frame, no borders'
+      : '- artPrompt: a vivid 15-40 word image prompt for a dark fantasy character portrait, no text or borders',
   ].join('\n');
 
   const raw = await callForgeApi(FORGE_SYSTEM_PROMPT, prompt);
   const parsed = parseJsonResponse<Record<string, unknown>>(raw);
 
   const out: Partial<ForgeCardDraft> = {};
-  for (const key of fields) {
+  for (const key of wants) {
     const value = parsed[key];
     if (value === undefined || value === null) continue;
     switch (key) {
@@ -139,13 +158,13 @@ export async function generateForgeDraft(
         out.element = normalizeElement(value);
         break;
       case 'power':
-        out.power = clampInt(value, 0, 100, 50);
+        out.power = clampInt(value, isSpell ? 1 : 0, 100, isSpell ? 2 : 50);
         break;
       case 'attack':
-        out.attack = clampInt(value, 0, 1000, 300);
+        out.attack = isSpell ? 0 : clampInt(value, 0, 1000, 300);
         break;
       case 'health':
-        out.health = clampInt(value, 1, 1000, 300);
+        out.health = isSpell ? 0 : clampInt(value, 1, 1000, 300);
         break;
       case 'rarity':
         out.rarity = normalizeRarity(value);
@@ -165,13 +184,19 @@ export async function generateForgeDraft(
 export async function generateForgeArtPrompt(
   name: string,
   element: ElementType,
-  effectText: string
+  effectText: string,
+  cardType: CardType = 'unit'
 ): Promise<string> {
   const draft = await generateForgeDraft(
-    `Portrait artwork prompt for ${name || 'a new abyssal champion'} (${element} element). Ability: ${
-      effectText || 'unspecified'
-    }`,
-    ['artPrompt']
+    cardType === 'spell'
+      ? `Spell illustration artwork prompt for ${name || 'an arcane spell scroll'} (${element} element). Spell effect: ${
+          effectText || 'unspecified'
+        }`
+      : `Portrait artwork prompt for ${name || 'a new abyssal champion'} (${element} element). Ability: ${
+          effectText || 'unspecified'
+        }`,
+    ['artPrompt'],
+    cardType
   );
   if (!draft.artPrompt) throw new Error('AI could not draft an artwork prompt. Please refine it manually.');
   return draft.artPrompt;
@@ -179,14 +204,17 @@ export async function generateForgeArtPrompt(
 
 /** Synergy tags + alternate artwork suggestions for a finished card. */
 export async function analyzeForgedCard(draft: ForgeCardDraft): Promise<ForgeAnalysis> {
+  const isSpell = draft.cardType === 'spell';
   const prompt = [
-    'Analyze this finished Battle Mode card and return JSON with these keys:',
+    `Analyze this finished Battle Mode ${isSpell ? 'Spell Scroll' : 'Unit'} card and return JSON with these keys:`,
     '- summary: one sentence (max 120 chars) on how the card plays',
-    '- synergyTags: array of 3-5 short uppercase tag strings (e.g. "BURN SCALING", "TANK FRONTLINE")',
+    '- synergyTags: array of 3-5 short uppercase tag strings (e.g. "BURN SCALING", "TANK FRONTLINE", "SPELL TEMPO")',
     '- alternateArtPrompts: array of 2-3 vivid 15-40 word alternate artwork prompts (different pose/scene, no text)',
-    '- balanceNote: one sentence (max 120 chars) judging whether stats fit the rarity',
+    '- balanceNote: one sentence (max 120 chars) judging whether stats/cost fit the rarity',
     '',
-    `Card: ${draft.name} | ${draft.element} | ${draft.rarity} | power ${draft.power} | attack ${draft.attack} | health ${draft.health}`,
+    isSpell
+      ? `Spell: ${draft.name} | School ${draft.spellSchool ?? 'ARCANE'} | ${draft.element} | ${draft.rarity} | cast power ${draft.power}`
+      : `Card: ${draft.name} | ${draft.element} | ${draft.rarity} | power ${draft.power} | attack ${draft.attack} | health ${draft.health}`,
     `Effect: ${draft.effectText}`,
   ].join('\n');
 

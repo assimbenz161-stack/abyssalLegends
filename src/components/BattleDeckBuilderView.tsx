@@ -25,7 +25,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { BattleDeckEntry, BattleDecksState, CardData, ElementType, HeroFieldConfig, RarityTier } from '../types/game';
+import type { BattleDeckEntry, BattleDecksState, CardData, CardType, ElementType, HeroFieldConfig, RarityTier } from '../types/game';
 import {
   MAX_BATTLE_DECK_COPIES,
   MAX_BATTLE_DECK_SIZE,
@@ -207,6 +207,10 @@ const DeckVaultCardTile = memo<DeckVaultCardTileProps>(({
             <span className="px-1.5 py-0.5 rounded-full bg-[#102133]/95 border border-sky-400/80 text-sky-200 font-display text-[7.5px] font-extrabold flex items-center gap-0.5 shadow-md tracking-wider">
               <Layers className="w-2.5 h-2.5 text-sky-300" /> L1→{evoPackLength}
             </span>
+          ) : card.cardType === 'spell' ? (
+            <span className="px-1.5 py-0.5 rounded-full bg-emerald-950/95 border border-emerald-400/80 text-emerald-200 font-display text-[7px] font-black shadow-md tracking-wider">
+              SPELL
+            </span>
           ) : null}
           {heroEligible && !isLead && (
             <span className="px-1.5 py-0.5 rounded-full bg-[#2a1d0b]/95 border border-amber-400/80 text-amber-200 font-display text-[7px] font-black shadow-md tracking-wider">
@@ -368,7 +372,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     initialDraft?.name ?? (campaignMode ? 'CAMPAIGN DECK 1' : 'NEW DECK')
   );
   const [leadHeroId, setLeadHeroId] = useState(
-    initialDraft?.leadHeroId ?? (campaignMode ? '' : cards[0]?.id ?? '')
+    initialDraft?.leadHeroId ?? (campaignMode ? '' : cards.find((c) => c.cardType !== 'spell')?.id ?? '')
   );
   const [deckIds, setDeckIds] = useState<string[]>(initialDraft?.cardIds ?? []);
   const [testMode, setTestMode] = useState<boolean>(Boolean(initialDraft?.testMode));
@@ -376,6 +380,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
 
   // Filters, level toggles, layouts & preview modal
   const [search, setSearch] = useState('');
+  const [cardTypeFilter, setCardTypeFilter] = useState<'ALL' | CardType>('ALL');
   const [elementFilter, setElementFilter] = useState<'ALL' | ElementType>('ALL');
   const [rarityFilter, setRarityFilter] = useState<'ALL' | RarityTier>('ALL');
   const [sortBy, setSortBy] = useState<DeckSortBy>('default');
@@ -549,6 +554,8 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     const aMax = attackMax === '' ? 1000 : Number(attackMax) || 1000;
     const list = cards.filter((c) => {
       const lvl = getCardLevelNumber(c);
+      const cType: CardType = c.cardType === 'spell' ? 'spell' : 'unit';
+      if (cardTypeFilter !== 'ALL' && cType !== cardTypeFilter) return false;
       if (enabledLevels[lvl] === false) return false;
       if (heroesOnly && !isCardHero(c, heroConfig)) return false;
       if (inDeckOnly && (deckCounts.get(c.id) ?? 0) === 0 && c.id !== leadHeroId) return false;
@@ -558,7 +565,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
       if (c.attack < aMin || c.attack > aMax) return false;
       if (
         q &&
-        !`${c.name} ${c.effectText} ${c.element} ${c.rarity} LVL ${lvl}`.toLowerCase().includes(q)
+        !`${c.name} ${c.spellSchool ?? ''} ${c.effectText} ${c.element} ${c.rarity} LVL ${lvl}`.toLowerCase().includes(q)
       ) {
         return false;
       }
@@ -581,6 +588,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     return list;
   }, [
     cards,
+    cardTypeFilter,
     enabledLevels,
     heroesOnly,
     heroConfig,
@@ -633,6 +641,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
 
   const hasActiveFilters =
     search.trim() !== '' ||
+    cardTypeFilter !== 'ALL' ||
     elementFilter !== 'ALL' ||
     rarityFilter !== 'ALL' ||
     sortBy !== 'default' ||
@@ -647,6 +656,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
   const clearFilters = () => {
     soundEngine.playClick();
     setSearch('');
+    setCardTypeFilter('ALL');
     setElementFilter('ALL');
     setRarityFilter('ALL');
     setSortBy('default');
@@ -930,12 +940,12 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
         ? cards.find((c) => (c.id === 'card-malakor-lvl1' || c.id === 'card-crimsonhorn-lvl1') && isCardHero(c, heroConfig))?.id ??
           cards.find((c) => isCardHero(c, heroConfig) && !isEvolutionLockedTier(c))?.id ??
           cards.find((c) => isCardHero(c, heroConfig))?.id ??
-          cards[0]?.id ??
+          cards.find((c) => c.cardType !== 'spell')?.id ??
           ''
         : cards.find((c) => c.id === 'card-terrabane-lvl1' && isCardHero(c, heroConfig))?.id ??
           cards.find((c) => isCardHero(c, heroConfig) && !isEvolutionLockedTier(c))?.id ??
           cards.find((c) => isCardHero(c, heroConfig))?.id ??
-          (campaignMode ? '' : cards[0]?.id ?? '');
+          (campaignMode ? '' : cards.find((c) => c.cardType !== 'spell')?.id ?? '');
     const entry: BattleDeckEntry = makeDeckEntry(
       `${activeSide === 'enemy' ? 'ENEMY LEGION' : campaignMode ? 'CAMPAIGN DECK' : 'NEW DECK'} ${stashedDecks.length + 1}`,
       fallbackLead,
@@ -1677,6 +1687,39 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                   className={`${inputClass} w-full pl-7`}
                   placeholder="Search Name, Effect, LVL..."
                 />
+              </div>
+            </div>
+
+            <div>
+              <span className={labelClass}>CARD TYPE:</span>
+              <div className="inline-flex rounded-md overflow-hidden border border-[#5b472f] bg-[#0e0b0a]">
+                {(
+                  [
+                    ['ALL', 'ALL'],
+                    ['unit', 'UNITS'],
+                    ['spell', 'SPELLS'],
+                  ] as const
+                ).map(([ct, label], idx) => (
+                  <button
+                    key={ct}
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setCardTypeFilter(ct);
+                    }}
+                    className={`px-2 py-1 text-[9.5px] font-display font-bold tracking-wider cursor-pointer ${
+                      idx > 0 ? 'border-l border-[#5b472f]' : ''
+                    } ${
+                      cardTypeFilter === ct
+                        ? ct === 'spell'
+                          ? 'bg-emerald-500/85 text-[#061812]'
+                          : 'bg-amber-400 text-[#241a0c]'
+                        : 'text-[#b8aa93] hover:text-amber-200'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
             </div>
 

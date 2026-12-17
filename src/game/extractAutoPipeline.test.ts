@@ -8,6 +8,7 @@ import {
   EXTRACT_AUTO_CAMPAIGN_RESULTS,
 } from './extractAutoPipeline';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
+import { SEED_CARDS } from '../data/seedCards';
 import type { CardData } from '../types/game';
 
 const MOCK_TERRABANE_LV6: CardData = {
@@ -166,7 +167,7 @@ test('buildExtractAutoProfile handles Campaign Mission 1 cutouts, scenes, and un
   const unarmed = buildExtractAutoProfile('extract auto "unarmed hero no attack"', []);
   assert.ok(unarmed.themeDescription.includes('heroNoAttack'));
 
-  assert.equal(EXTRACT_AUTO_CAMPAIGN_RESULTS.length, 5);
+  assert.equal(EXTRACT_AUTO_CAMPAIGN_RESULTS.length, 6);
   for (const item of EXTRACT_AUTO_CAMPAIGN_RESULTS) {
     assert.ok(
       (POPULAR_EXTRACT_AUTO_COMMANDS as readonly string[]).includes(item.command),
@@ -174,3 +175,13 @@ test('buildExtractAutoProfile handles Campaign Mission 1 cutouts, scenes, and un
     );
   }
 });
+
+test('buildExtractAutoProfile detects spell-scroll extraction mode and matches Soul Reaping', () => {
+  const spellProfile = buildExtractAutoProfile('extract auto "soul reaping spell scroll"', SEED_CARDS);
+  assert.equal(spellProfile.extractionMode, 'spell-scroll');
+  assert.equal(spellProfile.card?.id, 'card-spell-soul-reaping');
+  assert.ok(spellProfile.prompts.zActionSheetPrompt.includes('6-frame Chained Parchment Spell Scroll'));
+  assert.ok(spellProfile.prompts.zActionSheetPrompt.toUpperCase().includes('SOUL REAPING'));
+  assert.equal(spellProfile.recommendedCardPatch.cardType, 'spell');
+});
+

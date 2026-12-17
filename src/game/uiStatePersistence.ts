@@ -151,6 +151,7 @@ export const TUTORIAL_SHOWCASE_STORAGE_KEY = 'abyssal_tutorial_showcase_v1';
 
 const TUTORIAL_SECTIONS = [
   'extract-auto',
+  'extract-s',
   'extract-z-showcase',
   'extract-z3-super-power',
   'battlefield-vfx',

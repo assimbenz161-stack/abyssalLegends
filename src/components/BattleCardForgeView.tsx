@@ -15,9 +15,13 @@ import {
 import type {
   ArtPresetKey,
   CardData,
+  CardType,
   ElementType,
   PowerSocketId,
   RarityTier,
+  SpellEffectConfig,
+  SpellEffectKind,
+  SpellTargetMode,
 } from '../types/game';
 import { ART_PRESET_OPTIONS, FantasyArt } from './FantasyArt';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
@@ -108,6 +112,26 @@ function buildFallbackAnalysis(draft: ForgeCardDraft, sockets: PowerSocketId[]):
   };
 }
 
+const SPELL_TARGET_OPTIONS: Array<{ id: SpellTargetMode; label: string }> = [
+  { id: 'enemy-unit', label: 'Single Enemy Unit' },
+  { id: 'ally-unit', label: 'Single Allied Unit' },
+  { id: 'all-enemies', label: 'All Enemy Units' },
+  { id: 'all-allies', label: 'All Allied Units' },
+  { id: 'none', label: 'Global / No Target' },
+];
+
+const SPELL_EFFECT_KIND_OPTIONS: Array<{ id: SpellEffectKind; label: string }> = [
+  { id: 'slay-below-hp', label: 'Slay Below HP' },
+  { id: 'damage', label: 'Direct Damage' },
+  { id: 'aoe-damage', label: 'AoE Enemy Damage' },
+  { id: 'heal', label: 'Restore Health' },
+  { id: 'shield', label: 'Grant Armor Shield' },
+  { id: 'draw', label: 'Draw Cards' },
+  { id: 'gain-power', label: 'Add Power Pool' },
+  { id: 'curse-burn', label: 'Ignite Burn Curse' },
+  { id: 'curse-poison', label: 'Inflict Poison Curse' },
+];
+
 export const BattleCardForgeView: React.FC<BattleCardForgeViewProps> = ({
   cachedArtMap,
   onSaveCard,
@@ -121,6 +145,18 @@ export const BattleCardForgeView: React.FC<BattleCardForgeViewProps> = ({
 }) => {
   // Concept description driving every AI button
   const [description, setDescription] = useState('');
+
+  // Card category (Monster/Unit vs Chained Spell Scroll)
+  const [cardType, setCardType] = useState<CardType>('unit');
+  const [spellSchool, setSpellSchool] = useState('NECROMANCY');
+  const [spellTarget, setSpellTarget] = useState<SpellTargetMode>('enemy-unit');
+  const [spellEffect, setSpellEffect] = useState<SpellEffectConfig>({
+    kind: 'slay-below-hp',
+    thresholdHp: 200,
+    bonusPower: 2,
+    value: 120,
+  });
+  const [spellScrollUnrolled, setSpellScrollUnrolled] = useState(true);
 
   // Draft fields (defaulting to Terrabane LVL 1 + Sheet XXV)
   const [name, setName] = useState('TERRABANE SENTINEL');
@@ -153,6 +189,44 @@ export const BattleCardForgeView: React.FC<BattleCardForgeViewProps> = ({
   const [busy, setBusy] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const handleCardTypeSwitch = (nextType: CardType) => {
+    soundEngine.playClick();
+    setCardType(nextType);
+    setErrors([]);
+    setNotice(null);
+    if (nextType === 'spell') {
+      if (forgePreviewView === 'field') setForgePreviewView('normal');
+      if (name === 'TERRABANE SENTINEL' || !name.trim()) {
+        setName('SOUL REAPING');
+        setElement('DARK');
+        setPower(2);
+        setRarity('EPIC');
+        setArtKey('spell-soul-reaping');
+        setEffectText('Slay an enemy unit below 200 Health. Add +2 Power to your pool.');
+        setArtPrompt(
+          'Spectral emerald necromantic hands rising from dark underworld mist around trapped wisps, dark fantasy spell art, no text, no frame'
+        );
+      }
+      setAttack(0);
+      setHealth(0);
+    } else {
+      if (name === 'SOUL REAPING') {
+        setName('TERRABANE SENTINEL');
+        setElement('EARTH');
+        setPower(12);
+        setAttack(13);
+        setHealth(86);
+        setRarity('COMMON');
+        setArtKey('terrabane-lvl1');
+        setEffectText('Draw : 1 Card\nTransform : LVL 2 (Survive 2 Turns)');
+      } else {
+        if (health <= 0) setHealth(120);
+        if (attack <= 0) setAttack(45);
+        if (artKey.startsWith('spell-')) setArtKey('terrabane-lvl1');
+      }
+    }
+  };
 
   const filteredArtOptions = useMemo(() => {
     const q = artSearch.trim().toLowerCase();
@@ -209,7 +283,7 @@ export const BattleCardForgeView: React.FC<BattleCardForgeViewProps> = ({
     setNotice(null);
     setBusy(field);
     try {
-      const partial = await generateForgeDraft(conceptText(), [field]);
+      const partial = await generateForgeDraft(conceptText(), [field], cardType);
       if (partial[field] === undefined) {
         throw new Error(`AI returned no value for ${AI_FIELD_LABELS[field]}. Try again.`);
       }
@@ -232,7 +306,7 @@ export const BattleCardForgeView: React.FC<BattleCardForgeViewProps> = ({
     }
     setBusy(fromDescriptionOnly ? 'description' : 'all');
     try {
-      const partial = await generateForgeDraft(concept, ALL_FORGE_FIELDS);
+      const partial = await generateForgeDraft(concept, ALL_FORGE_FIELDS, cardType);
       if (Object.keys(partial).length === 0) {
         throw new Error('AI returned an empty draft. Please try again.');
       }
@@ -268,7 +342,7 @@ export const BattleCardForgeView: React.FC<BattleCardForgeViewProps> = ({
     try {
       let prompt = artPrompt.trim();
       if (!prompt) {
-        prompt = await generateForgeArtPrompt(name, element, effectText);
+        prompt = await generateForgeArtPrompt(name, element, effectText, cardType);
         setArtPrompt(prompt);
       }
       const url = await paintArtwork(prompt);
@@ -304,11 +378,20 @@ export const BattleCardForgeView: React.FC<BattleCardForgeViewProps> = ({
 
   const previewCard: CardData = {
     id: forgedCard?.id ?? 'forge-preview',
-    name: (name.trim() || 'UNNAMED HERO').toUpperCase(),
+    name: (name.trim() || (cardType === 'spell' ? 'UNNAMED SPELL' : 'UNNAMED HERO')).toUpperCase(),
+    cardType,
+    ...(cardType === 'spell'
+      ? {
+          spellSchool: spellSchool.trim().toUpperCase() || 'ARCANE',
+          spellTarget,
+          spellEffect,
+          classification: `SPELL · ${spellSchool.trim().toUpperCase() || 'ARCANE'}`,
+        }
+      : {}),
     element,
     power: Number.isFinite(power) ? power : 0,
-    attack: Number.isFinite(attack) ? attack : 0,
-    health: Number.isFinite(health) ? health : 1,
+    attack: cardType === 'spell' ? 0 : Number.isFinite(attack) ? attack : 0,
+    health: cardType === 'spell' ? 0 : Number.isFinite(health) ? health : 1,
     rarity,
     effectText: effectText.trim() || 'Describe this card ability...',
     artKey,
@@ -322,10 +405,16 @@ export const BattleCardForgeView: React.FC<BattleCardForgeViewProps> = ({
     const res = validateAndBuildCustomCard({
       id: forgedCard?.id,
       name,
+      cardType,
+      spellSchool: cardType === 'spell' ? spellSchool : undefined,
+      spellTarget: cardType === 'spell' ? spellTarget : undefined,
+      spellEffect: cardType === 'spell' ? spellEffect : undefined,
+      classification:
+        cardType === 'spell' ? `SPELL · ${spellSchool.trim().toUpperCase() || 'ARCANE'}` : undefined,
       element,
       power,
-      attack,
-      health,
+      attack: cardType === 'spell' ? 0 : attack,
+      health: cardType === 'spell' ? 0 : health,
       rarity,
       effectText,
       artKey,
@@ -371,6 +460,8 @@ export const BattleCardForgeView: React.FC<BattleCardForgeViewProps> = ({
     setAnalyzing(true);
     setAnalysis(null);
     const draft: ForgeCardDraft = {
+      cardType: card.cardType ?? 'unit',
+      spellSchool: card.spellSchool,
       name: card.name,
       element: card.element,
       power: card.power,
@@ -637,17 +728,180 @@ export const BattleCardForgeView: React.FC<BattleCardForgeViewProps> = ({
                 </p>
               </div>
 
+              {/* Card Category Switcher (Unit vs Spell Scroll) */}
+              <div className="fantasy-inset rounded-lg p-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-display font-bold text-amber-200">
+                    CARD CATEGORY
+                  </div>
+                  <div className="text-[11px] text-[#b4a68f]">
+                    Forge a deployable Monster / Hero unit or an unrolling Chained Spell Scroll.
+                  </div>
+                </div>
+                <div className="inline-flex rounded-lg overflow-hidden border border-[#5b472f] bg-[#120f0d]">
+                  <button
+                    type="button"
+                    data-testid="battle-forge-type-unit"
+                    onClick={() => handleCardTypeSwitch('unit')}
+                    className={`px-3.5 py-2 text-xs font-display font-bold tracking-wider cursor-pointer transition-colors ${
+                      cardType === 'unit'
+                        ? 'bg-amber-400 text-[#1d1408]'
+                        : 'text-[#cbb89a] hover:text-amber-200'
+                    }`}
+                  >
+                    UNIT / MONSTER
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="battle-forge-type-spell"
+                    onClick={() => handleCardTypeSwitch('spell')}
+                    className={`px-3.5 py-2 text-xs font-display font-bold tracking-wider border-l border-[#5b472f] cursor-pointer transition-colors ${
+                      cardType === 'spell'
+                        ? 'bg-emerald-500 text-[#041b13]'
+                        : 'text-[#cbb89a] hover:text-emerald-200'
+                    }`}
+                  >
+                    SPELL SCROLL
+                  </button>
+                </div>
+              </div>
+
+              {cardType === 'spell' && (
+                <div className="rounded-lg border border-emerald-500/45 bg-emerald-950/20 p-3.5 space-y-3">
+                  <div className="text-xs font-display font-bold tracking-wider text-emerald-200">
+                    CHAINED SPELL SCROLL RULES &amp; EFFECT
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label htmlFor="battle-forge-spell-school" className="block text-[11px] font-display font-bold text-amber-200 mb-1">
+                        SPELL SCHOOL
+                      </label>
+                      <input
+                        id="battle-forge-spell-school"
+                        type="text"
+                        maxLength={24}
+                        value={spellSchool}
+                        onChange={(e) => setSpellSchool(e.target.value.toUpperCase())}
+                        placeholder="NECROMANCY"
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="battle-forge-spell-target" className="block text-[11px] font-display font-bold text-amber-200 mb-1">
+                        TARGET RULE
+                      </label>
+                      <select
+                        id="battle-forge-spell-target"
+                        value={spellTarget}
+                        onChange={(e) => setSpellTarget(e.target.value as SpellTargetMode)}
+                        className={inputClass}
+                      >
+                        {SPELL_TARGET_OPTIONS.map((opt) => (
+                          <option key={opt.id} value={opt.id} className="bg-[#181412]">
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="battle-forge-spell-kind" className="block text-[11px] font-display font-bold text-amber-200 mb-1">
+                        EFFECT KIND
+                      </label>
+                      <select
+                        id="battle-forge-spell-kind"
+                        value={spellEffect.kind}
+                        onChange={(e) =>
+                          setSpellEffect((prev) => ({
+                            ...prev,
+                            kind: e.target.value as SpellEffectKind,
+                          }))
+                        }
+                        className={inputClass}
+                      >
+                        {SPELL_EFFECT_KIND_OPTIONS.map((opt) => (
+                          <option key={opt.id} value={opt.id} className="bg-[#181412]">
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {spellEffect.kind === 'slay-below-hp' ? (
+                      <div>
+                        <label htmlFor="battle-forge-spell-threshold" className="block text-[11px] font-display font-bold text-amber-200 mb-1">
+                          SLAY BELOW HEALTH THRESHOLD
+                        </label>
+                        <input
+                          id="battle-forge-spell-threshold"
+                          type="number"
+                          min={1}
+                          max={1000}
+                          value={spellEffect.thresholdHp ?? 200}
+                          onChange={(e) =>
+                            setSpellEffect((prev) => ({
+                              ...prev,
+                              thresholdHp: Math.max(1, Number(e.target.value) || 200),
+                            }))
+                          }
+                          className={`${inputClass} font-mono-nums`}
+                        />
+                      </div>
+                    ) : (
+                      <div>
+                        <label htmlFor="battle-forge-spell-value" className="block text-[11px] font-display font-bold text-amber-200 mb-1">
+                          MAGNITUDE (DMG / HEAL / SHIELD / CARDS)
+                        </label>
+                        <input
+                          id="battle-forge-spell-value"
+                          type="number"
+                          min={1}
+                          max={1000}
+                          value={spellEffect.value ?? 100}
+                          onChange={(e) =>
+                            setSpellEffect((prev) => ({
+                              ...prev,
+                              value: Math.max(1, Number(e.target.value) || 1),
+                            }))
+                          }
+                          className={`${inputClass} font-mono-nums`}
+                        />
+                      </div>
+                    )}
+                    <div>
+                      <label htmlFor="battle-forge-spell-bonus-power" className="block text-[11px] font-display font-bold text-sky-300 mb-1">
+                        BONUS POWER GAINED ON CAST
+                      </label>
+                      <input
+                        id="battle-forge-spell-bonus-power"
+                        type="number"
+                        min={0}
+                        max={20}
+                        value={spellEffect.bonusPower ?? 0}
+                        onChange={(e) =>
+                          setSpellEffect((prev) => ({
+                            ...prev,
+                            bonusPower: Math.max(0, Number(e.target.value) || 0),
+                          }))
+                        }
+                        className={`${inputClass} font-mono-nums`}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Name / Element */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  {labelRow('name', 'CARD NAME')}
+                  {labelRow('name', cardType === 'spell' ? 'SPELL NAME' : 'CARD NAME')}
                   <input
                     id="forge-name-input"
                     type="text"
                     maxLength={26}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g. TERRABANE LVL 1"
+                    placeholder={cardType === 'spell' ? 'e.g. SOUL REAPING' : 'e.g. TERRABANE LVL 1'}
                     className={inputClass}
                   />
                 </div>
@@ -671,7 +925,7 @@ export const BattleCardForgeView: React.FC<BattleCardForgeViewProps> = ({
               {/* Power / Attack / Health — slider + numeric value, per the forge mockup */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  {labelRow('power', 'POWER (0–100)', 'text-sky-300')}
+                  {labelRow('power', cardType === 'spell' ? 'CAST COST (0–100)' : 'POWER (0–100)', 'text-sky-300')}
                   <div className="flex items-center gap-2">
                     <input
                       type="range"
@@ -694,51 +948,55 @@ export const BattleCardForgeView: React.FC<BattleCardForgeViewProps> = ({
                     />
                   </div>
                 </div>
-                <div>
-                  {labelRow('attack', 'ATTACK (0–1000)', 'text-rose-300')}
+                <div className={cardType === 'spell' ? 'opacity-45' : ''}>
+                  {labelRow('attack', cardType === 'spell' ? 'ATTACK (0 · SPELL)' : 'ATTACK (0–1000)', 'text-rose-300')}
                   <div className="flex items-center gap-2">
                     <input
                       type="range"
                       min={0}
                       max={1000}
                       step={5}
-                      value={Number.isFinite(attack) ? attack : 0}
+                      disabled={cardType === 'spell'}
+                      value={cardType === 'spell' ? 0 : Number.isFinite(attack) ? attack : 0}
                       onChange={(e) => setAttack(Number(e.target.value))}
                       aria-label="Attack slider"
-                      className="flex-1 min-w-0 accent-rose-400 cursor-pointer"
+                      className="flex-1 min-w-0 accent-rose-400 cursor-pointer disabled:cursor-not-allowed"
                     />
                     <input
                       id="forge-attack-input"
                       type="number"
                       min={0}
                       max={1000}
-                      value={attack}
+                      disabled={cardType === 'spell'}
+                      value={cardType === 'spell' ? 0 : attack}
                       onChange={(e) => setAttack(Number(e.target.value))}
-                      className="w-[76px] shrink-0 fantasy-inset rounded-lg px-2.5 py-2 text-sm font-mono-nums text-[#f3ead8] focus:outline-none focus:ring-2 focus:ring-amber-400"
+                      className="w-[76px] shrink-0 fantasy-inset rounded-lg px-2.5 py-2 text-sm font-mono-nums text-[#f3ead8] focus:outline-none focus:ring-2 focus:ring-amber-400 disabled:cursor-not-allowed"
                     />
                   </div>
                 </div>
-                <div>
-                  {labelRow('health', 'HEALTH (1–1000)', 'text-emerald-300')}
+                <div className={cardType === 'spell' ? 'opacity-45' : ''}>
+                  {labelRow('health', cardType === 'spell' ? 'HEALTH (0 · SPELL)' : 'HEALTH (1–1000)', 'text-emerald-300')}
                   <div className="flex items-center gap-2">
                     <input
                       type="range"
-                      min={1}
+                      min={cardType === 'spell' ? 0 : 1}
                       max={1000}
                       step={5}
-                      value={Number.isFinite(health) ? health : 1}
+                      disabled={cardType === 'spell'}
+                      value={cardType === 'spell' ? 0 : Number.isFinite(health) ? health : 1}
                       onChange={(e) => setHealth(Number(e.target.value))}
                       aria-label="Health slider"
-                      className="flex-1 min-w-0 accent-emerald-400 cursor-pointer"
+                      className="flex-1 min-w-0 accent-emerald-400 cursor-pointer disabled:cursor-not-allowed"
                     />
                     <input
                       id="forge-health-input"
                       type="number"
-                      min={1}
+                      min={cardType === 'spell' ? 0 : 1}
                       max={1000}
-                      value={health}
+                      disabled={cardType === 'spell'}
+                      value={cardType === 'spell' ? 0 : health}
                       onChange={(e) => setHealth(Number(e.target.value))}
-                      className="w-[76px] shrink-0 fantasy-inset rounded-lg px-2.5 py-2 text-sm font-mono-nums text-[#f3ead8] focus:outline-none focus:ring-2 focus:ring-amber-400"
+                      className="w-[76px] shrink-0 fantasy-inset rounded-lg px-2.5 py-2 text-sm font-mono-nums text-[#f3ead8] focus:outline-none focus:ring-2 focus:ring-amber-400 disabled:cursor-not-allowed"
                     />
                   </div>
                 </div>
@@ -962,31 +1220,55 @@ export const BattleCardForgeView: React.FC<BattleCardForgeViewProps> = ({
                       ['hand', 'HAND'],
                       ['field', 'FIELD'],
                     ] as const
-                  ).map(([mode, label]) => (
+                  )
+                    .filter(([mode]) => !(cardType === 'spell' && mode === 'field'))
+                    .map(([mode, label]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        data-testid={`battle-forge-preview-${mode}`}
+                        aria-pressed={forgePreviewView === mode}
+                        onClick={() => {
+                          soundEngine.playClick();
+                          setForgePreviewView(mode);
+                        }}
+                        className={`px-2.5 py-1 rounded-md border font-display text-[10px] font-bold tracking-wider cursor-pointer transition-all ${
+                          forgePreviewView === mode
+                            ? 'border-amber-400 bg-[#362715] text-amber-100 shadow-[0_0_10px_rgba(251,191,36,0.28)]'
+                            : 'border-[#4a3a27] bg-[#16120f] text-[#b8a78f] hover:border-[#8a6a3e]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  {cardType === 'spell' && (
                     <button
-                      key={mode}
                       type="button"
-                      data-testid={`battle-forge-preview-${mode}`}
-                      aria-pressed={forgePreviewView === mode}
                       onClick={() => {
                         soundEngine.playClick();
-                        setForgePreviewView(mode);
+                        setSpellScrollUnrolled((v) => !v);
                       }}
-                      className={`px-2.5 py-1 rounded-md border font-display text-[10px] font-bold tracking-wider cursor-pointer transition-all ${
-                        forgePreviewView === mode
-                          ? 'border-amber-400 bg-[#362715] text-amber-100 shadow-[0_0_10px_rgba(251,191,36,0.28)]'
-                          : 'border-[#4a3a27] bg-[#16120f] text-[#b8a78f] hover:border-[#8a6a3e]'
-                      }`}
+                      className="ml-1 px-2.5 py-1 rounded-md border border-emerald-500/60 bg-emerald-950/50 hover:bg-emerald-900/60 font-display text-[10px] font-bold tracking-wider text-emerald-200 cursor-pointer"
                     >
-                      {label}
+                      {spellScrollUnrolled ? 'ROLL SHUT' : 'UNROLL SCROLL'}
                     </button>
-                  ))}
+                  )}
                 </div>
               </div>
 
               <div className="flex-1 w-full flex items-center justify-center py-2 min-h-[340px]">
                 {forgePreviewView === 'normal' && (
-                  <GameCard card={previewCard} cachedArtMap={cachedArtMap} socketLayout="none" />
+                  <GameCard
+                    card={previewCard}
+                    cachedArtMap={cachedArtMap}
+                    socketLayout="none"
+                    effectOpen={cardType === 'spell' ? spellScrollUnrolled : undefined}
+                    onToggleEffect={
+                      cardType === 'spell'
+                        ? () => setSpellScrollUnrolled((v) => !v)
+                        : undefined
+                    }
+                  />
                 )}
                 {forgePreviewView === 'hand' && (
                   <BattleCardTile
@@ -995,11 +1277,17 @@ export const BattleCardForgeView: React.FC<BattleCardForgeViewProps> = ({
                     variant="hand"
                     namePlateWrap
                     clearPortraitPreview
+                    effectOpen={cardType === 'spell' ? spellScrollUnrolled : undefined}
+                    onToggleEffect={
+                      cardType === 'spell'
+                        ? () => setSpellScrollUnrolled((v) => !v)
+                        : undefined
+                    }
                     cardScale={1.65}
                     ariaLabel={`Hand preview of ${previewCard.name}`}
                   />
                 )}
-                {forgePreviewView === 'field' && (
+                {forgePreviewView === 'field' && cardType !== 'spell' && (
                   <div className="relative flex items-center justify-center rounded-xl border border-[#6a5233] bg-[#090b10] px-8 py-6 overflow-visible">
                     <img
                       src={cachedArtMap['bg-arena'] || BUNDLED_ART_URLS.arenaBg}
@@ -1041,11 +1329,16 @@ export const BattleCardForgeView: React.FC<BattleCardForgeViewProps> = ({
               </h2>
 
               {[
+                { label: 'CARD TYPE', value: completeCard.cardType === 'spell' ? `SPELL SCROLL (${completeCard.spellSchool ?? 'ARCANE'})` : 'BATTLE UNIT / MONSTER' },
                 { label: 'CARD NAME', value: completeCard.name },
                 { label: 'ELEMENT / TYPE', value: completeCard.element },
                 { label: 'POWER (0-100)', value: String(completeCard.power) },
-                { label: 'ATTACK (0-1000)', value: String(completeCard.attack) },
-                { label: 'HEALTH (0-1000)', value: String(completeCard.health) },
+                ...(completeCard.cardType === 'spell'
+                  ? []
+                  : [
+                      { label: 'ATTACK (0-1000)', value: String(completeCard.attack) },
+                      { label: 'HEALTH (0-1000)', value: String(completeCard.health) },
+                    ]),
               ].map((row) => (
                 <div key={row.label}>
                   <span className="block text-[11px] font-display font-bold tracking-wider text-[#b5a58d] mb-1.5">

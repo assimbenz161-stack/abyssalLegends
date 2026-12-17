@@ -175,6 +175,7 @@ export function buildCharacterFamilySummaries(
   );
   const byName = new Map<string, CardData[]>();
   for (const card of cards) {
+    if (card.cardType === 'spell') continue;
     const baseName = getCardCharacterBaseName(card);
     if (!baseName) continue;
     const list = byName.get(baseName);
@@ -193,10 +194,10 @@ export function buildCharacterFamilySummaries(
 }
 
 export function isCardHero(
-  card: Pick<CardData, 'name'> | null | undefined,
+  card: (Pick<CardData, 'name'> & Partial<Pick<CardData, 'cardType'>>) | null | undefined,
   heroConfig?: HeroFieldConfig
 ): boolean {
-  if (!card) return false;
+  if (!card || card.cardType === 'spell') return false;
   const baseName = getCardCharacterBaseName(card);
   if (!baseName) return false;
   const heroNames = heroConfig?.heroNames ?? DEFAULT_HERO_NAMES;

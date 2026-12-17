@@ -1,5 +1,5 @@
 import type { CardData, ElementType } from '../types/game';
-import { AI_ART_PROMPTS, BUNDLED_ART_URLS } from '../data/artRegistry';
+import { AI_ART_PROMPTS, BUNDLED_ART_URLS, BUNDLED_CARD_ART } from '../data/artRegistry';
 import {
   TERRABANE_EXTRACT_Z1_ID,
   TERRABANE_EXTRACT_Z2_ID,
@@ -28,7 +28,8 @@ export type ExtractAutoMode =
   | 'character-breakout'
   | 'hero-circle-frame'
   | 'solid-backdrop-cutout'
-  | 'campaign-scene';
+  | 'campaign-scene'
+  | 'spell-scroll';
 
 export interface ExtractAutoProfile {
   query: string;
@@ -117,6 +118,17 @@ export interface ExtractAutoProfile {
 
   /** Best patch configuration for the CardData */
   recommendedCardPatch: Partial<CardData>;
+  /** Chained Spell Scroll 6-frame unroll & Extract S clean transparent artwork specification */
+  spellScrollSpec?: {
+    school: string;
+    spriteSheetUrl: string;
+    cleanSheetUrl: string;
+    emptyFrameUrl: string;
+    parchmentUrl: string;
+    extractedArtUrl: string;
+    unrollProgressSteps: number[];
+    frameDescriptions: string[];
+  };
   summary: string;
 }
 
@@ -155,23 +167,27 @@ export function parseExtractAutoQuery(rawQuery: string): ParsedExtractAutoQuery 
   // Infer element
   let inferredElement: ElementType = 'EARTH';
   const lower = cleaned.toLowerCase();
-  if (/(fire|ember|flame|pyro|caldera|lava|magma|forge|burn|cinder|scorched|skull)/i.test(lower)) {
+  if (/(soul\s*reaping|necromancy|void|shadow|dark|abyss|death|nether|necromancer|ghost|fiend)/i.test(lower)) {
+    inferredElement = 'DARK';
+  } else if (/(fire|ember|flame|pyro|caldera|lava|magma|forge|burn|cinder|scorched|skull)/i.test(lower)) {
     inferredElement = 'FIRE';
   } else if (/(earth|stone|rock|crag|basalt|boulder|crystal|cavern|mountain|forest|verdant|orb|emerald)/i.test(lower)) {
     inferredElement = 'EARTH';
   } else if (/(water|ice|frost|tidal|ocean|sea|hydro|blizzard|glacial)/i.test(lower)) {
     inferredElement = 'FROST';
-  } else if (/(void|shadow|dark|abyss|death|nether|necromancer|ghost|fiend)/i.test(lower)) {
-    inferredElement = 'DARK';
-  } else if (/(light|solar|holy|sun|radiant|divine|valkyrie|angel|seraph)/i.test(lower)) {
+  } else if (/(light|solar|holy|sun|radiant|divine|sanctum|valkyrie|angel|seraph)/i.test(lower)) {
     inferredElement = 'LIGHT';
-  } else if (/(lightning|thunder|storm|volt|electric|spark|tempest)/i.test(lower)) {
+  } else if (/(lightning|thunder|storm|volt|electric|spark|tempest|aether|arcane)/i.test(lower)) {
     inferredElement = 'LIGHTNING';
+  } else if (/(venom|poison|blight|toxic|alchemy)/i.test(lower)) {
+    inferredElement = 'POISON / DARK';
   }
 
   // Infer combat role
   let inferredRole = 'Apex Titan Colossus';
-  if (/valkyrie|angel|healer|priest/i.test(lower)) {
+  if (/(extract\s*s|spell|scroll|soul\s*reaping|necromancy|pyromancy|cryomancy|incantation|ritual)/i.test(lower)) {
+    inferredRole = 'Extract S · Chained Spell Scroll';
+  } else if (/valkyrie|angel|healer|priest/i.test(lower)) {
     inferredRole = 'Celestial Vanguard';
   } else if (/drake|dragon|wyrm/i.test(lower)) {
     inferredRole = 'Draconic Colossus';
@@ -275,33 +291,62 @@ export function buildExtractAutoProfile(
     }
   }
 
+  const isSpellScroll =
+    card?.cardType === 'spell' ||
+    /\b(extract\s*s|spell|scroll|soul\s*reaping|necromancy|pyromancy|cryomancy|incantation|ritual|cinder\s*tempest|glacial\s*ward|aether\s*surge|venom\s*blight|sanctum\s*mend)\b/i.test(
+      cleanName
+    );
   const isHeroCircleFrame =
+    !isSpellScroll &&
     /(hero\s+circle\s+frame|player\s+hero\s+frame|enemy\s+hero\s+frame|circle\s+frame)/i.test(cleanName);
   const isBossSkull =
+    !isSpellScroll &&
     /(boss\s*skull|skull\s*medallion|sylvanus\s*skull|campaign\s*boss)/i.test(cleanName);
   const isStageOrb =
+    !isSpellScroll &&
     /(stage\s*(?:emerald\s*)?orb|emerald\s*orb|rune\s*orb|stage\s*node)/i.test(cleanName);
   const isCampaignBanner =
-    /(campaign\s*top|top\s*banner|campaign\s*banner)/i.test(cleanName);
+    !isSpellScroll && /(campaign\s*top|top\s*banner|campaign\s*banner)/i.test(cleanName);
   const isCampaignMap =
+    !isSpellScroll &&
     /(campaign\s*map|world\s*map|verdant\s*wilds|scorched\s*chasm)/i.test(cleanName);
-  const isStage1Portrait =
-    /(stage\s*1|forest\s*crossing)/i.test(cleanName);
+  const isStage1Portrait = !isSpellScroll && /(stage\s*1|forest\s*crossing)/i.test(cleanName);
   const isUnarmedHero =
-    /(unarmed|no\s*attack|hero\s*no\s*attack)/i.test(cleanName);
+    !isSpellScroll && /(unarmed|no\s*attack|hero\s*no\s*attack)/i.test(cleanName);
   const isSolidCutout =
-    isBossSkull ||
-    isStageOrb ||
-    (!isHeroCircleFrame && /(medallion|emblem|orb|crest|cutout)/i.test(cleanName));
-  const isCampaignScene = isCampaignBanner || isCampaignMap || isStage1Portrait;
+    !isSpellScroll &&
+    (isBossSkull ||
+      isStageOrb ||
+      (!isHeroCircleFrame && /(medallion|emblem|orb|crest|cutout)/i.test(cleanName)));
+  const isCampaignScene = !isSpellScroll && (isCampaignBanner || isCampaignMap || isStage1Portrait);
 
-  const extractionMode: ExtractAutoMode = isHeroCircleFrame
-    ? 'hero-circle-frame'
-    : isSolidCutout
-      ? 'solid-backdrop-cutout'
-      : isCampaignScene
-        ? 'campaign-scene'
-        : 'character-breakout';
+  const extractionMode: ExtractAutoMode = isSpellScroll
+    ? 'spell-scroll'
+    : isHeroCircleFrame
+      ? 'hero-circle-frame'
+      : isSolidCutout
+        ? 'solid-backdrop-cutout'
+        : isCampaignScene
+          ? 'campaign-scene'
+          : 'character-breakout';
+
+  const spellSchool =
+    card?.spellSchool ||
+    (/necromanc|soul/i.test(cleanName)
+      ? 'NECROMANCY'
+      : /pyro|cinder|fire/i.test(cleanName)
+        ? 'PYROMANCY'
+        : /cryo|frost|glacial/i.test(cleanName)
+          ? 'CRYOMANCY'
+          : /alchemy|venom/i.test(cleanName)
+            ? 'ALCHEMY'
+            : /divin|sanctum|holy/i.test(cleanName)
+              ? 'DIVINITY'
+              : 'ARCANE');
+  const extractedSpellArtUrl =
+    card?.customArtUrl ||
+    (card?.artKey ? BUNDLED_CARD_ART[card.artKey] : undefined) ||
+    BUNDLED_ART_URLS.spellSoulReapingArt;
 
   const isEnemyFrameQuery = /enemy|boss|spiked/i.test(cleanName);
   const isTerrabane = /terrabane/i.test(cleanName) || card?.artKey?.includes('terrabane');
@@ -390,65 +435,79 @@ export function buildExtractAutoProfile(
   const t3Metrics = computeSuperPowerStrikeMetrics(baseAtk, baseDmg, 6000, 1);
 
   // Theme description
-  const themeDescription = isHeroCircleFrame
-    ? 'Transparent hollow circular Hero bezel extracted cleanly via dual exterior + interior flood-fill over live battlefield portraits & sculpted wing stat plaques.'
-    : isBossSkull
-      ? 'Extract Auto solid-backdrop PNG cutout (exterior flood-fill + halo fringe cleanup, intact skull center) for Campaign Tier Boss nodes.'
-      : isStageOrb
-        ? 'Extract Auto solid-backdrop PNG cutout (exterior flood-fill + halo fringe cleanup, glowing emerald core preserved) for Campaign Stage nodes.'
-        : isCampaignBanner
-          ? 'Clean border-free panoramic woodland-to-volcano header artwork customizable directly inside Library -> Arena & Campaign Artwork.'
-          : isCampaignMap
-            ? 'Hand-painted Act I Verdant Wilds & Act II Scorched Chasm terrain maps rendered crisp beneath Extract Auto path & medallion overlays.'
-            : isStage1Portrait
-              ? 'Refined 188x72 border-free crop of the horned Forest Crossing guardian for Campaign Stage 1 Current Mission drawer.'
-              : isUnarmedHero
-                ? 'Unarmed Hero rule (heroNoAttack): Attack badge & icon stay completely hidden at 0 ATK until future weapons add > 0 bonus attack.'
-                : isTerrabane
-                  ? 'Volcanic Obsidian Colossus wielding molten magma fury, curved helm horns, flame crown, twin feathered fire wings, and orbiting basalt boulders.'
-                  : isMalakor
-                    ? 'Infernal Forge Behemoth wielding twin molten mauls, basalt plate armor, and caldera rift eruptions.'
-                    : `${cleanName} (${element.toUpperCase()} Tier ${parsedTier} ${role}) wielding primal ${element} force.`;
+  const themeDescription = isSpellScroll
+    ? `Chained Parchment Spell Scroll (${spellSchool}) extracted cleanly from the 6-frame scroll unroll sprite sheet: top Power gem orb, side iron padlock chains, clean Frame 1 spell illustration, and interactive top-to-bottom parchment effect reveal.`
+    : isHeroCircleFrame
+      ? 'Transparent hollow circular Hero bezel extracted cleanly via dual exterior + interior flood-fill over live battlefield portraits & sculpted wing stat plaques.'
+      : isBossSkull
+        ? 'Extract Auto solid-backdrop PNG cutout (exterior flood-fill + halo fringe cleanup, intact skull center) for Campaign Tier Boss nodes.'
+        : isStageOrb
+          ? 'Extract Auto solid-backdrop PNG cutout (exterior flood-fill + halo fringe cleanup, glowing emerald core preserved) for Campaign Stage nodes.'
+          : isCampaignBanner
+            ? 'Clean border-free panoramic woodland-to-volcano header artwork customizable directly inside Library -> Arena & Campaign Artwork.'
+            : isCampaignMap
+              ? 'Hand-painted Act I Verdant Wilds & Act II Scorched Chasm terrain maps rendered crisp beneath Extract Auto path & medallion overlays.'
+              : isStage1Portrait
+                ? 'Refined 188x72 border-free crop of the horned Forest Crossing guardian for Campaign Stage 1 Current Mission drawer.'
+                : isUnarmedHero
+                  ? 'Unarmed Hero rule (heroNoAttack): Attack badge & icon stay completely hidden at 0 ATK until future weapons add > 0 bonus attack.'
+                  : isTerrabane
+                    ? 'Volcanic Obsidian Colossus wielding molten magma fury, curved helm horns, flame crown, twin feathered fire wings, and orbiting basalt boulders.'
+                    : isMalakor
+                      ? 'Infernal Forge Behemoth wielding twin molten mauls, basalt plate armor, and caldera rift eruptions.'
+                      : `${cleanName} (${element.toUpperCase()} Tier ${parsedTier} ${role}) wielding primal ${element} force.`;
 
   // Prompt Blueprint generation adhering strictly to Extract Auto rules
-  const z3HeroPrompt = isHeroCircleFrame
-    ? HERO_FRAME_SOLID_BACKDROP_PROMPT
-    : isBossSkull
-      ? AI_ART_PROMPTS['campaign-boss-skull'].prompt
-      : isStageOrb
-        ? AI_ART_PROMPTS['campaign-stage-orb'].prompt
-        : isCampaignBanner
-          ? AI_ART_PROMPTS['campaign-top-banner'].prompt
-          : isCampaignMap
-            ? AI_ART_PROMPTS['campaign-map-bg'].prompt
-            : isStage1Portrait
-              ? AI_ART_PROMPTS['campaign-stage1-portrait'].prompt
-              : [
-                  `Full-body AAA dark fantasy character sprite of ${cleanName} (Tier ${parsedTier} ${role}),`,
-                  `matching obsidian volcanic armor, curved helmet horns, blazing elemental crown, glowing molten chest fissure,`,
-                  `spiked pauldrons, twin flame wings, and orbiting runic stones.`,
-                  `GOLDEN RULE 1: Solid #000000 pure black canvas background, completely flat with zero gradient, zero smoke haze, zero floor shadow.`,
-                  `GOLDEN RULE 2: Centered full-body from head horns down to both armored boots with generous >= 15% empty margin on all four edges so horn tips and wings never touch canvas boundaries.`,
-                  `GOLDEN RULE 3: Explicit intact two-hand anatomy: viewer-left arm held in a ready defensive guard with clenched armored gauntlet fist; viewer-right arm extended outward with open five-fingered hand and glowing casting palm facing outward.`,
-                  `Lossless high-detail AAA game character sprite, 1024x1024, pure #000000 backdrop for edge-flood transparency.`,
-                ].join(' ');
+  const z3HeroPrompt = isSpellScroll
+    ? AI_ART_PROMPTS[card?.artKey || 'spell-soul-reaping']?.prompt || AI_ART_PROMPTS['spell-soul-reaping'].prompt
+    : isHeroCircleFrame
+      ? HERO_FRAME_SOLID_BACKDROP_PROMPT
+      : isBossSkull
+        ? AI_ART_PROMPTS['campaign-boss-skull'].prompt
+        : isStageOrb
+          ? AI_ART_PROMPTS['campaign-stage-orb'].prompt
+          : isCampaignBanner
+            ? AI_ART_PROMPTS['campaign-top-banner'].prompt
+            : isCampaignMap
+              ? AI_ART_PROMPTS['campaign-map-bg'].prompt
+              : isStage1Portrait
+                ? AI_ART_PROMPTS['campaign-stage1-portrait'].prompt
+                : [
+                    `Full-body AAA dark fantasy character sprite of ${cleanName} (Tier ${parsedTier} ${role}),`,
+                    `matching obsidian volcanic armor, curved helmet horns, blazing elemental crown, glowing molten chest fissure,`,
+                    `spiked pauldrons, twin flame wings, and orbiting runic stones.`,
+                    `GOLDEN RULE 1: Solid #000000 pure black canvas background, completely flat with zero gradient, zero smoke haze, zero floor shadow.`,
+                    `GOLDEN RULE 2: Centered full-body from head horns down to both armored boots with generous >= 15% empty margin on all four edges so horn tips and wings never touch canvas boundaries.`,
+                    `GOLDEN RULE 3: Explicit intact two-hand anatomy: viewer-left arm held in a ready defensive guard with clenched armored gauntlet fist; viewer-right arm extended outward with open five-fingered hand and glowing casting palm facing outward.`,
+                    `Lossless high-detail AAA game character sprite, 1024x1024, pure #000000 backdrop for edge-flood transparency.`,
+                  ].join(' ');
 
-  const zActionSheetPrompt = isHeroCircleFrame
-    ? HERO_FRAME_SOLID_BACKDROP_PROMPT
-    : isSolidCutout
-      ? `Exterior Flood-Fill Extract Auto Cutout Rule (extractAutoSolidBackdropFromImageUrl): sample pure #000000/#FFFFFF perimeter, clear exterior corners with feather edge decontamination while preserving 100% of interior ${cleanName} detail.`
-      : isCampaignScene
-        ? `Campaign Library Slot Synchronization: customize ${locationName} directly inside General Archives -> Arena & Campaign Artwork or apply Extract Auto across all styles.`
-        : [
-            `6-stage action animation sprite sheet of ${cleanName} on solid #000000 pure black background.`,
-            `Frame 1: Ready combat stance inside battlefield frame.`,
-            `Frame 2: Vaulting clean outward beyond card boundary in 3D.`,
-            `Frame 3: Sweeping weapon arc with blazing elemental trails in front of card.`,
-            `Frame 4: Ground smash impact detonating shockwaves.`,
-            `Frame 5: Basalt shards and glowing embers radiating outward.`,
-            `Frame 6: Landing cleanly back into static card frame.`,
-            `Solid #000000 background, zero border collision, perfect edge-flood alpha cutout.`,
-          ].join(' ');
+  const zActionSheetPrompt = isSpellScroll
+    ? [
+        `6-frame Chained Parchment Spell Scroll animation sheet of "${cleanName}" (SPELL: ${spellSchool}) on dark stone dungeon background:`,
+        `Frame 1: Scroll rolled tight at top showing full spell illustration, side iron chains & padlocks, top Power orb, and bottom bronze roller bar.`,
+        `Frame 2: Aged parchment unrolling 35% downward revealing Spell Name, Subtitle, and CARD EFFECT header.`,
+        `Frame 3: Parchment unrolling 65% downward revealing effect text line 1.`,
+        `Frame 4: Parchment 100% unrolled to the bottom roller revealing full card effect description.`,
+        `Frame 5: Parchment rolling back upward toward top scroll cylinder.`,
+        `Frame 6: Scroll cleanly rolled shut restoring full spell artwork.`,
+      ].join(' ')
+    : isHeroCircleFrame
+      ? HERO_FRAME_SOLID_BACKDROP_PROMPT
+      : isSolidCutout
+        ? `Exterior Flood-Fill Extract Auto Cutout Rule (extractAutoSolidBackdropFromImageUrl): sample pure #000000/#FFFFFF perimeter, clear exterior corners with feather edge decontamination while preserving 100% of interior ${cleanName} detail.`
+        : isCampaignScene
+          ? `Campaign Library Slot Synchronization: customize ${locationName} directly inside General Archives -> Arena & Campaign Artwork or apply Extract Auto across all styles.`
+          : [
+              `6-stage action animation sprite sheet of ${cleanName} on solid #000000 pure black background.`,
+              `Frame 1: Ready combat stance inside battlefield frame.`,
+              `Frame 2: Vaulting clean outward beyond card boundary in 3D.`,
+              `Frame 3: Sweeping weapon arc with blazing elemental trails in front of card.`,
+              `Frame 4: Ground smash impact detonating shockwaves.`,
+              `Frame 5: Basalt shards and glowing embers radiating outward.`,
+              `Frame 6: Landing cleanly back into static card frame.`,
+              `Solid #000000 background, zero border collision, perfect edge-flood alpha cutout.`,
+            ].join(' ');
 
   const z2LocationScenePrompt = isCampaignScene
     ? AI_ART_PROMPTS['campaign-map-bg'].prompt
@@ -464,15 +523,41 @@ export function buildExtractAutoProfile(
     `4. Death shatter spirits. 5. Hexagonal shield sphere. 6. Impact plasma slash ring.`,
   ].join(' ');
 
-  const recommendedCardPatch: Partial<CardData> = {
-    attackSequence: z2SequenceId as CardAttackSequenceId,
-    attackBreakoutShowLocation: true,
-    attackSpeed: 1.0,
-    attackSmoothness: 85,
-    superPowerCapMs: 6000,
-  };
+  const recommendedCardPatch: Partial<CardData> = isSpellScroll
+    ? {
+        cardType: 'spell',
+        spellSchool,
+        artKey: card?.artKey ?? 'spell-soul-reaping',
+      }
+    : {
+        attackSequence: z2SequenceId as CardAttackSequenceId,
+        attackBreakoutShowLocation: true,
+        attackSpeed: 1.0,
+        attackSmoothness: 85,
+        superPowerCapMs: 6000,
+      };
 
-  const summary = `Extract Auto resolved ${cleanName} (${extractionMode}) with Extract Z, Z1, Z2, Z3, Y, Campaign cutouts, and weapon-ready Hero support.`;
+  const spellScrollSpec = isSpellScroll
+    ? {
+        school: spellSchool,
+        spriteSheetUrl: BUNDLED_ART_URLS.spellExtractSSheet,
+        cleanSheetUrl: BUNDLED_ART_URLS.spellExtractSCleanSheet,
+        emptyFrameUrl: BUNDLED_ART_URLS.spellScrollFrameClean,
+        parchmentUrl: BUNDLED_ART_URLS.spellScrollParchmentClean,
+        extractedArtUrl: extractedSpellArtUrl,
+        unrollProgressSteps: [0, 0.42, 0.66, 1.0, 0.56, 0],
+        frameDescriptions: [
+          'Frame 1 · Rolled Shut (100% Transparent Portrait Window)',
+          'Frame 2 · Power Click Unrolling Header & Card Title Reveal',
+          'Frame 3 · Mid-Unroll Effect Header Reveal',
+          'Frame 4 · Fully Unrolled Parchment (Full Effect Text)',
+          'Frame 5 · Rolling Upward Over Portrait',
+          'Frame 6 · Reset Rolled Shut State',
+        ],
+      }
+    : undefined;
+
+  const summary = `Extract Auto resolved ${cleanName} (${extractionMode}) with Extract Z, Z1, Z2, Z3, Y, Spell Scroll Chained Unroll, Campaign cutouts, and weapon-ready Hero support.`;
 
   return {
     query: typeof queryOrCard === 'string' ? queryOrCard : cleanName,
@@ -554,6 +639,7 @@ export function buildExtractAutoProfile(
     },
 
     recommendedCardPatch,
+    ...(spellScrollSpec ? { spellScrollSpec } : {}),
     summary,
   };
 }
@@ -594,9 +680,18 @@ export const EXTRACT_AUTO_CAMPAIGN_RESULTS = [
     url: BUNDLED_ART_URLS.campaignStageOrbClean,
     command: 'extract auto "campaign stage emerald orb"',
   },
+  {
+    id: 'spell-soul-reaping',
+    title: 'Extract S · Spell Scroll',
+    mode: 'Transparent Frame + 6-Frame Roll',
+    url: BUNDLED_ART_URLS.spellScrollFrameClean,
+    command: 'extract auto "extract s"',
+  },
 ] as const;
 
 export const POPULAR_EXTRACT_AUTO_COMMANDS = [
+  'extract auto "extract s"',
+  'extract auto "soul reaping spell scroll"',
   'extract auto "campaign boss skull medallion"',
   'extract auto "campaign stage emerald orb"',
   'extract auto "campaign top banner"',

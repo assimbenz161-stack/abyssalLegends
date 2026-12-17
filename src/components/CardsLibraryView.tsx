@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import type {
   CardData,
+  CardType,
   DeletedArchiveItem,
   ElementType,
   ForgePreset,
@@ -340,6 +341,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
 
   // Filters for Show All Cards
   const [searchQuery, setSearchQuery] = useState('');
+  const [cardTypeFilter, setCardTypeFilter] = useState<'ALL' | CardType>('ALL');
   const [rarityFilter, setRarityFilter] = useState<'ALL' | RarityTier>('ALL');
   const [elementFilter, setElementFilter] = useState<'ALL' | ElementType>('ALL');
   const [editingForgeCardId, setEditingForgeCardId] = useState<string | null>(null);
@@ -358,18 +360,19 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
 
   const filteredCards = useMemo(() => {
     return cards.filter((c) => {
+      const cardKind: CardType = c.cardType === 'spell' ? 'spell' : 'unit';
+      if (cardTypeFilter !== 'ALL' && cardKind !== cardTypeFilter) return false;
       if (rarityFilter !== 'ALL' && c.rarity !== rarityFilter) return false;
       if (elementFilter !== 'ALL' && c.element !== elementFilter) return false;
       if (
         searchQuery.trim() &&
-        !c.name.toLowerCase().includes(searchQuery.trim().toLowerCase()) &&
-        !c.effectText.toLowerCase().includes(searchQuery.trim().toLowerCase())
+        !`${c.name} ${c.effectText} ${c.spellSchool ?? ''}`.toLowerCase().includes(searchQuery.trim().toLowerCase())
       ) {
         return false;
       }
       return true;
     });
-  }, [cards, rarityFilter, elementFilter, searchQuery]);
+  }, [cards, cardTypeFilter, rarityFilter, elementFilter, searchQuery]);
 
 {}
 
@@ -1319,6 +1322,40 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
+                <div
+                  role="group"
+                  aria-label="Filter by card type"
+                  className="inline-flex rounded-lg overflow-hidden border border-[#5b472f] bg-[#120f0d]"
+                >
+                  {(
+                    [
+                      ['ALL', 'ALL'],
+                      ['unit', 'UNITS'],
+                      ['spell', 'SPELLS'],
+                    ] as const
+                  ).map(([val, label], i) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setCardTypeFilter(val);
+                      }}
+                      className={`px-3 py-2 text-xs font-display font-bold tracking-wider cursor-pointer transition-colors ${
+                        i > 0 ? 'border-l border-[#5b472f]' : ''
+                      } ${
+                        cardTypeFilter === val
+                          ? val === 'spell'
+                            ? 'bg-emerald-500/85 text-[#061812]'
+                            : 'bg-amber-400 text-[#1d1408]'
+                          : 'text-[#cbb89a] hover:text-amber-200'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
                 <select
                   value={rarityFilter}
                   onChange={(e) => setRarityFilter(e.target.value as 'ALL' | RarityTier)}

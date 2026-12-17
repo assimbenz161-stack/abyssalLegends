@@ -11,6 +11,7 @@ import type {
   WheelEffectId,
 } from '../types/game';
 import { FantasyArt } from './FantasyArt';
+import { SpellScrollCard } from './SpellScrollCard';
 import { HeroCircleMedallion } from './HeroCircleMedallion';
 import {
   CrestButtonEmblem,
@@ -970,6 +971,95 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
         },
       }
     : {};
+
+  if (card.cardType === 'spell') {
+    const spellW = Math.max(0.7, Math.min(1.5, displaySettings.spellHandWidthScale ?? 1.0));
+    const spellH = Math.max(0.7, Math.min(1.5, displaySettings.spellHandHeightScale ?? 1.0));
+    const spellHlThickness = Math.max(0, Math.min(6, displaySettings.spellHighlightThickness ?? 1.5));
+    const showSpellClosedName =
+      showHandCardName && Boolean(card.spellScrollConfig?.showClosedTitle);
+
+    return (
+      <div
+        ref={(el) => {
+          localRef.current = el;
+          tileRef?.(el);
+        }}
+        data-player-slot={dataSlot}
+        data-board-target={boardTargetAttr}
+        aria-label={ariaLabel || `${card.name} Spell (${displayPower} Power)`}
+        onClick={triggerCardClick}
+        onDoubleClick={onDoubleClick}
+        draggable={isOnField ? false : draggable}
+        onDragStart={isOnField ? (e) => e.preventDefault() : handleCardDragStart}
+        onDragEnd={() => {
+          setDragOverSelf(false);
+          setGrab(null);
+          pointerStartRef.current = null;
+          lastMouseRef.current = null;
+          showCursorAgain();
+          onDragEnd?.();
+        }}
+        onContextMenu={(e) => {
+          if (!onContextMenu) return;
+          e.preventDefault();
+          onContextMenu(e);
+        }}
+        onMouseDown={handlePointerDown}
+        onMouseUp={handlePointerUp}
+        onMouseMove={handleMouseMove}
+        onMouseEnter={handleTileMouseEnter}
+        onMouseLeave={handleTileMouseLeave}
+        className={`group/field relative isolate flex items-center justify-center overflow-visible select-none transition-transform ease-out cursor-pointer ${animClass} ${
+          isDragOrigin ? 'opacity-45 scale-95' : ''
+        } ${
+          isSelected
+            ? 'scale-[1.07] z-40'
+            : enlargeActive
+              ? 'z-50'
+              : 'hover:z-30'
+        } ${!isOnField && draggable ? 'cursor-grab active:cursor-grabbing' : ''}`}
+        style={{
+          width: `${scaledWidth}px`,
+          height: `${scaledHeight}px`,
+          transitionDuration: animTransitionDuration,
+          willChange: tilt.active ? 'transform' : 'auto',
+          transform: card3DTransform,
+        } as React.CSSProperties}
+      >
+        <div
+          className="relative shrink-0"
+          style={{
+            width: `${Math.round(spellW * 100)}%`,
+            height: `${Math.round(spellH * 100)}%`,
+          }}
+        >
+          <SpellScrollCard
+            card={card}
+            cachedArtMap={cachedArtMap}
+            powerOverride={displayPower}
+            sizeMode="hand"
+            effectOpen={resolvedEffectOpen}
+            disableClickToggle
+            showNameFooterWhenClosed={showSpellClosedName}
+            isPlayable={isPlayable}
+            isSelected={isSelected}
+            highlightThickness={spellHlThickness}
+          />
+        </div>
+        {!scrollWheelOpen && showHoverNameplate && (
+          <div className="pointer-events-none opacity-0 group-hover/field:opacity-100 transition-opacity duration-150 absolute left-1/2 -translate-x-1/2 -top-7 z-50 px-2 py-0.5 rounded bg-[#14100d]/95 border border-amber-400/75 shadow-lg whitespace-nowrap">
+            <span
+              className="font-display text-[8.5px] font-bold tracking-wide text-[#f8e7c2]"
+              style={card.nameColor ? { color: card.nameColor } : undefined}
+            >
+              {card.name}
+            </span>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   // Distinct 3D Summoned Monster Crest Shape in Slots 1-4 & 6-9
   if (isSummonedMonster) {

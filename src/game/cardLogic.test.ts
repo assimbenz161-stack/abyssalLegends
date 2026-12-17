@@ -84,7 +84,7 @@ import {
   getRarityButtonColors,
 } from './cardForgeStyles';
 import type { ForgePreset } from '../types/game';
-import { SEED_CARDS } from '../data/seedCards';
+import { SEED_CARDS, SEED_SPELL_CARDS } from '../data/seedCards';
 import { BUNDLED_CARD_ART } from '../data/artRegistry';
 import {
   extractWebpFrameSubchunks,
@@ -573,6 +573,10 @@ test('all default SEED_CARDS start with zero effects (except Terrabane & Malakor
       assert.equal(card.effectText, 'Field Drag : 2 Drags / Turn');
     } else if (card.id === 'card-malakor-lvl3') {
       assert.equal(card.effectText, 'Field Drag : 3 Drags / Turn');
+    } else if (card.cardType === 'spell') {
+      assert.ok(card.effectText.trim().length > 0);
+      assert.equal(card.attack, 0);
+      assert.equal(card.health, 0);
     } else {
       assert.equal(card.effectText, '');
     }
@@ -2722,7 +2726,7 @@ test('5 Extract X characters (Tidemir, Zephyra, Gravehowl, Ironvow, Pyresoul) ha
     },
   ];
 
-  assert.equal(SEED_CARDS.length, 456);
+  assert.equal(SEED_CARDS.length, 456 + SEED_SPELL_CARDS.length);
 
   // All 67 evolution characters must have distinct Lv 1 starting power values (1..67)
   const lv1Powers = new Set(kits.map((k) => k.lvl1.power));
@@ -3738,5 +3742,42 @@ test('prepareBattleDeckWithCard prepends 4 copies at position #1, caps at 50 car
     lv1Hero.id,
   ]);
 });
+
+test('validateAndBuildCustomCard builds Spell Scroll cards with zero attack/health and spellEffect metadata', () => {
+  assert.equal(SEED_SPELL_CARDS.length, 6);
+  const res = validateAndBuildCustomCard({
+    name: 'SOUL REAPING II',
+    subtitle: 'CHAINED DECREE',
+    classification: 'SPELL · NECROMANCY',
+    cardType: 'spell',
+    spellSchool: 'NECROMANCY',
+    spellTarget: 'enemy-unit',
+    spellEffect: {
+      kind: 'slay-below-hp',
+      thresholdHp: 220,
+      bonusPower: 2,
+    },
+    element: 'DARK',
+    power: 2,
+    attack: 0,
+    health: 0,
+    rarity: 'EPIC',
+    effectText: 'Slay an enemy unit below 220 Health. Add +2 Power to your pool.',
+    artKey: 'spell-soul-reaping',
+    sockets: ['dark', 'drain'],
+  });
+
+  assert.equal(res.valid, true);
+  assert.ok(res.sanitized);
+  assert.equal(res.sanitized?.cardType, 'spell');
+  assert.equal(res.sanitized?.attack, 0);
+  assert.equal(res.sanitized?.health, 0);
+  assert.equal(res.sanitized?.spellSchool, 'NECROMANCY');
+  assert.equal(res.sanitized?.spellTarget, 'enemy-unit');
+  assert.equal(res.sanitized?.spellEffect?.kind, 'slay-below-hp');
+  assert.equal(res.sanitized?.spellEffect?.thresholdHp, 220);
+  assert.equal(res.sanitized?.spellEffect?.bonusPower, 2);
+});
+
 
 

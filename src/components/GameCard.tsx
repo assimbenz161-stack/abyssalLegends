@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Shield, Flame, Skull, Biohazard, Zap } from 'lucide-react';
 import type { CardData, HeroFieldConfig, RarityTier, StatusState } from '../types/game';
 import { FantasyArt } from './FantasyArt';
+import { SpellScrollCard } from './SpellScrollCard';
 import {
   CrestButtonEmblem,
   ElementEmblem,
@@ -491,6 +492,49 @@ export const GameCard: React.FC<GameCardProps> = ({
       </div>
     );
   };
+
+  if (card.cardType === 'spell') {
+    return (
+      <div
+        className={`relative inline-flex items-center transition-transform duration-150 ease-out ${animClass} ${className}`}
+      >
+        <div
+          key={entranceKey}
+          ref={cardRef}
+          onMouseMove={handleMouseMove}
+          onMouseLeave={handleMouseLeave}
+          className={`group relative flex flex-col items-center ${
+            entranceKey !== undefined ? 'animate-card-slam' : ''
+          }`}
+          style={{
+            transform: tilt.active
+              ? `perspective(920px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) scale(1.015)`
+              : 'perspective(920px) rotateX(0deg) rotateY(0deg)',
+          }}
+        >
+          {previewHalo && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-5 rounded-[26px] blur-xl opacity-75 -z-10"
+              style={{
+                background:
+                  'radial-gradient(circle at 50% 55%, rgba(16, 185, 129, 0.34) 0%, transparent 72%)',
+              }}
+            />
+          )}
+          <SpellScrollCard
+            card={card}
+            cachedArtMap={cachedArtMap}
+            powerOverride={powerOverride}
+            sizeMode={compact ? 'compact' : 'card'}
+            effectOpen={controlledEffectOpen !== undefined ? isEffectOpen : undefined}
+            onToggleEffect={onToggleEffect ? handleToggleEffect : undefined}
+            showNameFooterWhenClosed={Boolean(card.spellScrollConfig?.showClosedTitle)}
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

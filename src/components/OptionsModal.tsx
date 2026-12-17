@@ -1238,6 +1238,138 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 <span>150%</span>
               </div>
 
+              {/* SPELL HAND SIZE (WIDTH & HEIGHT) + HIGHLIGHT THICKNESS */}
+              <div className="mt-3 p-3 rounded-lg bg-[#161b18]/80 border border-emerald-500/35 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10.5px] font-display font-bold tracking-wider text-emerald-300">
+                    SPELL HAND SIZE &amp; HIGHLIGHT
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...settings,
+                        spellHandWidthScale: 1.0,
+                        spellHandHeightScale: 1.0,
+                        spellHighlightThickness: 1.5,
+                      })
+                    }
+                    className="text-[9.5px] font-display font-bold text-amber-300 hover:text-amber-200 cursor-pointer"
+                  >
+                    RESET SPELLS
+                  </button>
+                </div>
+                <p className="text-[9.5px] text-[#a99a82] leading-snug">
+                  Adjust Spell Scroll visual width, height, and playable blue highlight thickness to match Monster cards cleanly (outer slot dimensions stay identical so neighboring cards never shift).
+                </p>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[10.5px] font-semibold tracking-wide text-[#d9ccb4]">SPELL CARD WIDTH</span>
+                    <span className="font-mono-nums text-[11px] font-bold text-emerald-200">
+                      {Math.round((settings.spellHandWidthScale ?? 1.0) * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.7}
+                    max={1.5}
+                    step={0.02}
+                    value={settings.spellHandWidthScale ?? 1.0}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        ...settings,
+                        spellHandWidthScale: Number(e.target.value),
+                      })
+                    }
+                    aria-label="Spell Card Width Scale"
+                    className="fantasy-slider w-full cursor-pointer"
+                    style={{
+                      background: `linear-gradient(90deg, #10b981 ${(((settings.spellHandWidthScale ?? 1.0) - 0.7) / 0.8) * 100}%, #14100d ${(((settings.spellHandWidthScale ?? 1.0) - 0.7) / 0.8) * 100}%)`,
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[10.5px] font-semibold tracking-wide text-[#d9ccb4]">SPELL CARD HEIGHT</span>
+                    <span className="font-mono-nums text-[11px] font-bold text-emerald-200">
+                      {Math.round((settings.spellHandHeightScale ?? 1.0) * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.7}
+                    max={1.5}
+                    step={0.02}
+                    value={settings.spellHandHeightScale ?? 1.0}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        ...settings,
+                        spellHandHeightScale: Number(e.target.value),
+                      })
+                    }
+                    aria-label="Spell Card Height Scale"
+                    className="fantasy-slider w-full cursor-pointer"
+                    style={{
+                      background: `linear-gradient(90deg, #10b981 ${(((settings.spellHandHeightScale ?? 1.0) - 0.7) / 0.8) * 100}%, #14100d ${(((settings.spellHandHeightScale ?? 1.0) - 0.7) / 0.8) * 100}%)`,
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[10.5px] font-semibold tracking-wide text-[#d9ccb4]">SPELL BLUE HIGHLIGHT THICKNESS</span>
+                    <span className="font-mono-nums text-[11px] font-bold text-sky-300">
+                      {(settings.spellHighlightThickness ?? 1.5).toFixed(1)} px
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={6}
+                    step={0.5}
+                    value={settings.spellHighlightThickness ?? 1.5}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        ...settings,
+                        spellHighlightThickness: Number(e.target.value),
+                      })
+                    }
+                    aria-label="Spell Highlight Thickness"
+                    className="fantasy-slider w-full cursor-pointer"
+                    style={{
+                      background: `linear-gradient(90deg, #60a5fa ${((settings.spellHighlightThickness ?? 1.5) / 6) * 100}%, #14100d ${((settings.spellHighlightThickness ?? 1.5) / 6) * 100}%)`,
+                    }}
+                  />
+                  <div className="flex justify-between gap-1.5 mt-1.5">
+                    {[
+                      { label: 'Off (0px)', val: 0 },
+                      { label: 'Monster Match (1.5px)', val: 1.5 },
+                      { label: 'Medium (3px)', val: 3 },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() =>
+                          onUpdateSettings({
+                            ...settings,
+                            spellHighlightThickness: preset.val,
+                          })
+                        }
+                        className={`flex-1 py-1 rounded text-[9px] font-display font-bold border cursor-pointer transition-colors ${
+                          (settings.spellHighlightThickness ?? 1.5) === preset.val
+                            ? 'bg-sky-900/60 border-sky-400 text-sky-100'
+                            : 'bg-[#1a1612] border-[#493b2a] text-[#a99a82] hover:border-sky-400/50'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
               <div className="flex items-center justify-between mb-1">
                 <span className="text-[11px] font-semibold tracking-wide text-[#d9ccb4]">ENEMY HAND CARDS</span>
                 <span className="font-mono-nums text-[11px] font-bold text-amber-200">{Math.round(settings.enemyHandCardScale * 100)}%</span>

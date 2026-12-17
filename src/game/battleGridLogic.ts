@@ -17,6 +17,7 @@ import {
 } from './effectVisuals';
 import { SEED_CARDS } from '../data/seedCards';
 import {
+  DEFAULT_TARGET_IMPACTS,
   createActiveBoardTargetImpact,
   effectModeToTargetImpactId,
   targetImpactArtworkById,
@@ -403,6 +404,9 @@ export function summonCardToSlot(
   }
 
   const card = hand[handIndex];
+  if (card.cardType === 'spell') {
+    return { nextState: state, summoned: false, events: [], drawn: 0, intendedDraw: 0 };
+  }
   const summonCost = getCardSummonPowerCost(card, options?.allCardsCostOnePower ?? false);
   const availablePower = side === 'player' ? state.playerPower : state.enemyPower;
   if (availablePower < summonCost) {
@@ -525,6 +529,466 @@ export function summonCardToSlot(
   };
 
   return { nextState, summoned: true, events, drawn: drawCount, intendedDraw: intendedDrawCount };
+}
+
+export interface CastSpellResult {
+  nextState: BattleGridState;
+  cast: boolean;
+  reason?:
+    | 'NOT_A_SPELL'
+    | 'INSUFFICIENT_POWER'
+    | 'INVALID_TARGET'
+    | 'TARGET_TOO_HIGH_HP';
+  events: GridCombatHitEvent[];
+  drawn: number;
+  intendedDraw: number;
+  bonusPowerAdded: number;
+  castCard?: CardData;
+}
+
+export function canSpellTargetUnit(
+  spellCard: CardData,
+  targetSide: 'player' | 'enemy',
+  targetUnit: BattleBoardUnit | null | undefined,
+  casterSide: 'player' | 'enemy' = 'player'
+): boolean {
+  if (spellCard.cardType !== 'spell') return false;
+  if (!targetUnit || targetUnit.currentHealth <= 0) return false;
+  const targetRule = spellCard.spellTarget ?? 'none';
+  if (targetRule === 'enemy-unit') {
+    return targetSide !== casterSide;
+  }
+  if (targetRule === 'ally-unit') {
+    return targetSide === casterSide;
+  }
+  return false;
+}
+
+function attachCustomSpellTargetImpact(
+  unit: BattleBoardUnit,
+  effectId: TargetImpactEffectId,
+  sourceCardName: string,
+  targetImpacts?: TargetImpactsMap,
+  overrides?: { tickDamage?: number; tickHeal?: number; turnsRemaining?: number }
+): BattleBoardUnit {
+  const created = targetImpacts
+    ? createActiveBoardTargetImpact(effectId, sourceCardName, targetImpacts)
+    : null;
+  const meta = targetImpactEffectMeta(effectId);
+  const defaultCfg = DEFAULT_TARGET_IMPACTS[effectId];
+  const baseImpact: ActiveBoardTargetImpact = created ?? {
+    effectId,
+    artworkId: defaultCfg.artworkId,
+    sourceCardName,
+    turnsRemaining: overrides?.turnsRemaining ?? meta.defaultTurns,
+    timing: defaultCfg.timing,
+    speed: defaultCfg.speed,
+    transparency: defaultCfg.transparency,
+    tickDamage: overrides?.tickDamage ?? (meta.beneficial ? 0 : 25),
+    tickHeal: overrides?.tickHeal ?? (meta.beneficial ? 25 : 0),
+  };
+  const nextImpact: ActiveBoardTargetImpact = {
+    ...baseImpact,
+    ...(overrides?.tickDamage !== undefined ? { tickDamage: overrides.tickDamage } : {}),
+    ...(overrides?.tickHeal !== undefined ? { tickHeal: overrides.tickHeal } : {}),
+    ...(overrides?.turnsRemaining !== undefined
+      ? { turnsRemaining: overrides.turnsRemaining }
+      : {}),
+  };
+  const existing = unit.activeImpacts ?? [];
+  const filtered = existing.filter((i) => i.effectId !== effectId);
+  return {
+    ...unit,
+    activeImpacts: [...filtered, nextImpact],
+  };
+}
+
+export function castSpellCard(
+  state: BattleGridState,
+  side: 'player' | 'enemy',
+  handIndex: number,
+  targetSide?: 'player' | 'enemy',
+  targetSlot?: number,
+  options?: CombatRuleOptions,
+  targetImpacts?: TargetImpactsMap,
+  skipDraw: boolean = false
+): CastSpellResult {
+  const hand = side === 'player' ? state.playerHand : state.enemyHand;
+  if (handIndex < 0 || handIndex >= hand.length) {
+    return {
+      nextState: state,
+      cast: false,
+      reason: 'NOT_A_SPELL',
+      events: [],
+      drawn: 0,
+      intendedDraw: 0,
+      bonusPowerAdded: 0,
+    };
+  }
+
+  const card = hand[handIndex];
+  if (card.cardType !== 'spell') {
+    return {
+      nextState: state,
+      cast: false,
+      reason: 'NOT_A_SPELL',
+      events: [],
+      drawn: 0,
+      intendedDraw: 0,
+      bonusPowerAdded: 0,
+    };
+  }
+
+  const castCost = getCardSummonPowerCost(card, options?.allCardsCostOnePower ?? false);
+  const availablePower = side === 'player' ? state.playerPower : state.enemyPower;
+  if (availablePower < castCost) {
+    return {
+      nextState: state,
+      cast: false,
+      reason: 'INSUFFICIENT_POWER',
+      events: [],
+      drawn: 0,
+      intendedDraw: 0,
+      bonusPowerAdded: 0,
+    };
+  }
+
+  const targetRule = card.spellTarget ?? 'none';
+  const effect = card.spellEffect ?? { kind: 'damage', value: 80 };
+  const playerBoard = [...state.playerBoard];
+  const enemyBoard = [...state.enemyBoard];
+  const playerGraveyard = [...state.playerGraveyard];
+  const enemyGraveyard = [...state.enemyGraveyard];
+  const events: GridCombatHitEvent[] = [];
+  const beam = getElementBeamColors(card.element);
+  let dmgAcc = 0;
+  let killsAcc = 0;
+  let intendedDrawCount = 0;
+
+  if (targetRule === 'enemy-unit' || targetRule === 'ally-unit') {
+    const resolvedTargetSide: 'player' | 'enemy' =
+      targetSide ?? (targetRule === 'enemy-unit' ? (side === 'player' ? 'enemy' : 'player') : side);
+    if (
+      targetSlot === undefined ||
+      targetSlot < 0 ||
+      targetSlot >= GRID_SLOT_COUNT
+    ) {
+      return {
+        nextState: state,
+        cast: false,
+        reason: 'INVALID_TARGET',
+        events: [],
+        drawn: 0,
+        intendedDraw: 0,
+        bonusPowerAdded: 0,
+      };
+    }
+
+    const targetBoard = resolvedTargetSide === 'player' ? playerBoard : enemyBoard;
+    const targetGraveyard = resolvedTargetSide === 'player' ? playerGraveyard : enemyGraveyard;
+    const targetUnit = targetBoard[targetSlot];
+
+    if (!canSpellTargetUnit(card, resolvedTargetSide, targetUnit, side) || !targetUnit) {
+      return {
+        nextState: state,
+        cast: false,
+        reason: 'INVALID_TARGET',
+        events: [],
+        drawn: 0,
+        intendedDraw: 0,
+        bonusPowerAdded: 0,
+      };
+    }
+
+    const targetProtected = isUnitProtectedByHeroesNeverDie(
+      targetUnit,
+      targetSlot,
+      resolvedTargetSide,
+      options
+    );
+
+    if (effect.kind === 'slay-below-hp') {
+      const thresholdHp = Math.max(1, effect.thresholdHp ?? 200);
+      if (targetUnit.currentHealth >= thresholdHp) {
+        return {
+          nextState: state,
+          cast: false,
+          reason: 'TARGET_TOO_HIGH_HP',
+          events: [],
+          drawn: 0,
+          intendedDraw: 0,
+          bonusPowerAdded: 0,
+        };
+      }
+      const dmg = targetProtected
+        ? Math.max(0, roundStat(targetUnit.currentHealth - 1))
+        : Math.max(0, roundStat(targetUnit.currentHealth));
+      const ko = !targetProtected;
+      if (ko) {
+        targetBoard[targetSlot] = null;
+        targetGraveyard.push(targetUnit.card);
+        if (resolvedTargetSide !== side) killsAcc += 1;
+      } else {
+        targetBoard[targetSlot] = { ...targetUnit, currentHealth: 1 };
+      }
+      dmgAcc += dmg;
+      events.push({
+        side,
+        fromSlot: CENTER_SLOT_INDEX,
+        toSlot: targetSlot,
+        damage: dmg,
+        mode: 'curse',
+        label: `${card.name}`,
+        color: beam.color,
+        secondary: beam.secondary,
+        ko,
+      });
+    } else if (effect.kind === 'damage') {
+      const rawDmg = Math.max(1, Math.round(effect.value ?? 100));
+      const nextHp = roundStat(
+        targetProtected
+          ? Math.max(1, targetUnit.currentHealth - rawDmg)
+          : Math.max(0, targetUnit.currentHealth - rawDmg)
+      );
+      const ko = !targetProtected && nextHp <= 0;
+      if (ko) {
+        targetBoard[targetSlot] = null;
+        targetGraveyard.push(targetUnit.card);
+        if (resolvedTargetSide !== side) killsAcc += 1;
+      } else {
+        targetBoard[targetSlot] = { ...targetUnit, currentHealth: nextHp };
+      }
+      dmgAcc += rawDmg;
+      events.push({
+        side,
+        fromSlot: CENTER_SLOT_INDEX,
+        toSlot: targetSlot,
+        damage: rawDmg,
+        mode: 'lightning',
+        label: `${card.name}`,
+        color: beam.color,
+        secondary: beam.secondary,
+        ko,
+      });
+    } else if (effect.kind === 'heal') {
+      const healAmount = Math.max(1, Math.round(effect.value ?? 160));
+      const actualHeal = roundStat(
+        Math.max(0, Math.min(targetUnit.maxHealth - targetUnit.currentHealth, healAmount))
+      );
+      targetBoard[targetSlot] = attachCustomSpellTargetImpact(
+        { ...targetUnit, currentHealth: roundStat(targetUnit.currentHealth + actualHeal) },
+        'heal',
+        card.name,
+        targetImpacts,
+        { tickHeal: 0, turnsRemaining: 1 }
+      );
+      events.push({
+        side: resolvedTargetSide,
+        fromSlot: CENTER_SLOT_INDEX,
+        toSlot: targetSlot,
+        damage: 0,
+        heal: actualHeal > 0 ? actualHeal : healAmount,
+        mode: 'heal',
+        label: `${card.name}`,
+        color: '#34d399',
+        secondary: '#6ee7b7',
+        ko: false,
+      });
+    } else if (effect.kind === 'shield') {
+      const shieldAmount = Math.max(1, Math.round(effect.value ?? 140));
+      targetBoard[targetSlot] = attachCustomSpellTargetImpact(
+        {
+          ...targetUnit,
+          currentHealth: roundStat(targetUnit.currentHealth + shieldAmount),
+          maxHealth: roundStat(targetUnit.maxHealth + shieldAmount),
+        },
+        'shield',
+        card.name,
+        targetImpacts,
+        { tickHeal: 0, turnsRemaining: 2 }
+      );
+      events.push({
+        side: resolvedTargetSide,
+        fromSlot: CENTER_SLOT_INDEX,
+        toSlot: targetSlot,
+        damage: 0,
+        heal: shieldAmount,
+        shieldAmount,
+        mode: 'shield',
+        label: `${card.name}`,
+        color: '#38bdf8',
+        secondary: '#bae6fd',
+        ko: false,
+      });
+    } else if (effect.kind === 'curse-burn' || effect.kind === 'curse-poison') {
+      const dotDamage = Math.max(1, Math.round(effect.value ?? 45));
+      const durationTurns = Math.max(1, Math.round(effect.durationTurns ?? 3));
+      const impactId: TargetImpactEffectId = effect.kind === 'curse-burn' ? 'burn' : 'poison';
+      targetBoard[targetSlot] = attachCustomSpellTargetImpact(
+        targetUnit,
+        impactId,
+        card.name,
+        targetImpacts,
+        { tickDamage: dotDamage, turnsRemaining: durationTurns }
+      );
+      events.push({
+        side,
+        fromSlot: CENTER_SLOT_INDEX,
+        toSlot: targetSlot,
+        damage: 0,
+        mode: 'curse',
+        label: `${card.name} (${dotDamage}/turn × ${durationTurns})`,
+        color: effect.kind === 'curse-burn' ? '#f97316' : '#a855f7',
+        secondary: effect.kind === 'curse-burn' ? '#fde047' : '#84cc16',
+        ko: false,
+      });
+    }
+  } else if (targetRule === 'all-enemies' || effect.kind === 'aoe-damage') {
+    const oppSide: 'player' | 'enemy' = side === 'player' ? 'enemy' : 'player';
+    const oppBoard = oppSide === 'player' ? playerBoard : enemyBoard;
+    const oppGraveyard = oppSide === 'player' ? playerGraveyard : enemyGraveyard;
+    const dmg = Math.max(1, Math.round(effect.value ?? 75));
+    for (let slot = 0; slot < GRID_SLOT_COUNT; slot++) {
+      const unit = oppBoard[slot];
+      if (!unit || unit.currentHealth <= 0) continue;
+      const isProtected = isUnitProtectedByHeroesNeverDie(unit, slot, oppSide, options);
+      const nextHp = roundStat(
+        isProtected ? Math.max(1, unit.currentHealth - dmg) : Math.max(0, unit.currentHealth - dmg)
+      );
+      const ko = !isProtected && nextHp <= 0;
+      if (ko) {
+        oppBoard[slot] = null;
+        oppGraveyard.push(unit.card);
+        killsAcc += 1;
+      } else {
+        oppBoard[slot] = { ...unit, currentHealth: nextHp };
+      }
+      dmgAcc += dmg;
+      events.push({
+        side,
+        fromSlot: CENTER_SLOT_INDEX,
+        toSlot: slot,
+        damage: dmg,
+        mode: 'lightning',
+        label: `${card.name}`,
+        color: beam.color,
+        secondary: beam.secondary,
+        ko,
+      });
+    }
+  } else if (targetRule === 'all-allies') {
+    const allyBoard = side === 'player' ? playerBoard : enemyBoard;
+    const amount = Math.max(1, Math.round(effect.value ?? 100));
+    for (let slot = 0; slot < GRID_SLOT_COUNT; slot++) {
+      const unit = allyBoard[slot];
+      if (!unit || unit.currentHealth <= 0) continue;
+      if (effect.kind === 'shield') {
+        allyBoard[slot] = attachCustomSpellTargetImpact(
+          {
+            ...unit,
+            currentHealth: roundStat(unit.currentHealth + amount),
+            maxHealth: roundStat(unit.maxHealth + amount),
+          },
+          'shield',
+          card.name,
+          targetImpacts,
+          { tickHeal: 0, turnsRemaining: 2 }
+        );
+        events.push({
+          side,
+          fromSlot: CENTER_SLOT_INDEX,
+          toSlot: slot,
+          damage: 0,
+          heal: amount,
+          shieldAmount: amount,
+          mode: 'shield',
+          label: `${card.name}`,
+          color: '#38bdf8',
+          secondary: '#bae6fd',
+          ko: false,
+        });
+      } else {
+        const actualHeal = roundStat(
+          Math.max(0, Math.min(unit.maxHealth - unit.currentHealth, amount))
+        );
+        allyBoard[slot] = {
+          ...unit,
+          currentHealth: roundStat(unit.currentHealth + actualHeal),
+        };
+        events.push({
+          side,
+          fromSlot: CENTER_SLOT_INDEX,
+          toSlot: slot,
+          damage: 0,
+          heal: actualHeal > 0 ? actualHeal : amount,
+          mode: 'heal',
+          label: `${card.name}`,
+          color: '#34d399',
+          secondary: '#6ee7b7',
+          ko: false,
+        });
+      }
+    }
+  }
+
+  // Hand / Graveyard / Draw / Power pool resolution
+  const nextHand = hand.filter((_, idx) => idx !== handIndex);
+  const casterDeck = side === 'player' ? state.playerDeck : state.enemyDeck;
+  if (effect.kind === 'draw') {
+    const requestedDraw = Math.max(1, Math.round(effect.value ?? 1));
+    const roomInHand = Math.max(0, MAX_HAND_SIZE - nextHand.length);
+    intendedDrawCount = Math.min(requestedDraw, casterDeck.length, roomInHand);
+  }
+  const drawCount = skipDraw ? 0 : intendedDrawCount;
+  const drawnCards = casterDeck.slice(0, drawCount).reverse();
+  const handAfterDraw = [...drawnCards, ...nextHand];
+  const deckAfterDraw = casterDeck.slice(drawCount);
+
+  if (side === 'player') {
+    playerGraveyard.push(card);
+  } else {
+    enemyGraveyard.push(card);
+  }
+
+  const bonusPowerAdded =
+    effect.kind === 'gain-power'
+      ? Math.max(0, Math.round((effect.value ?? 0) + (effect.bonusPower ?? 0)))
+      : Math.max(0, Math.round(effect.bonusPower ?? 0));
+
+  const nextPlayerPower =
+    side === 'player'
+      ? roundStat(Math.max(0, state.playerPower - castCost) + bonusPowerAdded)
+      : state.playerPower;
+  const nextEnemyPower =
+    side === 'enemy'
+      ? roundStat(Math.max(0, state.enemyPower - castCost) + bonusPowerAdded)
+      : state.enemyPower;
+
+  const nextState: BattleGridState = {
+    ...state,
+    playerPower: nextPlayerPower,
+    enemyPower: nextEnemyPower,
+    playerBoard,
+    enemyBoard,
+    playerHand: side === 'player' ? handAfterDraw : state.playerHand,
+    enemyHand: side === 'player' ? state.enemyHand : handAfterDraw,
+    playerDeck: side === 'player' ? deckAfterDraw : state.playerDeck,
+    enemyDeck: side === 'player' ? state.enemyDeck : deckAfterDraw,
+    playerGraveyard,
+    enemyGraveyard,
+    totalDamageDealt: state.totalDamageDealt + (side === 'player' ? dmgAcc : 0),
+    enemiesDefeated: state.enemiesDefeated + (side === 'player' ? killsAcc : 0),
+  };
+
+  return {
+    nextState,
+    cast: true,
+    events,
+    drawn: drawCount,
+    intendedDraw: intendedDrawCount,
+    bonusPowerAdded,
+    castCard: card,
+  };
 }
 
 /** Remaining battlefield drags this turn for a unit (0 for heroes, non-drag units, or spent drags). */
@@ -1592,6 +2056,7 @@ export function pickEnemySummonHandIndex(
   let bestScore = -1;
   for (let i = 0; i < state.enemyHand.length; i++) {
     const card = state.enemyHand[i];
+    if (card.cardType === 'spell') continue;
     const cost = getCardSummonPowerCost(card, allCardsCostOnePower);
     if (cost <= state.enemyPower) {
       const score = cost * 1000 + card.attack + card.health;
