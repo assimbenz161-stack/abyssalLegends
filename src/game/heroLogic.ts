@@ -1,10 +1,13 @@
 import type {
   CardData,
+  CardWheelSlot,
   FieldDividerStyle,
   HeroCircleFrameStyle,
   HeroFieldConfig,
+  HeroRoleProfile,
 } from '../types/game';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
+import { getCardWheelSlots } from './effectVisuals';
 
 /**
  * Curated default Hero roster: ONLY these few character families start as designated Heroes.
@@ -22,6 +25,9 @@ export const DEFAULT_HERO_NAMES: readonly string[] = [
 
 export const DEFAULT_HERO_CONFIG: HeroFieldConfig = {
   heroNames: [...DEFAULT_HERO_NAMES],
+  heroOverridesEnabled: true,
+  heroCardIds: undefined,
+  heroProfilesByCardId: {},
   circleShapeEnabled: true,
   playerFrameStyle: 'gilded-bronze',
   enemyFrameStyle: 'spiked-iron',
@@ -45,6 +51,13 @@ export const DEFAULT_HERO_CONFIG: HeroFieldConfig = {
   powerAutoMagnet: true,
   powerOffsetX: 0,
   powerOffsetY: 0,
+  statAutoMagnet: true,
+  statSize: 100,
+  atkOffsetX: 0,
+  atkOffsetY: 0,
+  hpOffsetX: 0,
+  hpOffsetY: 0,
+  claspOffsetY: 0,
   heroNoAttack: false,
 };
 
@@ -163,16 +176,16 @@ export interface CharacterFamilySummary {
   baseName: string;
   sampleCard: CardData;
   cards: CardData[];
+  /** True when at least one card level in this character family is designated as Hero. */
   isHero: boolean;
+  /** Exact card IDs in this character family that currently qualify as Heroes. */
+  heroCardIds: string[];
 }
 
 export function buildCharacterFamilySummaries(
   cards: CardData[],
   heroConfig?: HeroFieldConfig
 ): CharacterFamilySummary[] {
-  const heroSet = new Set(
-    (heroConfig?.heroNames ?? DEFAULT_HERO_NAMES).map((n) => normalizeCharacterName(n))
-  );
   const byName = new Map<string, CardData[]>();
   for (const card of cards) {
     if (card.cardType === 'spell') continue;
@@ -185,23 +198,165 @@ export function buildCharacterFamilySummaries(
       byName.set(baseName, [card]);
     }
   }
-  return Array.from(byName.entries()).map(([baseName, groupCards]) => ({
-    baseName,
-    sampleCard: groupCards[0],
-    cards: groupCards,
-    isHero: heroSet.has(baseName),
-  }));
+  return Array.from(byName.entries()).map(([baseName, groupCards]) => {
+    const assignedIds = groupCards
+      .filter((card) => isCardHero(card, heroConfig))
+      .map((card) => card.id);
+    return {
+      baseName,
+      sampleCard: groupCards[0],
+      cards: groupCards,
+      isHero: assignedIds.length > 0,
+      heroCardIds: assignedIds,
+    };
+  });
 }
 
 export function isCardHero(
-  card: (Pick<CardData, 'name'> & Partial<Pick<CardData, 'cardType'>>) | null | undefined,
+  card: (Pick<CardData, 'name'> & Partial<Pick<CardData, 'id' | 'cardType'>>) | null | undefined,
   heroConfig?: HeroFieldConfig
 ): boolean {
   if (!card || card.cardType === 'spell') return false;
+  if (Array.isArray(heroConfig?.heroCardIds) && card.id) {
+    return heroConfig.heroCardIds.includes(card.id);
+  }
   const baseName = getCardCharacterBaseName(card);
   if (!baseName) return false;
   const heroNames = heroConfig?.heroNames ?? DEFAULT_HERO_NAMES;
   return heroNames.some((name) => normalizeCharacterName(name) === baseName);
+}
+
+/**
+ * Materializes the exact `heroCardIds` list from either an existing explicit `heroCardIds` array
+ * or fallback `heroNames` across the provided card catalog.
+ */
+export function materializeHeroCardIds(
+  cards: CardData[],
+  heroConfig?: HeroFieldConfig
+): string[] {
+  if (Array.isArray(heroConfig?.heroCardIds)) {
+    return Array.from(new Set(heroConfig.heroCardIds));
+  }
+  return cards
+    .filter((card) => card.cardType !== 'spell' && isCardHero(card, heroConfig))
+    .map((card) => card.id);
+}
+
+export interface ResolvedHeroCommanderProfile {
+  /** Commander max & starting HP when placed in Slot 5. */
+  health: number;
+  /** Commander base attack when placed in Slot 5 (0 when unarmed / !canAttack). */
+  attack: number;
+  /** Whether this Hero can perform basic Strike attacks. */
+  canAttack: boolean;
+  /** Whether this Hero is allowed to transform in Slot 5. */
+  allowTransform: boolean;
+  /** Optional custom Hero ability wheel slots overriding deck-unit wheel slots. */
+  heroEffectSlots?: CardWheelSlot[];
+  /** True when global Hero overrides were active for this Commander. */
+  overridesApplied: boolean;
+}
+
+const clampHeroStat = (val: number, min: number, max: number): number => {
+  if (!Number.isFinite(val)) return min;
+  return Math.max(min, Math.min(max, Math.round(val)));
+};
+
+/**
+ * Resolves a card's stats and rules exclusively when deployed in the **Hero Commander role (Slot 5)**.
+ * When `heroConfig.heroOverridesEnabled` is false, raw card stats and transform rules pass through
+ * cleanly (except global `heroNoAttack` if enabled).
+ * Normal unit copies in the deck/hand NEVER invoke this resolver and always retain base card stats.
+ */
+export function resolveHeroCommanderProfile(
+  card: Pick<CardData, 'id' | 'health' | 'attack' | 'effectSlots'>,
+  heroConfig?: HeroFieldConfig | null,
+  weaponAttackBonus = 0
+): ResolvedHeroCommanderProfile {
+  const safeBaseHp = clampHeroStat(card.health, 1, 9999);
+  const safeBaseAtk = clampHeroStat(card.attack, 0, 9999);
+  const safeWeaponBonus = clampHeroStat(weaponAttackBonus, 0, 9999);
+  const overridesEnabled = heroConfig?.heroOverridesEnabled ?? true;
+  const profile = heroConfig?.heroProfilesByCardId?.[card.id];
+
+  if (!overridesEnabled) {
+    const canAttack = !heroConfig?.heroNoAttack;
+    return {
+      health: safeBaseHp,
+      attack: canAttack ? safeBaseAtk + safeWeaponBonus : safeWeaponBonus,
+      canAttack,
+      allowTransform: true,
+      heroEffectSlots: undefined,
+      overridesApplied: false,
+    };
+  }
+
+  const health =
+    typeof profile?.customHealth === 'number' && Number.isFinite(profile.customHealth)
+      ? clampHeroStat(profile.customHealth, 1, 9999)
+      : safeBaseHp;
+
+  const canAttack =
+    typeof profile?.canAttack === 'boolean'
+      ? profile.canAttack
+      : !heroConfig?.heroNoAttack;
+
+  const rawHeroAtk =
+    typeof profile?.customAttack === 'number' && Number.isFinite(profile.customAttack)
+      ? clampHeroStat(profile.customAttack, 0, 9999)
+      : safeBaseAtk;
+
+  const attack = canAttack ? rawHeroAtk + safeWeaponBonus : safeWeaponBonus;
+  const allowTransform = typeof profile?.allowTransform === 'boolean' ? profile.allowTransform : false;
+
+  const heroEffectSlots =
+    Array.isArray(profile?.heroEffectSlots) && profile.heroEffectSlots.length > 0
+      ? getCardWheelSlots({ effectSlots: profile.heroEffectSlots })
+      : undefined;
+
+  return {
+    health,
+    attack,
+    canAttack,
+    allowTransform,
+    heroEffectSlots,
+    overridesApplied: Boolean(profile || !allowTransform),
+  };
+}
+
+/**
+ * Resolves the active 4-slot Scroll Wheel for a Commander unit in Slot 5.
+ * Respects dedicated `heroEffectSlots` when configured and strips `'transform'`
+ * slots whenever Hero transformation is disallowed (`allowTransform === false`).
+ */
+export function resolveCommanderWheelSlots(
+  card: Pick<CardData, 'id' | 'health' | 'attack' | 'effectSlots'>,
+  heroConfig?: HeroFieldConfig | null,
+  explicitUnitSlots?: CardWheelSlot[],
+  explicitAllowTransform?: boolean
+): CardWheelSlot[] {
+  const resolved = resolveHeroCommanderProfile(card, heroConfig);
+  const allowTransform =
+    typeof explicitAllowTransform === 'boolean' ? explicitAllowTransform : resolved.allowTransform;
+  const baseSlots =
+    explicitUnitSlots && explicitUnitSlots.length > 0
+      ? getCardWheelSlots({ effectSlots: explicitUnitSlots })
+      : resolved.heroEffectSlots ?? getCardWheelSlots(card);
+
+  if (allowTransform) {
+    return baseSlots;
+  }
+
+  return baseSlots.map((slot, idx) =>
+    idx > 0 && slot.effectId === 'transform'
+      ? {
+          ...slot,
+          effectId: null,
+          enabled: false,
+          targetCardId: undefined,
+        }
+      : slot
+  );
 }
 
 /**
@@ -234,6 +389,27 @@ export function shouldDisplayHeroAttack(
   return Number.isFinite(effectiveAttack) && effectiveAttack > 0;
 }
 
+export function sanitizeHeroRoleProfile(raw: unknown): HeroRoleProfile {
+  const parsed = raw && typeof raw === 'object' ? (raw as Partial<HeroRoleProfile>) : {};
+  const next: HeroRoleProfile = {};
+  if (typeof parsed.customHealth === 'number' && Number.isFinite(parsed.customHealth)) {
+    next.customHealth = clampHeroStat(parsed.customHealth, 1, 9999);
+  }
+  if (typeof parsed.customAttack === 'number' && Number.isFinite(parsed.customAttack)) {
+    next.customAttack = clampHeroStat(parsed.customAttack, 0, 9999);
+  }
+  if (typeof parsed.canAttack === 'boolean') {
+    next.canAttack = parsed.canAttack;
+  }
+  if (typeof parsed.allowTransform === 'boolean') {
+    next.allowTransform = parsed.allowTransform;
+  }
+  if (Array.isArray(parsed.heroEffectSlots) && parsed.heroEffectSlots.length > 0) {
+    next.heroEffectSlots = getCardWheelSlots({ effectSlots: parsed.heroEffectSlots });
+  }
+  return next;
+}
+
 export function sanitizeHeroConfig(raw: unknown): HeroFieldConfig {
   const parsed = raw && typeof raw === 'object' ? (raw as Partial<HeroFieldConfig>) : {};
   const rawNames = Array.isArray(parsed.heroNames)
@@ -246,6 +422,25 @@ export function sanitizeHeroConfig(raw: unknown): HeroFieldConfig {
         )
       )
     : [...DEFAULT_HERO_NAMES];
+
+  const rawCardIds = Array.isArray(parsed.heroCardIds)
+    ? Array.from(
+        new Set(
+          parsed.heroCardIds
+            .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+            .map((id) => id.trim())
+        )
+      )
+    : undefined;
+
+  const rawProfiles: Record<string, HeroRoleProfile> = {};
+  if (parsed.heroProfilesByCardId && typeof parsed.heroProfilesByCardId === 'object') {
+    for (const [cardId, profileVal] of Object.entries(parsed.heroProfilesByCardId)) {
+      if (typeof cardId === 'string' && cardId.trim().length > 0 && profileVal && typeof profileVal === 'object') {
+        rawProfiles[cardId.trim()] = sanitizeHeroRoleProfile(profileVal);
+      }
+    }
+  }
 
   const isHex = (v: unknown): v is string =>
     typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.trim());
@@ -276,6 +471,12 @@ export function sanitizeHeroConfig(raw: unknown): HeroFieldConfig {
 
   return {
     heroNames: rawNames,
+    heroOverridesEnabled:
+      typeof parsed.heroOverridesEnabled === 'boolean'
+        ? parsed.heroOverridesEnabled
+        : DEFAULT_HERO_CONFIG.heroOverridesEnabled ?? true,
+    ...(rawCardIds !== undefined ? { heroCardIds: rawCardIds } : {}),
+    heroProfilesByCardId: rawProfiles,
     circleShapeEnabled:
       typeof parsed.circleShapeEnabled === 'boolean'
         ? parsed.circleShapeEnabled
@@ -321,6 +522,16 @@ export function sanitizeHeroConfig(raw: unknown): HeroFieldConfig {
         : DEFAULT_HERO_CONFIG.powerAutoMagnet ?? true,
     powerOffsetX: Math.round(clamp(parsed.powerOffsetX, DEFAULT_HERO_CONFIG.powerOffsetX ?? 0, -150, 150)),
     powerOffsetY: Math.round(clamp(parsed.powerOffsetY, DEFAULT_HERO_CONFIG.powerOffsetY ?? 0, -150, 150)),
+    statAutoMagnet:
+      typeof parsed.statAutoMagnet === 'boolean'
+        ? parsed.statAutoMagnet
+        : DEFAULT_HERO_CONFIG.statAutoMagnet ?? true,
+    statSize: Math.round(clamp(parsed.statSize, DEFAULT_HERO_CONFIG.statSize ?? 100, 50, 200)),
+    atkOffsetX: Math.round(clamp(parsed.atkOffsetX, DEFAULT_HERO_CONFIG.atkOffsetX ?? 0, -120, 120)),
+    atkOffsetY: Math.round(clamp(parsed.atkOffsetY, DEFAULT_HERO_CONFIG.atkOffsetY ?? 0, -120, 120)),
+    hpOffsetX: Math.round(clamp(parsed.hpOffsetX, DEFAULT_HERO_CONFIG.hpOffsetX ?? 0, -120, 120)),
+    hpOffsetY: Math.round(clamp(parsed.hpOffsetY, DEFAULT_HERO_CONFIG.hpOffsetY ?? 0, -120, 120)),
+    claspOffsetY: Math.round(clamp(parsed.claspOffsetY, DEFAULT_HERO_CONFIG.claspOffsetY ?? 0, -60, 60)),
     heroNoAttack:
       typeof parsed.heroNoAttack === 'boolean'
         ? parsed.heroNoAttack

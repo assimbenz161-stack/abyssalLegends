@@ -9,6 +9,9 @@ import {
   buildCharacterFamilySummaries,
   getCardCharacterBaseName,
   isCardHero,
+  materializeHeroCardIds,
+  resolveCommanderWheelSlots,
+  resolveHeroCommanderProfile,
   resolveHeroEffectiveAttack,
   sanitizeHeroConfig,
   shouldDisplayHeroAttack,
@@ -212,4 +215,113 @@ test('Spell Scroll cards are never Heroes even if heroNames matches their title'
     assert.equal(spellSummary.isHero, false);
   }
 });
+
+test('explicit heroCardIds assigns Heroes strictly per card level without promoting sibling levels', () => {
+  const terrabaneLv1 = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl1')!;
+  const terrabaneLv2 = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl2')!;
+  const ironcladLv2 = SEED_CARDS.find((c) => c.id === 'card-ironclad-lvl2')!;
+  const ironcladLv1 = SEED_CARDS.find((c) => c.id === 'card-ironclad-lvl1')!;
+
+  const cfg = sanitizeHeroConfig({
+    ...DEFAULT_HERO_CONFIG,
+    heroCardIds: ['card-terrabane-lvl1', 'card-ironclad-lvl2'],
+  });
+
+  assert.equal(isCardHero(terrabaneLv1, cfg), true);
+  assert.equal(isCardHero(terrabaneLv2, cfg), false);
+  assert.equal(isCardHero(ironcladLv2, cfg), true);
+  assert.equal(isCardHero(ironcladLv1, cfg), false);
+
+  const materialized = materializeHeroCardIds(SEED_CARDS, DEFAULT_HERO_CONFIG);
+  assert.ok(materialized.includes('card-terrabane-lvl1'));
+  assert.ok(materialized.includes('card-terrabane-lvl6'));
+  assert.equal(materialized.includes('card-ironclad-lvl1'), false);
+});
+
+test('resolveHeroCommanderProfile isolates Hero stats, attack permission, abilities, and non-transform toggle', () => {
+  const terrabaneLv1 = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl1')!;
+  const cfg = sanitizeHeroConfig({
+    ...DEFAULT_HERO_CONFIG,
+    heroOverridesEnabled: true,
+    heroCardIds: ['card-terrabane-lvl1'],
+    heroProfilesByCardId: {
+      'card-terrabane-lvl1': {
+        customHealth: 200,
+        customAttack: 5,
+        canAttack: true,
+        allowTransform: false,
+        heroEffectSlots: [
+          { slotNumber: 1, effectId: 'strike', enabled: true },
+          { slotNumber: 2, effectId: 'shield', enabled: true, value: 120 },
+          { slotNumber: 3, effectId: 'transform', enabled: true, requiredTurns: 2, value: 2 },
+          { slotNumber: 4, effectId: 'draw', enabled: true, value: 1 },
+          { slotNumber: 5, effectId: null, enabled: false },
+        ],
+      },
+    },
+  });
+
+  const heroProfile = resolveHeroCommanderProfile(terrabaneLv1, cfg);
+  assert.equal(heroProfile.health, 200);
+  assert.equal(heroProfile.attack, 5);
+  assert.equal(heroProfile.canAttack, true);
+  assert.equal(heroProfile.allowTransform, false);
+
+  // Commander wheel keeps custom Hero shield/draw slots while stripping transform when disabled
+  const commanderWheel = resolveCommanderWheelSlots(terrabaneLv1, cfg);
+  assert.equal(commanderWheel[1]?.effectId, 'shield');
+  assert.equal(commanderWheel[1]?.value, 120);
+  assert.equal(commanderWheel[2]?.enabled, false);
+  assert.equal(commanderWheel[2]?.effectId, null);
+  assert.equal(commanderWheel[3]?.effectId, 'draw');
+
+  // Disabling Hero Overrides restores card base stats and transformability immediately
+  const disabledProfile = resolveHeroCommanderProfile(terrabaneLv1, {
+    ...cfg,
+    heroOverridesEnabled: false,
+  });
+  assert.equal(disabledProfile.health, terrabaneLv1.health);
+  assert.equal(disabledProfile.attack, terrabaneLv1.attack);
+  assert.equal(disabledProfile.allowTransform, true);
+  assert.equal(disabledProfile.overridesApplied, false);
+
+  // Per-hero canAttack: false hides attack even with customAttack configured
+  const pacifistHero = resolveHeroCommanderProfile(terrabaneLv1, {
+    ...cfg,
+    heroProfilesByCardId: {
+      'card-terrabane-lvl1': {
+        customHealth: 200,
+        customAttack: 18,
+        canAttack: false,
+        allowTransform: false,
+      },
+    },
+  });
+  assert.equal(pacifistHero.attack, 0);
+  assert.equal(pacifistHero.canAttack, false);
+  assert.equal(shouldDisplayHeroAttack(pacifistHero.attack, true), false);
+});
+
+test('sanitizeHeroConfig clamps plaque alignment settings and defaults statAutoMagnet true', () => {
+  assert.equal(DEFAULT_HERO_CONFIG.statAutoMagnet, true);
+  const clamped = sanitizeHeroConfig({
+    ...DEFAULT_HERO_CONFIG,
+    statAutoMagnet: false,
+    statSize: 999,
+    atkOffsetX: -500,
+    atkOffsetY: 500,
+    hpOffsetX: 300,
+    hpOffsetY: -300,
+    claspOffsetY: 200,
+  });
+
+  assert.equal(clamped.statAutoMagnet, false);
+  assert.equal(clamped.statSize, 200);
+  assert.equal(clamped.atkOffsetX, -120);
+  assert.equal(clamped.atkOffsetY, 120);
+  assert.equal(clamped.hpOffsetX, 120);
+  assert.equal(clamped.hpOffsetY, -120);
+  assert.equal(clamped.claspOffsetY, 60);
+});
+
 

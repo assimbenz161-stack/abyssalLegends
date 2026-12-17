@@ -66,13 +66,13 @@ interface CampaignViewProps {
 
 /** Coordinates (%) along the winding fantasy path for the 10 nodes in any 10-stage tier. */
 const NODE_POSITIONS: { x: number; y: number }[] = [
-  { x: 14, y: 76 }, // Node 1 (bottom-left hero mission card)
+  { x: 14, y: 77 }, // Node 1 (bottom-left hero mission card)
   { x: 19, y: 47 }, // Node 2
   { x: 27, y: 26 }, // Node 3
   { x: 40, y: 34 }, // Node 4
-  { x: 29, y: 73 }, // Node 5
-  { x: 42, y: 69 }, // Node 6
-  { x: 51, y: 44 }, // Node 7
+  { x: 35, y: 72 }, // Node 5
+  { x: 47, y: 69 }, // Node 6
+  { x: 52, y: 44 }, // Node 7
   { x: 63, y: 30 }, // Node 8
   { x: 61, y: 55 }, // Node 9
   { x: 65, y: 78 }, // Node 10 (Tier Boss Skull)
@@ -298,7 +298,7 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
           }}
         />
 
-        <div className="relative z-10 max-w-[1460px] mx-auto px-3 sm:px-6 pt-12 sm:pt-3 pb-3.5">
+        <div className="relative z-10 max-w-[1460px] mx-auto px-3 sm:px-6 pt-12 sm:pt-5 pb-3.5">
           {/* Ornate Diamond-Tipped Title Plaque */}
           <div className="flex flex-col items-center text-center">
             <div className="relative inline-flex items-center justify-center px-6 sm:px-14 py-1.5 sm:py-2 bg-gradient-to-b from-[#1a1f28]/95 to-[#0b0e14]/95 border-2 border-[#9f7b45] rounded-md shadow-[0_8px_28px_rgba(0,0,0,0.9)]">
@@ -680,7 +680,7 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
                               {stage.title}
                             </div>
                             <div className="text-[9.5px] text-[#c7d3cc] mt-0.5 font-mono-nums">
-                              ENEMY LVL {stage.enemyLevel} · REWARD: CARD PACK
+                              ENEMY LVL {stage.enemyLevel} · +{stage.rewardGold} GOLD
                             </div>
 
                             <button
@@ -845,28 +845,54 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
                     </h2>
                   </div>
 
-                  {/* Enemy / Boss Portrait Slot (Stage 1 extracted Forest Crossing creature; other stages empty until assigned) */}
+                  {/* Enemy / Boss Portrait Slot */}
                   <div className="relative rounded-lg border-2 border-[#6e5536] bg-[#0a0d12] overflow-hidden shadow-inner">
-                    {selectedStageDef.enemyAssigned && selectedStageDef.enemyHeroId ? (
-                      <>
-                        <img
-                          src={mapBackdropUrl}
-                          alt=""
-                          aria-hidden="true"
-                          referrerPolicy="no-referrer"
-                          className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none"
-                        />
-                        <div
-                          aria-hidden="true"
-                          className="absolute inset-0 bg-gradient-to-t from-[#080a0f] via-[#080a0f]/55 to-transparent pointer-events-none"
-                        />
-                        <div className="relative z-10 py-10 px-4 text-center text-sm font-bold text-amber-200">
-                          Assigned Boss:{' '}
-                          {allCards.find((c) => c.id === selectedStageDef.enemyHeroId)?.name ??
-                            selectedStageDef.enemyHeroId}
+                    {selectedStageDef.enemyAssigned && selectedStageDef.enemyHeroId ? (() => {
+                      const enemyHeroCard = cardById.get(selectedStageDef.enemyHeroId) ?? null;
+                      return (
+                        <div className="relative py-5 px-4 flex flex-col items-center justify-center text-center gap-2">
+                          <img
+                            src={mapBackdropUrl}
+                            alt=""
+                            aria-hidden="true"
+                            referrerPolicy="no-referrer"
+                            className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none"
+                          />
+                          <div
+                            aria-hidden="true"
+                            className="absolute inset-0 bg-gradient-to-t from-[#080a0f] via-[#080a0f]/60 to-transparent pointer-events-none"
+                          />
+                          <div className="relative z-10 flex items-center gap-3.5 w-full">
+                            <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-amber-400/85 bg-[#0e1416] shadow-[0_0_18px_rgba(245,158,11,0.35)] shrink-0">
+                              {enemyHeroCard ? (
+                                <FantasyArt
+                                  artKey={enemyHeroCard.artKey}
+                                  customArtUrl={enemyHeroCard.customArtUrl}
+                                  cachedArtMap={cachedArtMap}
+                                  alt={enemyHeroCard.name}
+                                  className="object-top"
+                                />
+                              ) : (
+                                <Skull className="w-7 h-7 text-amber-200 m-auto" />
+                              )}
+                            </div>
+                            <div className="min-w-0 text-left flex-1">
+                              <div className="text-[10px] font-display font-bold tracking-[0.16em] text-rose-300">
+                                ENEMY HERO · LV. {selectedStageDef.enemyLevel}
+                              </div>
+                              <div className="font-display text-base font-extrabold tracking-wide text-[#f3cf88] truncate">
+                                {enemyHeroCard?.name ?? selectedStageDef.enemyHeroId}
+                              </div>
+                              <div className="text-[11px] text-[#cbbba0] font-mono-nums">
+                                {enemyHeroCard
+                                  ? `ATK ${enemyHeroCard.attack} · HP ${enemyHeroCard.health} · ${selectedStageDef.enemyCardIds.length} Allies`
+                                  : `${selectedStageDef.enemyCardIds.length} Enemy Cards`}
+                              </div>
+                            </div>
+                          </div>
                         </div>
-                      </>
-                    ) : selectedStageDef.stageNumber === 1 ? (
+                      );
+                    })() : selectedStageDef.stageNumber === 1 ? (
                       <div className="relative h-36 sm:h-40 w-full">
                         <img
                           src={stage1PortraitUrl}
@@ -906,6 +932,12 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
                       </>
                     )}
                   </div>
+
+                  {selectedStageDef.missionObjective && (
+                    <div className="text-center text-[11px] font-display font-bold tracking-[0.12em] text-amber-300">
+                      MISSION: {selectedStageDef.missionObjective.toUpperCase()}
+                    </div>
+                  )}
 
                   <p className="text-xs sm:text-sm text-[#d8cab2] leading-relaxed text-center">
                     {selectedStageDef.description}
@@ -1041,65 +1073,124 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
             />
           )}
 
-          {activeTab === 'enemy-preview' && (
-            <div className="fantasy-panel rounded-xl p-6 space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#5b472f]/70 pb-4">
-                <div>
-                  <h2 className="font-display text-lg sm:text-xl font-bold tracking-wider text-[#f3cf88]">
-                    ENEMY DECK PREVIEW · STAGE {selectedStageDef.stageNumber} (
-                    {selectedStageDef.title})
-                  </h2>
-                  <p className="text-xs sm:text-sm text-[#c8b99f] mt-0.5">
-                    Boss commanders and enemy squads are intentionally left empty until you specify which boss and cards appear on each stage.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('map')}
-                  className="btn-bronze-gold px-4 py-2 rounded-lg font-display text-xs font-bold tracking-wider cursor-pointer"
-                >
-                  Back to Map
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
-                <div className="md:col-span-4 fantasy-inset rounded-xl p-5 flex flex-col items-center justify-center text-center gap-3 min-h-[220px]">
-                  <Crown className="w-8 h-8 text-[#8f7a5b]" />
-                  <div className="font-display text-sm font-bold text-[#e5cfa0]">
-                    ENEMY BOSS / HERO SLOT
+          {activeTab === 'enemy-preview' && (() => {
+            const enemyHeroCard = selectedStageDef.enemyHeroId
+              ? cardById.get(selectedStageDef.enemyHeroId) ?? null
+              : null;
+            const slotCount = selectedStageDef.enemyAssigned
+              ? Math.max(1, selectedStageDef.enemyCardIds.length)
+              : 10;
+            return (
+              <div className="fantasy-panel rounded-xl p-6 space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#5b472f]/70 pb-4">
+                  <div>
+                    <h2 className="font-display text-lg sm:text-xl font-bold tracking-wider text-[#f3cf88]">
+                      ENEMY DECK PREVIEW · STAGE {selectedStageDef.stageNumber} (
+                      {selectedStageDef.title})
+                    </h2>
+                    <p className="text-xs sm:text-sm text-[#c8b99f] mt-0.5">
+                      {selectedStageDef.enemyAssigned
+                        ? `Mission: ${selectedStageDef.missionObjective ?? 'Defeat the enemy hero'} · ${selectedStageDef.enemyCardIds.length} Enemy Squad Cards.`
+                        : 'Boss commanders and enemy squads are intentionally left empty until you specify which boss and cards appear on each stage.'}
+                    </p>
                   </div>
-                  <div className="text-xs text-[#9b8b73]">
-                    {selectedStageDef.enemyAssigned && selectedStageDef.enemyHeroId
-                      ? allCards.find((c) => c.id === selectedStageDef.enemyHeroId)?.name
-                      : 'Empty · Awaiting Boss Assignment'}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('map')}
+                    className="btn-bronze-gold px-4 py-2 rounded-lg font-display text-xs font-bold tracking-wider cursor-pointer"
+                  >
+                    Back to Map
+                  </button>
                 </div>
 
-                <div className="md:col-span-8 grid grid-cols-2 sm:grid-cols-5 gap-3">
-                  {Array.from({ length: CAMPAIGN_MAX_DECK_SIZE }, (_, idx) => {
-                    const cardId = selectedStageDef.enemyCardIds[idx];
-                    const card = cardId
-                      ? allCards.find((c) => c.id === cardId) ?? null
-                      : null;
-                    return (
-                      <div
-                        key={`enemy-preview-slot-${idx}`}
-                        className="rounded-lg border border-dashed border-[#4e3d29] bg-[#0b0d12]/80 p-3 flex flex-col items-center justify-center text-center min-h-[104px] gap-1"
-                      >
-                        <Shield className="w-4 h-4 text-[#6d5c46]" />
-                        <div className="text-[10px] font-display font-bold text-[#9c8c74]">
-                          ENEMY SLOT {idx + 1}
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+                  <div className="md:col-span-4 fantasy-inset rounded-xl p-5 flex flex-col items-center justify-center text-center gap-3 min-h-[220px]">
+                    {selectedStageDef.enemyAssigned && enemyHeroCard ? (
+                      <>
+                        <div className="w-24 h-24 rounded-full overflow-hidden border-2 border-amber-400 bg-[#0b0d12] shadow-[0_0_24px_rgba(245,158,11,0.35)]">
+                          <FantasyArt
+                            artKey={enemyHeroCard.artKey}
+                            customArtUrl={enemyHeroCard.customArtUrl}
+                            cachedArtMap={cachedArtMap}
+                            alt={enemyHeroCard.name}
+                            className="object-top"
+                          />
                         </div>
-                        <div className="text-[11px] text-[#7a6b56]">
-                          {card ? card.name : 'Empty / TBD'}
+                        <div className="space-y-1">
+                          <div className="text-[10px] font-display font-bold tracking-[0.16em] text-rose-300">
+                            ENEMY HERO · LV. {selectedStageDef.enemyLevel}
+                          </div>
+                          <div className="font-display text-base font-extrabold text-[#f3cf88]">
+                            {enemyHeroCard.name}
+                          </div>
+                          <div className="text-xs font-mono-nums text-[#cbbba0]">
+                            ATK {enemyHeroCard.attack} · HP {enemyHeroCard.health} · PWR {enemyHeroCard.power}
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
+                      </>
+                    ) : (
+                      <>
+                        <Crown className="w-8 h-8 text-[#8f7a5b]" />
+                        <div className="font-display text-sm font-bold text-[#e5cfa0]">
+                          ENEMY BOSS / HERO SLOT
+                        </div>
+                        <div className="text-xs text-[#9b8b73]">
+                          Empty · Awaiting Boss Assignment
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="md:col-span-8 grid grid-cols-2 sm:grid-cols-5 gap-3">
+                    {Array.from({ length: slotCount }, (_, idx) => {
+                      const cardId = selectedStageDef.enemyCardIds[idx];
+                      const card = cardId ? cardById.get(cardId) ?? null : null;
+                      return (
+                        <div
+                          key={`enemy-preview-slot-${idx}`}
+                          className={`rounded-lg p-3 flex flex-col items-center justify-center text-center min-h-[118px] gap-1.5 ${
+                            card
+                              ? 'border border-[#6a5234] bg-[#16120e]'
+                              : 'border border-dashed border-[#4e3d29] bg-[#0b0d12]/80'
+                          }`}
+                        >
+                          {card ? (
+                            <>
+                              <div className="w-11 h-11 rounded-md overflow-hidden border border-amber-500/50 bg-[#0b0d12]">
+                                <FantasyArt
+                                  artKey={card.artKey}
+                                  customArtUrl={card.customArtUrl}
+                                  cachedArtMap={cachedArtMap}
+                                  alt={card.name}
+                                  className="object-top"
+                                />
+                              </div>
+                              <div className="text-[11px] font-display font-bold text-[#f3ead8] leading-tight">
+                                {card.name}
+                              </div>
+                              <div className="text-[10px] font-mono-nums text-[#b8aa93]">
+                                ATK {card.attack} · HP {card.health}
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <Shield className="w-4 h-4 text-[#6d5c46]" />
+                              <div className="text-[10px] font-display font-bold text-[#9c8c74]">
+                                ENEMY SLOT {idx + 1}
+                              </div>
+                              <div className="text-[11px] text-[#7a6b56]">
+                                Empty / TBD
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
         </main>
       </div>
 

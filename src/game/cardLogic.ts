@@ -73,7 +73,7 @@ export function stripLegacyCoreCards(cards: CardData[]): CardData[] {
 /** Battle Deck Builder limits (see BattleDeckBuilderView). */
 export const MAX_BATTLE_DECK_SIZE = 50;
 export const MIN_EQUIPPABLE_BATTLE_DECK = 10;
-export const MAX_BATTLE_DECK_COPIES = 4;
+export const MAX_BATTLE_DECK_COPIES = 20;
 
 export function clampNumber(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
@@ -2847,7 +2847,7 @@ export function deleteCharacterAbilityPreset(id: string): CharacterAbilityPreset
 }
 
 /**
- * Places `MAX_BATTLE_DECK_COPIES` (4) copies of `card` at position #1 (start of the
+ * Places 4 opening-hand copies of `card` at position #1 (start of the
  * equipped player battle deck), shifts remaining deck cards after it up to `MAX_BATTLE_DECK_SIZE`,
  * and automatically enables `testMode` when `card` is an evolution-locked tier (LVL 2-6).
  */
@@ -2865,7 +2865,8 @@ export function prepareBattleDeckWithCard(
   const needsTestMode = Boolean(currentDeck.testMode) || isEvolutionLockedTier(card);
 
   const otherIds = currentDeck.cardIds.filter((id) => id !== card.id);
-  const copiesToPrepend = Array<string>(MAX_BATTLE_DECK_COPIES).fill(card.id);
+  const openingCopyCount = Math.min(4, MAX_BATTLE_DECK_COPIES);
+  const copiesToPrepend = Array<string>(openingCopyCount).fill(card.id);
   const merged = [...copiesToPrepend, ...otherIds].slice(0, MAX_BATTLE_DECK_SIZE);
 
   // Ensure playable deck minimum (25) if user hasn't populated the deck yet

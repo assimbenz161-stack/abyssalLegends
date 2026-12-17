@@ -3,7 +3,7 @@ import type { CardData, HeroCircleFrameStyle, HeroFieldConfig } from '../types/g
 import {
   DEFAULT_HERO_CONFIG,
   getHeroCircleFrameMeta,
-  resolveHeroEffectiveAttack,
+  resolveHeroCommanderProfile,
   shouldDisplayHeroAttack,
 } from '../game/heroLogic';
 import { formatStatDisplay } from '../game/cardLogic';
@@ -86,19 +86,30 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
   const powerOffsetX = heroConfig.powerOffsetX ?? 0;
   const powerOffsetY = heroConfig.powerOffsetY ?? 0;
 
+  const statAutoMagnet = heroConfig.statAutoMagnet ?? true;
+  const statSizeMultiplier = Math.max(0.5, Math.min(2.0, (heroConfig.statSize ?? 100) / 100));
+  const atkOffsetX = heroConfig.atkOffsetX ?? 0;
+  const atkOffsetY = heroConfig.atkOffsetY ?? 0;
+  const hpOffsetX = heroConfig.hpOffsetX ?? 0;
+  const hpOffsetY = heroConfig.hpOffsetY ?? 0;
+  const claspOffsetY = heroConfig.claspOffsetY ?? 0;
+
+  const resolvedCommander = resolveHeroCommanderProfile(card, heroConfig);
   const displayAtk =
     attackOverride !== undefined
       ? Math.max(0, attackOverride)
-      : resolveHeroEffectiveAttack(card.attack, isEnemy ? undefined : heroConfig);
+      : resolvedCommander.attack;
   const showHeroAttack = shouldDisplayHeroAttack(displayAtk, true);
-  const displayHp = currentHealth ?? card.health;
-  const maxHp = maxHealth ?? card.health;
+  const displayHp = currentHealth ?? resolvedCommander.health;
+  const maxHp = maxHealth ?? resolvedCommander.health;
   const displayPower = powerOverride ?? card.power;
   const isDamaged = displayHp < maxHp;
   const isCritical = displayHp <= Math.max(12, Math.round(maxHp * 0.25));
 
   const orbSize = Math.max(16, Math.round(33 * scaleFactor * powerSizeMultiplier));
   const emblemSize = Math.max(12, Math.round(21 * scaleFactor * typeSizeMultiplier));
+  const statIconPx = Math.max(10, Math.round(12.5 * scaleFactor * statSizeMultiplier));
+  const statFontPx = Math.max(10, Math.round(12 * scaleFactor * statSizeMultiplier));
 
   const customFrameUrl = isEnemy
     ? heroConfig.customEnemyFrameUrl
@@ -126,9 +137,34 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
           : '0 8px 20px rgba(0,0,0,0.88)';
 
     const isSpikedAperture = !customFrameUrl && frameStyle === 'spiked-iron';
-    const wingBottomPct = isSpikedAperture ? 8.2 : 8.0;
-    const wingInsetPct = isSpikedAperture ? 12.0 : 10.5;
-    const wingWidthPct = isSpikedAperture ? 30.0 : 31.0;
+    const wingBottomPct = statAutoMagnet
+      ? isSpikedAperture
+        ? 16.2
+        : 10.4
+      : isSpikedAperture
+        ? 8.2
+        : 8.0;
+    const wingInsetPct = statAutoMagnet
+      ? isSpikedAperture
+        ? 13.5
+        : 11.0
+      : isSpikedAperture
+        ? 12.0
+        : 10.5;
+    const wingWidthPct = statAutoMagnet
+      ? isSpikedAperture
+        ? 27.0
+        : 30.0
+      : isSpikedAperture
+        ? 30.0
+        : 31.0;
+    const claspBottomPct = statAutoMagnet
+      ? isSpikedAperture
+        ? 15.2
+        : 7.4
+      : isSpikedAperture
+        ? 7.5
+        : 5.5;
 
     // Exact ring bezel coordinates calibrated from reference screenshot (151x155) & frame apertures
     const magnetTypeAnchor = isSpikedAperture
@@ -311,24 +347,26 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
         {/* Bottom-Left Slate Wing Plaque: Attack (hidden cleanly when Hero has no attack / unarmed) */}
         {showHeroAttack && (
           <div
+            data-hero-plaque="attack"
             className="pointer-events-none absolute z-20 flex items-center justify-center gap-1"
             style={{
               left: `${wingInsetPct}%`,
               width: `${wingWidthPct}%`,
               bottom: `${wingBottomPct}%`,
               height: '10.5%',
+              transform: `translate(${Math.round(atkOffsetX * scaleFactor)}px, ${Math.round(atkOffsetY * scaleFactor)}px)`,
             }}
           >
             <AttackStatIcon
               icon={card.attackIcon}
               color={card.attackIconColor || '#fcd34d'}
-              sizePx={Math.max(10, Math.round(12.5 * scaleFactor))}
+              sizePx={statIconPx}
             />
             <span
               className={`font-display font-extrabold tabular-nums leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
                 isEnemy ? 'text-emerald-300' : 'text-[#fef3c7]'
               }`}
-              style={{ fontSize: `${Math.max(10, Math.round(12 * scaleFactor))}px` }}
+              style={{ fontSize: `${statFontPx}px` }}
             >
               {formatStatDisplay(displayAtk)}
             </span>
@@ -337,9 +375,10 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
 
         {/* Bottom-Center Diamond / Hex Clasp: Rarity Crystal */}
         <div
-          className="absolute z-20 left-1/2 -translate-x-1/2 flex items-center justify-center"
+          className="absolute z-20 left-1/2 flex items-center justify-center"
           style={{
-            bottom: isSpikedAperture ? '7.5%' : '5.5%',
+            bottom: `${claspBottomPct}%`,
+            transform: `translate(-50%, ${Math.round(claspOffsetY * scaleFactor)}px)`,
           }}
         >
           {onToggleEffect && !rarityEffectDisabled ? (
@@ -369,26 +408,28 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
 
         {/* Bottom-Right Slate Wing Plaque: Health */}
         <div
+          data-hero-plaque="health"
           className="pointer-events-none absolute z-20 flex items-center justify-center gap-1"
           style={{
             right: `${wingInsetPct}%`,
             width: `${wingWidthPct}%`,
             bottom: `${wingBottomPct}%`,
             height: '10.5%',
+            transform: `translate(${Math.round(hpOffsetX * scaleFactor)}px, ${Math.round(hpOffsetY * scaleFactor)}px)`,
           }}
         >
           <span
             className={`font-display font-extrabold tabular-nums leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
               isCritical ? 'text-red-400' : isDamaged ? 'text-amber-300' : 'text-[#fef3c7]'
             }`}
-            style={{ fontSize: `${Math.max(10, Math.round(12 * scaleFactor))}px` }}
+            style={{ fontSize: `${statFontPx}px` }}
           >
             {formatStatDisplay(displayHp)}
           </span>
           <HealthStatIcon
             icon={card.healthIcon}
             color={card.healthIconColor || '#f87171'}
-            sizePx={Math.max(10, Math.round(12.5 * scaleFactor))}
+            sizePx={statIconPx}
             isCritical={isCritical}
           />
         </div>
@@ -610,15 +651,21 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
         }}
       >
         {showHeroAttack && (
-          <span className="inline-flex items-center gap-1">
+          <span
+            data-hero-plaque="attack"
+            className="inline-flex items-center gap-1"
+            style={{
+              transform: `translate(${Math.round(atkOffsetX * scaleFactor)}px, ${Math.round(atkOffsetY * scaleFactor)}px)`,
+            }}
+          >
             <AttackStatIcon
               icon={card.attackIcon}
               color={card.attackIconColor || '#fcd34d'}
-              sizePx={Math.max(10, Math.round(12 * scaleFactor))}
+              sizePx={statIconPx}
             />
             <span
               className="font-display font-extrabold tabular-nums text-[#fef3c7] leading-none"
-              style={{ fontSize: `${Math.max(10, Math.round(11.5 * scaleFactor))}px` }}
+              style={{ fontSize: `${statFontPx}px` }}
             >
               {formatStatDisplay(displayAtk)}
             </span>
@@ -634,28 +681,39 @@ export const HeroCircleMedallion: React.FC<HeroCircleMedallionProps> = ({
             }}
             aria-label={`Toggle ${card.name} Hero effect`}
             className="w-4 h-4 rounded-full bg-[#1a1322] border border-purple-400/70 flex items-center justify-center cursor-pointer hover:scale-110 transition-transform"
+            style={{ transform: `translateY(${Math.round(claspOffsetY * scaleFactor)}px)` }}
           >
             <div className="scale-[0.42] origin-center">
               <RarityGemIcon rarity={card.rarity} />
             </div>
           </button>
         ) : (
-          <span className="w-1.5 h-1.5 rounded-full bg-amber-300/75" aria-hidden="true" />
+          <span
+            className="w-1.5 h-1.5 rounded-full bg-amber-300/75"
+            aria-hidden="true"
+            style={{ transform: `translateY(${Math.round(claspOffsetY * scaleFactor)}px)` }}
+          />
         )}
 
-        <span className="inline-flex items-center gap-1">
+        <span
+          data-hero-plaque="health"
+          className="inline-flex items-center gap-1"
+          style={{
+            transform: `translate(${Math.round(hpOffsetX * scaleFactor)}px, ${Math.round(hpOffsetY * scaleFactor)}px)`,
+          }}
+        >
           <span
             className={`font-display font-extrabold tabular-nums leading-none ${
               isCritical ? 'text-red-400' : isDamaged ? 'text-amber-300' : 'text-[#fef3c7]'
             }`}
-            style={{ fontSize: `${Math.max(10, Math.round(11.5 * scaleFactor))}px` }}
+            style={{ fontSize: `${statFontPx}px` }}
           >
             {formatStatDisplay(displayHp)}
           </span>
           <HealthStatIcon
             icon={card.healthIcon}
             color={card.healthIconColor || '#f87171'}
-            sizePx={Math.max(10, Math.round(12 * scaleFactor))}
+            sizePx={statIconPx}
             isCritical={isCritical}
           />
         </span>

@@ -24,11 +24,17 @@ import {
   targetImpactEffectMeta,
   wheelEffectToTargetImpactId,
 } from './targetImpactVisuals';
+import {
+  DEFAULT_HERO_CONFIG,
+  resolveCommanderWheelSlots,
+  resolveHeroCommanderProfile,
+} from './heroLogic';
 import type {
   ActiveBoardTargetImpact,
   BattleBoardUnit,
   CardData,
   EffectModeId,
+  HeroFieldConfig,
   TargetImpactEffectId,
   TargetImpactsMap,
   WheelEffectId,
@@ -168,16 +174,45 @@ function buildDeckPool(seedCards: CardData[], targetSize: number, priorityIds: s
   return pool.slice(0, targetSize);
 }
 
-export function createBoardUnit(card: CardData, uid: string, isCommander = false): BattleBoardUnit {
-  const hp = clampStatValue(card.health, 1, 1000);
+export function createBoardUnit(
+  card: CardData,
+  uid: string,
+  isCommander = false,
+  heroConfig?: HeroFieldConfig | null,
+  applyGlobalNoAttack = true
+): BattleBoardUnit {
+  if (!isCommander) {
+    const hp = clampStatValue(card.health, 1, 9999);
+    return {
+      uid,
+      card: { ...card, sockets: [...card.sockets] },
+      currentHealth: hp,
+      maxHealth: hp,
+      attack: clampStatValue(card.attack, 0, 9999),
+      isCommander: false,
+      hasAttacked: false,
+      turnsSurvived: 0,
+      dragsUsedThisTurn: 0,
+    };
+  }
+
+  const resolvedConfig =
+    heroConfig && !applyGlobalNoAttack && heroConfig.heroNoAttack
+      ? { ...heroConfig, heroNoAttack: false }
+      : heroConfig;
+  const resolved = resolveHeroCommanderProfile(card, resolvedConfig);
+  const hp = clampStatValue(resolved.health, 1, 9999);
   return {
     uid,
     card: { ...card, sockets: [...card.sockets] },
     currentHealth: hp,
     maxHealth: hp,
-    attack: clampStatValue(card.attack, 0, 1000),
-    isCommander,
+    attack: clampStatValue(resolved.attack, 0, 9999),
+    isCommander: true,
     hasAttacked: false,
+    canAttack: resolved.canAttack,
+    allowTransform: resolved.allowTransform,
+    ...(resolved.heroEffectSlots ? { heroEffectSlots: resolved.heroEffectSlots } : {}),
     turnsSurvived: 0,
     dragsUsedThisTurn: 0,
   };
@@ -198,7 +233,7 @@ export function createInitialBattleGridState(
   chosenHeroIds: string[],
   battleDeck?: BattleDeckInput | null,
   enemyBattleDeck?: BattleDeckInput | null,
-  options?: { heroNoAttack?: boolean }
+  options?: { heroNoAttack?: boolean; heroConfig?: HeroFieldConfig }
 ): BattleGridState {
   const fallbackCard = allCards[0];
   const heroCards = chosenHeroIds
@@ -225,13 +260,18 @@ export function createInitialBattleGridState(
   const playerBoard: (BattleBoardUnit | null)[] = Array(GRID_SLOT_COUNT).fill(null);
   const enemyBoard: (BattleBoardUnit | null)[] = Array(GRID_SLOT_COUNT).fill(null);
 
+  const playerHeroConfig: HeroFieldConfig = {
+    ...(options?.heroConfig ?? DEFAULT_HERO_CONFIG),
+    ...(options?.heroNoAttack !== undefined ? { heroNoAttack: options.heroNoAttack } : {}),
+  };
+  const enemyHeroConfig: HeroFieldConfig = {
+    ...(options?.heroConfig ?? DEFAULT_HERO_CONFIG),
+    heroNoAttack: false,
+  };
+
   // Place initial Hero & Enemy Commander in Center Slot 5 (index 4)
-  const playerHeroUnit = createBoardUnit(primaryHero, 'p-cmd-0', true);
-  if (options?.heroNoAttack) {
-    playerHeroUnit.attack = 0;
-  }
-  playerBoard[CENTER_SLOT_INDEX] = playerHeroUnit;
-  enemyBoard[CENTER_SLOT_INDEX] = createBoardUnit(enemyCommander, 'e-cmd-0', true);
+  playerBoard[CENTER_SLOT_INDEX] = createBoardUnit(primaryHero, 'p-cmd-0', true, playerHeroConfig, true);
+  enemyBoard[CENTER_SLOT_INDEX] = createBoardUnit(enemyCommander, 'e-cmd-0', true, enemyHeroConfig, false);
 
   // Build Player reserve deck -> draw 5 into hand -> rest stays in DECK.
   // Default pool is 25 cards (20 left); an equipped Battle Deck uses its own size.
@@ -1379,13 +1419,19 @@ export function resolveBoardWheelEffectTrigger(
     return { nextState: state, triggered: false, event: null, intendedDraw: 0 };
   }
 
-  const matchedSlot = getCardWheelSlots(caster.card).find(
+  const casterWheelSlots = caster.isCommander
+    ? resolveCommanderWheelSlots(caster.card, undefined, caster.heroEffectSlots, caster.allowTransform)
+    : getCardWheelSlots(caster.card);
+  const matchedSlot = casterWheelSlots.find(
     (s) => s.enabled && s.effectId === effectId
   );
   const amount = slotValueOverride ?? resolveSlotValue(matchedSlot, effectId);
   const meta = WHEEL_EFFECT_META[effectId];
 
   if (effectId === 'transform') {
+    if (caster.isCommander && caster.allowTransform === false) {
+      return { nextState: state, triggered: false, event: null, intendedDraw: 0 };
+    }
     if (!matchedSlot || !isWheelSlotUnlocked(matchedSlot, caster.turnsSurvived ?? 0)) {
       return { nextState: state, triggered: false, event: null, intendedDraw: 0 };
     }
@@ -2091,7 +2137,7 @@ export function pickEnemyAttackPair(
   state: BattleGridState
 ): { attackerSlot: number; targetSlot: number } | null {
   const attackerSlot = state.enemyBoard.findIndex(
-    (u) => u !== null && u.currentHealth > 0 && !u.hasAttacked
+    (u) => u !== null && u.currentHealth > 0 && !u.hasAttacked && u.canAttack !== false && u.attack > 0
   );
   if (attackerSlot === -1) return null;
 

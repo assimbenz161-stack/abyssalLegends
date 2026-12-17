@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { DEFAULT_HERO_CONFIG } from './heroLogic.ts';
 import {
   beginNextPlayerTurn,
   canSpellTargetUnit,
@@ -1352,4 +1353,131 @@ test('Spell Scroll cards cannot be summoned to slots, are skipped by AI summon p
   // 4 power - 2 cost + 2 bonus = 4
   assert.equal(surgeRes.nextState.playerPower, 4);
 });
+
+test('Hero Role overrides affect only Slot 5 Commander while identical card copies in deck keep base stats and transform', () => {
+  const terrabaneLv1 = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl1')!;
+  const blightfangLv1 = SEED_CARDS.find((c) => c.id === 'card-blightfang-lvl1')!;
+
+  const heroConfig = {
+    ...DEFAULT_HERO_CONFIG,
+    heroOverridesEnabled: true,
+    heroCardIds: ['card-terrabane-lvl1', 'card-blightfang-lvl1'],
+    heroProfilesByCardId: {
+      'card-terrabane-lvl1': {
+        customHealth: 200,
+        customAttack: 5,
+        canAttack: true,
+        allowTransform: false,
+      },
+      'card-blightfang-lvl1': {
+        customHealth: 180,
+        customAttack: 12,
+        canAttack: false,
+        allowTransform: false,
+      },
+    },
+  };
+
+  let state = createInitialBattleGridState(
+    SEED_CARDS,
+    ['card-terrabane-lvl1'],
+    {
+      leadHeroId: 'card-terrabane-lvl1',
+      cardIds: Array(10).fill('card-terrabane-lvl1'),
+      exactDeckOnly: true,
+    },
+    {
+      leadHeroId: 'card-blightfang-lvl1',
+      cardIds: Array(10).fill('card-blightfang-lvl1'),
+      exactDeckOnly: true,
+    },
+    { heroConfig }
+  );
+
+  // Slot 5 Commanders receive overridden Hero Role stats
+  const playerCommander = state.playerBoard[CENTER_SLOT_INDEX]!;
+  assert.equal(playerCommander.maxHealth, 200);
+  assert.equal(playerCommander.currentHealth, 200);
+  assert.equal(playerCommander.attack, 5);
+  assert.equal(playerCommander.canAttack, true);
+  assert.equal(playerCommander.allowTransform, false);
+
+  // Enemy Commander with canAttack: false gets 0 attack and is skipped by AI attacker selection
+  const enemyCommander = state.enemyBoard[CENTER_SLOT_INDEX]!;
+  assert.equal(enemyCommander.maxHealth, 180);
+  assert.equal(enemyCommander.attack, 0);
+  assert.equal(enemyCommander.canAttack, false);
+  assert.equal(pickEnemyAttackPair(state), null);
+
+  // Summon a regular deck copy of Terrabane LVL 1 into Slot 0 -> MUST keep base card stats & transform
+  state = {
+    ...state,
+    playerPower: Math.max(20, terrabaneLv1.power),
+    playerHand: [terrabaneLv1],
+  };
+  const summonRes = summonCardToSlot(state, 'player', 0, 0, 'normal-terrabane-unit');
+  assert.equal(summonRes.summoned, true);
+  const summonedCopy = summonRes.nextState.playerBoard[0]!;
+  assert.equal(summonedCopy.isCommander, false);
+  assert.equal(summonedCopy.maxHealth, terrabaneLv1.health);
+  assert.equal(summonedCopy.attack, terrabaneLv1.attack);
+  assert.notEqual(summonedCopy.maxHealth, 200);
+
+  // Advance turns so both Slot 5 Commander and Slot 0 unit have 2+ turnsSurvived
+  const agedState: typeof state = {
+    ...summonRes.nextState,
+    playerBoard: summonRes.nextState.playerBoard.map((u) =>
+      u ? { ...u, turnsSurvived: 3, hasAttacked: false } : null
+    ),
+  };
+
+  // Commander transform is blocked when allowTransform === false
+  const cmdTransform = resolveBoardWheelEffectTrigger(
+    agedState,
+    'player',
+    CENTER_SLOT_INDEX,
+    'transform',
+    false,
+    1,
+    undefined,
+    undefined,
+    SEED_CARDS
+  );
+  assert.equal(cmdTransform.triggered, false);
+  assert.equal(cmdTransform.nextState.playerBoard[CENTER_SLOT_INDEX]?.card.id, terrabaneLv1.id);
+
+  // Normal unit copy transforms cleanly into Lv. 2!
+  const unitTransform = resolveBoardWheelEffectTrigger(
+    agedState,
+    'player',
+    0,
+    'transform',
+    false,
+    1,
+    undefined,
+    undefined,
+    SEED_CARDS
+  );
+  assert.equal(unitTransform.triggered, true);
+  assert.equal(unitTransform.nextState.playerBoard[0]?.card.id, 'card-terrabane-lvl2');
+
+  // Enemy Commander keeps base card stats when heroOverridesEnabled is false
+  const unoverriddenState = createInitialBattleGridState(
+    SEED_CARDS,
+    ['card-terrabane-lvl1'],
+    { leadHeroId: 'card-terrabane-lvl1', exactDeckOnly: true, cardIds: [] },
+    { leadHeroId: 'card-blightfang-lvl1', exactDeckOnly: true, cardIds: [] },
+    {
+      heroConfig: {
+        ...heroConfig,
+        heroOverridesEnabled: false,
+      },
+    }
+  );
+  assert.equal(unoverriddenState.playerBoard[CENTER_SLOT_INDEX]?.maxHealth, terrabaneLv1.health);
+  assert.equal(unoverriddenState.playerBoard[CENTER_SLOT_INDEX]?.attack, terrabaneLv1.attack);
+  assert.equal(unoverriddenState.enemyBoard[CENTER_SLOT_INDEX]?.maxHealth, blightfangLv1.health);
+  assert.equal(unoverriddenState.enemyBoard[CENTER_SLOT_INDEX]?.attack, blightfangLv1.attack);
+});
+
 

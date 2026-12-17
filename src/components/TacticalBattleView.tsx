@@ -10,6 +10,8 @@ import { Heart, Home, LogOut, Maximize2, Minimize2, Play, RotateCcw, Settings, S
 import type {
   BattleBoardUnit,
   BattleGridSnapshot,
+  CampaignDialogueLine,
+  CampaignStageDialogueKit,
   CardData,
   CardWheelSlot,
   EffectModeId,
@@ -56,7 +58,7 @@ import {
   formatWheelAbilityBanner,
   getExplainBannerText,
 } from '../game/cardLogic';
-import { DEFAULT_HERO_CONFIG } from '../game/heroLogic';
+import { DEFAULT_HERO_CONFIG, resolveCommanderWheelSlots } from '../game/heroLogic';
 import { getCardStyleSpec } from '../game/cardForgeStyles';
 import {
   WHEEL_EFFECT_META,
@@ -102,6 +104,7 @@ import { preloadExtractZ3SuperFrames } from '../game/extractZ3SuperSheet';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import { POWER_SOCKETS } from '../data/powerSockets';
 import { soundEngine } from '../audio/soundEngine';
+import { CampaignDialogueBanner } from './CampaignDialogueBanner';
 
 interface TacticalBattleViewProps {
   allCards: CardData[];
@@ -117,6 +120,7 @@ interface TacticalBattleViewProps {
   enemyBattleDeckTestMode?: boolean;
   enemyExactDeckOnly?: boolean;
   campaignStageLabel?: string;
+  campaignDialogueKit?: CampaignStageDialogueKit;
   campaignRewardSummary?: string | null;
   onCampaignBattleComplete?: (snapshot: BattleGridSnapshot) => void;
   onOpenCampaignPacks?: () => void;
@@ -653,6 +657,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   enemyBattleDeckTestMode,
   enemyExactDeckOnly,
   campaignStageLabel,
+  campaignDialogueKit,
   campaignRewardSummary,
   onCampaignBattleComplete,
   onOpenCampaignPacks,
@@ -681,7 +686,10 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         testMode: enemyBattleDeckTestMode,
         exactDeckOnly: enemyExactDeckOnly,
       },
-      { heroNoAttack: Boolean(settings.heroConfig?.heroNoAttack) }
+      {
+        heroNoAttack: Boolean(settings.heroConfig?.heroNoAttack),
+        heroConfig: settings.heroConfig,
+      }
     )
   );
   const [phase, setPhase] = useState<'player' | 'enemy'>('player');
@@ -690,6 +698,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const [introPhase, setIntroPhase] = useState<'fadein' | 'portraits' | 'transform' | 'summon'>('fadein');
   const [heroRevealActive, setHeroRevealActive] = useState(false);
   const [resultSnapshot, setResultSnapshot] = useState<BattleGridSnapshot | null>(null);
+  const [activeDialogue, setActiveDialogue] = useState<{
+    trigger: 'battle-start' | 'battle-end';
+    lines: CampaignDialogueLine[];
+    lineIndex: number;
+    pendingVictorySnap?: BattleGridSnapshot;
+  } | null>(null);
   const campaignReportedRef = useRef(false);
 
   const [selectedHandIdx, setSelectedHandIdx] = useState<number | null>(null);
@@ -1135,14 +1149,31 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       pHeroPlayback && pHeroPlayback.sequenceId !== 'none' ? pHeroPlayback.durationMs + 80 : 0,
       eHeroPlayback && eHeroPlayback.sequenceId !== 'none' ? eHeroPlayback.durationMs + 80 : 0
     );
-    // Intro turned off: skip the portrait cinematic, still run hero Extract Y summon & deal hand.
-    if (settings.playBattleIntro === false) {
+    const hasStartDialogue = Boolean(
+      campaignDialogueKit?.enabled &&
+        campaignDialogueKit.trigger === 'battle-start' &&
+        campaignDialogueKit.lines.length > 0
+    );
+    const beginAfterIntro = () => {
       setIntroActive(false);
-      setIsPaused(false);
       setHeroRevealActive(true);
       scheduleTimeout(() => setHeroRevealActive(false), heroRevealDurationMs);
       prevHandRef.current = [];
       setGrid((prev) => ({ ...prev, playerHand: [...prev.playerHand] }));
+      if (hasStartDialogue && campaignDialogueKit) {
+        setActiveDialogue({
+          trigger: 'battle-start',
+          lines: campaignDialogueKit.lines,
+          lineIndex: 0,
+        });
+        setIsPaused(true);
+      } else {
+        setIsPaused(false);
+      }
+    };
+    // Intro turned off: skip the portrait cinematic, still run hero Extract Y summon & deal hand.
+    if (settings.playBattleIntro === false) {
+      beginAfterIntro();
       return;
     }
     setIntroActive(true);
@@ -1162,13 +1193,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     const t4 = window.setTimeout(() => {
       arenaShakeTokenRef.current++;
       setArenaShake(false);
-      setIntroActive(false);
-      setIsPaused(false);
-      setHeroRevealActive(true);
-      scheduleTimeout(() => setHeroRevealActive(false), heroRevealDurationMs);
-      // Trigger the initial draw animation for the first hand.
-      prevHandRef.current = [];
-      setGrid((prev) => ({ ...prev, playerHand: [...prev.playerHand] }));
+      beginAfterIntro();
     }, fadeInMs + portraitMs + transformMs + summonMs);
     return () => {
       clearTimeout(t1);
@@ -1192,6 +1217,15 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (resultSnapshot) return;
+      if (activeDialogue && e.key === 'Escape') {
+        e.preventDefault();
+        if (activeDialogue.pendingVictorySnap) {
+          setResultSnapshot(activeDialogue.pendingVictorySnap);
+        }
+        setActiveDialogue(null);
+        setIsPaused(false);
+        return;
+      }
       if (e.key === 'Escape' && inspectedCardPreview) {
         e.preventDefault();
         setInspectedCardPreview(null);
@@ -1210,7 +1244,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [resultSnapshot, inspectedCardPreview, inspectGraveyard]);
+  }, [activeDialogue, resultSnapshot, inspectedCardPreview, inspectGraveyard]);
 
   const cancelHoverTimers = () => {
     if (hoverOpenTimerRef.current !== null) {
@@ -1492,10 +1526,39 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   const cardFromLibrary = (card: CardData) =>
     allCards.find((candidate) => candidate.id === card.id) ?? card;
 
-  const getUnitActiveMode = (cardKey: string, card: CardData): EffectModeId => {
+  const findBoardUnitByUid = (cardKey: string): BattleBoardUnit | undefined =>
+    gridRef.current.playerBoard.find((u) => u?.uid === cardKey) ??
+    gridRef.current.enemyBoard.find((u) => u?.uid === cardKey) ??
+    undefined;
+
+  const getUnitWheelSlots = (
+    unitOrCard: Pick<BattleBoardUnit, 'card' | 'isCommander' | 'allowTransform' | 'heroEffectSlots'> | CardData,
+    isCommanderOverride?: boolean
+  ): CardWheelSlot[] => {
+    const isBoardUnit = 'card' in unitOrCard;
+    const rawCard = isBoardUnit ? unitOrCard.card : unitOrCard;
+    const libCard = cardFromLibrary(rawCard);
+    const isCmd = isBoardUnit ? Boolean(unitOrCard.isCommander) : Boolean(isCommanderOverride);
+    if (isCmd) {
+      return resolveCommanderWheelSlots(
+        libCard,
+        settings.heroConfig,
+        isBoardUnit ? unitOrCard.heroEffectSlots : undefined,
+        isBoardUnit ? unitOrCard.allowTransform : undefined
+      );
+    }
+    return getCardWheelSlots(libCard);
+  };
+
+  const getUnitActiveMode = (
+    cardKey: string,
+    card: CardData,
+    unitOverride?: Pick<BattleBoardUnit, 'card' | 'isCommander' | 'allowTransform' | 'heroEffectSlots'>
+  ): EffectModeId => {
     const libCard = cardFromLibrary(card);
     if (unitWheelModes[cardKey]) return unitWheelModes[cardKey];
-    const slots = getCardWheelSlots(libCard);
+    const resolvedUnit = unitOverride ?? findBoardUnitByUid(cardKey);
+    const slots = resolvedUnit ? getUnitWheelSlots(resolvedUnit) : getCardWheelSlots(libCard);
     const firstActiveIdx = findFirstActiveWheelSlot(slots);
     if (firstActiveIdx >= 0 && slots[firstActiveIdx]?.effectId) {
       return wheelEffectToModeId(slots[firstActiveIdx].effectId);
@@ -1503,10 +1566,15 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     return libCard.attackMode ?? 'strike';
   };
 
-  const getUnitActiveWheelEffect = (cardKey: string, card: CardData): WheelEffectId | null => {
+  const getUnitActiveWheelEffect = (
+    cardKey: string,
+    card: CardData,
+    unitOverride?: Pick<BattleBoardUnit, 'card' | 'isCommander' | 'allowTransform' | 'heroEffectSlots'>
+  ): WheelEffectId | null => {
     if (unitWheelEffects[cardKey]) return unitWheelEffects[cardKey];
     const libCard = cardFromLibrary(card);
-    const slots = getCardWheelSlots(libCard);
+    const resolvedUnit = unitOverride ?? findBoardUnitByUid(cardKey);
+    const slots = resolvedUnit ? getUnitWheelSlots(resolvedUnit) : getCardWheelSlots(libCard);
     const firstActiveIdx = findFirstActiveWheelSlot(slots);
     if (firstActiveIdx < 0) return null;
     return slots[firstActiveIdx]?.effectId ?? null;
@@ -1586,9 +1654,13 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     if (!unit || unit.hasAttacked || unit.currentHealth <= 0) return;
 
     const libCard = cardFromLibrary(unit.card);
-    const matchedSlot = getCardWheelSlots(libCard).find(
-      (s) => s.enabled && s.effectId === effectId
-    );
+    const unitSlots = getUnitWheelSlots(unit);
+    const matchedSlot = unitSlots.find((s) => s.enabled && s.effectId === effectId);
+    if (effectId === 'transform' && unit.isCommander && unit.allowTransform === false) {
+      showBannerNotice('HERO TRANSFORMATION DISABLED', 'buff');
+      setCombatLog(`${unit.card.name} does not transform while assigned as Hero.`);
+      return;
+    }
     if (matchedSlot && !isWheelSlotUnlocked(matchedSlot, unit.turnsSurvived ?? 0)) {
       const req = getSlotRequiredTurns(matchedSlot);
       showBannerNotice(
@@ -1608,9 +1680,14 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     const pos = getSlotCenter('player', slotIndex);
 
     if (effectId === 'strike') {
-      const slots = getCardWheelSlots(libCard);
-      if (!slots[0]?.enabled) {
+      if (!unitSlots[0]?.enabled) {
         setCombatLog(`${unit.card.name} has Strike Mode disabled (Pacifist).`);
+        return;
+      }
+      if (unit.isCommander && (unit.canAttack === false || unit.attack <= 0)) {
+        setCombatLog(
+          `${unit.card.name} has Hero Attack disabled — scroll to a utility ability or enable Attack in Libraries → Heroes.`
+        );
         return;
       }
       setSelectedAttackerSlot(slotIndex);
@@ -1691,7 +1768,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         releaseAbilityTriggerLock(abilityToken);
       }, 950);
 
-      const evolvedSlots = getCardWheelSlots(toCard);
+      const evolvedSlots = getUnitWheelSlots({ ...unit, card: toCard });
       const resetIdx = Math.max(0, findFirstActiveWheelSlot(evolvedSlots, 0));
       fieldWheelIndexByKeyRef.current[unit.uid] = resetIdx;
       setUnitWheelEffects((prev) => ({
@@ -1723,7 +1800,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     }
 
     // Return wheel readiness to slot 1 (Strike) on subsequent turns unless re-scrolled
-    const slotsAfterCast = getCardWheelSlots(libCard);
+    const slotsAfterCast = getUnitWheelSlots(unit);
     const defaultStrikeIdx = Math.max(0, findFirstActiveWheelSlot(slotsAfterCast));
     fieldWheelIndexByKeyRef.current[unit.uid] = defaultStrikeIdx;
     setUnitWheelEffects((prev) => ({
@@ -1923,7 +2000,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     const libCard = cardFromLibrary(unit.card);
     const superSlot =
       chosenSlotOverride ??
-      getCardWheelSlots(libCard).find((s) => s.enabled && s.effectId === 'super-power');
+      getUnitWheelSlots(unit).find((s) => s.enabled && s.effectId === 'super-power');
     if (!superSlot || !superSlot.enabled || superSlot.effectId !== 'super-power') return;
 
     closeHoverImmediately();
@@ -2079,7 +2156,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     const libCard = cardFromLibrary(card);
     const boardUnit = grid.playerBoard[boardSlot];
     const unitTurns = boardUnit?.turnsSurvived ?? 0;
-    const slots = getCardWheelSlots(libCard);
+    const slots = boardUnit ? getUnitWheelSlots(boardUnit) : getCardWheelSlots(libCard);
     const chosenSlot = slots[slotIndex];
     if (!chosenSlot || !chosenSlot.enabled || !chosenSlot.effectId) return;
 
@@ -2137,7 +2214,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     const boardUnit =
       side === 'player' ? grid.playerBoard[boardSlot] : grid.enemyBoard[boardSlot];
     const unitTurns = boardUnit?.turnsSurvived ?? 0;
-    const slots = getCardWheelSlots(libCard);
+    const slots = boardUnit ? getUnitWheelSlots(boardUnit) : getCardWheelSlots(libCard);
     const firstActive = findFirstActiveWheelSlot(slots, unitTurns);
     if (firstActive < 0) {
       setCombatLog(`${libCard.name} has no active wheel slots configured.`);
@@ -2283,11 +2360,13 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         testMode: enemyBattleDeckTestMode,
         exactDeckOnly: enemyExactDeckOnly,
       },
-      { heroNoAttack: Boolean(settings.heroConfig?.heroNoAttack) }
+      {
+        heroNoAttack: Boolean(settings.heroConfig?.heroNoAttack),
+        heroConfig: settings.heroConfig,
+      }
     );
     setGrid(nextGrid);
     setPhase('player');
-    setIsPaused(false);
     setResultSnapshot(null);
     campaignReportedRef.current = false;
     setInspectedCardPreview(null);
@@ -2297,6 +2376,22 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     setEnemySummonFlights([]);
     setLandedHandCards(new Set());
     setIntroActive(false);
+    const hasStartDialogue = Boolean(
+      campaignDialogueKit?.enabled &&
+        campaignDialogueKit.trigger === 'battle-start' &&
+        campaignDialogueKit.lines.length > 0
+    );
+    if (hasStartDialogue && campaignDialogueKit) {
+      setActiveDialogue({
+        trigger: 'battle-start',
+        lines: campaignDialogueKit.lines,
+        lineIndex: 0,
+      });
+      setIsPaused(true);
+    } else {
+      setActiveDialogue(null);
+      setIsPaused(false);
+    }
     const pResetPlayback = nextGrid.playerBoard[4]
       ? resolveCardSummonPlayback(cardFromLibrary(nextGrid.playerBoard[4].card))
       : null;
@@ -2338,11 +2433,27 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       enemiesDefeated: stateToCheck.enemiesDefeated,
       victory: check.victory,
     };
-    setResultSnapshot(snap);
     if (!campaignReportedRef.current) {
       campaignReportedRef.current = true;
       onCampaignBattleComplete?.(snap);
     }
+    const hasEndDialogue = Boolean(
+      check.victory &&
+        campaignDialogueKit?.enabled &&
+        campaignDialogueKit.trigger === 'battle-end' &&
+        campaignDialogueKit.lines.length > 0
+    );
+    if (hasEndDialogue && campaignDialogueKit) {
+      setActiveDialogue({
+        trigger: 'battle-end',
+        lines: campaignDialogueKit.lines,
+        lineIndex: 0,
+        pendingVictorySnap: snap,
+      });
+      setIsPaused(true);
+      return true;
+    }
+    setResultSnapshot(snap);
     return true;
   };
 
@@ -2791,24 +2902,30 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     const attacker = currentGrid.playerBoard[attackerSlot];
     if (!attacker) return;
     const libCard = cardFromLibrary(attacker.card);
-    const activeWheelEffect = getUnitActiveWheelEffect(attacker.uid, attacker.card);
-    const slots = getCardWheelSlots(libCard);
+    const activeWheelEffect = getUnitActiveWheelEffect(attacker.uid, attacker.card, attacker);
+    const slots = getUnitWheelSlots(attacker);
     if (activeWheelEffect === 'strike' && !slots[0]?.enabled) {
       setCombatLog(
         `${attacker.card.name} has Strike Mode disabled (Pacifist) — scroll to an active Effect Slot to trigger.`
       );
       return;
     }
-    const activeMode = getUnitActiveMode(attacker.uid, attacker.card);
+    const activeMode = getUnitActiveMode(attacker.uid, attacker.card, attacker);
+    const legacyUnarmed =
+      attacker.isCommander &&
+      !(settings.heroConfig?.heroOverridesEnabled ?? true) &&
+      Boolean(settings.heroConfig?.heroNoAttack);
     const effectiveAttackerAtk =
-      attacker.isCommander && settings.heroConfig?.heroNoAttack ? 0 : attacker.attack;
+      attacker.isCommander && (attacker.canAttack === false || legacyUnarmed)
+        ? 0
+        : attacker.attack;
     if (
       effectiveAttackerAtk <= 0 &&
       activeMode === 'strike' &&
       (!activeWheelEffect || activeWheelEffect === 'strike')
     ) {
       setCombatLog(
-        `${attacker.card.name} has no Attack (unarmed) — equip a weapon upgrade in future updates or scroll to a utility ability.`
+        `${attacker.card.name} cannot Attack as Hero — scroll to a utility ability or enable Attack in Libraries → Heroes.`
       );
       return;
     }
@@ -2966,12 +3083,11 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     const selectedWheelEffect =
       pendingForUnit?.chosenEffect ??
       (fieldWheel?.key === unit.uid
-        ? getCardWheelSlots(cardFromLibrary(unit.card))[fieldWheel.index]?.effectId ?? null
+        ? getUnitWheelSlots(unit)[fieldWheel.index]?.effectId ?? null
         : unitWheelEffects[unit.uid] ?? null);
 
     if (selectedWheelEffect && selectedWheelEffect !== 'strike' && selectedWheelEffect !== 'drag') {
-      const libCard = cardFromLibrary(unit.card);
-      const matchedSlot = getCardWheelSlots(libCard).find(
+      const matchedSlot = getUnitWheelSlots(unit).find(
         (s) => s.enabled && s.effectId === selectedWheelEffect
       );
       if (matchedSlot && !isWheelSlotUnlocked(matchedSlot, unit.turnsSurvived ?? 0)) {
@@ -3001,9 +3117,22 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       return;
     }
 
+    const activeMode = getUnitActiveMode(unit.uid, unit.card, unit);
+    if (
+      unit.isCommander &&
+      (unit.canAttack === false || unit.attack <= 0) &&
+      activeMode === 'strike'
+    ) {
+      soundEngine.playClick();
+      setSelectedAttackerSlot(null);
+      setCombatLog(
+        `${unit.card.name} has Attack disabled as Hero — scroll to a utility ability or toggle Can Attack in Libraries → Heroes.`
+      );
+      return;
+    }
+
     soundEngine.playClick();
     setSelectedAttackerSlot((prev) => (prev === slotIndex ? null : slotIndex));
-    const activeMode = getUnitActiveMode(unit.uid, unit.card);
     setCombatLog(
       activeMode === 'heal' || activeMode === 'shield'
         ? `✦ READY (${activeMode.toUpperCase()}): ${unit.card.name} — click an Ally to ${activeMode}, or Enemy to strike!`
@@ -3045,7 +3174,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         setFieldWheel(null);
         pendingWheelTriggerRef.current = null;
         const wheelUnit = currentGrid.playerBoard[pending.boardSlot];
-        const unitSlots = getCardWheelSlots(pending.card);
+        const unitSlots = wheelUnit ? getUnitWheelSlots(wheelUnit) : getCardWheelSlots(pending.card);
         if (
           wheelUnit &&
           !wheelUnit.hasAttacked &&
@@ -3453,8 +3582,9 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       const newlyUnlockedTransformUnit = playerStartTick.nextState.playerBoard.find(
         (u, idx) => {
           if (!u || u.currentHealth <= 0) return false;
+          if (u.isCommander && u.allowTransform === false) return false;
           const prevUnit = prevPlayerBoard[idx];
-          const slots = getCardWheelSlots(cardFromLibrary(u.card));
+          const slots = getUnitWheelSlots(u);
           const tSlot = slots.find((s) => isWheelSlotActive(s) && s.effectId === 'transform');
           if (!tSlot) return false;
           const req = getSlotRequiredTurns(tSlot);
@@ -4017,13 +4147,18 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
 
         <div className="flex flex-col items-center min-w-0">
           {(() => {
+            const activeWheelUnit = fieldWheel ? findBoardUnitByUid(fieldWheel.key) : undefined;
             const activeWheelCard = fieldWheel
               ? allCards.find((candidate) => candidate.id === fieldWheel.cardId) ?? null
               : null;
             const activeWheelModeTitle = fieldWheel
               ? getScrollWheelModeTitle(
                   fieldWheel.index,
-                  activeWheelCard ? getCardWheelSlots(activeWheelCard) : undefined
+                  activeWheelUnit
+                    ? getUnitWheelSlots(activeWheelUnit)
+                    : activeWheelCard
+                    ? getCardWheelSlots(activeWheelCard)
+                    : undefined
                 )
               : null;
             const explainBannerText = getExplainBannerText({
@@ -4267,7 +4402,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   boardTargetAttr={`enemy:${idx}`}
                   scrollWheelOpen={fieldWheel?.key === unit.uid}
                   scrollWheelIndex={fieldWheel?.key === unit.uid ? fieldWheel.index : 0}
-                  wheelSlots={getCardWheelSlots(cardFromLibrary(unit.card))}
+                  wheelSlots={getUnitWheelSlots(unit)}
                   activeWheelEffect={activeFieldWheelEffects[unit.uid] ?? null}
                   selectedWheelBadgeEffect={unitWheelEffects[unit.uid] ?? null}
                   activeEffectMode={activeFieldEffectModes[unit.uid] ?? null}
@@ -4428,7 +4563,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                 unit!.currentHealth > 0 &&
                 (unitWheelEffects[unit!.uid] === 'super-power' ||
                   (fieldWheel?.key === unit!.uid &&
-                    getCardWheelSlots(libUnitCard!)[fieldWheel.index]?.effectId === 'super-power'));
+                    getUnitWheelSlots(syncedUnit!)[fieldWheel.index]?.effectId === 'super-power'));
 
               return (!introActive && unit && syncedUnit && libUnitCard) ? (
                 <BattleCardTile
@@ -4531,7 +4666,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   boardTargetAttr={`player:${idx}`}
                   scrollWheelOpen={fieldWheel?.key === unit.uid}
                   scrollWheelIndex={fieldWheel?.key === unit.uid ? fieldWheel.index : 0}
-                  wheelSlots={getCardWheelSlots(libUnitCard)}
+                  wheelSlots={getUnitWheelSlots(syncedUnit)}
                   activeWheelEffect={activeFieldWheelEffects[unit.uid] ?? null}
                   selectedWheelBadgeEffect={unitWheelEffects[unit.uid] ?? null}
                   activeEffectMode={activeFieldEffectModes[unit.uid] ?? null}
@@ -4552,7 +4687,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     handleFieldWheelSlotSelect(unit.uid, libUnitCard, 'player', idx, slotIdx)
                   }
                   onFieldWheelHoldStartSlot={(slotIdx) =>
-                    startSuperPowerHold(idx, getCardWheelSlots(libUnitCard)[slotIdx])
+                    startSuperPowerHold(idx, getUnitWheelSlots(syncedUnit)[slotIdx])
                   }
                   heroConfig={idx === 4 ? (settings.heroConfig ?? DEFAULT_HERO_CONFIG) : undefined}
                   ariaLabel={`Player ${unit.card.name} in Slot ${idx + 1}, ${unit.currentHealth} Health${
@@ -4624,6 +4759,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                             maxHealth={grid.enemyBoard[4].maxHealth}
                             attackOverride={grid.enemyBoard[4].attack}
                             isCommander={grid.enemyBoard[4].isCommander}
+                            heroConfig={settings.heroConfig ?? DEFAULT_HERO_CONFIG}
                             cardScale={1}
                             animDurationMs={heroSummonDurationMs}
                           />
@@ -4657,6 +4793,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                             maxHealth={grid.playerBoard[4].maxHealth}
                             attackOverride={grid.playerBoard[4].attack}
                             isCommander={grid.playerBoard[4].isCommander}
+                            heroConfig={settings.heroConfig ?? DEFAULT_HERO_CONFIG}
                             cardScale={1}
                             animDurationMs={heroSummonDurationMs}
                           />
@@ -5245,8 +5382,53 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         );
       })()}
 
+      {/* CAMPAIGN DIALOGUE KIT BANNER OVERLAY */}
+      {activeDialogue && !introActive && !resultSnapshot && activeDialogue.lines[activeDialogue.lineIndex] && (
+        <div
+          className="fixed inset-0 z-[65] bg-black/50 flex items-end justify-center px-4 pb-8 sm:pb-12"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Campaign Dialogue"
+        >
+          <CampaignDialogueBanner
+            line={activeDialogue.lines[activeDialogue.lineIndex]}
+            lineIndex={activeDialogue.lineIndex}
+            totalLines={activeDialogue.lines.length}
+            allCards={allCards}
+            cachedArtMap={cachedArtMap}
+            onPrevious={() =>
+              setActiveDialogue((prev) =>
+                prev && prev.lineIndex > 0
+                  ? { ...prev, lineIndex: prev.lineIndex - 1 }
+                  : prev
+              )
+            }
+            onAdvance={() => {
+              if (activeDialogue.lineIndex + 1 < activeDialogue.lines.length) {
+                setActiveDialogue((prev) =>
+                  prev ? { ...prev, lineIndex: prev.lineIndex + 1 } : prev
+                );
+              } else {
+                if (activeDialogue.pendingVictorySnap) {
+                  setResultSnapshot(activeDialogue.pendingVictorySnap);
+                }
+                setActiveDialogue(null);
+                setIsPaused(false);
+              }
+            }}
+            onSkip={() => {
+              if (activeDialogue.pendingVictorySnap) {
+                setResultSnapshot(activeDialogue.pendingVictorySnap);
+              }
+              setActiveDialogue(null);
+              setIsPaused(false);
+            }}
+          />
+        </div>
+      )}
+
       {/* PAUSE MODAL */}
-      {isPaused && !resultSnapshot && !introActive && (
+      {isPaused && !resultSnapshot && !introActive && !activeDialogue && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80"
           role="dialog"

@@ -17,10 +17,31 @@ export const CAMPAIGN_STORAGE_KEY = 'abyssal_campaign_state_v1';
 export const CAMPAIGN_TOTAL_STAGES = 500;
 export const CAMPAIGN_STAGES_PER_ACT = 50;
 export const CAMPAIGN_SUBTIER_SIZE = 10;
-export const CAMPAIGN_MAX_DECK_SIZE = 10;
+export const CAMPAIGN_MAX_DECK_SIZE = 50;
+export const CAMPAIGN_STARTER_DECK_SIZE = 10;
 export const CAMPAIGN_FIRST_CARDS_LIMIT = 10;
 export const CAMPAIGN_PACK_CARD_COUNT = 3;
 export const CAMPAIGN_TEST_HERO_ID = 'card-terrabane-lvl1';
+
+export const CAMPAIGN_STARTER_LEAD_HERO_ID = 'card-terrabane-lvl1';
+export const CAMPAIGN_STARTER_DECK_CARD_IDS: readonly string[] = [
+  'card-dawnblade-lvl1',
+  'card-ironclad-lvl1',
+  'card-ironclad-lvl1',
+  'card-ironclad-lvl1',
+  'card-ironclad-lvl1',
+  'card-ironclad-lvl1',
+  'card-ironclad-lvl1',
+  'card-ironclad-lvl1',
+  'card-alarion-lvl1',
+  'card-alarion-lvl1',
+];
+export const CAMPAIGN_STARTER_UNLOCKED_IDS: readonly string[] = [
+  'card-terrabane-lvl1',
+  'card-dawnblade-lvl1',
+  'card-ironclad-lvl1',
+  'card-alarion-lvl1',
+];
 
 export const CAMPAIGN_ACTS: CampaignActDefinition[] = [
   { actNumber: 1, title: 'ACT I', subtitle: 'THE VERDANT WILDS', startStage: 1, endStage: 50, theme: 'verdant' },
@@ -38,17 +59,42 @@ export const CAMPAIGN_ACTS: CampaignActDefinition[] = [
 interface StageOverride {
   title: string;
   description: string;
+  missionObjective?: string;
   stageType?: CampaignStageDefinition['stageType'];
   rewardNote?: string;
+  rewardGold?: number;
+  rewardPacks?: number;
+  enemyLevel?: number;
+  enemyHeroId?: string | null;
+  enemyCardIds?: string[];
+  enemyAssigned?: boolean;
 }
 
 const STAGE_OVERRIDES: Record<number, StageOverride> = {
   1: {
     title: 'FOREST CROSSING',
     description:
-      'Gather your first companions and recruit allies across the Verdant Wilds before taking the fight to Act II.',
+      'Defeat the enemy hero Blightfang (Lv. 1) at Forest Crossing with Terrabane and his first companions.',
+    missionObjective: 'Defeat the enemy hero',
     stageType: 'skirmish',
-    rewardNote: '1x Starter Ally Pack · Unlock Stage 2',
+    enemyLevel: 1,
+    enemyHeroId: 'card-blightfang-lvl1',
+    enemyCardIds: [
+      'card-aeliana-lvl1',
+      'card-aeliana-lvl1',
+      'card-aeliana-lvl1',
+      'card-aeliana-lvl1',
+      'card-aeliana-lvl1',
+      'card-medusara-lvl1',
+      'card-medusara-lvl1',
+      'card-medusara-lvl1',
+      'card-medusara-lvl1',
+      'card-medusara-lvl1',
+    ],
+    enemyAssigned: true,
+    rewardGold: 10,
+    rewardPacks: 1,
+    rewardNote: '+10 Gold · 1x Starter Ally Pack · Unlock Stage 2',
   },
   2: {
     title: 'THE OUTCAST HUNTER',
@@ -151,9 +197,11 @@ export function getStageDefinition(stageNumber: number): CampaignStageDefinition
   const stageType: CampaignStageDefinition['stageType'] =
     override?.stageType ?? (isFinal ? 'final-boss' : isBoss ? 'boss' : 'skirmish');
 
-  const rewardPacks = isFinal ? 5 : isBoss ? 3 : 1;
-  const rewardGold = isFinal ? 1000 : isBoss ? 250 + act.actNumber * 50 : 50 + (act.actNumber - 1) * 70;
-  const enemyLevel = Math.max(5, Math.round(5 + (clamped - 1) * 0.4));
+  const rewardPacks = override?.rewardPacks ?? (isFinal ? 5 : isBoss ? 3 : 1);
+  const rewardGold =
+    override?.rewardGold ??
+    (isFinal ? 1000 : isBoss ? 250 + act.actNumber * 50 : 50 + (act.actNumber - 1) * 70);
+  const enemyLevel = override?.enemyLevel ?? Math.max(5, Math.round(5 + (clamped - 1) * 0.4));
 
   return {
     stageNumber: clamped,
@@ -164,12 +212,13 @@ export function getStageDefinition(stageNumber: number): CampaignStageDefinition
       (isBoss
         ? `Stage ${clamped} Boss Citadel in ${act.subtitle}. Boss & enemy cards remain empty until assigned.`
         : `Stage ${clamped} mission in ${act.subtitle}. Enemy squad remains empty until assigned.`),
+    missionObjective: override?.missionObjective ?? 'Defeat the enemy hero',
     stageType,
     enemyLevel,
     // Kept intentionally empty/unassigned until the user specifies which boss & cards go where.
-    enemyHeroId: null,
-    enemyCardIds: [],
-    enemyAssigned: false,
+    enemyHeroId: override?.enemyHeroId ?? null,
+    enemyCardIds: override?.enemyCardIds ? [...override.enemyCardIds] : [],
+    enemyAssigned: Boolean(override?.enemyAssigned),
     rewardPacks,
     rewardGold,
     rewardNote:
@@ -192,6 +241,7 @@ export function getStagesInRange(startStage: number, endStage: number): Campaign
 }
 
 export function createInitialCampaignState(): CampaignState {
+  const starterDeckIds = [...CAMPAIGN_STARTER_DECK_CARD_IDS];
   return {
     highestUnlockedStage: 1,
     defeatedStages: [],
@@ -200,11 +250,19 @@ export function createInitialCampaignState(): CampaignState {
     unopenedPacks: [],
     totalPacksEarned: 0,
     openedHistory: [],
-    unlockedCardIds: [],
+    unlockedCardIds: [...CAMPAIGN_STARTER_UNLOCKED_IDS],
     campaignDeck: {
-      leadHeroId: null,
-      cardIds: [],
+      leadHeroId: CAMPAIGN_STARTER_LEAD_HERO_ID,
+      cardIds: starterDeckIds,
     },
+    campaignDecks: [
+      {
+        name: 'TERRABANE VANGUARD',
+        leadHeroId: CAMPAIGN_STARTER_LEAD_HERO_ID,
+        cardIds: starterDeckIds,
+      },
+    ],
+    campaignEquippedDeckIndex: 0,
   };
 }
 
@@ -343,6 +401,33 @@ export function sanitizeCampaignState(
       ? Math.max(0, Math.min(rawCampaignDecks.length - 1, rawEquippedIdx))
       : undefined;
 
+  // Migrate untouched legacy empty starter saves to Terrabane's 10-card starter squad
+  const isUntouchedLegacyEmpty =
+    defeatedStages.length === 0 &&
+    unopenedPacks.length === 0 &&
+    openedHistory.length === 0 &&
+    unlockedCardIds.length === 0 &&
+    !campaignDeck.leadHeroId &&
+    campaignDeck.cardIds.length === 0 &&
+    (!rawCampaignDecks || rawCampaignDecks.every((d) => !d.leadHeroId && d.cardIds.length === 0));
+
+  if (isUntouchedLegacyEmpty) {
+    const starter = createInitialCampaignState();
+    return {
+      ...starter,
+      selectedStage,
+      gold,
+    };
+  }
+
+  // Ensure any cards already equipped in starter/campaign decks remain unlocked in the pool
+  const mergedUnlockedIds = Array.from(
+    new Set([
+      ...unlockedCardIds,
+      ...CAMPAIGN_STARTER_UNLOCKED_IDS.filter((id) => validIds.has(id)),
+    ])
+  );
+
   return {
     highestUnlockedStage,
     defeatedStages,
@@ -351,7 +436,7 @@ export function sanitizeCampaignState(
     unopenedPacks,
     totalPacksEarned,
     openedHistory,
-    unlockedCardIds,
+    unlockedCardIds: mergedUnlockedIds,
     campaignDeck,
     ...(rawCampaignDecks ? { campaignDecks: rawCampaignDecks, campaignEquippedDeckIndex } : {}),
   };

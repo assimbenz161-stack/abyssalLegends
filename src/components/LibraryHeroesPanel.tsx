@@ -4,23 +4,30 @@ import {
   Copy,
   Crown,
   Download,
+  Heart,
   Image as ImageIcon,
   RotateCcw,
   Search,
+  Settings2,
   Shield,
   Sliders,
   Sparkles,
+  Swords,
   Trash2,
   Upload,
   UserMinus,
   UserPlus,
   Wand2,
+  Zap,
 } from 'lucide-react';
 import type {
   CardData,
+  CardWheelSlot,
   GameSettings,
   HeroCircleFrameStyle,
   HeroFieldConfig,
+  HeroRoleProfile,
+  WheelEffectId,
 } from '../types/game';
 import {
   DEFAULT_HERO_CONFIG,
@@ -29,8 +36,16 @@ import {
   HERO_CIRCLE_FRAME_PRESETS,
   PLAYER_HERO_CIRCLE_FRAME_URL,
   buildCharacterFamilySummaries,
+  isCardHero,
+  materializeHeroCardIds,
   normalizeCharacterName,
+  resolveHeroCommanderProfile,
 } from '../game/heroLogic';
+import { getCardEvolutionInfo } from '../game/cardLogic';
+import {
+  WHEEL_EFFECT_META,
+  getCardWheelSlots,
+} from '../game/effectVisuals';
 import {
   HERO_FRAME_SOLID_BACKDROP_PROMPT,
   extractHeroCircleFrameFromImageUrl,
@@ -48,6 +63,24 @@ interface LibraryHeroesPanelProps {
   onUpdateSettings: (next: GameSettings) => void;
 }
 
+const HERO_ABILITY_EFFECT_OPTIONS: WheelEffectId[] = [
+  'strike',
+  'heal',
+  'shield',
+  'draw',
+  'burn',
+  'poison',
+  'curse',
+  'fury',
+  'overcharge',
+  'drain',
+  'blood',
+  'crit',
+  'summon-bless',
+  'summon-burst',
+  'transform',
+];
+
 export const LibraryHeroesPanel: React.FC<LibraryHeroesPanelProps> = ({
   cards,
   cachedArtMap,
@@ -55,9 +88,11 @@ export const LibraryHeroesPanel: React.FC<LibraryHeroesPanelProps> = ({
   onUpdateSettings,
 }) => {
   const heroConfig: HeroFieldConfig = settings.heroConfig ?? DEFAULT_HERO_CONFIG;
+  const heroOverridesEnabled = heroConfig.heroOverridesEnabled ?? true;
 
   const [charSearch, setCharSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | 'heroes' | 'non-heroes'>('all');
+  const [selectedHeroCardId, setSelectedHeroCardId] = useState<string>('card-terrabane-lvl1');
 
   // Extract Auto: Hero Circle Frame interactive cutout state
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -90,6 +125,25 @@ export const LibraryHeroesPanel: React.FC<LibraryHeroesPanelProps> = ({
     [families]
   );
   const nonHeroCount = families.length - heroCount;
+  const assignedHeroCards = useMemo(
+    () => cards.filter((c) => c.cardType !== 'spell' && isCardHero(c, heroConfig)),
+    [cards, heroConfig]
+  );
+
+  const selectedHeroCard = useMemo(() => {
+    return (
+      cards.find((c) => c.id === selectedHeroCardId) ??
+      assignedHeroCards[0] ??
+      cards.find((c) => c.id === 'card-terrabane-lvl1') ??
+      cards[0]
+    );
+  }, [cards, assignedHeroCards, selectedHeroCardId]);
+
+  const selectedHeroProfile: HeroRoleProfile =
+    (selectedHeroCard && heroConfig.heroProfilesByCardId?.[selectedHeroCard.id]) ?? {};
+  const selectedResolvedCommander = selectedHeroCard
+    ? resolveHeroCommanderProfile(selectedHeroCard, heroConfig)
+    : null;
 
   const filteredFamilies = useMemo(() => {
     const q = charSearch.trim().toLowerCase();
@@ -110,14 +164,16 @@ export const LibraryHeroesPanel: React.FC<LibraryHeroesPanelProps> = ({
 
   const previewPlayerHero = useMemo(
     () =>
+      (selectedHeroCard && isCardHero(selectedHeroCard, heroConfig) ? selectedHeroCard : undefined) ??
       cards.find((c) => c.id === 'card-terrabane-lvl1') ??
       families.find((f) => f.isHero)?.sampleCard ??
       cards[0],
-    [cards, families]
+    [cards, families, selectedHeroCard, heroConfig]
   );
 
   const previewEnemyHero = useMemo(
     () =>
+      cards.find((c) => c.id === 'card-blightfang-lvl1') ??
       cards.find((c) => c.id === 'card-malakor-lvl1') ??
       families.find((f) => f.isHero && f.baseName !== 'TERRABANE')?.sampleCard ??
       cards[1] ??
@@ -125,21 +181,82 @@ export const LibraryHeroesPanel: React.FC<LibraryHeroesPanelProps> = ({
     [cards, families]
   );
 
+  const syncHeroIdsAndNames = (nextCardIds: string[]) => {
+    const uniqueIds = Array.from(new Set(nextCardIds));
+    const cardById = new Map(cards.map((c) => [c.id, c]));
+    const nextNames = Array.from(
+      new Set(
+        uniqueIds
+          .map((id) => cardById.get(id))
+          .filter((c): c is CardData => Boolean(c))
+          .map((c) => normalizeCharacterName(c.name))
+          .filter((n) => n.length > 0)
+      )
+    );
+    updateHeroConfig({
+      heroCardIds: uniqueIds,
+      heroNames: nextNames,
+    });
+  };
+
   const toggleCharacterHero = (baseName: string) => {
     soundEngine.playClick();
     const norm = normalizeCharacterName(baseName);
-    const exists = heroConfig.heroNames.some(
-      (n) => normalizeCharacterName(n) === norm
-    );
-    const nextNames = exists
-      ? heroConfig.heroNames.filter((n) => normalizeCharacterName(n) !== norm)
-      : [...heroConfig.heroNames, norm];
-    updateHeroConfig({ heroNames: nextNames });
+    const fam = families.find((f) => f.baseName === norm);
+    const currentIds = materializeHeroCardIds(cards, heroConfig);
+    const famCardIds = new Set((fam?.cards ?? []).map((c) => c.id));
+    const hasAnyInFam = currentIds.some((id) => famCardIds.has(id));
+    if (hasAnyInFam) {
+      syncHeroIdsAndNames(currentIds.filter((id) => !famCardIds.has(id)));
+    } else {
+      // Promote Lv. 1 (first tier) by default so user can independently enable Lv. 1 or any level
+      const firstTier = fam?.cards[0];
+      if (firstTier) {
+        syncHeroIdsAndNames([...currentIds, firstTier.id]);
+        setSelectedHeroCardId(firstTier.id);
+      }
+    }
+  };
+
+  const toggleCardLevelHero = (card: CardData) => {
+    soundEngine.playClick();
+    const currentIds = materializeHeroCardIds(cards, heroConfig);
+    const isAlreadyHero = currentIds.includes(card.id);
+    if (isAlreadyHero) {
+      syncHeroIdsAndNames(currentIds.filter((id) => id !== card.id));
+    } else {
+      syncHeroIdsAndNames([...currentIds, card.id]);
+      setSelectedHeroCardId(card.id);
+    }
+  };
+
+  const updateSelectedHeroProfile = (cardId: string, patch: Partial<HeroRoleProfile>) => {
+    const existingProfiles = heroConfig.heroProfilesByCardId ?? {};
+    const prev = existingProfiles[cardId] ?? {};
+    const merged: HeroRoleProfile = { ...prev, ...patch };
+    updateHeroConfig({
+      heroProfilesByCardId: {
+        ...existingProfiles,
+        [cardId]: merged,
+      },
+    });
+  };
+
+  const clearSelectedHeroProfile = (cardId: string) => {
+    soundEngine.playClick();
+    const existingProfiles = { ...(heroConfig.heroProfilesByCardId ?? {}) };
+    delete existingProfiles[cardId];
+    updateHeroConfig({
+      heroProfilesByCardId: existingProfiles,
+    });
   };
 
   const resetDefaultFewHeroes = () => {
     soundEngine.playClick();
-    updateHeroConfig({ heroNames: [...DEFAULT_HERO_NAMES] });
+    updateHeroConfig({
+      heroNames: [...DEFAULT_HERO_NAMES],
+      heroCardIds: undefined,
+    });
   };
 
   const resetFrameSettings = () => {
@@ -155,6 +272,13 @@ export const LibraryHeroesPanel: React.FC<LibraryHeroesPanelProps> = ({
       circleScale: DEFAULT_HERO_CONFIG.circleScale,
       fieldDividerStyle: DEFAULT_HERO_CONFIG.fieldDividerStyle,
       stonePedestalSlots: DEFAULT_HERO_CONFIG.stonePedestalSlots,
+      statAutoMagnet: true,
+      statSize: 100,
+      atkOffsetX: 0,
+      atkOffsetY: 0,
+      hpOffsetX: 0,
+      hpOffsetY: 0,
+      claspOffsetY: 0,
       customPlayerFrameUrl: undefined,
       customEnemyFrameUrl: undefined,
     });
@@ -233,8 +357,24 @@ export const LibraryHeroesPanel: React.FC<LibraryHeroesPanelProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => {
+              soundEngine.playClick();
+              updateHeroConfig({ heroOverridesEnabled: !heroOverridesEnabled });
+            }}
+            aria-pressed={heroOverridesEnabled}
+            className={`px-3.5 py-2 rounded-lg text-xs font-display font-bold tracking-wider flex items-center gap-1.5 cursor-pointer border transition-colors whitespace-nowrap ${
+              heroOverridesEnabled
+                ? 'bg-emerald-950/75 border-emerald-400/80 text-emerald-200 hover:bg-emerald-900/75'
+                : 'bg-[#1b1615] border-[#5b472f] text-[#b8aa93] hover:border-amber-400/60'
+            }`}
+          >
+            <Zap className="w-3.5 h-3.5" />
+            Hero Overrides: {heroOverridesEnabled ? 'ON' : 'OFF'}
+          </button>
+          <button
+            type="button"
             onClick={resetFrameSettings}
-            className="btn-bronze-stone px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            className="btn-bronze-stone px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Reset Frame Defaults
@@ -242,7 +382,7 @@ export const LibraryHeroesPanel: React.FC<LibraryHeroesPanelProps> = ({
           <button
             type="button"
             onClick={resetDefaultFewHeroes}
-            className="btn-bronze-gold px-3.5 py-2 rounded-lg font-display text-xs font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+            className="btn-bronze-gold px-3.5 py-2 rounded-lg font-display text-xs font-bold tracking-wider flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <Sparkles className="w-3.5 h-3.5" />
             Default Few Heroes ({DEFAULT_HERO_NAMES.length})
@@ -574,6 +714,158 @@ export const LibraryHeroesPanel: React.FC<LibraryHeroesPanelProps> = ({
             </label>
           </div>
 
+          {/* Attack & Health Wing Plaque Alignment + Manual Sliders */}
+          <div className="fantasy-inset rounded-lg p-3.5 space-y-3 border border-[#5b472f]/70">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="font-display text-xs font-bold tracking-wider text-amber-300">
+                  ATTACK &amp; HEALTH PLAQUE ALIGNMENT
+                </div>
+                <p className="text-[11px] text-[#b8aa93]">
+                  Auto-centers Attack, Health, and Rarity Clasp inside both Enemy &amp; Player wing chambers with manual offset tuning.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playClick();
+                    updateHeroConfig({ statAutoMagnet: !(heroConfig.statAutoMagnet ?? true) });
+                  }}
+                  className={`px-2.5 py-1 rounded text-[11px] font-display font-bold border cursor-pointer whitespace-nowrap ${
+                    (heroConfig.statAutoMagnet ?? true)
+                      ? 'bg-[#2a2114] border-amber-400 text-amber-200'
+                      : 'bg-[#120f0d] border-[#4b3a26] text-[#bfb097]'
+                  }`}
+                >
+                  Auto-Center: {(heroConfig.statAutoMagnet ?? true) ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playClick();
+                    updateHeroConfig({
+                      statAutoMagnet: true,
+                      statSize: 100,
+                      atkOffsetX: 0,
+                      atkOffsetY: 0,
+                      hpOffsetX: 0,
+                      hpOffsetY: 0,
+                      claspOffsetY: 0,
+                    });
+                  }}
+                  className="btn-bronze-stone px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                >
+                  Reset Align
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+              <label className="space-y-1 block">
+                <div className="flex justify-between text-[11px] text-[#dfd1ba]">
+                  <span className="font-display font-bold">STAT SIZE</span>
+                  <span className="font-mono-nums text-amber-300">{heroConfig.statSize ?? 100}%</span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Hero plaque stat size"
+                  min={50}
+                  max={200}
+                  step={5}
+                  value={heroConfig.statSize ?? 100}
+                  onChange={(e) => updateHeroConfig({ statSize: Number(e.target.value) })}
+                  className="w-full accent-amber-400 cursor-pointer"
+                />
+              </label>
+
+              <label className="space-y-1 block">
+                <div className="flex justify-between text-[11px] text-[#dfd1ba]">
+                  <span className="font-display font-bold">ATK X</span>
+                  <span className="font-mono-nums text-amber-300">{heroConfig.atkOffsetX ?? 0}px</span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Hero attack plaque horizontal offset"
+                  min={-60}
+                  max={60}
+                  step={1}
+                  value={heroConfig.atkOffsetX ?? 0}
+                  onChange={(e) => updateHeroConfig({ atkOffsetX: Number(e.target.value) })}
+                  className="w-full accent-amber-400 cursor-pointer"
+                />
+              </label>
+
+              <label className="space-y-1 block">
+                <div className="flex justify-between text-[11px] text-[#dfd1ba]">
+                  <span className="font-display font-bold">ATK Y</span>
+                  <span className="font-mono-nums text-amber-300">{heroConfig.atkOffsetY ?? 0}px</span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Hero attack plaque vertical offset"
+                  min={-60}
+                  max={60}
+                  step={1}
+                  value={heroConfig.atkOffsetY ?? 0}
+                  onChange={(e) => updateHeroConfig({ atkOffsetY: Number(e.target.value) })}
+                  className="w-full accent-amber-400 cursor-pointer"
+                />
+              </label>
+
+              <label className="space-y-1 block">
+                <div className="flex justify-between text-[11px] text-[#dfd1ba]">
+                  <span className="font-display font-bold">HP X</span>
+                  <span className="font-mono-nums text-amber-300">{heroConfig.hpOffsetX ?? 0}px</span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Hero health plaque horizontal offset"
+                  min={-60}
+                  max={60}
+                  step={1}
+                  value={heroConfig.hpOffsetX ?? 0}
+                  onChange={(e) => updateHeroConfig({ hpOffsetX: Number(e.target.value) })}
+                  className="w-full accent-amber-400 cursor-pointer"
+                />
+              </label>
+
+              <label className="space-y-1 block">
+                <div className="flex justify-between text-[11px] text-[#dfd1ba]">
+                  <span className="font-display font-bold">HP Y</span>
+                  <span className="font-mono-nums text-amber-300">{heroConfig.hpOffsetY ?? 0}px</span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Hero health plaque vertical offset"
+                  min={-60}
+                  max={60}
+                  step={1}
+                  value={heroConfig.hpOffsetY ?? 0}
+                  onChange={(e) => updateHeroConfig({ hpOffsetY: Number(e.target.value) })}
+                  className="w-full accent-amber-400 cursor-pointer"
+                />
+              </label>
+
+              <label className="space-y-1 block">
+                <div className="flex justify-between text-[11px] text-[#dfd1ba]">
+                  <span className="font-display font-bold">GEM Y</span>
+                  <span className="font-mono-nums text-amber-300">{heroConfig.claspOffsetY ?? 0}px</span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Hero center rarity gem vertical offset"
+                  min={-40}
+                  max={40}
+                  step={1}
+                  value={heroConfig.claspOffsetY ?? 0}
+                  onChange={(e) => updateHeroConfig({ claspOffsetY: Number(e.target.value) })}
+                  className="w-full accent-amber-400 cursor-pointer"
+                />
+              </label>
+            </div>
+          </div>
+
           {(heroConfig.customPlayerFrameUrl || heroConfig.customEnemyFrameUrl) && (
             <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#1d160e] border border-amber-500/45 text-xs text-amber-200">
               <span>
@@ -855,15 +1147,15 @@ export const LibraryHeroesPanel: React.FC<LibraryHeroesPanelProps> = ({
         </div>
       </div>
 
-      {/* Section 2: Hero Roster Assignment (Few Characters = Heroes, All Others = Non-Heroes) */}
-      <div className="fantasy-panel rounded-xl p-5 space-y-4">
+      {/* Section 2: Per-Assigned-Hero Role Inspector + Exact Level Roster */}
+      <div className="fantasy-panel rounded-xl p-5 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#5b472f]/60 pb-3">
           <div>
             <h3 className="font-display text-base font-bold tracking-wider text-[#f5d28c]">
-              DESIGNATED HERO CHARACTERS ({heroCount} HEROES · {nonHeroCount} NON-HEROES)
+              DESIGNATED HERO CARDS &amp; ROLE SETTINGS ({assignedHeroCards.length} HERO CARDS · {heroCount} FAMILIES)
             </h3>
             <p className="text-xs text-[#c8b99f]">
-              Only selected Hero names can lead your deck in Deck Edit (Slot 5). All other characters act purely as battlefield units.
+              Toggle exact levels (Lv. 1 – Lv. 6) as Lead Heroes and tune their Hero-only Health, Attack, Can-Attack, Transform, and Hero Abilities. Regular copies in your deck keep standard unit stats.
             </p>
           </div>
 
@@ -892,7 +1184,7 @@ export const LibraryHeroesPanel: React.FC<LibraryHeroesPanelProps> = ({
                   key={key}
                   type="button"
                   onClick={() => setRoleFilter(key)}
-                  className={`px-3 py-1.5 text-[11px] font-display font-bold tracking-wider cursor-pointer ${
+                  className={`px-3 py-1.5 text-[11px] font-display font-bold tracking-wider cursor-pointer whitespace-nowrap ${
                     roleFilter === key
                       ? 'bg-amber-400 text-[#241a0c]'
                       : 'text-[#c8b99f] hover:text-amber-200'
@@ -905,76 +1197,401 @@ export const LibraryHeroesPanel: React.FC<LibraryHeroesPanelProps> = ({
           </div>
         </div>
 
+        {/* Per-Assigned-Hero Role Inspector */}
+        {selectedHeroCard && selectedResolvedCommander && (
+          <div className="fantasy-inset rounded-xl p-4 border border-amber-500/45 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#4b3a26]/70 pb-3">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-full overflow-hidden border-2 border-amber-400 bg-[#0b0a0e] shrink-0">
+                  <FantasyArt
+                    artKey={selectedHeroCard.artKey}
+                    customArtUrl={selectedHeroCard.customArtUrl}
+                    cachedArtMap={cachedArtMap}
+                    alt={selectedHeroCard.name}
+                  />
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Settings2 className="w-4 h-4 text-amber-300" />
+                    <span className="font-display text-sm font-bold tracking-wider text-[#f5d28c]">
+                      HERO ROLE PROFILE · {selectedHeroCard.name}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-display font-bold tracking-wider border ${
+                        heroOverridesEnabled
+                          ? 'bg-emerald-950/60 border-emerald-400/50 text-emerald-200'
+                          : 'bg-[#1f1a18] border-[#5b472f] text-[#b8aa93]'
+                      }`}
+                    >
+                      {heroOverridesEnabled ? 'OVERRIDES ACTIVE' : 'OVERRIDES PAUSED'}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-[#c8b99f] mt-0.5">
+                    Deck Unit Copy: <span className="font-mono-nums text-[#f3ead8]">{selectedHeroCard.attack} ATK · {selectedHeroCard.health} HP</span>
+                    {'  →  '}
+                    Hero Slot 5: <span className="font-mono-nums text-amber-300 font-bold">{selectedResolvedCommander.attack} ATK · {selectedResolvedCommander.health} HP</span>
+                    {selectedResolvedCommander.allowTransform ? ' · Can Transform' : ' · Fixed Form (No Transform)'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Select assigned Hero card to configure"
+                  value={selectedHeroCard.id}
+                  onChange={(e) => setSelectedHeroCardId(e.target.value)}
+                  className="bg-[#120f0d] border border-[#5b472f] rounded-lg px-2.5 py-1.5 text-xs text-[#f3ead8] focus:outline-none focus:border-amber-400"
+                >
+                  {(assignedHeroCards.length > 0 ? assignedHeroCards : [selectedHeroCard]).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.attack} ATK / {c.health} HP)
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => clearSelectedHeroProfile(selectedHeroCard.id)}
+                  className="btn-bronze-stone px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                >
+                  Reset Profile
+                </button>
+              </div>
+            </div>
+
+            {/* Hero Health, Attack, Can-Attack, and Allow Transform Controls */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <label className="rounded-lg border border-[#4b3a26] bg-[#120f0c] p-3 block space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] font-display font-bold text-[#dfd1ba]">
+                  <span className="flex items-center gap-1.5">
+                    <Heart className="w-3.5 h-3.5 text-rose-400" />
+                    HERO HEALTH (HP)
+                  </span>
+                  <span className="text-[10px] text-[#9c8c74]">Base {selectedHeroCard.health}</span>
+                </div>
+                <input
+                  type="number"
+                  aria-label="Hero custom health"
+                  min={1}
+                  max={9999}
+                  placeholder={`Base (${selectedHeroCard.health})`}
+                  value={selectedHeroProfile.customHealth ?? ''}
+                  onChange={(e) => {
+                    const val = e.target.value.trim();
+                    updateSelectedHeroProfile(selectedHeroCard.id, {
+                      customHealth: val === '' ? undefined : Math.max(1, Math.min(9999, Number(val) || 1)),
+                    });
+                  }}
+                  className="w-full bg-[#191512] border border-[#5b472f] rounded px-2.5 py-1.5 text-xs font-mono-nums text-[#f3ead8] focus:outline-none focus:border-amber-400"
+                />
+              </label>
+
+              <label className="rounded-lg border border-[#4b3a26] bg-[#120f0c] p-3 block space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] font-display font-bold text-[#dfd1ba]">
+                  <span className="flex items-center gap-1.5">
+                    <Swords className="w-3.5 h-3.5 text-amber-300" />
+                    HERO ATTACK (ATK)
+                  </span>
+                  <span className="text-[10px] text-[#9c8c74]">Base {selectedHeroCard.attack}</span>
+                </div>
+                <input
+                  type="number"
+                  aria-label="Hero custom attack"
+                  min={0}
+                  max={9999}
+                  placeholder={`Base (${selectedHeroCard.attack})`}
+                  value={selectedHeroProfile.customAttack ?? ''}
+                  onChange={(e) => {
+                    const val = e.target.value.trim();
+                    updateSelectedHeroProfile(selectedHeroCard.id, {
+                      customAttack: val === '' ? undefined : Math.max(0, Math.min(9999, Number(val) || 0)),
+                    });
+                  }}
+                  className="w-full bg-[#191512] border border-[#5b472f] rounded px-2.5 py-1.5 text-xs font-mono-nums text-[#f3ead8] focus:outline-none focus:border-amber-400"
+                />
+              </label>
+
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playClick();
+                  const curCanAttack = selectedHeroProfile.canAttack ?? !heroConfig.heroNoAttack;
+                  updateSelectedHeroProfile(selectedHeroCard.id, {
+                    canAttack: !curCanAttack,
+                  });
+                }}
+                className={`rounded-lg border p-3 text-left cursor-pointer transition-colors ${
+                  (selectedHeroProfile.canAttack ?? !heroConfig.heroNoAttack)
+                    ? 'bg-[#19231a] border-emerald-500/60 text-emerald-100'
+                    : 'bg-[#2b1718] border-rose-500/60 text-rose-100'
+                }`}
+              >
+                <div className="font-display text-[11px] font-bold tracking-wider">
+                  THIS HERO CAN ATTACK
+                </div>
+                <div className="text-xs font-bold mt-1">
+                  {(selectedHeroProfile.canAttack ?? !heroConfig.heroNoAttack)
+                    ? 'Armed · Can Strike'
+                    : 'Unarmed · Cannot Attack (0)'}
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playClick();
+                  updateSelectedHeroProfile(selectedHeroCard.id, {
+                    allowTransform: !(selectedHeroProfile.allowTransform ?? false),
+                  });
+                }}
+                className={`rounded-lg border p-3 text-left cursor-pointer transition-colors ${
+                  selectedHeroProfile.allowTransform
+                    ? 'bg-[#2a2114] border-amber-400 text-amber-100'
+                    : 'bg-[#120f0d] border-[#4b3a26] text-[#c8b99f]'
+                }`}
+              >
+                <div className="font-display text-[11px] font-bold tracking-wider">
+                  HERO TRANSFORM RULE
+                </div>
+                <div className="text-xs font-bold mt-1">
+                  {selectedHeroProfile.allowTransform
+                    ? 'Transform Allowed (ON)'
+                    : 'No Transform (Default OFF)'}
+                </div>
+              </button>
+            </div>
+
+            {/* Dedicated Hero Ability Wheel Slots */}
+            <div className="rounded-lg border border-[#4b3a26] bg-[#100d0b] p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="font-display text-xs font-bold tracking-wider text-amber-300">
+                    HERO ABILITY SLOTS (DECOUPLED FROM UNIT CARD)
+                  </div>
+                  <p className="text-[11px] text-[#b8aa93]">
+                    Give this Hero unique Slot 5 Commander abilities without changing its normal copy in your deck.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playClick();
+                    if (selectedHeroProfile.heroEffectSlots) {
+                      updateSelectedHeroProfile(selectedHeroCard.id, { heroEffectSlots: undefined });
+                    } else {
+                      const baseSlots: CardWheelSlot[] = getCardWheelSlots(selectedHeroCard).map((s, idx) =>
+                        idx > 0 && s.effectId === 'transform'
+                          ? { ...s, effectId: null, enabled: false, targetCardId: undefined }
+                          : { ...s }
+                      );
+                      updateSelectedHeroProfile(selectedHeroCard.id, { heroEffectSlots: baseSlots });
+                    }
+                  }}
+                  className={`px-2.5 py-1 rounded text-[11px] font-display font-bold border cursor-pointer whitespace-nowrap ${
+                    selectedHeroProfile.heroEffectSlots
+                      ? 'bg-[#2a2114] border-amber-400 text-amber-200'
+                      : 'bg-[#171310] border-[#5b472f] text-[#c8b99f] hover:border-amber-400/60'
+                  }`}
+                >
+                  {selectedHeroProfile.heroEffectSlots ? 'Custom Hero Wheel: ON' : 'Customize Hero Abilities'}
+                </button>
+              </div>
+
+              {selectedHeroProfile.heroEffectSlots && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1">
+                  {selectedHeroProfile.heroEffectSlots.map((slot, slotIdx) => {
+                    const effectKey = slot.effectId ?? '';
+                    const isStrike = slotIdx === 0;
+                    return (
+                      <div
+                        key={`hero-slot-${selectedHeroCard.id}-${slotIdx}`}
+                        className="rounded border border-[#443423] bg-[#16120f] p-2.5 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between text-[10px] font-display font-bold text-amber-200">
+                          <span>HERO SLOT {slotIdx + 1}</span>
+                          {!isStrike && (
+                            <label className="inline-flex items-center gap-1 cursor-pointer text-[#bfb097]">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(slot.enabled && slot.effectId)}
+                                onChange={(e) => {
+                                  const slotsCopy = [...(selectedHeroProfile.heroEffectSlots ?? [])];
+                                  slotsCopy[slotIdx] = {
+                                    ...slot,
+                                    enabled: e.target.checked,
+                                    effectId: e.target.checked ? slot.effectId ?? 'heal' : slot.effectId,
+                                  };
+                                  updateSelectedHeroProfile(selectedHeroCard.id, { heroEffectSlots: slotsCopy });
+                                }}
+                                className="accent-amber-400"
+                              />
+                              Active
+                            </label>
+                          )}
+                        </div>
+                        <select
+                          aria-label={`Hero Slot ${slotIdx + 1} effect`}
+                          disabled={isStrike}
+                          value={effectKey}
+                          onChange={(e) => {
+                            const nextEff = (e.target.value || null) as WheelEffectId | null;
+                            const slotsCopy = [...(selectedHeroProfile.heroEffectSlots ?? [])];
+                            slotsCopy[slotIdx] = {
+                              ...slot,
+                              effectId: nextEff,
+                              enabled: Boolean(nextEff),
+                              value: nextEff ? slot.value ?? WHEEL_EFFECT_META[nextEff].tweak?.defaultValue ?? 1 : slot.value,
+                            };
+                            updateSelectedHeroProfile(selectedHeroCard.id, { heroEffectSlots: slotsCopy });
+                          }}
+                          className="w-full bg-[#0f0c0a] border border-[#5b472f] rounded px-2 py-1 text-[11px] text-[#f3ead8] disabled:opacity-70"
+                        >
+                          {!isStrike && <option value="">— Empty —</option>}
+                          {HERO_ABILITY_EFFECT_OPTIONS.filter((id) => (isStrike ? id === 'strike' : id !== 'strike')).map((id) => (
+                            <option key={id} value={id}>
+                              {WHEEL_EFFECT_META[id].label}
+                            </option>
+                          ))}
+                        </select>
+                        {!isStrike && slot.effectId && (
+                          <input
+                            type="number"
+                            aria-label={`Hero Slot ${slotIdx + 1} value`}
+                            min={1}
+                            max={999}
+                            value={slot.value ?? WHEEL_EFFECT_META[slot.effectId].tweak?.defaultValue ?? 1}
+                            onChange={(e) => {
+                              const slotsCopy = [...(selectedHeroProfile.heroEffectSlots ?? [])];
+                              slotsCopy[slotIdx] = {
+                                ...slot,
+                                value: Math.max(1, Math.min(999, Number(e.target.value) || 1)),
+                              };
+                              updateSelectedHeroProfile(selectedHeroCard.id, { heroEffectSlots: slotsCopy });
+                            }}
+                            className="w-full bg-[#0f0c0a] border border-[#5b472f] rounded px-2 py-1 text-[11px] font-mono-nums text-amber-200"
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
           {filteredFamilies.map((fam) => {
             const sample = fam.sampleCard;
+            const assignedSet = new Set(fam.heroCardIds);
             return (
               <div
                 key={fam.baseName}
-                className={`rounded-xl border p-3 flex items-center justify-between gap-3 transition-colors ${
+                className={`rounded-xl border p-3 flex flex-col gap-2.5 transition-colors ${
                   fam.isHero
                     ? 'bg-[#231b11] border-amber-400/75 shadow-[0_0_16px_rgba(245,158,11,0.14)]'
-                    : 'bg-[#110f12] border-[#3d3124] opacity-85 hover:opacity-100'
+                    : 'bg-[#110f12] border-[#3d3124] opacity-90 hover:opacity-100'
                 }`}
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div
-                    className={`w-12 h-12 rounded-full overflow-hidden border-2 shrink-0 bg-[#090b10] ${
-                      fam.isHero ? 'border-amber-400' : 'border-[#544636]'
-                    }`}
-                  >
-                    <FantasyArt
-                      artKey={sample.artKey}
-                      customArtUrl={sample.customArtUrl}
-                      cachedArtMap={cachedArtMap}
-                      alt={fam.baseName}
-                    />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      {fam.isHero ? (
-                        <Crown className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                      ) : (
-                        <Shield className="w-3.5 h-3.5 text-[#7c6e5c] shrink-0" />
-                      )}
-                      <span className="font-display text-xs font-bold text-[#f3ead8] truncate">
-                        {fam.baseName}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-[#b5a58d] truncate">
-                      {sample.element} · {fam.cards.length} {fam.cards.length === 1 ? 'Card' : 'Lvls'}
-                    </div>
+                <div className="flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <div
-                      className={`text-[10px] font-display font-bold tracking-wider ${
-                        fam.isHero ? 'text-amber-300' : 'text-[#847765]'
+                      className={`w-11 h-11 rounded-full overflow-hidden border-2 shrink-0 bg-[#090b10] ${
+                        fam.isHero ? 'border-amber-400' : 'border-[#544636]'
                       }`}
                     >
-                      {fam.isHero ? 'HERO ELIGIBLE' : 'NON-HERO UNIT'}
+                      <FantasyArt
+                        artKey={sample.artKey}
+                        customArtUrl={sample.customArtUrl}
+                        cachedArtMap={cachedArtMap}
+                        alt={fam.baseName}
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        {fam.isHero ? (
+                          <Crown className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                        ) : (
+                          <Shield className="w-3.5 h-3.5 text-[#7c6e5c] shrink-0" />
+                        )}
+                        <span className="font-display text-xs font-bold text-[#f3ead8] truncate">
+                          {fam.baseName}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#b5a58d] truncate">
+                        {sample.element} · {fam.heroCardIds.length}/{fam.cards.length} Hero Lvls
+                      </div>
                     </div>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => toggleCharacterHero(fam.baseName)}
+                    className={`shrink-0 px-2.5 py-1 rounded-lg text-[10.5px] font-display font-bold tracking-wider flex items-center gap-1 cursor-pointer border transition-colors whitespace-nowrap ${
+                      fam.isHero
+                        ? 'bg-[#2c1918] border-rose-500/50 text-rose-200 hover:bg-rose-900/50'
+                        : 'bg-[#1c1a14] border-amber-500/60 text-amber-200 hover:bg-amber-500/20'
+                    }`}
+                  >
+                    {fam.isHero ? (
+                      <>
+                        <UserMinus className="w-3 h-3" />
+                        Demote
+                      </>
+                    ) : (
+                      <>
+                        <UserPlus className="w-3 h-3" />
+                        Make Hero
+                      </>
+                    )}
+                  </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => toggleCharacterHero(fam.baseName)}
-                  className={`shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-display font-bold tracking-wider flex items-center gap-1 cursor-pointer border transition-colors ${
-                    fam.isHero
-                      ? 'bg-[#2c1918] border-rose-500/50 text-rose-200 hover:bg-rose-900/50'
-                      : 'bg-[#1c1a14] border-amber-500/60 text-amber-200 hover:bg-amber-500/20'
-                  }`}
-                >
-                  {fam.isHero ? (
-                    <>
-                      <UserMinus className="w-3.5 h-3.5" />
-                      Demote
-                    </>
-                  ) : (
-                    <>
-                      <UserPlus className="w-3.5 h-3.5" />
-                      Make Hero
-                    </>
-                  )}
-                </button>
+                {/* Per-Level Hero Assignment & Quick Inspect Pills */}
+                <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-[#443423]/60">
+                  {fam.cards.map((tierCard, idx) => {
+                    const lvl = getCardEvolutionInfo(tierCard)?.level ?? idx + 1;
+                    const tierIsHero = assignedSet.has(tierCard.id);
+                    const isConfiguredSelected = selectedHeroCard?.id === tierCard.id;
+                    const hasCustomProfile = Boolean(heroConfig.heroProfilesByCardId?.[tierCard.id]);
+                    return (
+                      <div key={tierCard.id} className="inline-flex items-center">
+                        <button
+                          type="button"
+                          onClick={() => toggleCardLevelHero(tierCard)}
+                          title={`Toggle ${tierCard.name} (${tierCard.attack} ATK / ${tierCard.health} HP) as Hero`}
+                          className={`px-2 py-0.5 text-[10px] font-display font-bold border cursor-pointer transition-colors whitespace-nowrap ${
+                            tierIsHero ? 'rounded-l' : 'rounded'
+                          } ${
+                            tierIsHero
+                              ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                              : 'bg-[#14110f] border-[#443423] text-[#8f806b] hover:text-[#dfd1ba]'
+                          }`}
+                        >
+                          Lv.{lvl}
+                          {hasCustomProfile ? '★' : ''}
+                        </button>
+                        {tierIsHero && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              soundEngine.playClick();
+                              setSelectedHeroCardId(tierCard.id);
+                            }}
+                            aria-label={`Configure ${tierCard.name} Hero profile`}
+                            title={`Configure ${tierCard.name} Hero HP, Attack & Abilities`}
+                            className={`px-1.5 py-0.5 rounded-r border-y border-r text-[10px] cursor-pointer transition-colors ${
+                              isConfiguredSelected
+                                ? 'bg-amber-400 border-amber-300 text-[#241a0c]'
+                                : 'bg-[#211a12] border-amber-400/70 text-amber-300 hover:bg-amber-500/30'
+                            }`}
+                          >
+                            ⚙
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             );
           })}

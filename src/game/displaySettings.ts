@@ -1,4 +1,4 @@
-import type { GameSettings } from '../types/game';
+import type { GameSettings, HeroRoleProfile } from '../types/game';
 import { DEFAULT_HERO_NAMES } from './heroLogic';
 
 /**
@@ -23,7 +23,10 @@ export interface CardDisplaySettings {
   disableRarityEffectInField: boolean;
   disableRarityEffectButton: boolean;
   heroNoAttack: boolean;
+  heroOverridesEnabled: boolean;
   heroNames: readonly string[];
+  heroCardIds?: readonly string[];
+  heroProfilesByCardId?: Record<string, HeroRoleProfile>;
   spellHandWidthScale: number;
   spellHandHeightScale: number;
   spellHighlightThickness: number;
@@ -37,7 +40,10 @@ export const DEFAULT_CARD_DISPLAY_SETTINGS: CardDisplaySettings = {
   disableRarityEffectInField: true,
   disableRarityEffectButton: false,
   heroNoAttack: false,
+  heroOverridesEnabled: true,
   heroNames: DEFAULT_HERO_NAMES,
+  heroCardIds: undefined,
+  heroProfilesByCardId: undefined,
   spellHandWidthScale: 1.0,
   spellHandHeightScale: 1.0,
   spellHighlightThickness: 1.5,
@@ -57,7 +63,13 @@ export function cardDisplaySettingsFromSettings(
         : true,
     disableRarityEffectButton: Boolean(settings?.disableRarityEffectButton),
     heroNoAttack: Boolean(settings?.heroConfig?.heroNoAttack),
+    heroOverridesEnabled:
+      typeof settings?.heroConfig?.heroOverridesEnabled === 'boolean'
+        ? settings.heroConfig.heroOverridesEnabled
+        : true,
     heroNames: settings?.heroConfig?.heroNames ?? DEFAULT_HERO_NAMES,
+    heroCardIds: settings?.heroConfig?.heroCardIds,
+    heroProfilesByCardId: settings?.heroConfig?.heroProfilesByCardId,
     spellHandWidthScale: Math.max(0.7, Math.min(1.5, settings?.spellHandWidthScale ?? 1.0)),
     spellHandHeightScale: Math.max(0.7, Math.min(1.5, settings?.spellHandHeightScale ?? 1.0)),
     spellHighlightThickness: Math.max(0, Math.min(6, settings?.spellHighlightThickness ?? 1.5)),

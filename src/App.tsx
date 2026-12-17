@@ -4,6 +4,7 @@ import type {
   BackupCategoryId,
   BattleDeckEntry,
   BattleDecksState,
+  CampaignDialogueStore,
   CampaignStageDefinition,
   CampaignState,
   CardData,
@@ -101,6 +102,11 @@ import {
   savePersistedCampaignState,
   syncCampaignDecksIntoState,
 } from './game/campaignLogic';
+import {
+  getStageDialogueKit,
+  loadPersistedCampaignDialogues,
+  savePersistedCampaignDialogues,
+} from './game/campaignDialogue';
 
 export default function App() {
   const [cards, setCards] = useState<CardData[]>(() => loadPersistedCards());
@@ -133,6 +139,9 @@ export default function App() {
 
   const [campaignState, setCampaignState] = useState<CampaignState>(() =>
     loadPersistedCampaignState(loadPersistedCards())
+  );
+  const [campaignDialogues, setCampaignDialogues] = useState<CampaignDialogueStore>(() =>
+    loadPersistedCampaignDialogues(loadPersistedCards())
   );
   const [campaignInitialTab, setCampaignInitialTab] = useState<CampaignSidebarTab>('map');
   const [activeCampaignStage, setActiveCampaignStage] =
@@ -1327,6 +1336,11 @@ export default function App() {
           }}
           settings={settings}
           onUpdateSettings={handleUpdateSettings}
+          campaignDialogues={campaignDialogues}
+          onUpdateCampaignDialogues={(next) => {
+            setCampaignDialogues(next);
+            savePersistedCampaignDialogues(next);
+          }}
         />
       )}
 
@@ -1395,6 +1409,11 @@ export default function App() {
           campaignStageLabel={
             activeCampaignStage
               ? `CAMPAIGN · STAGE ${activeCampaignStage.stageNumber}: ${activeCampaignStage.title}`
+              : undefined
+          }
+          campaignDialogueKit={
+            activeCampaignStage
+              ? getStageDialogueKit(campaignDialogues, activeCampaignStage.stageNumber)
               : undefined
           }
           campaignRewardSummary={campaignVictorySummary}

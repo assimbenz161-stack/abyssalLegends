@@ -38,7 +38,7 @@ import {
   reorderDeckCardGroup,
   reorderDeckCardIds,
 } from '../game/cardLogic';
-import { DEFAULT_HERO_CONFIG, isCardHero } from '../game/heroLogic';
+import { DEFAULT_HERO_CONFIG, isCardHero, resolveHeroCommanderProfile } from '../game/heroLogic';
 import {
   WHEEL_EFFECT_META,
   getCardWheelSlots,
@@ -290,7 +290,7 @@ const DeckVaultCardTile = memo<DeckVaultCardTileProps>(({
           type="button"
           disabled={evoLocked || count >= MAX_BATTLE_DECK_COPIES || isDeckFull}
           onClick={() => onAddMaxCopies(card)}
-          title="Add max copies (up to 4×)"
+          title={`Add max copies (up to ${MAX_BATTLE_DECK_COPIES}×)`}
           className="px-1 h-5 rounded text-[8px] font-display font-bold tracking-wider text-emerald-300 hover:bg-emerald-900/40 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
         >
           MAX
@@ -537,14 +537,35 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
 
   const leadCard = cards.find((c) => c.id === leadHeroId);
 
+  const unlockedCardSet = useMemo(
+    () =>
+      campaignMode?.unlockedCardIds
+        ? new Set(campaignMode.unlockedCardIds)
+        : null,
+    [campaignMode?.unlockedCardIds]
+  );
+
+  const isCardVisibleInPool = useCallback(
+    (card: CardData) => {
+      if (!unlockedCardSet) return true;
+      return (
+        unlockedCardSet.has(card.id) ||
+        card.id === leadHeroId ||
+        (deckCounts.get(card.id) ?? 0) > 0
+      );
+    },
+    [unlockedCardSet, leadHeroId, deckCounts]
+  );
+
   const levelTotals = useMemo(() => {
     const counts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
     for (const c of cards) {
+      if (!isCardVisibleInPool(c)) continue;
       const lvl = getCardLevelNumber(c);
       counts[lvl] = (counts[lvl] ?? 0) + 1;
     }
     return counts;
-  }, [cards]);
+  }, [cards, isCardVisibleInPool]);
 
   const filteredCards = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -553,6 +574,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     const aMin = Number(attackMin) || 0;
     const aMax = attackMax === '' ? 1000 : Number(attackMax) || 1000;
     const list = cards.filter((c) => {
+      if (!isCardVisibleInPool(c)) return false;
       const lvl = getCardLevelNumber(c);
       const cType: CardType = c.cardType === 'spell' ? 'spell' : 'unit';
       if (cardTypeFilter !== 'ALL' && cType !== cardTypeFilter) return false;
@@ -588,6 +610,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     return list;
   }, [
     cards,
+    isCardVisibleInPool,
     cardTypeFilter,
     enabledLevels,
     heroesOnly,
@@ -615,8 +638,10 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
       const familyId = info?.familyId ?? card.id;
       let existing = groups.get(familyId);
       if (!existing) {
-        const pack = getEvolutionPackCards(card, cards);
-        const fullPack = pack.length > 0 ? pack : [card];
+        const rawPack = getEvolutionPackCards(card, cards).filter((c) =>
+          isCardVisibleInPool(c)
+        );
+        const fullPack = rawPack.length > 0 ? rawPack : [card];
         existing = {
           familyId,
           title: getCardFamilyTitle(fullPack),
@@ -631,7 +656,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
       ...g,
       cards: [...g.cards].sort((a, b) => getCardLevelNumber(a) - getCardLevelNumber(b)),
     }));
-  }, [filteredCards, cards]);
+  }, [filteredCards, cards, isCardVisibleInPool]);
 
   const allLevelsEnabled = ALL_LEVELS.every((lvl) => enabledLevels[lvl] !== false);
   const onlyLvl1Enabled =
@@ -1065,7 +1090,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     setNotice(
       added > 0
         ? `Auto-filled +${added} cards (${nextIds.length}/${effectiveMaxDeckSize}).`
-        : 'All matching cards are already at max copies (4×).'
+        : `All matching cards are already at max copies (${MAX_BATTLE_DECK_COPIES}×).`
     );
   };
 
@@ -1356,10 +1381,12 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
       );
       return;
     }
-    if (!testMode && !forceAllow && isEvolutionLockedTier(card)) {
+    const isExplicitHeroCard =
+      Array.isArray(heroConfig?.heroCardIds) && heroConfig.heroCardIds.includes(card.id);
+    if (!testMode && !forceAllow && !isExplicitHeroCard && isEvolutionLockedTier(card)) {
       soundEngine.playClick();
       setNotice(
-        `${card.name} is LVL 2–6 — choose its LVL 1 card as Lead Hero, or click ENABLE TEST to test any level as Lead!`
+        `${card.name} is LVL 2–6 — choose an assigned Hero level in Libraries → Heroes, or click ENABLE TEST to test any level as Lead!`
       );
       return;
     }
@@ -2010,7 +2037,11 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                 ? `EVOLUTION FAMILIES (${groupedFamilies.length} CHARACTERS · ${filteredCards.length} CARDS)`
                 : `CARD VAULT (${filteredCards.length} SHOWN)`}
             </h2>
-            {testMode ? (
+            {campaignMode ? (
+              <span className="px-2 py-0.5 rounded-full bg-amber-950/45 border border-amber-400/50 text-[9px] font-display font-bold tracking-wider text-amber-200">
+                CAMPAIGN POOL · UNLOCKED CARDS ONLY (LOCKED HIDDEN) · UP TO {MAX_BATTLE_DECK_COPIES}× COPIES
+              </span>
+            ) : testMode ? (
               <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/70 text-[9px] font-display font-extrabold tracking-wider text-cyan-200 inline-flex items-center gap-1">
                 <FlaskConical className="w-2.5 h-2.5" /> TEST MODE ACTIVE · ALL LEVELS DIRECTLY PLAYABLE
               </span>
@@ -2341,7 +2372,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                               onClick={() => addCopy(tierCard)}
                               className="flex-1 py-1.5 rounded border border-emerald-500/60 bg-emerald-950/50 hover:bg-emerald-900/60 font-display text-[9.5px] font-bold tracking-wider text-emerald-200 disabled:opacity-40 cursor-pointer"
                             >
-                              + ADD ({count}/4)
+                              + ADD ({count}/{MAX_BATTLE_DECK_COPIES})
                             </button>
                             <button
                               type="button"
@@ -2490,9 +2521,21 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                 </div>
                 <div className="min-w-0">
                   <div className="font-display text-[11px] font-bold text-[#f3ead8] group-hover:text-amber-200 truncate transition-colors">{leadCard.name}</div>
-                  <div className="text-[9px] font-mono-nums text-[#b8aa93]">
-                    ATK {leadCard.attack} · HP {leadCard.health}
-                  </div>
+                  {(() => {
+                    const heroProfile = resolveHeroCommanderProfile(leadCard, heroConfig);
+                    const hasRoleCustom =
+                      heroProfile.health !== leadCard.health ||
+                      heroProfile.attack !== leadCard.attack ||
+                      !heroProfile.canAttack;
+                    return (
+                      <div className="text-[9px] font-mono-nums text-[#b8aa93]">
+                        ATK {heroProfile.canAttack ? heroProfile.attack : '0 (No Atk)'} · HP {heroProfile.health}
+                        {hasRoleCustom && (
+                          <span className="ml-1 text-amber-300 font-bold">HERO</span>
+                        )}
+                      </div>
+                    );
+                  })()}
                   <div className="text-[8px] text-[#8a7d6a] truncate flex items-center gap-1">
                     <span>{leadCard.element}</span>
                     {!isCardHero(leadCard, heroConfig) && (

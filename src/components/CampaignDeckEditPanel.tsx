@@ -95,14 +95,14 @@ export const CampaignDeckEditPanel: React.FC<CampaignDeckEditPanelProps> = ({
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-3">
             <h2 className="font-display text-lg sm:text-xl font-bold tracking-wider text-[#f3cf88]">
-              CAMPAIGN DECK EDIT · 10-CARD RULE
+              CAMPAIGN DECK EDIT · {CAMPAIGN_MAX_DECK_SIZE}-CARD MAX RULE
             </h2>
             <span className="text-xs font-mono-nums font-bold text-amber-300">
               {deckCount} / {CAMPAIGN_MAX_DECK_SIZE} Cards
             </span>
           </div>
           <p className="text-xs sm:text-sm text-[#c8b99f]">
-            Starts empty by rule. Choose your Lead Hero and fill up to{' '}
+            Starts with Terrabane&apos;s 10-card squad. Equip your Lead Hero and expand up to{' '}
             <strong>{CAMPAIGN_MAX_DECK_SIZE} cards max</strong> from your unlocked campaign pool.
           </p>
         </div>
@@ -237,7 +237,7 @@ export const CampaignDeckEditPanel: React.FC<CampaignDeckEditPanelProps> = ({
           <div className="fantasy-panel rounded-xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#5b472f]/60 pb-2.5">
               <div className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
-                ACTIVE CAMPAIGN DECK (10 SLOTS MAX · STARTS EMPTY)
+                ACTIVE CAMPAIGN DECK ({CAMPAIGN_MAX_DECK_SIZE} SLOTS MAX)
               </div>
               <span className="text-xs font-mono-nums text-[#cfc0a7]">
                 {deckCount} / {CAMPAIGN_MAX_DECK_SIZE} Filled
@@ -368,7 +368,7 @@ export const CampaignDeckEditPanel: React.FC<CampaignDeckEditPanelProps> = ({
                           {isLead
                             ? 'Lead Hero'
                             : deckCount >= CAMPAIGN_MAX_DECK_SIZE
-                              ? '10/10 Full'
+                              ? `${CAMPAIGN_MAX_DECK_SIZE}/${CAMPAIGN_MAX_DECK_SIZE} Full`
                               : 'Add to Deck'}
                         </button>
                       </>

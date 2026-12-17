@@ -24,6 +24,7 @@ import {
   Zap,
 } from 'lucide-react';
 import type {
+  CampaignDialogueStore,
   CardData,
   CardType,
   DeletedArchiveItem,
@@ -109,6 +110,9 @@ interface CardsLibraryViewProps {
   /** Game settings & updater (used by General Archives -> Heroes upgrade studio). */
   settings?: GameSettings;
   onUpdateSettings?: (next: GameSettings) => void;
+  /** Persisted Campaign stage dialogue kits edited inside General Archives -> Campaign Mode. */
+  campaignDialogues?: CampaignDialogueStore;
+  onUpdateCampaignDialogues?: (next: CampaignDialogueStore) => void;
 }
 
 export type MainCategory = 'art-forge' | 'general';
@@ -253,6 +257,8 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
   onOpenCampaign,
   settings = DEFAULT_SETTINGS,
   onUpdateSettings,
+  campaignDialogues,
+  onUpdateCampaignDialogues,
 }) => {
   const [mainCategory, setMainCategory] = useState<MainCategory>(
     () => initialNavigation?.mainCategory ?? loadPersistedLibrariesTabs().mainCategory
@@ -809,6 +815,10 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
         {/* ================= GENERAL ARCHIVES → CAMPAIGN MODE ================= */}
         {mainCategory === 'general' && generalSubTab === 'campaign-mode' && (
           <CampaignModeGuidePanel
+            cards={cards}
+            cachedArtMap={cachedArtMap}
+            dialogueStore={campaignDialogues}
+            onUpdateDialogueStore={onUpdateCampaignDialogues}
             onOpenCampaign={onOpenCampaign}
             onOpenCampaignArt={() => {
               soundEngine.playClick();

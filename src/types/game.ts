@@ -3063,9 +3063,28 @@ export type HeroCircleFrameStyle =
 
 export type FieldDividerStyle = 'sleek-plus' | 'carved-rune';
 
+export interface HeroRoleProfile {
+  /** Optional explicit Health override when this exact card serves as Hero Commander (1 - 9999). */
+  customHealth?: number;
+  /** Optional explicit Attack override when this exact card serves as Hero Commander (0 - 9999). */
+  customAttack?: number;
+  /** Whether this Hero can perform basic attacks (default true). When false, Attack becomes 0 and badge hides. */
+  canAttack?: boolean;
+  /** Whether this Hero is allowed to transform in Slot 5 (default false — most Heroes hold their form). */
+  allowTransform?: boolean;
+  /** Optional dedicated 4-slot Hero ability wheel used in Slot 5 instead of normal unit wheel slots. */
+  heroEffectSlots?: CardWheelSlot[];
+}
+
 export interface HeroFieldConfig {
   /** Normalized base character names (uppercase, without LVL suffix) allowed to be Lead Heroes. */
   heroNames: string[];
+  /** Master switch inside Libraries -> Heroes toggling whether per-Hero stat/ability overrides apply. */
+  heroOverridesEnabled?: boolean;
+  /** Optional exact card IDs assigned as Lead Heroes (e.g. only Terrabane LVL 1 without LVL 2-6). */
+  heroCardIds?: string[];
+  /** Per-cardId Commander profiles defining Hero Health, Attack, Can-Attack, Transform, and Hero Abilities. */
+  heroProfilesByCardId?: Record<string, HeroRoleProfile>;
   /** Render center Slot 5 Heroes on the battlefield as circular medallions. */
   circleShapeEnabled: boolean;
   /** Outer sculpted ring style for Player Hero Circle. */
@@ -3116,6 +3135,20 @@ export interface HeroFieldConfig {
   powerOffsetX?: number;
   /** Vertical position offset in px for Top-Right Power orb (-150 to 150, default 0). */
   powerOffsetY?: number;
+  /** Auto-center Attack & Health stats cleanly inside each Hero medallion's left/right frame plaques. */
+  statAutoMagnet?: boolean;
+  /** Size percentage for Attack & Health badges inside Hero medallions (50% to 200%, default 100). */
+  statSize?: number;
+  /** Manual horizontal offset in px for Attack plaque (-120 to 120, default 0). */
+  atkOffsetX?: number;
+  /** Manual vertical offset in px for Attack plaque (-120 to 120, default 0). */
+  atkOffsetY?: number;
+  /** Manual horizontal offset in px for Health plaque (-120 to 120, default 0). */
+  hpOffsetX?: number;
+  /** Manual vertical offset in px for Health plaque (-120 to 120, default 0). */
+  hpOffsetY?: number;
+  /** Manual vertical offset in px for Bottom-Center Rarity clasp (-60 to 60, default 0). */
+  claspOffsetY?: number;
   /** When true, Hero Commanders start unarmed with 0 Attack (Attack icon & value disappear until a weapon grants Attack > 0). */
   heroNoAttack?: boolean;
 }
@@ -3138,6 +3171,12 @@ export interface BattleBoardUnit {
   attack: number;
   isCommander: boolean;
   hasAttacked: boolean;
+  /** Resolved whether this Commander can perform basic Strike attacks (defaults true). */
+  canAttack?: boolean;
+  /** Resolved whether this Commander can use Transform wheel effects (defaults false when Hero overrides active). */
+  allowTransform?: boolean;
+  /** Optional dedicated Hero Commander wheel slots decoupled from normal deck copies. */
+  heroEffectSlots?: CardWheelSlot[];
   /** Completed player turns survived on the battlefield since summon/last transform (0 on summon turn). */
   turnsSurvived?: number;
   /** Number of field-drag repositions used by this unit during the current turn. */
@@ -3253,11 +3292,12 @@ export interface CampaignStageDefinition {
   actNumber: number;
   title: string;
   description: string;
+  missionObjective?: string;
   stageType: CampaignStageType;
   enemyLevel: number;
   /** Assigned boss/enemy hero card id, or null while awaiting boss assignment. */
   enemyHeroId: string | null;
-  /** Assigned enemy deck card ids (max 10), or empty while awaiting assignment. */
+  /** Assigned enemy deck card ids (up to 50), or empty while awaiting assignment. */
   enemyCardIds: string[];
   enemyAssigned: boolean;
   rewardPacks: number;
@@ -3283,7 +3323,7 @@ export interface CampaignOpenedPackRecord {
 export interface CampaignDeck {
   /** Selected lead hero id; null when empty. */
   leadHeroId: string | null;
-  /** Strictly capped at 10 cards max; starts empty ([]). */
+  /** Starts with 10-card Terrabane starter squad; expandable up to 50 cards max. */
   cardIds: string[];
 }
 
@@ -3295,12 +3335,34 @@ export interface CampaignState {
   unopenedPacks: CampaignPack[];
   totalPacksEarned: number;
   openedHistory: CampaignOpenedPackRecord[];
-  /** Card IDs unlocked through campaign packs or mission rewards. */
+  /** Card IDs unlocked through campaign starter squad, packs, or mission rewards. */
   unlockedCardIds: string[];
   campaignDeck: CampaignDeck;
-  /** Saved Campaign decks created in the Campaign Deck Editor (up to 10 cards max each). */
+  /** Saved Campaign decks created in the Campaign Deck Editor (up to 50 cards max each). */
   campaignDecks?: BattleDeckEntry[];
   /** Active/equipped index inside campaignDecks. */
   campaignEquippedDeckIndex?: number;
 }
+
+export type CampaignDialogueTrigger = 'battle-start' | 'battle-end';
+
+export interface CampaignDialogueLine {
+  id: string;
+  speakerCardId: string;
+  speakerTitleOverride?: string;
+  side: 'enemy' | 'player' | 'ally';
+  text: string;
+  ctaLabel?: string;
+  extractedAvatarUrl?: string;
+}
+
+export interface CampaignStageDialogueKit {
+  stageNumber: number;
+  trigger: CampaignDialogueTrigger;
+  enabled: boolean;
+  lines: CampaignDialogueLine[];
+}
+
+export type CampaignDialogueStore = Record<number, CampaignStageDialogueKit>;
+
 

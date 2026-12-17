@@ -213,18 +213,23 @@ export const GameCard: React.FC<GameCardProps> = ({
 
   const cardIsHeroIdentity = isCardHero(card, {
     heroNames: [...displaySettings.heroNames],
+    ...(displaySettings.heroCardIds !== undefined
+      ? { heroCardIds: [...displaySettings.heroCardIds] }
+      : {}),
   } as HeroFieldConfig);
   const displayHealth = currentHealth !== undefined ? currentHealth : card.health;
   const displayMaxHealth = maxHealth !== undefined ? maxHealth : card.health;
+  const applyLegacyNoAttack =
+    !displaySettings.heroOverridesEnabled && Boolean(displaySettings.heroNoAttack) && cardIsHeroIdentity;
   const displayAttack =
     attackOverride !== undefined
-      ? displaySettings.heroNoAttack && cardIsHeroIdentity
+      ? applyLegacyNoAttack
         ? 0
         : Math.max(0, attackOverride)
-      : cardIsHeroIdentity
-      ? resolveHeroEffectiveAttack(card.attack, { heroNoAttack: displaySettings.heroNoAttack })
+      : applyLegacyNoAttack
+      ? resolveHeroEffectiveAttack(card.attack, { heroNoAttack: true })
       : card.attack;
-  const showHeroAttack = shouldDisplayHeroAttack(displayAttack, cardIsHeroIdentity);
+  const showHeroAttack = shouldDisplayHeroAttack(displayAttack, applyLegacyNoAttack);
   const attackLabel = formatStatDisplay(displayAttack);
   const healthLabel = formatStatDisplay(displayHealth);
   const isDamaged = displayHealth < displayMaxHealth;

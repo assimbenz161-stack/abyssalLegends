@@ -56,7 +56,7 @@ import {
 } from '../game/displaySettings';
 import {
   isCardHero,
-  resolveHeroEffectiveAttack,
+  resolveHeroCommanderProfile,
   shouldDisplayHeroAttack,
 } from '../game/heroLogic';
 
@@ -401,27 +401,40 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
   const hasCustomFrame = Boolean(card.cardFrame && card.cardFrame !== 'default');
   const isCrestStyle = styleSpec.layout === 'crest-bar';
   const elemGlow = ELEMENT_AURA[card.element] || rStyle.glow;
-  const displayHp = currentHealth ?? card.health;
-  const displayMaxHp = maxHealth ?? card.health;
   const isHero = variant === 'hero';
   const isSummonedMonster = variant === 'board';
   const isOnField = isHero || isSummonedMonster;
 
   // Options → Card Text & Effect Button (applies in hand, field, and all previews)
   const displaySettings = useCardDisplaySettings();
-  const cardIsHeroIdentity =
-    isHero || isCardHero(card, { heroNames: [...displaySettings.heroNames] } as HeroFieldConfig);
-  const heroUnarmed =
-    ownerSide !== 'enemy' && Boolean(heroConfig?.heroNoAttack ?? displaySettings.heroNoAttack);
-  const displayAtk =
-    attackOverride !== undefined
-      ? heroUnarmed && cardIsHeroIdentity
-        ? 0
-        : Math.max(0, attackOverride)
-      : cardIsHeroIdentity
-      ? resolveHeroEffectiveAttack(card.attack, { heroNoAttack: heroUnarmed })
-      : card.attack;
-  const showHeroAttack = shouldDisplayHeroAttack(displayAtk, cardIsHeroIdentity);
+  const effectiveHeroConfig: HeroFieldConfig =
+    heroConfig ??
+    ({
+      heroNames: [...displaySettings.heroNames],
+      ...(displaySettings.heroCardIds !== undefined
+        ? { heroCardIds: [...displaySettings.heroCardIds] }
+        : {}),
+      heroOverridesEnabled: displaySettings.heroOverridesEnabled,
+      heroProfilesByCardId: displaySettings.heroProfilesByCardId,
+      heroNoAttack: displaySettings.heroNoAttack,
+    } as HeroFieldConfig);
+  const resolvedHeroProfile = isHero
+    ? resolveHeroCommanderProfile(card, {
+        ...effectiveHeroConfig,
+        heroNoAttack: ownerSide !== 'enemy' && Boolean(effectiveHeroConfig.heroNoAttack),
+      })
+    : null;
+  const displayHp = currentHealth ?? (resolvedHeroProfile ? resolvedHeroProfile.health : card.health);
+  const displayMaxHp = maxHealth ?? (resolvedHeroProfile ? resolvedHeroProfile.health : card.health);
+  const cardIsHeroIdentity = isHero || isCardHero(card, effectiveHeroConfig);
+  const displayAtk = isHero
+    ? attackOverride !== undefined
+      ? Math.max(0, attackOverride)
+      : resolvedHeroProfile!.attack
+    : attackOverride !== undefined
+    ? Math.max(0, attackOverride)
+    : card.attack;
+  const showHeroAttack = isHero ? shouldDisplayHeroAttack(displayAtk, true) : true;
   const displayPower = powerOverride ?? card.power;
   const atkLabel = formatStatDisplay(displayAtk);
   const hpLabel = formatStatDisplay(displayHp);
