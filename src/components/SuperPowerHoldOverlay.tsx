@@ -3,6 +3,7 @@ import { Flame, Lock, Zap } from 'lucide-react';
 import {
   ensureExtractZ3SuperAssets,
   getCachedExtractZ3SuperAssets,
+  type ExtractZ3HeroSprite,
   type ExtractZ3SuperAssets,
 } from '../game/extractZ3SuperSheet';
 import {
@@ -22,6 +23,66 @@ export interface SuperPowerHoldOverlayProps {
   casterName?: string;
   baseDamage?: number;
   casterAttack?: number;
+  /** Per-character Extract Z3 full-body hero sprite (transparent WebP) overriding the global official hero. */
+  heroUrl?: string | null;
+  heroCenterXPct?: number | null;
+  heroHandXPct?: number | null;
+  heroHandYPct?: number | null;
+}
+
+const customHeroSpriteCache = new Map<string, ExtractZ3HeroSprite>();
+const customHeroLoadPromises = new Map<string, Promise<ExtractZ3HeroSprite | null>>();
+
+function loadCustomHeroSprite(
+  url: string,
+  centerXPct?: number | null,
+  handXPct?: number | null,
+  handYPct?: number | null
+): Promise<ExtractZ3HeroSprite | null> {
+  const cached = customHeroSpriteCache.get(url);
+  if (cached) return Promise.resolve(cached);
+  const pending = customHeroLoadPromises.get(url);
+  if (pending) return pending;
+  const promise = new Promise<ExtractZ3HeroSprite | null>((resolve) => {
+    const img = new Image();
+    img.decoding = 'async';
+    const finish = (sprite: ExtractZ3HeroSprite | null) => {
+      customHeroLoadPromises.delete(url);
+      if (sprite) customHeroSpriteCache.set(url, sprite);
+      resolve(sprite);
+    };
+    img.onload = () => {
+      try {
+        const naturalW = img.naturalWidth || img.width || 1024;
+        const naturalH = img.naturalHeight || img.height || 1024;
+        const scale = Math.min(1, 1024 / Math.max(1, naturalW, naturalH));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(naturalW * scale));
+        canvas.height = Math.max(1, Math.round(naturalH * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          finish(null);
+          return;
+        }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        finish({
+          canvas,
+          centerXPct:
+            typeof centerXPct === 'number' && Number.isFinite(centerXPct) ? centerXPct : 0.5,
+          handXPct: typeof handXPct === 'number' && Number.isFinite(handXPct) ? handXPct : 0.807,
+          handYPct: typeof handYPct === 'number' && Number.isFinite(handYPct) ? handYPct : 0.386,
+        });
+      } catch {
+        finish(null);
+      }
+    };
+    img.onerror = () => finish(null);
+    img.src = url;
+  });
+  customHeroLoadPromises.set(url, promise);
+  return promise;
 }
 
 interface FlyingRockParticle {
@@ -71,10 +132,40 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
   casterName = 'TERRABANE LVL 6',
   baseDamage = 85,
   casterAttack = 62,
+  heroUrl = null,
+  heroCenterXPct,
+  heroHandXPct,
+  heroHandYPct,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const assetsRef = useRef<ExtractZ3SuperAssets | null>(getCachedExtractZ3SuperAssets());
   const [assetsReady, setAssetsReady] = useState(Boolean(assetsRef.current));
+  const [customHeroSprite, setCustomHeroSprite] = useState<ExtractZ3HeroSprite | null>(() =>
+    heroUrl ? customHeroSpriteCache.get(heroUrl) ?? null : null
+  );
+  const customHeroRef = useRef<ExtractZ3HeroSprite | null>(customHeroSprite);
+  customHeroRef.current = customHeroSprite;
+
+  useEffect(() => {
+    if (!heroUrl) {
+      setCustomHeroSprite(null);
+      return;
+    }
+    const cached = customHeroSpriteCache.get(heroUrl);
+    if (cached) {
+      setCustomHeroSprite(cached);
+      return;
+    }
+    let cancelled = false;
+    void loadCustomHeroSprite(heroUrl, heroCenterXPct, heroHandXPct, heroHandYPct).then(
+      (sprite) => {
+        if (!cancelled && sprite) setCustomHeroSprite(sprite);
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [heroUrl, heroCenterXPct, heroHandXPct, heroHandYPct]);
 
   const latestPropsRef = useRef({
     active,
@@ -187,8 +278,9 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
         chestLocalY: number;
       } | null = null;
 
-      if (assets?.hero) {
-        const heroSprite = assets.hero;
+      const activeHeroSprite = customHeroRef.current ?? assets?.hero ?? null;
+      if (activeHeroSprite) {
+        const heroSprite = activeHeroSprite;
         const heroScalePulse = tier === 3 ? 1.07 : tier === 2 ? 1.03 : 1.0;
         const heroH = Math.max(245, Math.min(395, vh * 0.42)) * heroScalePulse;
         const heroW = heroH * (heroSprite.canvas.width / Math.max(1, heroSprite.canvas.height));
@@ -476,7 +568,7 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
 
     rafId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(rafId);
-  }, [active, launching, assetsReady]);
+  }, [active, launching, assetsReady, customHeroSprite]);
 
   if (!active && !launching) return null;
 

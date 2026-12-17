@@ -14,18 +14,6 @@ interface FantasyArtProps {
 }
 
 export const ART_PRESET_OPTIONS: { key: ArtPresetKey; label: string }[] = [
-  { key: 'shadow-fiend', label: 'Shadow Fiend (Crystal Dragon)' },
-  { key: 'abyssal-titan', label: 'Abyssal Titan (Horned Demon)' },
-  { key: 'ember-drake', label: 'Inferno Drake (Magma Wyrm)' },
-  { key: 'solar-valkyrie', label: 'Crystal Guardian (Valkyrie)' },
-  { key: 'venom-hydra', label: 'Venom Hydra (AI Portrait)' },
-  { key: 'storm-archon', label: 'Storm Archon (AI Portrait)' },
-  { key: 'void-reaper', label: 'Void Reaper (AI Portrait)' },
-  { key: 'iron-colossus', label: 'Iron Colossus (AI Portrait)' },
-  { key: 'frost-wraith', label: 'Frost Wraith (AI Portrait)' },
-  { key: 'blood-knight', label: 'Blood Knight (AI Portrait)' },
-  { key: 'oracle-wyrm', label: 'Oracle Wyrm (AI Portrait)' },
-  { key: 'abyssal-oracle', label: 'Abyssal Oracle (AI Portrait)' },
   { key: 'ironclad-warrior', label: 'Ironclad Warrior (Evolution)' },
   { key: 'emberfang-warrior', label: 'Emberfang — Blazing Claws' },
   { key: 'emberfang-blade', label: 'Emberfang — Steel Saber' },
@@ -486,42 +474,6 @@ const FALLBACK_PAINTED_VARIANT: Record<
   string,
   { src: string; filter?: string }
 > = {
-  'shadow-fiend': { src: BUNDLED_CARD_ART['shadow-fiend']! },
-  'abyssal-titan': { src: BUNDLED_CARD_ART['abyssal-titan']! },
-  'ember-drake': { src: BUNDLED_CARD_ART['ember-drake']! },
-  'solar-valkyrie': { src: BUNDLED_CARD_ART['solar-valkyrie']! },
-  'venom-hydra': {
-    src: BUNDLED_CARD_ART['ember-drake']!,
-    filter: 'hue-rotate(105deg) saturate(1.25) contrast(1.06)',
-  },
-  'storm-archon': {
-    src: BUNDLED_CARD_ART['solar-valkyrie']!,
-    filter: 'hue-rotate(175deg) saturate(1.18) contrast(1.08)',
-  },
-  'void-reaper': {
-    src: BUNDLED_CARD_ART['abyssal-titan']!,
-    filter: 'hue-rotate(95deg) saturate(1.3) brightness(0.92)',
-  },
-  'iron-colossus': {
-    src: BUNDLED_CARD_ART['abyssal-titan']!,
-    filter: 'sepia(0.45) contrast(1.12) brightness(0.95)',
-  },
-  'frost-wraith': {
-    src: BUNDLED_CARD_ART['shadow-fiend']!,
-    filter: 'hue-rotate(18deg) saturate(1.25) brightness(1.05)',
-  },
-  'blood-knight': {
-    src: BUNDLED_CARD_ART['solar-valkyrie']!,
-    filter: 'hue-rotate(-45deg) saturate(1.35) contrast(1.1) brightness(0.9)',
-  },
-  'oracle-wyrm': {
-    src: BUNDLED_CARD_ART['ember-drake']!,
-    filter: 'hue-rotate(155deg) saturate(1.2) brightness(1.02)',
-  },
-  'abyssal-oracle': {
-    src: BUNDLED_CARD_ART['solar-valkyrie']!,
-    filter: 'hue-rotate(118deg) saturate(1.15) brightness(0.95) contrast(1.08)',
-  },
   'ironclad-warrior': {
     src: BUNDLED_CARD_ART['ironclad-warrior']!,
   },
@@ -1100,8 +1052,10 @@ export const FantasyArt: React.FC<FantasyArtProps> = ({
   const variant =
     FALLBACK_PAINTED_VARIANT[artKey] ||
     (BUNDLED_CARD_ART[artKey] ? { src: BUNDLED_CARD_ART[artKey]! } : undefined) ||
-    FALLBACK_PAINTED_VARIANT['shadow-fiend'];
-  const imgSrc = imgError ? BUNDLED_CARD_ART['shadow-fiend']! : (cachedOrCustom || variant.src);
+    FALLBACK_PAINTED_VARIANT['ironclad-warrior'];
+  const imgSrc = imgError
+    ? BUNDLED_CARD_ART['ironclad-warrior']!
+    : cachedOrCustom || variant.src;
 
   const imgStyle: React.CSSProperties | undefined =
     !imgError && variant.filter || hasTransform

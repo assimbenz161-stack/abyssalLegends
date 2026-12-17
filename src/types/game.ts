@@ -36,18 +36,6 @@ export type PowerSocketId =
   | 'spell';
 
 export type ArtPresetKey =
-  | 'shadow-fiend'
-  | 'abyssal-titan'
-  | 'ember-drake'
-  | 'solar-valkyrie'
-  | 'venom-hydra'
-  | 'storm-archon'
-  | 'void-reaper'
-  | 'iron-colossus'
-  | 'frost-wraith'
-  | 'blood-knight'
-  | 'oracle-wyrm'
-  | 'abyssal-oracle'
   | 'ironclad-warrior'
   | 'emberfang-warrior'
   | 'emberfang-blade'

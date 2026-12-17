@@ -1,0 +1,2886 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-17T03:38:47.826Z",
+  "items": {
+    "terrabane": {
+      "family": "terrabane",
+      "cardId": "card-terrabane-lvl3",
+      "displayName": "Terrabane",
+      "cardName": "TERRABANE LVL 3",
+      "element": "EARTH",
+      "classification": "STONE WARDEN",
+      "subtitle": "Level 3: Runic Monolith",
+      "artKey": "terrabane-lvl3",
+      "libraryPrompt": "Terrabane Level 3 armored obsidian monolith guardian with glowing amber runes and battleaxe",
+      "status": "skipped",
+      "attempts": 0,
+      "skipReason": "terrabane-lvl3 already ships the official Extract Z1 strike",
+      "tasks": {
+        "z1": {
+          "status": "skipped",
+          "attempts": 0,
+          "skipReason": "terrabane-lvl3 already ships the official Extract Z1 strike"
+        },
+        "z2": {
+          "status": "skipped",
+          "attempts": 0,
+          "url": "/assets/aistudio/terrabane_lvl3_location_bg.jpg",
+          "skipReason": "terrabane-lvl3 already ships the official location scene",
+          "completedAt": 1797457605188
+        },
+        "z3": {
+          "status": "skipped",
+          "attempts": 0,
+          "url": "/src/assets/images/terrabane_lvl6_z3_hero_final_1797424992020.jpg",
+          "skipReason": "terrabane-lvl6 already ships the official Extract Z3 hero sprite",
+          "completedAt": 1797457605188
+        }
+      }
+    },
+    "ironclad": {
+      "family": "ironclad",
+      "cardId": "card-ironclad-lvl3",
+      "displayName": "Ironclad",
+      "cardName": "IRONCLAD LVL 3",
+      "element": "DARK",
+      "classification": "WARRIOR",
+      "subtitle": "Level 3: Notched Geometry",
+      "artKey": "ironclad-warrior",
+      "libraryPrompt": "Dark fantasy trading card portrait of Ironclad Warrior in spiked dark steel armor and horned helm wielding a battleaxe amid burning ruins",
+      "status": "done",
+      "attempts": 1,
+      "sheetUrl": "/assets/aistudio/ironclad_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/ironclad_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/ironclad_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797453979715,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "url": "/assets/aistudio/ironclad_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797453979715
+        },
+        "z2": {
+          "status": "done",
+          "attempts": 1,
+          "account": "tcoderex",
+          "url": "/assets/aistudio/ironclad_lvl3_extract_z2_location.webp",
+          "completedAt": 1797457632226
+        },
+        "z3": {
+          "status": "done",
+          "attempts": 1,
+          "account": "tcoderex",
+          "url": "/assets/aistudio/ironclad_lvl3_extract_z3_hero.webp",
+          "metrics": {
+            "centerXPct": 0.5195,
+            "handXPct": 0.7832,
+            "handYPct": 0.2969,
+            "width": 1024,
+            "height": 1024
+          },
+          "completedAt": 1797457683233
+        }
+      }
+    },
+    "emberfang": {
+      "family": "emberfang",
+      "cardId": "card-emberfang-lvl3",
+      "displayName": "Emberfang",
+      "cardName": "EMBERFANG LVL 3",
+      "element": "FIRE",
+      "classification": "FIRE",
+      "subtitle": "Level 3: Notched Geometry",
+      "artKey": "emberfang-warrior",
+      "libraryPrompt": "Dark fantasy trading card portrait of Emberfang, horned obsidian magma demon knight with blazing fire claws and glowing molten chest core amid burning ruins",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797454294239,
+      "runId": "6c88e81b-43d3-474a-af3d-f10f8e3abad3",
+      "lastCheckedAt": 1797454326601,
+      "sheetUrl": "/assets/aistudio/emberfang_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/emberfang_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/emberfang_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797454376907,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "6c88e81b-43d3-474a-af3d-f10f8e3abad3",
+          "account": "tcoderex",
+          "startedAt": 1797454294239,
+          "lastCheckedAt": 1797454326601,
+          "url": "/assets/aistudio/emberfang_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797454376907
+        },
+        "z2": {
+          "status": "done",
+          "attempts": 1,
+          "account": "tcoderex",
+          "url": "/assets/aistudio/emberfang_lvl3_extract_z2_location.webp",
+          "completedAt": 1797457724104
+        },
+        "z3": {
+          "status": "done",
+          "attempts": 1,
+          "account": "tcoderex",
+          "url": "/assets/aistudio/emberfang_lvl3_extract_z3_hero.webp",
+          "metrics": {
+            "centerXPct": 0.5361,
+            "handXPct": 0.8457,
+            "handYPct": 0.3359,
+            "width": 1024,
+            "height": 1024
+          },
+          "completedAt": 1797457762467
+        }
+      }
+    },
+    "frostveil": {
+      "family": "frostveil",
+      "cardId": "card-frostveil-lvl3",
+      "displayName": "Frostveil",
+      "cardName": "FROSTVEIL LVL 3",
+      "element": "FROST",
+      "classification": "FROST KNIGHT",
+      "subtitle": "Level 3: Glacial Warden",
+      "artKey": "frostveil-warden",
+      "libraryPrompt": "Dark fantasy trading card portrait of Frostveil Warden, armored glacial battlemage in dark steel and ice-crystal pauldrons wielding twin frost-runed broadswords",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797455086582,
+      "runId": "f33ca92d-cb5b-497b-8765-ca103373a8dd",
+      "lastCheckedAt": 1797455117669,
+      "sheetUrl": "/assets/aistudio/frostveil_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/frostveil_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/frostveil_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797455123221,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "f33ca92d-cb5b-497b-8765-ca103373a8dd",
+          "account": "tcoderex",
+          "startedAt": 1797455086582,
+          "lastCheckedAt": 1797455117669,
+          "url": "/assets/aistudio/frostveil_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797455123221
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "voltreaver": {
+      "family": "voltreaver",
+      "cardId": "card-voltreaver-lvl3",
+      "displayName": "Voltreaver",
+      "cardName": "VOLTREAVER LVL 3",
+      "element": "LIGHTNING",
+      "classification": "STORM KNIGHT",
+      "subtitle": "Level 3: Tempest Striker",
+      "artKey": "voltreaver-striker",
+      "libraryPrompt": "Dark fantasy trading card portrait of Voltreaver Striker, horned tempest vanguard knight wielding twin lightning war-blades in a stormy citadel",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797455134025,
+      "runId": "15f0d03b-6ee3-46b0-a0b2-70291d438acd",
+      "lastCheckedAt": 1797455155908,
+      "sheetUrl": "/assets/aistudio/voltreaver_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/voltreaver_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/voltreaver_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797455160679,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "15f0d03b-6ee3-46b0-a0b2-70291d438acd",
+          "account": "tcoderex",
+          "startedAt": 1797455134025,
+          "lastCheckedAt": 1797455155908,
+          "url": "/assets/aistudio/voltreaver_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797455160679
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "blightfang": {
+      "family": "blightfang",
+      "cardId": "card-blightfang-lvl3",
+      "displayName": "Blightfang",
+      "cardName": "BLIGHTFANG LVL 3",
+      "element": "POISON / DARK",
+      "classification": "VENOM REAPER",
+      "subtitle": "Level 3: Plague Stalker",
+      "artKey": "blightfang-lvl3",
+      "libraryPrompt": "Blightfang Level 3 cobra-cowled plague stalker with toxic claws and violet swamp mist",
+      "status": "done",
+      "attempts": 2,
+      "account": "tcoderex",
+      "startedAt": 1797455194227,
+      "runId": "c9820590-cf0a-456b-8277-4ff0389c40e3",
+      "lastCheckedAt": 1797455205194,
+      "sheetUrl": "/assets/aistudio/blightfang_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/blightfang_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/blightfang_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797455212171,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 2,
+          "runId": "c9820590-cf0a-456b-8277-4ff0389c40e3",
+          "account": "tcoderex",
+          "startedAt": 1797455194227,
+          "lastCheckedAt": 1797455205194,
+          "url": "/assets/aistudio/blightfang_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797455212171
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "dawnblade": {
+      "family": "dawnblade",
+      "cardId": "card-dawnblade-lvl3",
+      "displayName": "Dawnblade",
+      "cardName": "DAWNBLADE LVL 3",
+      "element": "LIGHT",
+      "classification": "SOLAR PALADIN",
+      "subtitle": "Level 3: Sanctum Champion",
+      "artKey": "dawnblade-lvl3",
+      "libraryPrompt": "Dawnblade Level 3 sanctum champion wearing winged golden helm and halo ring with radiant blade",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797455222912,
+      "runId": "0ea2d263-af3d-4b70-8fee-4643967dcafe",
+      "lastCheckedAt": 1797455243669,
+      "sheetUrl": "/assets/aistudio/dawnblade_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/dawnblade_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/dawnblade_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797455249211,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "0ea2d263-af3d-4b70-8fee-4643967dcafe",
+          "account": "tcoderex",
+          "startedAt": 1797455222912,
+          "lastCheckedAt": 1797455243669,
+          "url": "/assets/aistudio/dawnblade_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797455249211
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "duskweaver": {
+      "family": "duskweaver",
+      "cardId": "card-duskweaver-lvl3",
+      "displayName": "Duskweaver",
+      "cardName": "DUSKWEAVER LVL 3",
+      "element": "DARK",
+      "classification": "VOID WARLOCK",
+      "subtitle": "Level 3: Astral Warlock",
+      "artKey": "duskweaver-lvl3",
+      "libraryPrompt": "Duskweaver Level 3 horned astral warlock with crescent eclipse crown and orbiting astrolabe ring",
+      "status": "done",
+      "attempts": 2,
+      "account": "tcoderex",
+      "startedAt": 1797455290909,
+      "runId": "7d71523a-b55d-4b50-af92-c5e7a34fbda9",
+      "lastCheckedAt": 1797455300927,
+      "sheetUrl": "/assets/aistudio/duskweaver_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/duskweaver_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/duskweaver_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797455305968,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 2,
+          "runId": "7d71523a-b55d-4b50-af92-c5e7a34fbda9",
+          "account": "tcoderex",
+          "startedAt": 1797455290909,
+          "lastCheckedAt": 1797455300927,
+          "url": "/assets/aistudio/duskweaver_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797455305968
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "crimsonhorn": {
+      "family": "crimsonhorn",
+      "cardId": "card-crimsonhorn-lvl3",
+      "displayName": "Crimsonhorn",
+      "cardName": "CRIMSONHORN LVL 3",
+      "element": "FIRE",
+      "classification": "BLOOD VANGUARD",
+      "subtitle": "Level 3: Horned Warlord",
+      "artKey": "crimsonhorn-lvl3",
+      "libraryPrompt": "Crimsonhorn Level 3 towering horned warlord in crimson cloak wielding twin notched war-axes",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797455326849,
+      "runId": "ac1b6e5a-181a-4300-b0ef-6fd9af6db875",
+      "lastCheckedAt": 1797455347608,
+      "sheetUrl": "/assets/aistudio/crimsonhorn_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/crimsonhorn_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/crimsonhorn_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797455355191,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "ac1b6e5a-181a-4300-b0ef-6fd9af6db875",
+          "account": "tcoderex",
+          "startedAt": 1797455326849,
+          "lastCheckedAt": 1797455347608,
+          "url": "/assets/aistudio/crimsonhorn_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797455355191
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "tidemir": {
+      "family": "tidemir",
+      "cardId": "card-tidemir-lvl3",
+      "displayName": "Tidemir",
+      "cardName": "TIDEMIR LVL 3",
+      "element": "FROST",
+      "classification": "ABYSSAL SIREN",
+      "subtitle": "Level 3: Maelstrom Mistress",
+      "artKey": "tidemir-lvl3",
+      "libraryPrompt": "Tidemir Level 3 abyssal witch summoning dark turquoise whirlpools",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797455365864,
+      "runId": "5702f00a-e152-4ab6-8d27-40fbe40c4cd1",
+      "lastCheckedAt": 1797455395946,
+      "sheetUrl": "/assets/aistudio/tidemir_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/tidemir_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/tidemir_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797455401778,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "5702f00a-e152-4ab6-8d27-40fbe40c4cd1",
+          "account": "tcoderex",
+          "startedAt": 1797455365864,
+          "lastCheckedAt": 1797455395946,
+          "url": "/assets/aistudio/tidemir_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797455401778
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "zephyra": {
+      "family": "zephyra",
+      "cardId": "card-zephyra-lvl3",
+      "displayName": "Zephyra",
+      "cardName": "ZEPHYRA LVL 3",
+      "element": "LIGHTNING",
+      "classification": "TEMPEST STALKER",
+      "subtitle": "Level 3: Cyclone Huntress",
+      "artKey": "zephyra-lvl3",
+      "libraryPrompt": "Zephyra Level 3 storm strider with twin electrified daggers and wind aura",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797455412461,
+      "runId": "d064883f-23bd-49e2-8aa9-f3700ad17c7f",
+      "lastCheckedAt": 1797455433018,
+      "sheetUrl": "/assets/aistudio/zephyra_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/zephyra_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/zephyra_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797455443108,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "d064883f-23bd-49e2-8aa9-f3700ad17c7f",
+          "account": "tcoderex",
+          "startedAt": 1797455412461,
+          "lastCheckedAt": 1797455433018,
+          "url": "/assets/aistudio/zephyra_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797455443108
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "gravehowl": {
+      "family": "gravehowl",
+      "cardId": "card-gravehowl-lvl3",
+      "displayName": "Gravehowl",
+      "cardName": "GRAVEHOWL LVL 3",
+      "element": "DARK",
+      "classification": "SHADOW BEAST",
+      "subtitle": "Level 3: Dread Predator",
+      "artKey": "gravehowl-lvl3",
+      "libraryPrompt": "Gravehowl Level 3 shadow howler beast atop a jagged necrotic cliff",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797455445975,
+      "runId": "1dafa517-0d5a-441f-a2c8-8b923f803195",
+      "lastCheckedAt": 1797455455988,
+      "sheetUrl": "/assets/aistudio/gravehowl_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/gravehowl_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/gravehowl_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797455467194,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "1dafa517-0d5a-441f-a2c8-8b923f803195",
+          "account": "tcoderex",
+          "startedAt": 1797455445975,
+          "lastCheckedAt": 1797455455988,
+          "url": "/assets/aistudio/gravehowl_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797455467194
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "ironvow": {
+      "family": "ironvow",
+      "cardId": "card-ironvow-lvl3",
+      "displayName": "Ironvow",
+      "cardName": "IRONVOW LVL 3",
+      "element": "EARTH",
+      "classification": "RUNIC GOLEM",
+      "subtitle": "Level 3: Steam Juggernaut",
+      "artKey": "ironvow-lvl3",
+      "libraryPrompt": "Ironvow Level 3 forge warder with glowing magma veins and war hammer",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797455477736,
+      "runId": "d0f7c2b1-2165-4f36-9a2e-4a04cae5bba8",
+      "lastCheckedAt": 1797455487748,
+      "sheetUrl": "/assets/aistudio/ironvow_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/ironvow_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/ironvow_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797455505123,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "d0f7c2b1-2165-4f36-9a2e-4a04cae5bba8",
+          "account": "tcoderex",
+          "startedAt": 1797455477736,
+          "lastCheckedAt": 1797455487748,
+          "url": "/assets/aistudio/ironvow_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797455505123
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "pyresoul": {
+      "family": "pyresoul",
+      "cardId": "card-pyresoul-lvl3",
+      "displayName": "Pyresoul",
+      "cardName": "PYRESOUL LVL 3",
+      "element": "FIRE",
+      "classification": "SOLAR PHOENIX",
+      "subtitle": "Level 3: Solar Talon",
+      "artKey": "pyresoul-lvl3",
+      "libraryPrompt": "Pyresoul Level 3 solar firebird soaring with twin trailing flame crests",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797455506020,
+      "runId": "792b2741-6bec-4404-891b-3cffaa0eb0e2",
+      "lastCheckedAt": 1797455516024,
+      "sheetUrl": "/assets/aistudio/pyresoul_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/pyresoul_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/pyresoul_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797455530213,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "792b2741-6bec-4404-891b-3cffaa0eb0e2",
+          "account": "tcoderex",
+          "startedAt": 1797455506020,
+          "lastCheckedAt": 1797455516024,
+          "url": "/assets/aistudio/pyresoul_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797455530213
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "drakos": {
+      "family": "drakos",
+      "cardId": "card-drakos-lvl3",
+      "displayName": "Drakos",
+      "cardName": "DRAKOS LVL 3",
+      "element": "FIRE",
+      "classification": "MAGMA DRAKE",
+      "subtitle": "Level 3: Inferno Drake",
+      "artKey": "drakos-lvl3",
+      "libraryPrompt": "Drakos Level 3 inferno drake roaring amid volcanic firestorms",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797455540749,
+      "runId": "cb7c9823-2784-45b9-af66-26d833ac2efc",
+      "lastCheckedAt": 1797455565238,
+      "sheetUrl": "/assets/aistudio/drakos_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/drakos_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/drakos_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797455570236,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "cb7c9823-2784-45b9-af66-26d833ac2efc",
+          "account": "tcoderex",
+          "startedAt": 1797455540749,
+          "lastCheckedAt": 1797455565238,
+          "url": "/assets/aistudio/drakos_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797455570236
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "valoris": {
+      "family": "valoris",
+      "cardId": "card-valoris-lvl3",
+      "displayName": "Valoris",
+      "cardName": "VALORIS LVL 3",
+      "element": "LIGHT",
+      "classification": "SOLAR SERAPH",
+      "subtitle": "Level 3: Sanctum Templar",
+      "artKey": "valoris-lvl3",
+      "libraryPrompt": "Valoris Level 3 sanctum templar haloed in bright solar runes",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797455581006,
+      "runId": "98dc209b-9776-4681-9708-b7f6a8dfa552",
+      "lastCheckedAt": 1797455601660,
+      "sheetUrl": "/assets/aistudio/valoris_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/valoris_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/valoris_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797455607948,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "98dc209b-9776-4681-9708-b7f6a8dfa552",
+          "account": "tcoderex",
+          "startedAt": 1797455581006,
+          "lastCheckedAt": 1797455601660,
+          "url": "/assets/aistudio/valoris_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797455607948
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "umbris": {
+      "family": "umbris",
+      "cardId": "card-umbris-lvl3",
+      "displayName": "Umbris",
+      "cardName": "UMBRIS LVL 3",
+      "element": "DARK",
+      "classification": "VOID REAVER",
+      "subtitle": "Level 3: Astral Warlock",
+      "artKey": "umbris-lvl3",
+      "libraryPrompt": "Umbris Level 3 astral warlock channeling void rifts and crystal claws",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797455626056,
+      "runId": "131e397f-7e10-464d-a0d6-3d8210e52cf3",
+      "lastCheckedAt": 1797455636070,
+      "sheetUrl": "/assets/aistudio/umbris_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/umbris_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/umbris_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797455641904,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "131e397f-7e10-464d-a0d6-3d8210e52cf3",
+          "account": "tcoderex",
+          "startedAt": 1797455626056,
+          "lastCheckedAt": 1797455636070,
+          "url": "/assets/aistudio/umbris_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797455641904
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "sylphora": {
+      "family": "sylphora",
+      "cardId": "card-sylphora-lvl3",
+      "displayName": "Sylphora",
+      "cardName": "SYLPHORA LVL 3",
+      "element": "FROST",
+      "classification": "SYLVAN ENCHANTRESS",
+      "subtitle": "Level 3: Glade Weaver",
+      "artKey": "sylphora-lvl3",
+      "libraryPrompt": "Sylphora Level 3 glade weaver crowned with crystalline antler boughs",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797455652573,
+      "runId": "79d9431e-f790-458c-8751-b068eb86e0d1",
+      "lastCheckedAt": 1797455662588,
+      "sheetUrl": "/assets/aistudio/sylphora_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/sylphora_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/sylphora_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797455668383,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "79d9431e-f790-458c-8751-b068eb86e0d1",
+          "account": "tcoderex",
+          "startedAt": 1797455652573,
+          "lastCheckedAt": 1797455662588,
+          "url": "/assets/aistudio/sylphora_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797455668383
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "vorgrim": {
+      "family": "vorgrim",
+      "cardId": "card-vorgrim-lvl3",
+      "displayName": "Vorgrim",
+      "cardName": "VORGRIM LVL 3",
+      "element": "DARK",
+      "classification": "DREAD EXECUTIONER",
+      "subtitle": "Level 3: Dread Headsman",
+      "artKey": "vorgrim-lvl3",
+      "libraryPrompt": "Vorgrim Level 3 dread headsman wreathed in dark emerald-violet grave miasma",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797455685958,
+      "runId": "7d517646-2b81-4040-a703-77c4e9327dac",
+      "lastCheckedAt": 1797455695972,
+      "sheetUrl": "/assets/aistudio/vorgrim_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/vorgrim_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/vorgrim_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797455701955,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "7d517646-2b81-4040-a703-77c4e9327dac",
+          "account": "tcoderex",
+          "startedAt": 1797455685958,
+          "lastCheckedAt": 1797455695972,
+          "url": "/assets/aistudio/vorgrim_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797455701955
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "astralon": {
+      "family": "astralon",
+      "cardId": "card-astralon-lvl3",
+      "displayName": "Astralon",
+      "cardName": "ASTRALON LVL 3",
+      "element": "LIGHTNING",
+      "classification": "STARFORGE WARDEN",
+      "subtitle": "Level 3: Orrery Templar",
+      "artKey": "astralon-lvl3",
+      "libraryPrompt": "Astralon Level 3 orrery templar framed by spinning gilded celestial rings",
+      "status": "done",
+      "attempts": 2,
+      "account": "tcoderex",
+      "startedAt": 1797455736044,
+      "runId": "82f02420-945a-43b4-b56a-9c6d19a92729",
+      "lastCheckedAt": 1797455755993,
+      "sheetUrl": "/assets/aistudio/astralon_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/astralon_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/astralon_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797455761617,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 2,
+          "runId": "82f02420-945a-43b4-b56a-9c6d19a92729",
+          "account": "tcoderex",
+          "startedAt": 1797455736044,
+          "lastCheckedAt": 1797455755993,
+          "url": "/assets/aistudio/astralon_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797455761617
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "malakor": {
+      "family": "malakor",
+      "cardId": "card-malakor-lvl3",
+      "displayName": "Malakor",
+      "cardName": "MALAKOR LVL 3",
+      "element": "FIRE",
+      "classification": "ABYSSAL JUGGERNAUT",
+      "subtitle": "Level 3: Obsidian Ravager",
+      "artKey": "malakor-lvl3",
+      "libraryPrompt": "Malakor Level 3 obsidian ravager crowned with blazing magma horns",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797456696242,
+      "runId": "e62feb62-58d3-4b76-9b18-6309b5633e6d",
+      "lastCheckedAt": 1797456716868,
+      "sheetUrl": "/assets/aistudio/malakor_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/malakor_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/malakor_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797456731528,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "e62feb62-58d3-4b76-9b18-6309b5633e6d",
+          "account": "tcoderex",
+          "startedAt": 1797456696242,
+          "lastCheckedAt": 1797456716868,
+          "url": "/assets/aistudio/malakor_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797456731528
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "nyxaris": {
+      "family": "nyxaris",
+      "cardId": "card-nyxaris-lvl3",
+      "displayName": "Nyxaris",
+      "cardName": "NYXARIS LVL 3",
+      "element": "POISON / DARK",
+      "classification": "NIGHTSHADE STALKER",
+      "subtitle": "Level 3: Shadow Assassin",
+      "artKey": "nyxaris-lvl3",
+      "libraryPrompt": "Nyxaris Level 3 thorn assassin clad in spiked amethyst plate swirling with toxic green smoke",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797455819182,
+      "runId": "c0fede7c-7b2e-4fce-a0cb-a91c5e102199",
+      "lastCheckedAt": 1797455839858,
+      "sheetUrl": "/assets/aistudio/nyxaris_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/nyxaris_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/nyxaris_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797455844969,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "c0fede7c-7b2e-4fce-a0cb-a91c5e102199",
+          "account": "tcoderex",
+          "startedAt": 1797455819182,
+          "lastCheckedAt": 1797455839858,
+          "url": "/assets/aistudio/nyxaris_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797455844969
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "thornguard": {
+      "family": "thornguard",
+      "cardId": "card-thornguard-lvl3",
+      "displayName": "Thornguard",
+      "cardName": "THORNGUARD LVL 3",
+      "element": "EARTH",
+      "classification": "ANCIENT TREANT",
+      "subtitle": "Level 3: Rootbound Colossus",
+      "artKey": "thornguard-lvl3",
+      "libraryPrompt": "Thornguard Level 3 briar guardian crowned with twisted antlers and glowing amber-moss vines",
+      "status": "done",
+      "attempts": 2,
+      "account": "tcoderex",
+      "startedAt": 1797455889953,
+      "runId": "2a8d8bd9-dc94-4d7e-8d91-1b3e97808cc0",
+      "lastCheckedAt": 1797455910616,
+      "sheetUrl": "/assets/aistudio/thornguard_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/thornguard_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/thornguard_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797455915616,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 2,
+          "runId": "2a8d8bd9-dc94-4d7e-8d91-1b3e97808cc0",
+          "account": "tcoderex",
+          "startedAt": 1797455889953,
+          "lastCheckedAt": 1797455910616,
+          "url": "/assets/aistudio/thornguard_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797455915616
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "kryovex": {
+      "family": "kryovex",
+      "cardId": "card-kryovex-lvl3",
+      "displayName": "Kryovex",
+      "cardName": "KRYOVEX LVL 3",
+      "element": "FROST",
+      "classification": "CRYO TEMPLAR",
+      "subtitle": "Level 3: Permafrost Knight",
+      "artKey": "kryovex-lvl3",
+      "libraryPrompt": "Kryovex Level 3 permafrost paladin with jagged crystal shoulder spikes and glowing frost chest star",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797455925896,
+      "runId": "c8039008-3b32-4b89-a49e-a5b04b60b715",
+      "lastCheckedAt": 1797455935898,
+      "sheetUrl": "/assets/aistudio/kryovex_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/kryovex_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/kryovex_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797455940179,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "c8039008-3b32-4b89-a49e-a5b04b60b715",
+          "account": "tcoderex",
+          "startedAt": 1797455925896,
+          "lastCheckedAt": 1797455935898,
+          "url": "/assets/aistudio/kryovex_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797455940179
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "aurelius": {
+      "family": "aurelius",
+      "cardId": "card-aurelius-lvl3",
+      "displayName": "Aurelius",
+      "cardName": "AURELIUS LVL 3",
+      "element": "LIGHT",
+      "classification": "AURELIAN LIONHEART",
+      "subtitle": "Level 3: Lionheart Vanguard",
+      "artKey": "aurelius-lvl3",
+      "libraryPrompt": "Aurelius Level 3 radiant centurion wearing plumed golden helm and embossed lion pauldrons",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797455950766,
+      "runId": "bbfa6374-98b7-42cc-ad43-1ebd6f3fb0e3",
+      "lastCheckedAt": 1797455960784,
+      "sheetUrl": "/assets/aistudio/aurelius_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/aurelius_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/aurelius_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797455966918,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "bbfa6374-98b7-42cc-ad43-1ebd6f3fb0e3",
+          "account": "tcoderex",
+          "startedAt": 1797455950766,
+          "lastCheckedAt": 1797455960784,
+          "url": "/assets/aistudio/aurelius_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797455966918
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "voltcaliber": {
+      "family": "voltcaliber",
+      "cardId": "card-voltcaliber-lvl3",
+      "displayName": "Voltcaliber",
+      "cardName": "VOLTCALIBER LVL 3",
+      "element": "LIGHTNING",
+      "classification": "ARC-PLASMA ARTILLERIST",
+      "subtitle": "Level 3: Tesla Bombardier",
+      "artKey": "voltcaliber-lvl3",
+      "libraryPrompt": "Voltcaliber Level 3 thunder cannoneer in crimson-cobalt visor helm aiming a heavy lightning cannon",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797455985994,
+      "runId": "be7a1016-9f3e-4c95-822d-8303e7fb87de",
+      "lastCheckedAt": 1797456006659,
+      "sheetUrl": "/assets/aistudio/voltcaliber_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/voltcaliber_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/voltcaliber_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797456013652,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "be7a1016-9f3e-4c95-822d-8303e7fb87de",
+          "account": "tcoderex",
+          "startedAt": 1797455985994,
+          "lastCheckedAt": 1797456006659,
+          "url": "/assets/aistudio/voltcaliber_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797456013652
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "veilwing": {
+      "family": "veilwing",
+      "cardId": "card-veilwing-lvl3",
+      "displayName": "Veilwing",
+      "cardName": "VEILWING LVL 3",
+      "element": "DARK",
+      "classification": "NIGHTWING BANSHEE",
+      "subtitle": "Level 3: Nocturne Banshee",
+      "artKey": "veilwing-lvl3",
+      "libraryPrompt": "Veilwing Level 3 nocturne banshee wielding twin spectral daggers amid midnight shadow mist",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797456024599,
+      "runId": "76212da1-6881-4dd5-a48b-8f4588c42b14",
+      "lastCheckedAt": 1797456045236,
+      "sheetUrl": "/assets/aistudio/veilwing_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/veilwing_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/veilwing_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797456052656,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "76212da1-6881-4dd5-a48b-8f4588c42b14",
+          "account": "tcoderex",
+          "startedAt": 1797456024599,
+          "lastCheckedAt": 1797456045236,
+          "url": "/assets/aistudio/veilwing_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797456052656
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "cindermaw": {
+      "family": "cindermaw",
+      "cardId": "card-cindermaw-lvl3",
+      "displayName": "Cindermaw",
+      "cardName": "CINDERMAW LVL 3",
+      "element": "FIRE",
+      "classification": "HELLHOUND ALPHA",
+      "subtitle": "Level 3: Forge Stalker",
+      "artKey": "cindermaw-lvl3",
+      "libraryPrompt": "Cindermaw Level 3 forge stalker direwolf with spiked magma-steel plates and roaring jaws",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797456063319,
+      "runId": "e358a2be-a070-4cbc-8462-531d91b44416",
+      "lastCheckedAt": 1797456073327,
+      "sheetUrl": "/assets/aistudio/cindermaw_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/cindermaw_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/cindermaw_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797456078960,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "e358a2be-a070-4cbc-8462-531d91b44416",
+          "account": "tcoderex",
+          "startedAt": 1797456063319,
+          "lastCheckedAt": 1797456073327,
+          "url": "/assets/aistudio/cindermaw_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797456078960
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "basaltion": {
+      "family": "basaltion",
+      "cardId": "card-basaltion-lvl3",
+      "displayName": "Basaltion",
+      "cardName": "BASALTION LVL 3",
+      "element": "EARTH",
+      "classification": "OBSIDIAN COLOSSUS",
+      "subtitle": "Level 3: Monolith Warden",
+      "artKey": "basaltion-lvl3",
+      "libraryPrompt": "Basaltion Level 3 monolith warden towering obsidian-rock knight holding an ancient rune pillar",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797456089635,
+      "runId": "3bf3eb63-7796-47b3-871e-c313f56b8dba",
+      "lastCheckedAt": 1797456105185,
+      "sheetUrl": "/assets/aistudio/basaltion_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/basaltion_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/basaltion_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797456110143,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "3bf3eb63-7796-47b3-871e-c313f56b8dba",
+          "account": "tcoderex",
+          "startedAt": 1797456089635,
+          "lastCheckedAt": 1797456105185,
+          "url": "/assets/aistudio/basaltion_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797456110143
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "solarion": {
+      "family": "solarion",
+      "cardId": "card-solarion-lvl3",
+      "displayName": "Solarion",
+      "cardName": "SOLARION LVL 3",
+      "element": "LIGHT",
+      "classification": "CELESTIAL VALKYRIE",
+      "subtitle": "Level 3: Halo Shieldmaiden",
+      "artKey": "solarion-lvl3",
+      "libraryPrompt": "Solarion Level 3 halo shieldmaiden winged paladin with radiant solar circlet and twin feather pauldrons",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797456120871,
+      "runId": "fbf560df-43f0-4759-a52e-655ce065d30c",
+      "lastCheckedAt": 1797456152284,
+      "sheetUrl": "/assets/aistudio/solarion_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/solarion_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/solarion_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797456157654,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "fbf560df-43f0-4759-a52e-655ce065d30c",
+          "account": "tcoderex",
+          "startedAt": 1797456120871,
+          "lastCheckedAt": 1797456152284,
+          "url": "/assets/aistudio/solarion_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797456157654
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "plagueborn": {
+      "family": "plagueborn",
+      "cardId": "card-plagueborn-lvl3",
+      "displayName": "Plagueborn",
+      "cardName": "PLAGUEBORN LVL 3",
+      "element": "POISON / DARK",
+      "classification": "BLIGHT ALCHEMIST",
+      "subtitle": "Level 3: Plague Physician",
+      "artKey": "plagueborn-lvl3",
+      "libraryPrompt": "Plagueborn Level 3 plague physician beaked doctor in dark emerald coat with brass toxin censer",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797456165886,
+      "runId": "4f14b849-7db7-45c1-a183-2c741594725b",
+      "lastCheckedAt": 1797456198135,
+      "sheetUrl": "/assets/aistudio/plagueborn_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/plagueborn_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/plagueborn_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797456203001,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "4f14b849-7db7-45c1-a183-2c741594725b",
+          "account": "tcoderex",
+          "startedAt": 1797456165886,
+          "lastCheckedAt": 1797456198135,
+          "url": "/assets/aistudio/plagueborn_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797456203001
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "riftwarden": {
+      "family": "riftwarden",
+      "cardId": "card-riftwarden-lvl3",
+      "displayName": "Riftwarden",
+      "cardName": "RIFTWARDEN LVL 3",
+      "element": "LIGHTNING",
+      "classification": "CHRONO SENTINEL",
+      "subtitle": "Level 3: Temporal Knight",
+      "artKey": "riftwarden-lvl3",
+      "libraryPrompt": "Riftwarden Level 3 temporal knight veiled helm framed by floating glowing cyan clockwork runes",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797456213710,
+      "runId": "97bd32ae-c5e7-46c9-b667-b9e74f5a14b3",
+      "lastCheckedAt": 1797456235819,
+      "sheetUrl": "/assets/aistudio/riftwarden_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/riftwarden_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/riftwarden_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797456240546,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "97bd32ae-c5e7-46c9-b667-b9e74f5a14b3",
+          "account": "tcoderex",
+          "startedAt": 1797456213710,
+          "lastCheckedAt": 1797456235819,
+          "url": "/assets/aistudio/riftwarden_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797456240546
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "glaciermaw": {
+      "family": "glaciermaw",
+      "cardId": "card-glaciermaw-lvl3",
+      "displayName": "Glaciermaw",
+      "cardName": "GLACIERMAW LVL 3",
+      "element": "FROST",
+      "classification": "FROSTWYRM LEVIATHAN",
+      "subtitle": "Level 3: Permafrost Wyvern",
+      "artKey": "glaciermaw-lvl3",
+      "libraryPrompt": "Glaciermaw Level 3 permafrost wyvern spreading jagged frost-shard wings over snowy stone peaks",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797456251080,
+      "runId": "dd5f4f0d-e05a-4249-a5e3-88853a738158",
+      "lastCheckedAt": 1797456285219,
+      "sheetUrl": "/assets/aistudio/glaciermaw_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/glaciermaw_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/glaciermaw_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797456294010,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "dd5f4f0d-e05a-4249-a5e3-88853a738158",
+          "account": "tcoderex",
+          "startedAt": 1797456251080,
+          "lastCheckedAt": 1797456285219,
+          "url": "/assets/aistudio/glaciermaw_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797456294010
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "morgatha": {
+      "family": "morgatha",
+      "cardId": "card-morgatha-lvl3",
+      "displayName": "Morgatha",
+      "cardName": "MORGATHA LVL 3",
+      "element": "DARK",
+      "classification": "GRAVE NECROMANCER",
+      "subtitle": "Level 3: Soul Binder",
+      "artKey": "morgatha-lvl3",
+      "libraryPrompt": "Morgatha Level 3 soul binder necromancer binding swirling spectral violet spirits with a bone claw gauntlet",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797456304671,
+      "runId": "93802e89-44de-4186-a610-95f039fdcbbc",
+      "lastCheckedAt": 1797456345250,
+      "sheetUrl": "/assets/aistudio/morgatha_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/morgatha_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/morgatha_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797456353875,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "93802e89-44de-4186-a610-95f039fdcbbc",
+          "account": "tcoderex",
+          "startedAt": 1797456304671,
+          "lastCheckedAt": 1797456345250,
+          "url": "/assets/aistudio/morgatha_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797456353875
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "kenjira": {
+      "family": "kenjira",
+      "cardId": "card-kenjira-lvl3",
+      "displayName": "Kenjira",
+      "cardName": "KENJIRA LVL 3",
+      "element": "LIGHTNING",
+      "classification": "STORM RONIN",
+      "subtitle": "Level 3: Thunder Duelist",
+      "artKey": "kenjira-lvl3",
+      "libraryPrompt": "Kenjira Level 3 thunder duelist drawing a lightning katana mid-strike in a rainstorm with electric arcs",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797456365827,
+      "runId": "0b741b89-ff93-4561-95af-3c85b6e6607d",
+      "lastCheckedAt": 1797456386631,
+      "sheetUrl": "/assets/aistudio/kenjira_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/kenjira_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/kenjira_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797456395314,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "0b741b89-ff93-4561-95af-3c85b6e6607d",
+          "account": "tcoderex",
+          "startedAt": 1797456365827,
+          "lastCheckedAt": 1797456386631,
+          "url": "/assets/aistudio/kenjira_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797456395314
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "thalassor": {
+      "family": "thalassor",
+      "cardId": "card-thalassor-lvl3",
+      "displayName": "Thalassor",
+      "cardName": "THALASSOR LVL 3",
+      "element": "FROST",
+      "classification": "ABYSSAL KRAKEN",
+      "subtitle": "Level 3: Abyssal Horror",
+      "artKey": "thalassor-lvl3",
+      "libraryPrompt": "Thalassor Level 3 abyssal horror kraken rising from a dark storm sea, huge coiling tentacles with glowing teal suckers, a shipwreck behind",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797456407172,
+      "runId": "d65b85de-d1fc-4654-aaf9-47299a570549",
+      "lastCheckedAt": 1797456428057,
+      "sheetUrl": "/assets/aistudio/thalassor_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/thalassor_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/thalassor_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797456439955,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "d65b85de-d1fc-4654-aaf9-47299a570549",
+          "account": "tcoderex",
+          "startedAt": 1797456407172,
+          "lastCheckedAt": 1797456428057,
+          "url": "/assets/aistudio/thalassor_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797456439955
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "vesperion": {
+      "family": "vesperion",
+      "cardId": "card-vesperion-lvl3",
+      "displayName": "Vesperion",
+      "cardName": "VESPERION LVL 3",
+      "element": "DARK",
+      "classification": "CRIMSON VAMPIRE",
+      "subtitle": "Level 3: Crimson Noble",
+      "artKey": "vesperion-lvl3",
+      "libraryPrompt": "Vesperion Level 3 crimson noble vampire in ornate red-and-black baroque attire baring fangs, raising a goblet of blood",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797456451553,
+      "runId": "01ba3ea4-cd92-4944-bf52-8a306878a029",
+      "lastCheckedAt": 1797456476616,
+      "sheetUrl": "/assets/aistudio/vesperion_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/vesperion_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/vesperion_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797456486415,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "01ba3ea4-cd92-4944-bf52-8a306878a029",
+          "account": "tcoderex",
+          "startedAt": 1797456451553,
+          "lastCheckedAt": 1797456476616,
+          "url": "/assets/aistudio/vesperion_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797456486415
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "kairozen": {
+      "family": "kairozen",
+      "cardId": "card-kairozen-lvl3",
+      "displayName": "Kairozen",
+      "cardName": "KAIROZEN LVL 3",
+      "element": "LIGHT",
+      "classification": "SUNFIST MONK",
+      "subtitle": "Level 3: Sunfist Disciple",
+      "artKey": "kairozen-lvl3",
+      "libraryPrompt": "Kairozen Level 3 sunfist disciple wreathed in a golden solar aura mid kata strike, light flaring from her fists",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797456497078,
+      "runId": "c60b0235-6721-49af-a2c3-27fde578d99e",
+      "lastCheckedAt": 1797456525351,
+      "sheetUrl": "/assets/aistudio/kairozen_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/kairozen_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/kairozen_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797456537463,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "c60b0235-6721-49af-a2c3-27fde578d99e",
+          "account": "tcoderex",
+          "startedAt": 1797456497078,
+          "lastCheckedAt": 1797456525351,
+          "url": "/assets/aistudio/kairozen_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797456537463
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "ursarion": {
+      "family": "ursarion",
+      "cardId": "card-ursarion-lvl3",
+      "displayName": "Ursarion",
+      "cardName": "URSARION LVL 3",
+      "element": "EARTH",
+      "classification": "IRONHIDE DRUID",
+      "subtitle": "Level 3: Ironhide Druid",
+      "artKey": "ursarion-lvl3",
+      "libraryPrompt": "Ursarion Level 3 massive ironhide druid bear standing upright holding a gnarled staff, leaf-and-bone armor, glowing emerald runes",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797456549204,
+      "runId": "256b1b53-9e53-4192-9147-ed220d57ff43",
+      "lastCheckedAt": 1797456585240,
+      "sheetUrl": "/assets/aistudio/ursarion_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/ursarion_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/ursarion_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797456593673,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "256b1b53-9e53-4192-9147-ed220d57ff43",
+          "account": "tcoderex",
+          "startedAt": 1797456549204,
+          "lastCheckedAt": 1797456585240,
+          "url": "/assets/aistudio/ursarion_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797456593673
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "ravenna": {
+      "family": "ravenna",
+      "cardId": "card-ravenna-lvl3",
+      "displayName": "Ravenna",
+      "cardName": "RAVENNA LVL 3",
+      "element": "LIGHTNING",
+      "classification": "STORM PIRATE CAPTAIN",
+      "subtitle": "Level 3: Storm Buccaneer",
+      "artKey": "ravenna-lvl3",
+      "libraryPrompt": "Ravenna Level 3 storm buccaneer in a navy-and-gold captain coat drawing a glowing cutlass on a rain-lashed ship deck",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797456605472,
+      "runId": "49a81660-85b4-4d12-9b93-b3a107633b0e",
+      "lastCheckedAt": 1797456645345,
+      "sheetUrl": "/assets/aistudio/ravenna_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/ravenna_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/ravenna_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797456654848,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "49a81660-85b4-4d12-9b93-b3a107633b0e",
+          "account": "tcoderex",
+          "startedAt": 1797456605472,
+          "lastCheckedAt": 1797456645345,
+          "url": "/assets/aistudio/ravenna_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797456654848
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "luminara": {
+      "family": "luminara",
+      "cardId": "card-luminara-lvl3",
+      "displayName": "Luminara",
+      "cardName": "LUMINARA LVL 3",
+      "element": "LIGHT",
+      "classification": "LANTERN WISP",
+      "subtitle": "Level 3: Dawn Fae",
+      "artKey": "luminara-lvl3",
+      "libraryPrompt": "Luminara Level 3 dawn fae with translucent moth wings and a radiant silk dress holding sunrise light inside a lantern",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797456665607,
+      "runId": "04c53bea-9ad7-4de6-85f2-d7dcdf9da28e",
+      "lastCheckedAt": 1797456675619,
+      "sheetUrl": "/assets/aistudio/luminara_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/luminara_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/luminara_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797456684531,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "04c53bea-9ad7-4de6-85f2-d7dcdf9da28e",
+          "account": "tcoderex",
+          "startedAt": 1797456665607,
+          "lastCheckedAt": 1797456675619,
+          "url": "/assets/aistudio/luminara_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797456684531
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "vanta": {
+      "family": "vanta",
+      "cardId": "card-vanta-lvl3",
+      "displayName": "Vanta",
+      "cardName": "VANTA LVL 3",
+      "element": "FIRE",
+      "classification": "WITCH HUNTER",
+      "subtitle": "Level 3: Witch Stalker",
+      "artKey": "vanta-lvl3",
+      "libraryPrompt": "Vanta Level 3 witch stalker tracking prey with a crossbow firing crackling orange witchfire bolts in a burning village",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797456969561,
+      "runId": "aa2e8852-3efd-489f-b01c-0ff12cfe158d",
+      "lastCheckedAt": 1797456992468,
+      "sheetUrl": "/assets/aistudio/vanta_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/vanta_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/vanta_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797457001628,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "aa2e8852-3efd-489f-b01c-0ff12cfe158d",
+          "account": "tcoderex",
+          "startedAt": 1797456969561,
+          "lastCheckedAt": 1797456992468,
+          "url": "/assets/aistudio/vanta_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797457001628
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "chelonar": {
+      "family": "chelonar",
+      "cardId": "card-chelonar-lvl3",
+      "displayName": "Chelonar",
+      "cardName": "CHELONAR LVL 3",
+      "element": "FROST",
+      "classification": "TIDEBACK WORLD TURTLE",
+      "subtitle": "Level 3: Stoneback Elder",
+      "artKey": "chelonar-lvl3",
+      "libraryPrompt": "Chelonar Level 3 stoneback elder turtle with a mossy stone shell and tiny pine trees growing on its back",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797457007608,
+      "runId": "c66c479a-2567-4351-ac8a-1751f6751be0",
+      "lastCheckedAt": 1797457029829,
+      "sheetUrl": "/assets/aistudio/chelonar_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/chelonar_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/chelonar_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797457040485,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "c66c479a-2567-4351-ac8a-1751f6751be0",
+          "account": "tcoderex",
+          "startedAt": 1797457007608,
+          "lastCheckedAt": 1797457029829,
+          "url": "/assets/aistudio/chelonar_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797457040485
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "kitsara": {
+      "family": "kitsara",
+      "cardId": "card-kitsara-lvl3",
+      "displayName": "Kitsara",
+      "cardName": "KITSARA LVL 3",
+      "element": "LIGHTNING",
+      "classification": "NINE-TAIL KITSUNE",
+      "subtitle": "Level 3: Storm Fox",
+      "artKey": "kitsara-lvl3",
+      "libraryPrompt": "Kitsara Level 3 storm fox spirit with three flowing tails amid thunderclouds and spiraling violet lightning",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797457051039,
+      "runId": "05199fc5-f4cb-4441-8e95-3aafcaa9eb2e",
+      "lastCheckedAt": 1797457065313,
+      "sheetUrl": "/assets/aistudio/kitsara_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/kitsara_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/kitsara_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797457077579,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "05199fc5-f4cb-4441-8e95-3aafcaa9eb2e",
+          "account": "tcoderex",
+          "startedAt": 1797457051039,
+          "lastCheckedAt": 1797457065313,
+          "url": "/assets/aistudio/kitsara_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797457077579
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "arachnea": {
+      "family": "arachnea",
+      "cardId": "card-arachnea-lvl3",
+      "displayName": "Arachnea",
+      "cardName": "ARACHNEA LVL 3",
+      "element": "DARK",
+      "classification": "VOID WIDOW WEAVER",
+      "subtitle": "Level 3: Venom Weaver",
+      "artKey": "arachnea-lvl3",
+      "libraryPrompt": "Arachnea Level 3 venom weaver arachne, an elegant hooded woman with spider legs, weaving shimmering webs in ruined halls",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797457088249,
+      "runId": "10b43f73-f27d-4ed8-85bc-cd763fdf3996",
+      "lastCheckedAt": 1797457098262,
+      "sheetUrl": "/assets/aistudio/arachnea_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/arachnea_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/arachnea_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797457107315,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "10b43f73-f27d-4ed8-85bc-cd763fdf3996",
+          "account": "tcoderex",
+          "startedAt": 1797457088249,
+          "lastCheckedAt": 1797457098262,
+          "url": "/assets/aistudio/arachnea_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797457107315
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "celestara": {
+      "family": "celestara",
+      "cardId": "card-celestara-lvl3",
+      "displayName": "Celestara",
+      "cardName": "CELESTARA LVL 3",
+      "element": "LIGHT",
+      "classification": "RADIANT UNICORN",
+      "subtitle": "Level 3: Radiant Mare",
+      "artKey": "celestara-lvl3",
+      "libraryPrompt": "Celestara Level 3 radiant mare unicorn with a crystal horn trailing prismatic light across a snowy glade",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797457126813,
+      "runId": "28d02877-dda4-4d29-80c6-fd61b9cbeb6f",
+      "lastCheckedAt": 1797457136818,
+      "sheetUrl": "/assets/aistudio/celestara_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/celestara_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/celestara_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797457147764,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "28d02877-dda4-4d29-80c6-fd61b9cbeb6f",
+          "account": "tcoderex",
+          "startedAt": 1797457126813,
+          "lastCheckedAt": 1797457136818,
+          "url": "/assets/aistudio/celestara_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797457147764
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "halvor": {
+      "family": "halvor",
+      "cardId": "card-halvor-lvl3",
+      "displayName": "Halvor",
+      "cardName": "HALVOR LVL 3",
+      "element": "FIRE",
+      "classification": "EMBERFROST BERSERKER",
+      "subtitle": "Level 3: Ember Reaver",
+      "artKey": "halvor-lvl3",
+      "libraryPrompt": "Halvor Level 3 ember reaver berserker with a flaming axe and frost-blue war paint roaring in a burning fjord raid",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797457158344,
+      "runId": "2711492e-9c6c-4f6c-a5db-22b7b617d099",
+      "lastCheckedAt": 1797457168353,
+      "sheetUrl": "/assets/aistudio/halvor_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/halvor_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/halvor_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797457178079,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "2711492e-9c6c-4f6c-a5db-22b7b617d099",
+          "account": "tcoderex",
+          "startedAt": 1797457158344,
+          "lastCheckedAt": 1797457168353,
+          "url": "/assets/aistudio/halvor_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797457178079
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "sekhara": {
+      "family": "sekhara",
+      "cardId": "card-sekhara-lvl3",
+      "displayName": "Sekhara",
+      "cardName": "SEKHARA LVL 3",
+      "element": "EARTH",
+      "classification": "GOLDEN SPHINX",
+      "subtitle": "Level 3: Golden Sphinx",
+      "artKey": "sekhara-lvl3",
+      "libraryPrompt": "Sekhara Level 3 golden sphinx with a regal noble face and striped headdress rising from the dunes, sandstone wings folded",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797457185929,
+      "runId": "7b9b3ad4-22f5-4cfc-894b-29b9479b7427",
+      "lastCheckedAt": 1797457195950,
+      "sheetUrl": "/assets/aistudio/sekhara_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/sekhara_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/sekhara_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797457207353,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "7b9b3ad4-22f5-4cfc-894b-29b9479b7427",
+          "account": "tcoderex",
+          "startedAt": 1797457185929,
+          "lastCheckedAt": 1797457195950,
+          "url": "/assets/aistudio/sekhara_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797457207353
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "mycelia": {
+      "family": "mycelia",
+      "cardId": "card-mycelia-lvl3",
+      "displayName": "Mycelia",
+      "cardName": "MYCELIA LVL 3",
+      "element": "POISON / DARK",
+      "classification": "SPORLING SHAMAN",
+      "subtitle": "Level 3: Mycelium Shaman",
+      "artKey": "mycelia-lvl3",
+      "libraryPrompt": "Mycelia Level 3 mycelium shaman in moss-and-magenta robes holding a totem staff of living mushrooms in a spore-lit grotto",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797457217939,
+      "runId": "ab082b68-442b-415c-8490-24bd1a980f39",
+      "lastCheckedAt": 1797457227951,
+      "sheetUrl": "/assets/aistudio/mycelia_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/mycelia_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/mycelia_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797457236616,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "ab082b68-442b-415c-8490-24bd1a980f39",
+          "account": "tcoderex",
+          "startedAt": 1797457217939,
+          "lastCheckedAt": 1797457227951,
+          "url": "/assets/aistudio/mycelia_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797457236616
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "nephara": {
+      "family": "nephara",
+      "cardId": "card-nephara-lvl3",
+      "displayName": "Nephara",
+      "cardName": "NEPHARA LVL 3",
+      "element": "LIGHTNING",
+      "classification": "CLOUDBACK SKYWHALE",
+      "subtitle": "Level 3: Skywhale Singer",
+      "artKey": "nephara-lvl3",
+      "libraryPrompt": "Nephara Level 3 skywhale singer adult with a barnacle-island back, sound waves rippling through the clouds",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797457245944,
+      "runId": "708904a8-c4e3-4de5-babc-74b1e179d7a5",
+      "lastCheckedAt": 1797457255949,
+      "sheetUrl": "/assets/aistudio/nephara_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/nephara_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/nephara_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797457265911,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "708904a8-c4e3-4de5-babc-74b1e179d7a5",
+          "account": "tcoderex",
+          "startedAt": 1797457245944,
+          "lastCheckedAt": 1797457255949,
+          "url": "/assets/aistudio/nephara_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797457265911
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "gorokan": {
+      "family": "gorokan",
+      "cardId": "card-gorokan-lvl3",
+      "displayName": "Gorokan",
+      "cardName": "GOROKAN LVL 3",
+      "element": "FIRE",
+      "classification": "IRON ONI",
+      "subtitle": "Level 3: Ember Oni",
+      "artKey": "gorokan-lvl3",
+      "libraryPrompt": "Gorokan Level 3 ember oni, a muscular red demon with a tiger-skin loincloth swinging a flaming club",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797457276665,
+      "runId": "9e7db1a3-249c-49f6-8757-6f0182b661a5",
+      "lastCheckedAt": 1797457286671,
+      "sheetUrl": "/assets/aistudio/gorokan_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/gorokan_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/gorokan_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797457295216,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "9e7db1a3-249c-49f6-8757-6f0182b661a5",
+          "account": "tcoderex",
+          "startedAt": 1797457276665,
+          "lastCheckedAt": 1797457286671,
+          "url": "/assets/aistudio/gorokan_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797457295216
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "nerion": {
+      "family": "nerion",
+      "cardId": "card-nerion-lvl3",
+      "displayName": "Nerion",
+      "cardName": "NERION LVL 3",
+      "element": "FROST",
+      "classification": "TRENCHBORN TRITON",
+      "subtitle": "Level 3: Trident Warrior",
+      "artKey": "nerion-lvl3",
+      "libraryPrompt": "Nerion Level 3 trident warrior merman in tide-forged armor amid trench waterfalls and glowing vents",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797457305841,
+      "runId": "f4ed171c-95d1-4032-a0bc-1815e184e5fe",
+      "lastCheckedAt": 1797457315847,
+      "sheetUrl": "/assets/aistudio/nerion_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/nerion_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/nerion_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797457324156,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "f4ed171c-95d1-4032-a0bc-1815e184e5fe",
+          "account": "tcoderex",
+          "startedAt": 1797457305841,
+          "lastCheckedAt": 1797457315847,
+          "url": "/assets/aistudio/nerion_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797457324156
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "valseira": {
+      "family": "valseira",
+      "cardId": "card-valseira-lvl3",
+      "displayName": "Valseira",
+      "cardName": "VALSEIRA LVL 3",
+      "element": "LIGHTNING",
+      "classification": "CLOCKWORK BALLERINA",
+      "subtitle": "Level 3: Clockwork Ballerina",
+      "artKey": "valseira-lvl3",
+      "libraryPrompt": "Valseira Level 3 clockwork ballerina prima dancing with a gear-spun tutu, brass gears whirring in her joints",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797457334749,
+      "runId": "907a66ea-1446-45d0-978d-0412b2791d5b",
+      "lastCheckedAt": 1797457344764,
+      "sheetUrl": "/assets/aistudio/valseira_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/valseira_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/valseira_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797457354163,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "907a66ea-1446-45d0-978d-0412b2791d5b",
+          "account": "tcoderex",
+          "startedAt": 1797457334749,
+          "lastCheckedAt": 1797457344764,
+          "url": "/assets/aistudio/valseira_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797457354163
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "uros": {
+      "family": "uros",
+      "cardId": "card-uros-lvl3",
+      "displayName": "Uros",
+      "cardName": "UROS LVL 3",
+      "element": "EARTH",
+      "classification": "OUROBOROS SERPENT",
+      "subtitle": "Level 3: Dune Serpent",
+      "artKey": "uros-lvl3",
+      "libraryPrompt": "Uros Level 3 dune serpent with ember-veined bronze scales coiling around an ancient obelisk",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797457366371,
+      "runId": "26b1c62b-e5cc-42e6-975b-1d6b2466a682",
+      "lastCheckedAt": 1797457387128,
+      "sheetUrl": "/assets/aistudio/uros_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/uros_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/uros_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797457398671,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "26b1c62b-e5cc-42e6-975b-1d6b2466a682",
+          "account": "tcoderex",
+          "startedAt": 1797457366371,
+          "lastCheckedAt": 1797457387128,
+          "url": "/assets/aistudio/uros_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797457398671
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "somnia": {
+      "family": "somnia",
+      "cardId": "card-somnia-lvl3",
+      "displayName": "Somnia",
+      "cardName": "SOMNIA LVL 3",
+      "element": "LIGHT",
+      "classification": "DREAMWARDEN OWL",
+      "subtitle": "Level 3: Night Owl Warden",
+      "artKey": "somnia-lvl3",
+      "libraryPrompt": "Somnia Level 3 night owl warden with crescent spectacles and dreamcatcher net wings above a sleeping village",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797457409481,
+      "runId": "4a077614-c4ac-4478-abca-8cde6b22f438",
+      "lastCheckedAt": 1797457435842,
+      "sheetUrl": "/assets/aistudio/somnia_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/somnia_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/somnia_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797457446629,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "4a077614-c4ac-4478-abca-8cde6b22f438",
+          "account": "tcoderex",
+          "startedAt": 1797457409481,
+          "lastCheckedAt": 1797457435842,
+          "url": "/assets/aistudio/somnia_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797457446629
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "antlerjack": {
+      "family": "antlerjack",
+      "cardId": "card-antlerjack-lvl3",
+      "displayName": "Antlerjack",
+      "cardName": "ANTLERJACK LVL 3",
+      "element": "EARTH",
+      "classification": "JACKALOPE OUTLAW",
+      "subtitle": "Level 3: Antler Outlaw",
+      "artKey": "antlerjack-lvl3",
+      "libraryPrompt": "Antlerjack Level 3 antler outlaw jackalope in a cowboy hat and duster coat, branched antlers like rifles",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797457457303,
+      "runId": "5676727c-ef3d-4967-8f9c-e8e01ebcd53c",
+      "lastCheckedAt": 1797457485176,
+      "sheetUrl": "/assets/aistudio/antlerjack_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/antlerjack_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/antlerjack_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797457494014,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "5676727c-ef3d-4967-8f9c-e8e01ebcd53c",
+          "account": "tcoderex",
+          "startedAt": 1797457457303,
+          "lastCheckedAt": 1797457485176,
+          "url": "/assets/aistudio/antlerjack_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797457494014
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "karkinos": {
+      "family": "karkinos",
+      "cardId": "card-karkinos-lvl3",
+      "displayName": "Karkinos",
+      "cardName": "KARKINOS LVL 3",
+      "element": "FROST",
+      "classification": "CRYSTAL BASTION CRAB",
+      "subtitle": "Level 3: Crystal Crab",
+      "artKey": "karkinos-lvl3",
+      "libraryPrompt": "Karkinos Level 3 crystal crab with sapphire claw bastions rising from a deep trench, ice crystals on its shell",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797457504715,
+      "runId": "cceb4bb8-3c17-4faa-8d5d-abf48bbce4ae",
+      "lastCheckedAt": 1797457545233,
+      "sheetUrl": "/assets/aistudio/karkinos_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/karkinos_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/karkinos_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797457554919,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "cceb4bb8-3c17-4faa-8d5d-abf48bbce4ae",
+          "account": "tcoderex",
+          "startedAt": 1797457504715,
+          "lastCheckedAt": 1797457545233,
+          "url": "/assets/aistudio/karkinos_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797457554919
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "lilithra": {
+      "family": "lilithra",
+      "cardId": "card-lilithra-lvl3",
+      "displayName": "Lilithra",
+      "cardName": "LILITHRA LVL 3",
+      "element": "FIRE",
+      "classification": "HEXHEART SUCCUBUS",
+      "subtitle": "Level 3: Succubus Temptress",
+      "artKey": "lilithra-lvl3",
+      "libraryPrompt": "Lilithra Level 3 succubus temptress with a heart-tipped arrow tail and rose-gold horns in a candlelit crypt",
+      "status": "done",
+      "attempts": 1,
+      "account": "tcoderex",
+      "startedAt": 1797457565630,
+      "runId": "4ac27bba-cce4-492b-b14a-0c210c001d9c",
+      "lastCheckedAt": 1797457586250,
+      "sheetUrl": "/assets/aistudio/lilithra_lvl3_extract_z1_sheet.webp",
+      "stripUrl": "/assets/aistudio/lilithra_lvl3_extract_z1_rgba_sheet.webp",
+      "gifUrl": "/assets/aistudio/lilithra_lvl3_extract_z1_clean.webp",
+      "completedAt": 1797457595474,
+      "tasks": {
+        "z1": {
+          "status": "done",
+          "attempts": 1,
+          "runId": "4ac27bba-cce4-492b-b14a-0c210c001d9c",
+          "account": "tcoderex",
+          "startedAt": 1797457565630,
+          "lastCheckedAt": 1797457586250,
+          "url": "/assets/aistudio/lilithra_lvl3_extract_z1_rgba_sheet.webp",
+          "completedAt": 1797457595474
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "vexhold": {
+      "family": "vexhold",
+      "cardId": "card-vexhold-lvl3",
+      "displayName": "Vexhold",
+      "cardName": "VEXHOLD LVL 3",
+      "element": "DARK",
+      "classification": "HOLLOW REVENANT",
+      "subtitle": "Level 3: Hollow Knight",
+      "artKey": "vexhold-lvl3",
+      "libraryPrompt": "Vexhold Level 3 hollow knight empty armor holding a tattered banner, a spectral knight visible inside the breastplate",
+      "status": "pending",
+      "attempts": 0,
+      "tasks": {
+        "z1": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "zafira": {
+      "family": "zafira",
+      "cardId": "card-zafira-lvl3",
+      "displayName": "Zafira",
+      "cardName": "ZAFIRA LVL 3",
+      "element": "FIRE",
+      "classification": "SIROCCO DJINN",
+      "subtitle": "Level 3: Sirocco Djinn",
+      "artKey": "zafira-lvl3",
+      "libraryPrompt": "Zafira Level 3 sirocco djinn with a flame-and-teal smoke body and gold coin jewelry rising from desert dunes",
+      "status": "pending",
+      "attempts": 0,
+      "tasks": {
+        "z1": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "elkarion": {
+      "family": "elkarion",
+      "cardId": "card-elkarion-lvl3",
+      "displayName": "Elkarion",
+      "cardName": "ELKARION LVL 3",
+      "element": "EARTH",
+      "classification": "HEARTWOOD STAG",
+      "subtitle": "Level 3: Heartwood Elk",
+      "artKey": "elkarion-lvl3",
+      "libraryPrompt": "Elkarion Level 3 heartwood elk with flowering antlers and bark armor standing in shafts of golden light",
+      "status": "pending",
+      "attempts": 0,
+      "tasks": {
+        "z1": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "bristleback": {
+      "family": "bristleback",
+      "cardId": "card-bristleback-lvl3",
+      "displayName": "Bristleback",
+      "cardName": "BRISTLEBACK LVL 3",
+      "element": "EARTH",
+      "classification": "IRONHIDE WAR BOAR",
+      "subtitle": "Level 3: Ironhide Boar",
+      "artKey": "bristleback-lvl3",
+      "libraryPrompt": "Bristleback Level 3 ironhide boar with bronze plate tusks and ember mane",
+      "status": "pending",
+      "attempts": 0,
+      "tasks": {
+        "z1": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "noctua": {
+      "family": "noctua",
+      "cardId": "card-noctua-lvl3",
+      "displayName": "Noctua",
+      "cardName": "NOCTUA LVL 3",
+      "element": "DARK",
+      "classification": "MOONMOTH MATRIARCH",
+      "subtitle": "Level 3: Moonmoth Weaver",
+      "artKey": "noctua-lvl3",
+      "libraryPrompt": "Noctua Level 3 moonmoth weaver giant moth with woven lunar silk wings over a night forest",
+      "status": "pending",
+      "attempts": 0,
+      "tasks": {
+        "z1": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "lokomar": {
+      "family": "lokomar",
+      "cardId": "card-lokomar-lvl3",
+      "displayName": "Lokomar",
+      "cardName": "LOKOMAR LVL 3",
+      "element": "FIRE",
+      "classification": "IRONBOUND STEAM GOLEM",
+      "subtitle": "Level 3: Steam Golem",
+      "artKey": "lokomar-lvl3",
+      "libraryPrompt": "Lokomar Level 3 steam locomotive golem with chimney stacks rolling on iron legs through a cinder yard",
+      "status": "pending",
+      "attempts": 0,
+      "tasks": {
+        "z1": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "aerissa": {
+      "family": "aerissa",
+      "cardId": "card-aerissa-lvl3",
+      "displayName": "Aerissa",
+      "cardName": "AERISSA LVL 3",
+      "element": "LIGHTNING",
+      "classification": "STORM HARPY",
+      "subtitle": "Level 3: Storm Harpy",
+      "artKey": "aerissa-lvl3",
+      "libraryPrompt": "Aerissa Level 3 storm harpy with razor talons and thundercloud plumage over sea cliffs",
+      "status": "pending",
+      "attempts": 0,
+      "tasks": {
+        "z1": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "petriss": {
+      "family": "petriss",
+      "cardId": "card-petriss-lvl3",
+      "displayName": "Petriss",
+      "cardName": "PETRISS LVL 3",
+      "element": "EARTH",
+      "classification": "STONE BASILISK",
+      "subtitle": "Level 3: Basilisk",
+      "artKey": "petriss-lvl3",
+      "libraryPrompt": "Petriss Level 3 basilisk with stone-cracked scales and a rooster-crest crown in a ruined temple",
+      "status": "pending",
+      "attempts": 0,
+      "tasks": {
+        "z1": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "medusara": {
+      "family": "medusara",
+      "cardId": "card-medusara-lvl3",
+      "displayName": "Medusara",
+      "cardName": "MEDUSARA LVL 3",
+      "element": "DARK",
+      "classification": "PETRIFYING GORGON",
+      "subtitle": "Level 3: Gorgon",
+      "artKey": "medusara-lvl3",
+      "libraryPrompt": "Medusara Level 3 gorgon with living snake hair and bronze scale armor rising in ruined baths",
+      "status": "pending",
+      "attempts": 0,
+      "tasks": {
+        "z1": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "khimara": {
+      "family": "khimara",
+      "cardId": "card-khimara-lvl3",
+      "displayName": "Khimara",
+      "cardName": "KHIMARA LVL 3",
+      "element": "FIRE",
+      "classification": "TRIAD CHIMERA",
+      "subtitle": "Level 3: Chimera",
+      "artKey": "khimara-lvl3",
+      "libraryPrompt": "Khimara Level 3 chimera with a lion body, goat head and serpent tail breathing fire over a canyon",
+      "status": "pending",
+      "attempts": 0,
+      "tasks": {
+        "z1": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "alarion": {
+      "family": "alarion",
+      "cardId": "card-alarion-lvl3",
+      "displayName": "Alarion",
+      "cardName": "ALARION LVL 3",
+      "element": "LIGHTNING",
+      "classification": "STORM PEGASUS",
+      "subtitle": "Level 3: Storm Pegasus",
+      "artKey": "alarion-lvl3",
+      "libraryPrompt": "Alarion Level 3 storm pegasus with a lightning mane and chrome wings over mountain peaks",
+      "status": "pending",
+      "attempts": 0,
+      "tasks": {
+        "z1": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "vektis": {
+      "family": "vektis",
+      "cardId": "card-vektis-lvl3",
+      "displayName": "Vektis",
+      "cardName": "VEKTIS LVL 3",
+      "element": "DARK",
+      "classification": "VOID MANTIS",
+      "subtitle": "Level 3: Void Mantis",
+      "artKey": "vektis-lvl3",
+      "libraryPrompt": "Vektis Level 3 void mantis with magenta scythe arms and void-dark chitin in an eclipse field",
+      "status": "pending",
+      "attempts": 0,
+      "tasks": {
+        "z1": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "prismal": {
+      "family": "prismal",
+      "cardId": "card-prismal-lvl3",
+      "displayName": "Prismal",
+      "cardName": "PRISMAL LVL 3",
+      "element": "FROST",
+      "classification": "LIVING PRISM",
+      "subtitle": "Level 3: Living Prism",
+      "artKey": "prismal-lvl3",
+      "libraryPrompt": "Prismal Level 3 living prism humanoid crystal being with a spectrum core in a glacier cathedral",
+      "status": "pending",
+      "attempts": 0,
+      "tasks": {
+        "z1": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "nix": {
+      "family": "nix",
+      "cardId": "card-nix-lvl3",
+      "displayName": "Nix",
+      "cardName": "NIX LVL 3",
+      "element": "DARK",
+      "classification": "VOID PANTHER",
+      "subtitle": "Level 3: Void Panther",
+      "artKey": "nix-lvl3",
+      "libraryPrompt": "Nix Level 3 void panther with starfield fur and crackling claws in an eclipse jungle",
+      "status": "pending",
+      "attempts": 0,
+      "tasks": {
+        "z1": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "borin": {
+      "family": "borin",
+      "cardId": "card-borin-lvl3",
+      "displayName": "Borin",
+      "cardName": "BORIN LVL 3",
+      "element": "FIRE",
+      "classification": "EMBERFORGE DWARF",
+      "subtitle": "Level 3: Emberforge Smith",
+      "artKey": "borin-lvl3",
+      "libraryPrompt": "Borin Level 3 emberforge smith dwarf in a riveted apron hammering glowing runes into a sword",
+      "status": "pending",
+      "attempts": 0,
+      "tasks": {
+        "z1": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "aeliana": {
+      "family": "aeliana",
+      "cardId": "card-aeliana-lvl3",
+      "displayName": "Aeliana",
+      "cardName": "AELIANA LVL 3",
+      "element": "EARTH",
+      "classification": "THORNWOOD ELF RANGER",
+      "subtitle": "Level 3: Elf Ranger",
+      "artKey": "aeliana-lvl3",
+      "libraryPrompt": "Aeliana Level 3 elf ranger with a thornwood bow and vine armor in an ancient grove",
+      "status": "pending",
+      "attempts": 0,
+      "tasks": {
+        "z1": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "malachar": {
+      "family": "malachar",
+      "cardId": "card-malachar-lvl3",
+      "displayName": "Malachar",
+      "cardName": "MALACHAR LVL 3",
+      "element": "DARK",
+      "classification": "HEXBLOOD WARLOCK",
+      "subtitle": "Level 3: Hexblood Warlock",
+      "artKey": "malachar-lvl3",
+      "libraryPrompt": "Malachar Level 3 hexblood warlock with curled horns and a hexfire spellbook in a candlelit tower",
+      "status": "pending",
+      "attempts": 0,
+      "tasks": {
+        "z1": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    },
+    "ignissa": {
+      "family": "ignissa",
+      "cardId": "card-ignissa-lvl3",
+      "displayName": "Ignissa",
+      "cardName": "IGNISSA LVL 3",
+      "element": "FIRE",
+      "classification": "MAGMA ELEMENTAL",
+      "subtitle": "Level 3: Living Magma",
+      "artKey": "ignissa-lvl3",
+      "libraryPrompt": "Ignissa Level 3 living magma elemental woman with glowing lava veins and an obsidian crown in a caldera",
+      "status": "pending",
+      "attempts": 0,
+      "tasks": {
+        "z1": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z2": {
+          "status": "pending",
+          "attempts": 0
+        },
+        "z3": {
+          "status": "pending",
+          "attempts": 0
+        }
+      }
+    }
+  },
+  "lastTickAt": "2026-12-17T03:38:45.234Z",
+  "blockedReason": "insufficient SandBase balance on all accounts (tcoderex2: insufficient credit)",
+  "blockedUntil": 1797478785235,
+  "lastBalanceHint": "tcoderex2: insufficient credit"
+}

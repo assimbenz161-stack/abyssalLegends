@@ -33,7 +33,10 @@ import {
 import { getDefaultNextEvolutionCard } from '../game/cardLogic';
 import { preloadExtractZ3SuperFrames } from '../game/extractZ3SuperSheet';
 import { attackArtSpec } from '../game/attackVisuals';
-import { resolveCardAbilityPlayback } from '../game/attackSequences';
+import {
+  resolveCardAbilityPlayback,
+  resolveExtractAutoLvl3Z3HeroForCard,
+} from '../game/attackSequences';
 import { SEED_CARDS } from '../data/seedCards';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import { soundEngine } from '../audio/soundEngine';
@@ -774,6 +777,7 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
       {modalSuperHold && (() => {
         const srcRect = cardAnchorRef.current?.getBoundingClientRect();
         const dstRect = enemyAnchorRef.current?.getBoundingClientRect();
+        const z3Hero = resolveExtractAutoLvl3Z3HeroForCard(card);
         return (
           <SuperPowerHoldOverlay
             active={!modalSuperHold.launching}
@@ -791,6 +795,10 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
             casterName={card.name}
             baseDamage={modalSuperHold.baseDamage}
             casterAttack={card.attack}
+            heroUrl={z3Hero?.url ?? null}
+            heroCenterXPct={z3Hero?.centerXPct ?? null}
+            heroHandXPct={z3Hero?.handXPct ?? null}
+            heroHandYPct={z3Hero?.handYPct ?? null}
           />
         );
       })()}

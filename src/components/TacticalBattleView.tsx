@@ -72,9 +72,11 @@ import {
 } from '../game/effectVisuals';
 import { cardWheelAttackSpec, resolveBattleModeActionVisual } from '../game/attackVisuals';
 import {
+  type ExtractAutoLvl3Z3HeroOverride,
   resolveCardAbilityPlayback,
   resolveCardAttackPlayback,
   resolveCardSummonPlayback,
+  resolveExtractAutoLvl3Z3HeroForCard,
 } from '../game/attackSequences';
 import {
   BASE_MONSTER_HEIGHT,
@@ -843,6 +845,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     holdMs: number;
     launching: boolean;
     launchProgress: number;
+    z3HeroOverride?: ExtractAutoLvl3Z3HeroOverride | null;
   } | null>(null);
   const superPowerRafRef = useRef<number | null>(null);
   const superPowerLaunchRafRef = useRef<number | null>(null);
@@ -1955,6 +1958,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       holdMs: 0,
       launching: false,
       launchProgress: 0,
+      z3HeroOverride: resolveExtractAutoLvl3Z3HeroForCard(unit.card),
     });
 
     const finalizeHold = (finalHoldMs: number, releasedByPointer = false) => {
@@ -4930,6 +4934,10 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             casterName={superPowerHold.casterName}
             baseDamage={superPowerHold.baseDamage}
             casterAttack={superPowerHold.casterAttack}
+            heroUrl={superPowerHold.z3HeroOverride?.url ?? null}
+            heroCenterXPct={superPowerHold.z3HeroOverride?.centerXPct ?? null}
+            heroHandXPct={superPowerHold.z3HeroOverride?.handXPct ?? null}
+            heroHandYPct={superPowerHold.z3HeroOverride?.handYPct ?? null}
           />
         );
       })()}

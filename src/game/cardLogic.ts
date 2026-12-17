@@ -62,6 +62,11 @@ export const LEGACY_CORE_CARD_IDS = new Set<string>([
   'card-abyssal-oracle',
 ]);
 
+/** Strip retired standalone legacy cards from any card pool (saved, cloud, or backup). */
+export function stripLegacyCoreCards(cards: CardData[]): CardData[] {
+  return cards.filter((c) => c && !LEGACY_CORE_CARD_IDS.has(c.id));
+}
+
 /** Battle Deck Builder limits (see BattleDeckBuilderView). */
 export const MAX_BATTLE_DECK_SIZE = 50;
 export const MIN_EQUIPPABLE_BATTLE_DECK = 10;
@@ -1241,6 +1246,13 @@ export function loadPersistedCards(): CardData[] {
     );
     let merged = missingSeeds.length > 0 ? [...parsed, ...missingSeeds] : parsed;
     let changed = missingSeeds.length > 0;
+
+    // Always strip retired legacy cards so old local/cloud saves cannot restore them.
+    const withoutLegacy = stripLegacyCoreCards(merged);
+    if (withoutLegacy.length !== merged.length) {
+      merged = withoutLegacy;
+      changed = true;
+    }
 
     // One-time migration: strip all legacy default effects & recompute effectText strictly from assigned wheel slots.
     if (!localStorage.getItem(STORAGE_KEYS.EFFECTS_RESET_V2)) {

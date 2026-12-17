@@ -55,7 +55,7 @@ export const CreateCardView: React.FC<CreateCardViewProps> = ({
   const [effectText, setEffectText] = useState(
     'Calls down obsidian firestorms on entry, igniting enemies with Burn +15 and amplifying Flame Slash.'
   );
-  const [artKey, setArtKey] = useState<ArtPresetKey>('ember-drake');
+  const [artKey, setArtKey] = useState<ArtPresetKey>('ironclad-warrior');
   const [customArtUrl, setCustomArtUrl] = useState<string>('');
   const [aiPrompt, setAiPrompt] = useState(
     'Obsidian fire warden knight with blazing magma greatsword and molten armor'
@@ -244,7 +244,7 @@ export const CreateCardView: React.FC<CreateCardViewProps> = ({
                 maxLength={26}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. SHADOW FIEND"
+                placeholder="e.g. TERRABANE LVL 1"
                 className="w-full fantasy-inset rounded-lg px-3.5 py-2.5 text-sm text-[#f3ead8] focus:outline-none focus:ring-2 focus:ring-amber-400"
               />
             </div>

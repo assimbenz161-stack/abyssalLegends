@@ -2303,7 +2303,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 <span>FASTER</span>
               </div>
               <p className="text-[10px] leading-relaxed text-[#a99a82] mt-2">
-                When drawing several cards at once (e.g. Abyssal Oracle), per-card draw speed is divided by (this value × number of cards). Default 2 gives 10x for 5 cards.
+                When drawing several cards at once (e.g. TERRABANE LVL 6), per-card draw speed is divided by (this value × number of cards). Default 2 gives 10x for 5 cards.
               </p>
             </div>
             <div className="mt-3 pt-3 border-t border-[#3b2d1f]">

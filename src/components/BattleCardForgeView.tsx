@@ -647,7 +647,7 @@ export const BattleCardForgeView: React.FC<BattleCardForgeViewProps> = ({
                     maxLength={26}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g. SHADOW FIEND"
+                    placeholder="e.g. TERRABANE LVL 1"
                     className={inputClass}
                   />
                 </div>

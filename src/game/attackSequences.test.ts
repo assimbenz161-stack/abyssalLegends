@@ -62,6 +62,8 @@ import {
   resolveBreakoutLocationBgUrl,
   resolveCardAttackPlayback,
   resolveCardAttackSequenceId,
+  resolveExtractAutoLvl3StrikeForCard,
+  resolveExtractAutoLvl3Z3HeroForCard,
   ABILITY_EXTRACT_Y_PRESETS,
   CARD_ABILITY_SEQUENCE_OPTIONS,
   DEFAULT_CARD_ABILITY_SMOOTHNESS,
@@ -77,7 +79,9 @@ import {
   resolveCardSummonSequenceId,
   saveExtractYPreset,
 } from './attackSequences';
+import { EXTRACT_AUTO_LVL3_STRIKES } from './extractAutoLvl3Registry';
 import { EXTRACT_Z3_HERO_URL, SUPER_POWER_SHEET_URL } from './extractZ3SuperSheet';
+import { getCardWheelSlots } from './effectVisuals';
 import { SEED_CARDS } from '../data/seedCards';
 
 test('Terrabane attack WebP loop, RGBA strip, and 6-frame sheet assets exist in public assets', () => {
@@ -741,5 +745,105 @@ test('universal Card Location toggle preserves attackBreakoutShowLocation and re
   });
   assert.equal(malakorLocationOn.showBreakoutLocation, true);
   assert.ok(malakorLocationOn.locationBgUrl && malakorLocationOn.locationBgUrl.length > 0);
+});
+
+test('Extract Auto LVL3 strike registry auto-wires generated strikes for non-Terrabane LVL 3 cards', () => {
+  const entries = Object.values(EXTRACT_AUTO_LVL3_STRIKES);
+  assert.ok(entries.length >= 1, 'expected at least one generated LVL 3 strike');
+
+  for (const entry of entries) {
+    const card = SEED_CARDS.find((c) => c.id === entry.cardId);
+    assert.ok(card, `missing seed card ${entry.cardId}`);
+    assert.equal(resolveExtractAutoLvl3StrikeForCard(card)?.stripUrl, entry.stripUrl);
+    assert.equal(defaultAttackSequenceForCard(card), TERRABANE_EXTRACT_Z1_ID);
+    assert.equal(resolveCardAttackSequenceId(card), TERRABANE_EXTRACT_Z1_ID);
+    assert.deepEqual(attackSequenceIdsForCard(card), ['none', TERRABANE_EXTRACT_Z1_ID]);
+    const z1Option = attackSequenceOptionsForCard(card).find(
+      (opt) => opt.id === TERRABANE_EXTRACT_Z1_ID
+    );
+    assert.ok(z1Option, 'Z1 strike option should be offered for generated LVL 3 cards');
+    assert.ok(z1Option!.label.includes(entry.name.toUpperCase()));
+
+    const playback = resolveCardAttackPlayback(card);
+    assert.equal(playback.sequenceId, TERRABANE_EXTRACT_Z1_ID);
+    assert.equal(playback.stripUrl, entry.stripUrl);
+    assert.equal(playback.gifUrl, entry.gifUrl);
+    assert.equal(playback.frameCount, 6);
+    assert.equal(playback.keepCardStatic, true);
+    assert.equal(playback.replacesStaticCard, false);
+    assert.equal(playback.hideArtworkOnBreakout, true);
+    assert.equal(playback.durationMs, 1560);
+
+    for (const url of [entry.stripUrl, entry.gifUrl, entry.sheetUrl]) {
+      const disk = path.join(process.cwd(), 'public', url);
+      assert.ok(fs.existsSync(disk), `Missing LVL3 asset at ${disk}`);
+      assert.ok(fs.statSync(disk).size > 1000);
+    }
+  }
+
+  // LVL 1 family cards stay without a strike, and Terrabane keeps its built-in Z1 asset.
+  const ironcladLvl1 = SEED_CARDS.find((c) => c.id === 'card-ironclad-lvl1')!;
+  assert.equal(defaultAttackSequenceForCard(ironcladLvl1), 'none');
+  assert.equal(resolveCardAttackSequenceId(ironcladLvl1), 'none');
+  const terrabaneLvl3 = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl3')!;
+  assert.equal(resolveExtractAutoLvl3StrikeForCard(terrabaneLvl3), null);
+  assert.equal(
+    resolveCardAttackPlayback(terrabaneLvl3).stripUrl,
+    TERRABANE_EXTRACT_Z1_RGBA_SHEET_URL
+  );
+});
+
+test('Extract Auto LVL3 registry wires per-family Z2 location backdrop and Z3 hero Super Power', () => {
+  const entriesWithZ2 = Object.values(EXTRACT_AUTO_LVL3_STRIKES).filter((e) => e.locationBgUrl);
+  assert.ok(entriesWithZ2.length >= 1, 'expected at least one generated Z2 location scene');
+
+  for (const entry of entriesWithZ2) {
+    const card = SEED_CARDS.find((c) => c.id === entry.cardId);
+    assert.ok(card, `missing seed card ${entry.cardId}`);
+    assert.equal(resolveBreakoutLocationBgUrl(card, TERRABANE_EXTRACT_Z1_ID), entry.locationBgUrl);
+    const playback = resolveCardAttackPlayback(card);
+    assert.equal(playback.showBreakoutLocation, true);
+    assert.equal(playback.locationBgUrl, entry.locationBgUrl);
+    assert.ok(entry.locationName && entry.locationName.includes(entry.name));
+    const disk = path.join(process.cwd(), 'public', entry.locationBgUrl!);
+    assert.ok(fs.existsSync(disk), `Missing Z2 location asset at ${disk}`);
+    assert.ok(fs.statSync(disk).size > 3000);
+    // Explicit location toggle off still hides the backdrop during Z1 playback.
+    const hidden = resolveCardAttackPlayback({ ...card, attackBreakoutShowLocation: false });
+    assert.equal(hidden.showBreakoutLocation, false);
+  }
+
+  const entriesWithZ3 = Object.values(EXTRACT_AUTO_LVL3_STRIKES).filter((e) => e.z3HeroUrl);
+  assert.ok(entriesWithZ3.length >= 1, 'expected at least one generated Z3 hero sprite');
+
+  for (const entry of entriesWithZ3) {
+    const card = SEED_CARDS.find((c) => c.id === entry.cardId);
+    assert.ok(card, `missing seed card ${entry.cardId}`);
+    const hero = resolveExtractAutoLvl3Z3HeroForCard(card);
+    assert.ok(hero, `expected Z3 hero override for ${entry.family}`);
+    assert.equal(hero!.url, entry.z3HeroUrl);
+    assert.ok(hero!.centerXPct > 0.2 && hero!.centerXPct < 0.8);
+    assert.ok(hero!.handXPct > 0.5 && hero!.handXPct <= 1);
+    assert.ok(hero!.handYPct > 0.1 && hero!.handYPct < 0.8);
+    const disk = path.join(process.cwd(), 'public', entry.z3HeroUrl!);
+    assert.ok(fs.existsSync(disk), `Missing Z3 hero asset at ${disk}`);
+    assert.ok(fs.statSync(disk).size > 2000);
+
+    // LVL 3 cards with a generated Z3 hero get Super Power + Upgrade Super Power wheel slots.
+    const slots = getCardWheelSlots(card);
+    assert.equal(slots[0].effectId, 'strike');
+    assert.equal(slots[1].effectId, 'super-power');
+    assert.equal(slots[1].enabled, true);
+    assert.equal(slots[2].effectId, 'upgrade-super-power');
+    assert.equal(slots[2].enabled, true);
+
+    const lvl1 = SEED_CARDS.find((c) => c.id === card!.id.replace('lvl3', 'lvl1'));
+    if (lvl1) assert.equal(getCardWheelSlots(lvl1)[1].effectId, null);
+  }
+
+  // Terrabane LVL 3 keeps its official assets and global hero; other LVL 1 cards stay default.
+  const terrabaneLvl3 = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl3')!;
+  assert.equal(resolveExtractAutoLvl3Z3HeroForCard(terrabaneLvl3), null);
+  assert.equal(getCardWheelSlots(SEED_CARDS.find((c) => c.id === 'card-ironclad-lvl1')!)[1].effectId, null);
 });
 

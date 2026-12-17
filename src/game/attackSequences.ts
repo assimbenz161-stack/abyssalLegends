@@ -7,6 +7,10 @@ import type {
 } from '../types/game';
 import type { SheetSliceParams } from './spriteSheetToGif';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
+import {
+  EXTRACT_AUTO_LVL3_STRIKES,
+  type ExtractAutoLvl3StrikeAsset,
+} from './extractAutoLvl3Registry';
 
 export const TERRABANE_ATTACK_GIF_URL =
   '/assets/aistudio/terrabane_field_attack_clean.webp';
@@ -616,6 +620,67 @@ export const CARD_ATTACK_SEQUENCE_OPTIONS: CardAttackSequenceMeta[] = [
   },
 ];
 
+type ExtractAutoCardIdentity = {
+  id?: string;
+  artKey?: string;
+  name?: string;
+};
+
+/**
+ * Returns the character family when the card is an LVL 3 card (e.g. card id `card-ironclad-lvl3`,
+ * artKey `ironclad-lvl3`, or name `IRONCLAD LVL 3`), otherwise null.
+ */
+export function extractAutoLvl3FamilyForCard(
+  card: ExtractAutoCardIdentity | null | undefined
+): string | null {
+  if (!card) return null;
+  const idMatch = card.id?.match(/^card-([a-z0-9]+)-lvl3$/i);
+  if (idMatch) return idMatch[1].toLowerCase();
+  const artMatch = card.artKey?.match(/^([a-z0-9]+)-lvl3$/i);
+  if (artMatch) return artMatch[1].toLowerCase();
+  const nameMatch = card.name?.trim().match(/^([a-z0-9]+)\s+lvl\s*3$/i);
+  if (nameMatch) return nameMatch[1].toLowerCase();
+  return null;
+}
+
+/** Generated Extract Auto LVL 3 strike assets for this card's family, if installed. */
+export function resolveExtractAutoLvl3StrikeForCard(
+  card: ExtractAutoCardIdentity | null | undefined
+): ExtractAutoLvl3StrikeAsset | null {
+  const family = extractAutoLvl3FamilyForCard(card);
+  if (!family) return null;
+  return EXTRACT_AUTO_LVL3_STRIKES[family] ?? null;
+}
+
+export interface ExtractAutoLvl3Z3HeroOverride {
+  url: string;
+  centerXPct: number;
+  handXPct: number;
+  handYPct: number;
+}
+
+/**
+ * Per-family Extract Z3 full-body hero sprite for this LVL 3 card, if generated.
+ * Returns null for cards outside the Extract Auto LVL3 registry (Terrabane falls back to
+ * the global official hero sprite in extractZ3SuperSheet).
+ */
+export function resolveExtractAutoLvl3Z3HeroForCard(
+  card: ExtractAutoCardIdentity | null | undefined
+): ExtractAutoLvl3Z3HeroOverride | null {
+  const asset = resolveExtractAutoLvl3StrikeForCard(card);
+  if (!asset?.z3HeroUrl) return null;
+  const centerXPct = asset.z3HeroCenterXPct;
+  const handXPct = asset.z3HeroHandXPct;
+  const handYPct = asset.z3HeroHandYPct;
+  return {
+    url: asset.z3HeroUrl,
+    centerXPct:
+      typeof centerXPct === 'number' && Number.isFinite(centerXPct) ? centerXPct : 0.5,
+    handXPct: typeof handXPct === 'number' && Number.isFinite(handXPct) ? handXPct : 0.807,
+    handYPct: typeof handYPct === 'number' && Number.isFinite(handYPct) ? handYPct : 0.386,
+  };
+}
+
 export function defaultAttackSequenceForCard(
   card: (Pick<CardData, 'id'> & Partial<Pick<CardData, 'artKey' | 'name'>>) | null | undefined
 ): CardAttackSequenceId {
@@ -653,6 +718,9 @@ export function defaultAttackSequenceForCard(
     card.name?.toUpperCase() === 'MALAKOR LVL 1'
   ) {
     return 'malakor-caldera-strike';
+  }
+  if (resolveExtractAutoLvl3StrikeForCard(card)) {
+    return TERRABANE_EXTRACT_Z1_ID;
   }
   return 'none';
 }
@@ -750,6 +818,12 @@ export function attackSequenceIdsForCard(card: SequenceCardLike): CardAttackSequ
     ids.push('malakor-caldera-strike');
   }
   if (
+    resolveExtractAutoLvl3StrikeForCard(card) &&
+    !ids.includes(TERRABANE_EXTRACT_Z1_ID)
+  ) {
+    ids.push(TERRABANE_EXTRACT_Z1_ID);
+  }
+  if (
     (card.customAttackGifUrl || card.customAttackStripUrl || card.attackSequence === 'custom-movie-gif') &&
     !ids.includes('custom-movie-gif')
   ) {
@@ -797,7 +871,15 @@ export function abilitySequenceIdsForCard(card: SequenceCardLike): CardAbilitySe
 
 export function attackSequenceOptionsForCard(card: SequenceCardLike): CardAttackSequenceMeta[] {
   const allowed = new Set<CardAttackSequenceId>(attackSequenceIdsForCard(card));
-  return CARD_ATTACK_SEQUENCE_OPTIONS.filter((opt) => allowed.has(opt.id));
+  const autoStrike = card ? resolveExtractAutoLvl3StrikeForCard(card) : null;
+  return CARD_ATTACK_SEQUENCE_OPTIONS.filter((opt) => allowed.has(opt.id)).map((opt) =>
+    autoStrike && card && opt.id === TERRABANE_EXTRACT_Z1_ID && !sequenceCardIs(card, 'terrabane')
+      ? {
+          ...opt,
+          label: `EXTRACT Z1 · ${autoStrike.name.toUpperCase()} BREAKOUT STRIKE`,
+        }
+      : opt
+  );
 }
 
 export function summonSequenceOptionsForCard(card: SequenceCardLike): CardSummonSequenceMeta[] {
@@ -887,6 +969,11 @@ export function resolveBreakoutLocationBgUrl(
       ? TERRABANE_LVL3_LOCATION_BG_URL
       : TERRABANE_LVL4_LOCATION_BG_URL;
   }
+  // Per-family Extract Z2 empty location scene generated for this LVL 3 character.
+  const autoLvl3Location = resolveExtractAutoLvl3StrikeForCard(card)?.locationBgUrl;
+  if (autoLvl3Location) {
+    return autoLvl3Location;
+  }
   return isExtendedStatic ? TERRABANE_LVL4_LOCATION_BG_URL : BUNDLED_ART_URLS.arenaBg;
 }
 
@@ -938,11 +1025,18 @@ export function resolveCardAttackPlayback(
   ) {
     const seqSpec = cardAttackSequenceSpec(sequenceId);
     const durationMs = Math.max(420, Math.round(seqSpec.durationMs / speed));
+    const autoLvl3Asset =
+      sequenceId === TERRABANE_EXTRACT_Z1_ID
+        ? resolveExtractAutoLvl3StrikeForCard(card)
+        : null;
     const isExtendedStaticBreakout =
       sequenceId === TERRABANE_EXTRACT_Z1_ID || sequenceId === TERRABANE_EXTRACT_Z2_ID;
     const isBreakoutOverlay =
       sequenceId === TERRABANE_XXV_BREAKOUT_ID || isExtendedStaticBreakout;
-    const defaultShowLocation = sequenceId === TERRABANE_EXTRACT_Z2_ID;
+    // LVL 3 Extract Auto characters default their Z2 location backdrop ON once the
+    // per-family empty location scene exists (Terrabane LVL 3 stays opt-in).
+    const defaultShowLocation =
+      sequenceId === TERRABANE_EXTRACT_Z2_ID || Boolean(autoLvl3Asset?.locationBgUrl);
     const showBreakoutLocation = isExtendedStaticBreakout
       ? typeof card?.attackBreakoutShowLocation === 'boolean'
         ? card.attackBreakoutShowLocation
@@ -955,9 +1049,9 @@ export function resolveCardAttackPlayback(
       durationMs,
       lungeDurationMs: durationMs,
       lungeEasing,
-      stripUrl: seqSpec.rgbaStripUrl,
-      frameCount: Math.max(1, seqSpec.stages.length || 6),
-      gifUrl: seqSpec.gifUrl,
+      stripUrl: autoLvl3Asset?.stripUrl ?? seqSpec.rgbaStripUrl,
+      frameCount: autoLvl3Asset ? 6 : Math.max(1, seqSpec.stages.length || 6),
+      gifUrl: autoLvl3Asset?.gifUrl ?? seqSpec.gifUrl,
       // Sheet XXV, Extract Z1, & Extract Z2 keep the live static card frame visible and animate only the character cutout.
       replacesStaticCard: !isBreakoutOverlay,
       // Extract Z1 & Z2 always keep the static card completely un-animated (no lunge/tilt) while the character leaps far out.

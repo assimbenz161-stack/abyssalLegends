@@ -41,6 +41,7 @@ import {
   savePersistedDeletedSeedIds,
   savePersistedForgePresets,
   savePersistedSettings,
+  stripLegacyCoreCards,
 } from './game/cardLogic';
 import { enterFullscreenOnPlay } from './utils/fullscreen';
 import {
@@ -661,9 +662,11 @@ export default function App() {
       // 1) Cards & Forged Cards must be restored first so deck validation uses the imported pool
       if (selected.cards && availableCategories.includes('cards')) {
         if (Array.isArray(obj.cards)) {
-          const validCards = obj.cards.filter(
-            (c): c is CardData =>
-              Boolean(c && typeof c === 'object' && typeof (c as CardData).id === 'string' && typeof (c as CardData).name === 'string')
+          const validCards = stripLegacyCoreCards(
+            obj.cards.filter(
+              (c): c is CardData =>
+                Boolean(c && typeof c === 'object' && typeof (c as CardData).id === 'string' && typeof (c as CardData).name === 'string')
+            )
           );
           if (validCards.length > 0 || obj.cards.length === 0) {
             activeCardsPool = validCards;

@@ -22,6 +22,7 @@ import {
   sanitizeCharacterAbilityPresets,
   sanitizeDeletedItems,
   sanitizeSettings,
+  stripLegacyCoreCards,
 } from './cardLogic';
 import { sanitizeTargetImpacts } from './targetImpactVisuals';
 
@@ -113,8 +114,9 @@ export function hydrateCardsFromCloud(
   const deletedSet = new Set(deletedSeedIds);
   const deltaById = new Map<string, CardData>();
   const localById = new Map<string, CardData>(localCardsFallback.map((c) => [c.id, c]));
+  const cleanDeltaCards = stripLegacyCoreCards(deltaCards);
 
-  for (const card of deltaCards) {
+  for (const card of cleanDeltaCards) {
     const localMatch = localById.get(card.id);
     const mergedCard: CardData = { ...card };
     if (localMatch) {
@@ -138,7 +140,7 @@ export function hydrateCardsFromCloud(
   }
 
   const seedIdSet = new Set(SEED_CARDS.map((c) => c.id));
-  const customOnly = deltaCards
+  const customOnly = cleanDeltaCards
     .filter((c) => !seedIdSet.has(c.id))
     .map((c) => deltaById.get(c.id) ?? c);
 

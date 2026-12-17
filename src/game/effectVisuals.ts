@@ -6,6 +6,22 @@ import type {
   VisualArtId,
   WheelEffectId,
 } from '../types/game';
+import { EXTRACT_AUTO_LVL3_STRIKES } from './extractAutoLvl3Registry';
+
+/** Match an Extract Auto LVL 3 card (id `card-<family>-lvl3`, artKey `<family>-lvl3`, or name `<FAMILY> LVL 3`). */
+function extractAutoLvl3FamilyFromCard(card: {
+  id?: string;
+  artKey?: string;
+  name?: string;
+}): string | null {
+  const idMatch = card.id?.match(/^card-([a-z0-9]+)-lvl3$/i);
+  if (idMatch) return idMatch[1].toLowerCase();
+  const artMatch = card.artKey?.match(/^([a-z0-9]+)-lvl3$/i);
+  if (artMatch) return artMatch[1].toLowerCase();
+  const nameMatch = card.name?.trim().match(/^([a-z0-9]+)\s+lvl\s*3$/i);
+  if (nameMatch) return nameMatch[1].toLowerCase();
+  return null;
+}
 
 /** Aura painted over a card that wears one of the visual artworks. */
 export interface VisualArtAura {
@@ -757,13 +773,21 @@ export function getCardDragsPerTurn(
 
 /** Build the default 5 wheel slots for a card (Slot 1 = Strike enabled, Slots 2..5 empty or migrated). */
 export function getCardWheelSlots(
-  card?: Pick<
+  card?: (Pick<
     CardData,
     'effectSlots' | 'effectTrigger' | 'attackMode' | 'drawOnSummon'
-  > | null
+  > &
+    Partial<Pick<CardData, 'id' | 'artKey' | 'name'>>) | null
 ): CardWheelSlot[] {
+  // Extract Auto LVL 3 characters with a generated Extract Z3 full-body hero sprite get the
+  // Extract Z3 Super Power channel by default: Slot 2 Super Power (hold up to 6s) and
+  // Slot 3 Upgrade Super Power (+2s cap per cast).
+  const lvl3Family = card ? extractAutoLvl3FamilyFromCard(card) : null;
+  const lvl3Asset = lvl3Family ? EXTRACT_AUTO_LVL3_STRIKES[lvl3Family] : undefined;
+  const lvl3HasZ3Hero = Boolean(lvl3Asset?.z3HeroUrl);
+
   if (card?.effectSlots && Array.isArray(card.effectSlots) && card.effectSlots.length === 5) {
-    return card.effectSlots.map((slot, idx) => {
+    const mapped: CardWheelSlot[] = card.effectSlots.map((slot, idx) => {
       const slotNumber = (idx + 1) as 1 | 2 | 3 | 4 | 5;
       if (slotNumber === 1) {
         return {
@@ -797,12 +821,43 @@ export function getCardWheelSlots(
           : {}),
       };
     });
+    // Uncustomized LVL 3 wheel shells inherit the Extract Z3 Super Power channels.
+    if (
+      lvl3HasZ3Hero &&
+      mapped.slice(1).every((s) => !s.effectId || !s.enabled)
+    ) {
+      mapped[1] = {
+        slotNumber: 2,
+        effectId: 'super-power',
+        enabled: true,
+        durationMs: clampSlotDurationMs(6000, 'super-power'),
+        value: clampSlotValue('super-power', 85),
+      };
+      mapped[2] = {
+        slotNumber: 3,
+        effectId: 'upgrade-super-power',
+        enabled: true,
+        durationMs: clampSlotDurationMs(1600, 'upgrade-super-power'),
+        value: clampSlotValue('upgrade-super-power', 2),
+      };
+    }
+    return mapped;
   }
 
   const base: CardWheelSlot[] = [
     { slotNumber: 1, effectId: 'strike', enabled: true, durationMs: DEFAULT_SLOT_DURATION_MS },
-    { slotNumber: 2, effectId: null, enabled: false, durationMs: DEFAULT_SLOT_DURATION_MS },
-    { slotNumber: 3, effectId: null, enabled: false, durationMs: DEFAULT_SLOT_DURATION_MS },
+    lvl3HasZ3Hero
+      ? { slotNumber: 2, effectId: 'super-power', enabled: true, durationMs: 6000, value: 85 }
+      : { slotNumber: 2, effectId: null, enabled: false, durationMs: DEFAULT_SLOT_DURATION_MS },
+    lvl3HasZ3Hero
+      ? {
+          slotNumber: 3,
+          effectId: 'upgrade-super-power',
+          enabled: true,
+          durationMs: 1600,
+          value: 2,
+        }
+      : { slotNumber: 3, effectId: null, enabled: false, durationMs: DEFAULT_SLOT_DURATION_MS },
     { slotNumber: 4, effectId: null, enabled: false, durationMs: DEFAULT_SLOT_DURATION_MS },
     { slotNumber: 5, effectId: null, enabled: false, durationMs: DEFAULT_SLOT_DURATION_MS },
   ];

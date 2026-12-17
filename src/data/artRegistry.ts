@@ -23,10 +23,6 @@ export const BUNDLED_ART_URLS = {
 } as const;
 
 export const BUNDLED_CARD_ART: Partial<Record<ArtPresetKey, string>> = {
-  'shadow-fiend': '/src/assets/images/art_shadow_fiend_1796799137070.jpg',
-  'abyssal-titan': '/src/assets/images/art_abyssal_titan_1796799136909.jpg',
-  'ember-drake': '/src/assets/images/art_ember_drake_1796799137265.jpg',
-  'solar-valkyrie': '/src/assets/images/art_solar_valkyrie_1796799138209.jpg',
   'ironclad-warrior': '/assets/ironclad_warrior.png',
   'emberfang-warrior': '/assets/emberfang_warrior.png',
   'emberfang-blade': '/assets/emberfang_blade.png',
@@ -600,66 +596,6 @@ export const AI_ART_PROMPTS: Record<string, { prompt: string; aspectRatio: '1:1'
     aspectRatio: '1:1',
     prompt:
       'Ornate hammered antique bronze circular runic node frame housing a luminous emerald-green crackling energy crystal orb on a pure solid #000000 black background for clean transparent cutout',
-  },
-  'shadow-fiend': {
-    aspectRatio: '1:1',
-    prompt:
-      'Dark fantasy trading card portrait of Shadow Fiend, slate-scaled dragon beast with curved horns, glowing cyan forehead crystals, blazing orange eyes, and claws',
-  },
-  'abyssal-titan': {
-    aspectRatio: '1:1',
-    prompt:
-      'Dark fantasy trading card portrait of Abyssal Titan, muscular horned shadow demon warrior with bat wings, molten amber eyes, and glowing ember core in chest, emerald mist',
-  },
-  'ember-drake': {
-    aspectRatio: '1:1',
-    prompt:
-      'Dark fantasy trading card portrait of Inferno Drake, fierce obsidian magma dragon with glowing golden horns, lava cracks, and swirling fire embers',
-  },
-  'solar-valkyrie': {
-    aspectRatio: '1:1',
-    prompt:
-      'Dark fantasy trading card portrait of Crystal Guardian, armored valkyrie seraph in gilded dark bronze plate with luminous cyan-gold wings and runic greatsword',
-  },
-  'venom-hydra': {
-    aspectRatio: '1:1',
-    prompt:
-      'Dark fantasy trading card portrait of Venom Hydra, three-headed toxic emerald swamp serpent dragon with glowing acid fangs in a misty dark marsh',
-  },
-  'storm-archon': {
-    aspectRatio: '1:1',
-    prompt:
-      'Dark fantasy trading card portrait of Storm Archon, hooded arcane tempest sorcerer wreathed in crackling blue and gold lightning bolts in a dark storm sky',
-  },
-  'void-reaper': {
-    aspectRatio: '1:1',
-    prompt:
-      'Dark fantasy trading card portrait of Void Reaper, spectral shadow wraith assassin in tattered obsidian robes wielding a glowing violet crescent scythe',
-  },
-  'iron-colossus': {
-    aspectRatio: '1:1',
-    prompt:
-      'Dark fantasy trading card portrait of Iron Colossus, towering obsidian and bronze stone golem titan with molten forge runes glowing through cracked armor',
-  },
-  'frost-wraith': {
-    aspectRatio: '1:1',
-    prompt:
-      'Dark fantasy trading card portrait of Frost Wraith, undead glacial lich crowned with jagged ice spikes and glowing frostfire eyes in a frozen abyss',
-  },
-  'blood-knight': {
-    aspectRatio: '1:1',
-    prompt:
-      'Dark fantasy trading card portrait of Blood Knight, cursed crimson vanguard in spiked dark steel armor and blood-red cloak holding a runic greatsword',
-  },
-  'oracle-wyrm': {
-    aspectRatio: '1:1',
-    prompt:
-      'Dark fantasy trading card portrait of Oracle Wyrm, hooded serpent dragon coiled around floating glowing tarot cards and violet prophecy runes in a dark shrine',
-  },
-  'abyssal-oracle': {
-    aspectRatio: '1:1',
-    prompt:
-      'Dark fantasy trading card portrait of Abyssal Oracle, hooded seer in tattered teal robes surrounded by floating glowing rune tablets and icy abyssal mist',
   },
   'ironclad-warrior': {
     aspectRatio: '1:1',

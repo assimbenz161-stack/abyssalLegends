@@ -212,14 +212,14 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
 
   const stripUrl = isCustomSequence
     ? customStripUrl ?? null
-    : activeSpec.rgbaStripUrl ?? customStripUrl ?? null;
+    : customStripUrl ?? activeSpec.rgbaStripUrl ?? null;
   const resolvedAnimatedFallback = customWebpUrl ?? customGifUrl ?? null;
   const gifUrl = isCustomSequence
     ? resolvedAnimatedFallback
-    : activeSpec.gifUrl ?? resolvedAnimatedFallback;
+    : resolvedAnimatedFallback ?? activeSpec.gifUrl ?? null;
   const frameCount = isCustomSequence
     ? Math.max(1, Math.min(32, customFrameCount ?? 6))
-    : Math.max(1, activeSpec.stages.length || 6);
+    : Math.max(1, Math.min(32, customFrameCount ?? (activeSpec.stages.length || 6)));
   const baseDurationMs = isCustomSequence
     ? Math.max(640, frameCount * (isSummonMode ? 245 : isAbilityMode ? 240 : 220))
     : activeSpec.durationMs;
@@ -683,12 +683,15 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
 interface AttackSequenceFrameThumbProps {
   stageNumber: 1 | 2 | 3 | 4 | 5 | 6;
   sequenceId?: ExtractYSequenceId;
+  /** Optional per-card RGBA strip override (e.g. generated Extract Auto LVL 3 strike strip). */
+  stripUrl?: string | null;
   className?: string;
 }
 
 export const AttackSequenceFrameThumb: React.FC<AttackSequenceFrameThumbProps> = ({
   stageNumber,
   sequenceId = TERRABANE_XXV_BREAKOUT_ID,
+  stripUrl: stripUrlOverride,
   className = '',
 }) => {
   const isSummon = isBuiltInSummonId(sequenceId);
@@ -706,7 +709,7 @@ export const AttackSequenceFrameThumb: React.FC<AttackSequenceFrameThumbProps> =
             : sequenceId
         );
   const stage = spec.stages[stageNumber - 1] ?? spec.stages[0];
-  const stripUrl = spec.rgbaStripUrl ?? '';
+  const stripUrl = stripUrlOverride ?? spec.rgbaStripUrl ?? '';
 
   return (
     <div

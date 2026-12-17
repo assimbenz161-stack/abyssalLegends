@@ -8,3 +8,11 @@ coverage/
 !.env.example
 .data/
 
+# Local secrets and generation scratch
+scripts/.sandbase_accounts.json
+scripts/.extract_auto_lvl3_tmp/
+scripts/.extract_auto_lvl3.lock
+__pycache__/
+scripts/__pycache__/
+*.pyc
+

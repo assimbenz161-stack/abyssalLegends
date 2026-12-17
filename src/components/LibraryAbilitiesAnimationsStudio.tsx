@@ -105,6 +105,8 @@ import {
   resolveCardAttackSequenceId,
   resolveCardSummonPlayback,
   resolveCardSummonSequenceId,
+  resolveExtractAutoLvl3StrikeForCard,
+  resolveExtractAutoLvl3Z3HeroForCard,
 } from '../game/attackSequences';
 import {
   TARGET_IMPACT_TIMING_LABELS,
@@ -1552,6 +1554,10 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     }
   };
 
+  const autoLvl3Strike = resolveExtractAutoLvl3StrikeForCard(selectedCard);
+  const autoLvl3StripUrl =
+    attackSequenceId === TERRABANE_EXTRACT_Z1_ID ? autoLvl3Strike?.stripUrl : undefined;
+
   const previewCardWithDraft: CardData | null = selectedCard
     ? {
         ...selectedCard,
@@ -2297,6 +2303,11 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                               <AttackSequenceFrameThumb
                                 sequenceId={seqOpt.id}
                                 stageNumber={4}
+                                stripUrl={
+                                  seqOpt.id === TERRABANE_EXTRACT_Z1_ID
+                                    ? autoLvl3Strike?.stripUrl
+                                    : undefined
+                                }
                                 className="w-10 h-10 rounded border border-amber-400/40 shrink-0"
                               />
                             ) : (
@@ -2445,6 +2456,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                                 <AttackSequenceFrameThumb
                                   sequenceId={resolvedAttackSpec.id}
                                   stageNumber={st.stageNumber}
+                                  stripUrl={autoLvl3StripUrl}
                                   className="w-full h-full"
                                 />
                                 <span className="absolute top-1 left-1 px-1 rounded bg-black/80 font-display text-[8px] font-bold text-amber-300">
@@ -3844,6 +3856,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
         const toPos = dstRect
           ? { x: dstRect.left + dstRect.width / 2, y: dstRect.top + dstRect.height / 2 }
           : null;
+        const z3Hero = resolveExtractAutoLvl3Z3HeroForCard(selectedCard);
         return (
           <SuperPowerHoldOverlay
             active={!studioSuperHold.launching}
@@ -3857,6 +3870,10 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
             casterName={selectedCard?.name ?? 'TERRABANE LVL 6'}
             baseDamage={studioSuperHold.baseDamage}
             casterAttack={selectedCard?.attack ?? 62}
+            heroUrl={z3Hero?.url ?? null}
+            heroCenterXPct={z3Hero?.centerXPct ?? null}
+            heroHandXPct={z3Hero?.handXPct ?? null}
+            heroHandYPct={z3Hero?.handYPct ?? null}
           />
         );
       })()}

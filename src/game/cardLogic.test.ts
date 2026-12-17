@@ -49,6 +49,7 @@ import {
   savePersistedSettings,
   stepScrollWheelIndex,
   stripEffectsFromCard,
+  stripLegacyCoreCards,
   tickSocketCooldowns,
   toggleHeroInDeck,
   upsertAutoSavedCharacterPreset,
@@ -105,7 +106,7 @@ test('validateAndBuildCustomCard rejects invalid inputs and accepts valid custom
     health: 500,
     rarity: 'RARE',
     effectText: 'Short',
-    artKey: 'shadow-fiend',
+    artKey: 'ironclad-warrior',
     sockets: [],
   });
   assert.equal(invalid.valid, false);
@@ -128,7 +129,7 @@ test('validateAndBuildCustomCard rejects invalid inputs and accepts valid custom
     health: 880,
     rarity: 'LEGENDARY',
     effectText: 'Unleashes magma surges that burn every armored foe.',
-    artKey: 'ember-drake',
+    artKey: 'emberfang-warrior',
     sockets: ['burn', 'fury', 'crit', 'armor', 'haste'],
   });
   assert.equal(valid.valid, true);
@@ -154,7 +155,7 @@ test('validateAndBuildCustomCard rejects invalid inputs and accepts valid custom
     health: 500,
     rarity: 'COMMON',
     effectText: 'Burns enemies on entry.',
-    artKey: 'ember-drake',
+    artKey: 'emberfang-warrior',
     sockets: ['burn'],
   });
   assert.equal(duplicateType.valid, true);
@@ -647,7 +648,7 @@ test('validateAndBuildCustomCard persists powerStyle, typeShape, and optional em
     allowEmptyEffect: true,
     powerStyle: 'crimson-core',
     typeShape: 'hexagon',
-    artKey: 'shadow-fiend',
+    artKey: 'ironclad-warrior',
     sockets: ['burn'],
   });
   assert.equal(res.valid, true);
@@ -666,7 +667,7 @@ test('validateAndBuildCustomCard persists powerStyle, typeShape, and optional em
     allowEmptyEffect: true,
     powerStyle: 'default',
     typeShape: 'default',
-    artKey: 'ember-drake',
+    artKey: 'emberfang-warrior',
     sockets: ['burn'],
   });
   assert.equal(defaultRes.valid, true);
@@ -693,7 +694,7 @@ test('validateAndBuildCustomCard clamps and persists independent width/height an
     typeHeight: 75,
     cardWidth: 145,
     cardHeight: 85,
-    artKey: 'abyssal-titan',
+    artKey: 'emberfang-blade',
     sockets: ['armor'],
   });
   assert.equal(freeDimensions.valid, true);
@@ -715,7 +716,7 @@ test('validateAndBuildCustomCard clamps and persists independent width/height an
     allowEmptyEffect: true,
     typeScale: 10,
     cardScale: 300,
-    artKey: 'solar-valkyrie',
+    artKey: 'frostveil-initiate',
     sockets: ['haste'],
   });
   assert.equal(clamped.valid, true);
@@ -739,7 +740,7 @@ test('validateAndBuildCustomCard clamps and persists independent width/height an
     typeHeight: 100,
     cardWidth: 100,
     cardHeight: 100,
-    artKey: 'solar-valkyrie',
+    artKey: 'frostveil-initiate',
     sockets: ['armor'],
   });
   assert.equal(defaulted.valid, true);
@@ -856,7 +857,7 @@ test('validateAndBuildCustomCard persists element position offsets and expanded 
     typeShape: 'default',
     typeOffsetX: 65,
     typeOffsetY: -65,
-    artKey: 'storm-archon',
+    artKey: 'voltreaver-squire',
     sockets: ['haste'],
   });
   assert.equal(moved.valid, true);
@@ -876,7 +877,7 @@ test('validateAndBuildCustomCard persists element position offsets and expanded 
     cardStyle: 'obsidian-royal',
     typeOffsetX: 0,
     typeOffsetY: 0,
-    artKey: 'solar-valkyrie',
+    artKey: 'frostveil-initiate',
     sockets: ['armor'],
   });
   assert.equal(centered.valid, true);
@@ -917,7 +918,7 @@ test('card styles use distinct shapes, rarity buttons depend solely on rarity, a
     rarity: 'EPIC',
     effectText: '',
     allowEmptyEffect: true,
-    artKey: 'storm-archon',
+    artKey: 'voltreaver-squire',
     sockets: ['haste'],
   });
   assert.equal(colored.valid, true);
@@ -935,7 +936,7 @@ test('card styles use distinct shapes, rarity buttons depend solely on rarity, a
     rarity: 'COMMON',
     effectText: '',
     allowEmptyEffect: true,
-    artKey: 'ember-drake',
+    artKey: 'emberfang-warrior',
     sockets: ['burn'],
   });
   assert.equal(invalidColor.valid, true);
@@ -1009,7 +1010,7 @@ test('validateAndBuildCustomCard sanitizes, clamps, and defaults ATK & HEALTH st
     healthSize: 30, // clamped to 60
     healthOffsetX: 35, // clamped to 24
     healthOffsetY: -35, // clamped to -24
-    artKey: 'blood-knight',
+    artKey: 'terrabane-lvl1',
     sockets: ['burn'],
   });
   assert.equal(styled.valid, true);
@@ -1047,7 +1048,7 @@ test('validateAndBuildCustomCard sanitizes, clamps, and defaults ATK & HEALTH st
     healthSize: 100,
     healthOffsetX: 0,
     healthOffsetY: 0,
-    artKey: 'solar-valkyrie',
+    artKey: 'frostveil-initiate',
     sockets: ['armor'],
   });
   assert.equal(defaults.valid, true);
@@ -1075,7 +1076,7 @@ test('loadPersistedDeletedItems & savePersistedDeletedItems round-trip deleted c
     health: 950,
     rarity: 'LEGENDARY',
     effectText: 'Strikes with void fire.',
-    artKey: 'abyssal-titan',
+    artKey: 'emberfang-blade',
     sockets: ['burn'],
   });
   assert.equal(edited.valid, true);
@@ -1194,6 +1195,39 @@ test('loadPersistedCards respects DELETED_SEED_IDS and sanitize helpers validate
   assert.equal(sanitizedImpacts.burn.transparency, 20);
 });
 
+test('legacy standalone core cards are permanently stripped from saved cards even after the cleanup flag is set', () => {
+  const store = new Map<string, string>();
+  const prevStorage = (globalThis as { localStorage?: Storage }).localStorage;
+  (globalThis as { localStorage?: unknown }).localStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => store.set(k, v),
+    removeItem: (k: string) => store.delete(k),
+  };
+
+  try {
+    localStorage.setItem(STORAGE_KEYS.CORE_CARDS_AND_XXV_CLEANUP_V1, '1');
+    const legacyCard = {
+      ...SEED_CARDS[0],
+      id: 'card-shadow-fiend',
+      name: 'SHADOW FIEND',
+    };
+    savePersistedCards([...SEED_CARDS, legacyCard]);
+
+    const loaded = loadPersistedCards();
+    assert.equal(
+      loaded.some((c) => c.id === 'card-shadow-fiend'),
+      false
+    );
+    assert.equal(loaded.length, SEED_CARDS.length);
+    assert.deepEqual(
+      stripLegacyCoreCards([legacyCard, SEED_CARDS[0]]).map((c) => c.id),
+      [SEED_CARDS[0].id]
+    );
+  } finally {
+    (globalThis as { localStorage?: Storage }).localStorage = prevStorage;
+  }
+});
+
 test('Evolution Kit parts (6 frames, 6 crest buttons, ironclad-sapphire orb, warrior-helm emblem) and 6 Ironclad seed cards are valid', () => {
   const evoFrameIds = CARD_FRAME_OPTIONS.filter((f) => f.id.startsWith('evo-l'));
   assert.equal(evoFrameIds.length, 6);
@@ -1240,7 +1274,7 @@ test('Evolution Kit parts (6 frames, 6 crest buttons, ironclad-sapphire orb, war
     effectText: '',
     allowEmptyEffect: true,
     crestButton: 'default',
-    artKey: 'ember-drake',
+    artKey: 'emberfang-warrior',
     sockets: ['burn'],
   });
   assert.equal(defaultCrest.valid, true);

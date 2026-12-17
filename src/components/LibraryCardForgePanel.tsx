@@ -123,18 +123,6 @@ const ELEMENT_OPTIONS: { id: ElementType; label: string }[] = [
 ];
 
 const GALLERY_PORTRAIT_META: Partial<Record<ArtPresetKey, string>> = {
-  'shadow-fiend': 'Shadow Fiend #04',
-  'abyssal-titan': 'Abyssal Titan #01',
-  'void-reaper': 'Void Reaper #12',
-  'ember-drake': 'Ember Drake #07',
-  'blood-knight': 'Blood Knight #02',
-  'solar-valkyrie': 'Solar Valkyrie #05',
-  'venom-hydra': 'Venom Hydra #08',
-  'storm-archon': 'Storm Archon #09',
-  'iron-colossus': 'Iron Colossus #03',
-  'frost-wraith': 'Frost Wraith #11',
-  'oracle-wyrm': 'Oracle Wyrm #06',
-  'abyssal-oracle': 'Abyssal Oracle #10',
   'ironclad-warrior': 'Ironclad Warrior #13',
   'emberfang-warrior': 'Emberfang Claws #14',
   'emberfang-blade': 'Emberfang Saber #15',
