@@ -66,6 +66,7 @@ import {
   computeEvolutionStatProgression,
   formatStatDisplay,
   loadPersistedForgePresets,
+  mergeForgedCardWithOriginal,
   savePersistedForgePresets,
   validateAndBuildCustomCard,
 } from '../game/cardLogic';
@@ -1266,6 +1267,7 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
   const [presetsPreviewModalOpen, setPresetsPreviewModalOpen] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [savedCard, setSavedCard] = useState<CardData | null>(null);
+  const [lastSaveMode, setLastSaveMode] = useState<'updated' | 'created'>('created');
   // Live-preview rendering mode: full normal card vs compact hand tile vs summoned field tile.
   const [forgePreviewView, setForgePreviewView] = useState<'normal' | 'hand' | 'field'>(() => {
     try {
@@ -1627,6 +1629,24 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
     setDeckNotice(null);
   }, [editingCard]);
 
+  const libraryPoolForMatch = useMemo(
+    () => (allCards && allCards.length > 0 ? allCards : SEED_CARDS),
+    [allCards]
+  );
+  const normalizedForgeName = name.trim().toUpperCase();
+  const targetForgeCardKind = cardType === 'spell' ? 'spell' : 'unit';
+  const matchedOriginalByName = useMemo(() => {
+    if (editingCard || !normalizedForgeName) return null;
+    return (
+      libraryPoolForMatch.find(
+        (c) =>
+          (c.cardType === 'spell' ? 'spell' : 'unit') === targetForgeCardKind &&
+          c.name.trim().toUpperCase() === normalizedForgeName
+      ) ?? null
+    );
+  }, [editingCard, libraryPoolForMatch, normalizedForgeName, targetForgeCardKind]);
+  const targetOriginalCard = editingCard ?? matchedOriginalByName;
+
   const activeFrameSpec = useMemo(() => getCardFrameSpec(cardFrame), [cardFrame]);
   const activeStyleSpec = useMemo(() => getCardStyleSpec(cardStyle), [cardStyle]);
   const activeCrestButtonSpec = useMemo(() => getCrestButtonSpec(crestButton), [crestButton]);
@@ -1846,11 +1866,32 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
     reader.readAsDataURL(file);
   };
 
-  const handleForgeCard = () => {
+  const handleForgeCard = (forceCreateNew = false) => {
     soundEngine.playClick();
     setDeckNotice(null);
+    const activeOriginal = forceCreateNew ? null : targetOriginalCard;
+
+    let candidateName = name;
+    if (forceCreateNew) {
+      const existingNames = new Set(
+        libraryPoolForMatch
+          .filter((c) => (c.cardType === 'spell' ? 'spell' : 'unit') === targetForgeCardKind)
+          .map((c) => c.name.trim().toUpperCase())
+      );
+      if (existingNames.has(candidateName.trim().toUpperCase())) {
+        const base = candidateName.trim().slice(0, 20).trim();
+        let suffix = 'COPY';
+        let counter = 2;
+        while (existingNames.has(`${base} ${suffix}`.toUpperCase())) {
+          suffix = `COPY ${counter}`;
+          counter += 1;
+        }
+        candidateName = `${base} ${suffix}`.slice(0, 26);
+      }
+    }
+
     const result = validateAndBuildCustomCard({
-      id: editingCard?.id,
+      id: activeOriginal?.id,
       cardType,
       spellSchool: cardType === 'spell' ? spellSchool : undefined,
       spellTarget: cardType === 'spell' ? spellTarget : undefined,
@@ -1858,7 +1899,7 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
       spellScrollConfig: cardType === 'spell' ? spellScrollConfig : undefined,
       spellImpactEffect: cardType === 'spell' ? spellImpactEffect : undefined,
       spellCastTrigger: cardType === 'spell' ? spellCastTrigger : undefined,
-      name,
+      name: candidateName,
       subtitle: subtitleEnabled ? subtitle : undefined,
       classification,
       nameColor,
@@ -1903,33 +1944,34 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
       attackSequence,
       attackSpeed,
       attackSmoothness,
-      abilitySequence: cardType === 'spell' ? spellAbilitySequence : editingCard?.abilitySequence,
-      abilitySpeed: editingCard?.abilitySpeed,
-      abilitySmoothness: editingCard?.abilitySmoothness,
-      customAbilityGifUrl: editingCard?.customAbilityGifUrl,
+      abilitySequence:
+        cardType === 'spell' ? spellAbilitySequence : activeOriginal?.abilitySequence,
+      abilitySpeed: activeOriginal?.abilitySpeed,
+      abilitySmoothness: activeOriginal?.abilitySmoothness,
+      customAbilityGifUrl: activeOriginal?.customAbilityGifUrl,
       customAbilityStripUrl:
         cardType === 'spell'
-          ? spellCustomStripUrl || editingCard?.customAbilityStripUrl
-          : editingCard?.customAbilityStripUrl,
+          ? spellCustomStripUrl || activeOriginal?.customAbilityStripUrl
+          : activeOriginal?.customAbilityStripUrl,
       customAbilityFrameCount:
         cardType === 'spell'
           ? spellCustomStripUrl
             ? spellCustomFrameCount
-            : editingCard?.customAbilityFrameCount
-          : editingCard?.customAbilityFrameCount,
-      customAttackGifUrl: editingCard?.customAttackGifUrl,
-      customAttackStripUrl: editingCard?.customAttackStripUrl,
-      customAttackFrameCount: editingCard?.customAttackFrameCount,
-      customAttackReplacesCard: editingCard?.customAttackReplacesCard,
-      customAttackBoxWidthPct: editingCard?.customAttackBoxWidthPct,
-      customAttackBoxHeightPct: editingCard?.customAttackBoxHeightPct,
-      customAttackCenterLeftPct: editingCard?.customAttackCenterLeftPct,
-      customAttackCenterTopPct: editingCard?.customAttackCenterTopPct,
+            : activeOriginal?.customAbilityFrameCount
+          : activeOriginal?.customAbilityFrameCount,
+      customAttackGifUrl: activeOriginal?.customAttackGifUrl,
+      customAttackStripUrl: activeOriginal?.customAttackStripUrl,
+      customAttackFrameCount: activeOriginal?.customAttackFrameCount,
+      customAttackReplacesCard: activeOriginal?.customAttackReplacesCard,
+      customAttackBoxWidthPct: activeOriginal?.customAttackBoxWidthPct,
+      customAttackBoxHeightPct: activeOriginal?.customAttackBoxHeightPct,
+      customAttackCenterLeftPct: activeOriginal?.customAttackCenterLeftPct,
+      customAttackCenterTopPct: activeOriginal?.customAttackCenterTopPct,
       sockets:
         cardType === 'spell'
           ? []
-          : editingCard?.sockets && editingCard.sockets.length > 0
-            ? editingCard.sockets
+          : activeOriginal?.sockets && activeOriginal.sockets.length > 0
+            ? activeOriginal.sockets
             : ['burn', 'fury', 'crit', 'armor', 'haste'],
     });
 
@@ -1940,78 +1982,40 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
     }
 
     setErrors([]);
-    if (editingCard && onUpdateCard) {
-      const updatedCard: CardData = {
-        ...result.sanitized,
-        id: editingCard.id,
-        isCustom: editingCard.isCustom,
-        createdAt: editingCard.createdAt,
+    if (activeOriginal && onUpdateCard) {
+      const updatedCard = mergeForgedCardWithOriginal(result.sanitized, activeOriginal, {
         attackSequence,
         attackSpeed,
         attackSmoothness,
         abilitySequence:
-          cardType === 'spell' ? spellAbilitySequence : editingCard.abilitySequence,
-        ...(typeof editingCard.abilitySpeed === 'number'
-          ? { abilitySpeed: editingCard.abilitySpeed }
-          : {}),
-        ...(typeof editingCard.abilitySmoothness === 'number'
-          ? { abilitySmoothness: editingCard.abilitySmoothness }
-          : {}),
-        ...(editingCard.customAbilityGifUrl
-          ? { customAbilityGifUrl: editingCard.customAbilityGifUrl }
-          : {}),
-        ...(cardType === 'spell' && (spellCustomStripUrl || editingCard.customAbilityStripUrl)
+          cardType === 'spell' ? spellAbilitySequence : activeOriginal.abilitySequence,
+        ...(cardType === 'spell' && (spellCustomStripUrl || activeOriginal.customAbilityStripUrl)
           ? {
-              customAbilityStripUrl: spellCustomStripUrl || editingCard.customAbilityStripUrl,
+              customAbilityStripUrl: spellCustomStripUrl || activeOriginal.customAbilityStripUrl,
               customAbilityFrameCount: spellCustomStripUrl
                 ? spellCustomFrameCount
-                : editingCard.customAbilityFrameCount,
+                : activeOriginal.customAbilityFrameCount,
             }
-          : editingCard.customAbilityStripUrl
+          : activeOriginal.customAbilityStripUrl
             ? {
-                customAbilityStripUrl: editingCard.customAbilityStripUrl,
-                customAbilityFrameCount: editingCard.customAbilityFrameCount,
+                customAbilityStripUrl: activeOriginal.customAbilityStripUrl,
+                customAbilityFrameCount: activeOriginal.customAbilityFrameCount,
               }
             : {}),
-        ...(typeof editingCard.customAbilityBoxWidthPct === 'number'
-          ? { customAbilityBoxWidthPct: editingCard.customAbilityBoxWidthPct }
-          : {}),
-        ...(typeof editingCard.customAbilityBoxHeightPct === 'number'
-          ? { customAbilityBoxHeightPct: editingCard.customAbilityBoxHeightPct }
-          : {}),
-        ...(typeof editingCard.customAbilityCenterLeftPct === 'number'
-          ? { customAbilityCenterLeftPct: editingCard.customAbilityCenterLeftPct }
-          : {}),
-        ...(typeof editingCard.customAbilityCenterTopPct === 'number'
-          ? { customAbilityCenterTopPct: editingCard.customAbilityCenterTopPct }
-          : {}),
         ...(cardType === 'spell' && spellImpactEffect
           ? { spellImpactEffect }
           : {}),
         ...(cardType === 'spell' && spellCastTrigger
           ? { spellCastTrigger }
           : {}),
-        ...(typeof editingCard.attackBreakoutShowLocation === 'boolean'
-          ? { attackBreakoutShowLocation: editingCard.attackBreakoutShowLocation }
-          : {}),
-        ...(editingCard.effectSlots ? { effectSlots: editingCard.effectSlots } : {}),
-        ...(editingCard.effectDurationByWheel
-          ? { effectDurationByWheel: editingCard.effectDurationByWheel }
-          : {}),
-        ...(editingCard.attackArtByWheel
-          ? { attackArtByWheel: editingCard.attackArtByWheel }
-          : {}),
-        ...(editingCard.summonArt ? { summonArt: editingCard.summonArt } : {}),
-        ...(editingCard.attackMode ? { attackMode: editingCard.attackMode } : {}),
-        ...(editingCard.attackArt ? { attackArt: editingCard.attackArt } : {}),
-        ...(editingCard.effectDurationByMode
-          ? { effectDurationByMode: editingCard.effectDurationByMode }
-          : {}),
-        ...(editingCard.attackArtByMode ? { attackArtByMode: editingCard.attackArtByMode } : {}),
-        ...(editingCard.drawOnSummon ? { drawOnSummon: editingCard.drawOnSummon } : {}),
-      };
+      });
+      lastLoadedEditCardIdRef.current = updatedCard.id;
+      if (editingCard?.id !== updatedCard.id) {
+        onEditCardById?.(updatedCard.id);
+      }
       onUpdateCard(updatedCard);
       setSavedCard(updatedCard);
+      setLastSaveMode('updated');
     } else {
       const cardToCreate: CardData =
         cardType === 'spell'
@@ -2028,8 +2032,13 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
               ...(spellCastTrigger ? { spellCastTrigger } : {}),
             }
           : result.sanitized;
+      if (forceCreateNew && candidateName !== name) {
+        setName(cardToCreate.name);
+      }
+      onCancelEdit?.();
       onSaveCard?.(cardToCreate);
       setSavedCard(cardToCreate);
+      setLastSaveMode('created');
     }
     soundEngine.playCardOverlay();
   };
@@ -3756,6 +3765,7 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
       } else {
         setExtractKitTab('all');
       }
+      onEditCardById?.(cardPreset.id);
       applyCardToForge(cardPreset, cardPreset.name);
       return;
     }
@@ -9574,9 +9584,9 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
               <div className="flex items-center gap-1.5 font-semibold">
                 <Sparkles className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
                 <span>
-                  {editingCard ? (
+                  {lastSaveMode === 'updated' ? (
                     <>
-                      Saved changes to <strong>{savedCard.name}</strong>!
+                      Updated original card <strong>{savedCard.name}</strong>!
                     </>
                   ) : (
                     <>
@@ -9620,15 +9630,32 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
             </div>
           )}
 
+          {!editingCard && matchedOriginalByName && (
+            <div className="w-full rounded-lg border border-amber-500/45 bg-amber-950/35 px-3 py-1.5 text-[10.5px] text-amber-200 text-center">
+              Matches original card <strong>{matchedOriginalByName.name}</strong> — Forge updates the original card.
+            </div>
+          )}
+
           <div className="w-full space-y-2 pt-1">
             <button
               type="button"
-              onClick={handleForgeCard}
+              onClick={() => handleForgeCard(false)}
               className="btn-bronze-gold w-full py-2.5 px-4 rounded-lg font-display text-sm font-bold tracking-wider text-amber-50 flex items-center justify-center gap-2 cursor-pointer shadow-[0_0_20px_rgba(245,158,11,0.3)]"
             >
               <Hammer className="w-4 h-4 text-amber-200" />
-              {editingCard ? 'SAVE CARD CHANGES' : 'FORGE CARD'}
+              {targetOriginalCard ? 'FORGE · UPDATE ORIGINAL CARD' : 'FORGE CARD'}
             </button>
+
+            {targetOriginalCard && (
+              <button
+                type="button"
+                onClick={() => handleForgeCard(true)}
+                className="btn-bronze-stone w-full py-2 px-4 rounded-lg font-display text-xs font-bold tracking-wider text-sky-200 flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                FORGE AS NEW CARD (COPY)
+              </button>
+            )}
 
             {editingCard && onCancelEdit && (
               <button

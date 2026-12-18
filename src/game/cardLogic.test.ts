@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type { CardData } from '../types/game';
 import {
   BUILTIN_CHARACTER_ABILITY_PRESETS,
   DEFAULT_OPTIONS_SECTIONS_OPEN,
@@ -57,6 +58,7 @@ import {
   toggleHeroInDeck,
   upsertAutoSavedCharacterPreset,
   validateAndBuildCustomCard,
+  mergeForgedCardWithOriginal,
 } from './cardLogic';
 import { sanitizeTargetImpacts } from './targetImpactVisuals';
 import {
@@ -3947,4 +3949,50 @@ test('sanitizeSettings clamps dialogueBackdropOpacity cleanly between 0 and 0.95
   assert.equal(sanitizeSettings({ ...DEFAULT_SETTINGS, dialogueBackdropOpacity: -0.5 }).dialogueBackdropOpacity, 0);
   assert.equal(sanitizeSettings({ ...DEFAULT_SETTINGS, dialogueBackdropOpacity: 1.4 }).dialogueBackdropOpacity, 0.95);
 });
+
+test('mergeForgedCardWithOriginal preserves original card identity and non-forge animations while clearing reset fields', () => {
+  const originalSeed = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl1')!;
+  const originalWithExtras: CardData = {
+    ...originalSeed,
+    subtitle: 'Old Epithet',
+    cardFrame: 'flame-x',
+    secondaryElement: 'FIRE',
+    summonSequence: 'terrabane-summon-rise',
+    summonSpeed: 1.4,
+    superPowerCapMs: 6000,
+    drawOnSummon: 2,
+  };
+
+  const forgedRes = validateAndBuildCustomCard({
+    name: 'Terrabane LVL 1',
+    element: 'EARTH',
+    power: 15,
+    attack: 25,
+    health: 120,
+    rarity: 'LEGENDARY',
+    effectText: 'Reforged in Card Forge tab.',
+    artKey: originalSeed.artKey,
+    cardFrame: 'default',
+    sockets: ['armor', 'fury'],
+  });
+  assert.equal(forgedRes.valid, true);
+  assert.ok(forgedRes.sanitized);
+
+  const merged = mergeForgedCardWithOriginal(forgedRes.sanitized!, originalWithExtras);
+  assert.equal(merged.id, 'card-terrabane-lvl1');
+  assert.equal(merged.isCustom, originalWithExtras.isCustom);
+  assert.equal(merged.power, 15);
+  assert.equal(merged.attack, 25);
+  assert.equal(merged.health, 120);
+  assert.equal(merged.rarity, 'LEGENDARY');
+  assert.equal(merged.summonSequence, 'terrabane-summon-rise');
+  assert.equal(merged.summonSpeed, 1.4);
+  assert.equal(merged.superPowerCapMs, 6000);
+  assert.equal(merged.drawOnSummon, 2);
+  // Cleared/reset forge fields must not leak from original
+  assert.equal(merged.subtitle, undefined);
+  assert.equal(merged.cardFrame, undefined);
+  assert.equal(merged.secondaryElement, undefined);
+});
+
 

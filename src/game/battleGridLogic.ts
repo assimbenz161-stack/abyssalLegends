@@ -154,6 +154,7 @@ function attachUnitTargetImpact(
 function buildDeckPool(seedCards: CardData[], targetSize: number, priorityIds: string[] = []): CardData[] {
   const pool: CardData[] = [];
   const usedIds = new Set<string>();
+  const copyCounts = new Map<string, number>();
   const priorityCards = priorityIds
     .map((id) => seedCards.find((c) => c.id === id))
     .filter((c): c is CardData => Boolean(c));
@@ -161,6 +162,7 @@ function buildDeckPool(seedCards: CardData[], targetSize: number, priorityIds: s
   for (const c of priorityCards) {
     if (!usedIds.has(c.id)) {
       usedIds.add(c.id);
+      copyCounts.set(c.id, 1);
       pool.push({ ...c, sockets: [...c.sockets] });
     }
   }
@@ -169,15 +171,37 @@ function buildDeckPool(seedCards: CardData[], targetSize: number, priorityIds: s
     if (pool.length >= targetSize) break;
     if (!usedIds.has(c.id)) {
       usedIds.add(c.id);
+      copyCounts.set(c.id, 1);
       pool.push({ ...c, sockets: [...c.sockets] });
     }
   }
 
+  const uniqueSeedCards: CardData[] = [];
+  const seenSeed = new Set<string>();
+  for (const c of seedCards) {
+    if (!seenSeed.has(c.id)) {
+      seenSeed.add(c.id);
+      uniqueSeedCards.push(c);
+    }
+  }
+
   let cursor = 0;
-  while (pool.length < targetSize && seedCards.length > 0) {
-    const src = seedCards[cursor % seedCards.length];
-    pool.push({ ...src, sockets: [...src.sockets] });
+  let maxAllowed = 2;
+  while (pool.length < targetSize && uniqueSeedCards.length > 0) {
+    let addedInPass = false;
+    for (let i = 0; i < uniqueSeedCards.length && pool.length < targetSize; i++) {
+      const src = uniqueSeedCards[(cursor + i) % uniqueSeedCards.length];
+      const count = copyCounts.get(src.id) ?? 0;
+      if (count < maxAllowed) {
+        copyCounts.set(src.id, count + 1);
+        pool.push({ ...src, sockets: [...src.sockets] });
+        addedInPass = true;
+      }
+    }
     cursor++;
+    if (!addedInPass) {
+      maxAllowed++;
+    }
   }
   return pool.slice(0, targetSize);
 }
@@ -396,11 +420,27 @@ export function createInitialBattleGridState(
     fullEnemyPool = customEnemyDeckCards;
   } else if (customEnemyDeckCards.length >= 6) {
     fullEnemyPool = customEnemyDeckCards;
+    const padCounts = new Map<string, number>();
+    for (const c of fullEnemyPool) {
+      padCounts.set(c.id, (padCounts.get(c.id) ?? 0) + 1);
+    }
     let padCursor = 0;
+    let maxPadCopies = 2;
     while (fullEnemyPool.length < 25 && enemyPoolSource.length > 0) {
-      const src = enemyPoolSource[padCursor % enemyPoolSource.length];
-      fullEnemyPool.push({ ...src, sockets: [...src.sockets] });
+      let addedInPass = false;
+      for (let i = 0; i < enemyPoolSource.length && fullEnemyPool.length < 25; i++) {
+        const src = enemyPoolSource[(padCursor + i) % enemyPoolSource.length];
+        const count = padCounts.get(src.id) ?? 0;
+        if (count < maxPadCopies) {
+          padCounts.set(src.id, count + 1);
+          fullEnemyPool.push({ ...src, sockets: [...src.sockets] });
+          addedInPass = true;
+        }
+      }
       padCursor++;
+      if (!addedInPass) {
+        maxPadCopies++;
+      }
     }
   } else {
     fullEnemyPool = buildDeckPool(enemyPoolSource, 29);
@@ -2216,7 +2256,29 @@ export function drawCardForSide(state: BattleGridState, side: 'player' | 'enemy'
   if (deck.length === 0 || hand.length >= MAX_HAND_SIZE) {
     return state;
   }
-  const [drawn, ...restDeck] = deck;
+
+  let drawIdx = 0;
+  if (side === 'enemy' && deck.length > 1) {
+    const handCounts = new Map<string, number>();
+    for (const c of hand) {
+      handCounts.set(c.id, (handCounts.get(c.id) ?? 0) + 1);
+    }
+    const topCopiesInHand = handCounts.get(deck[0].id) ?? 0;
+    if (topCopiesInHand >= 2) {
+      const freshIdx = deck.findIndex((c, idx) => idx > 0 && (handCounts.get(c.id) ?? 0) === 0);
+      if (freshIdx !== -1) {
+        drawIdx = freshIdx;
+      } else {
+        const lowCopyIdx = deck.findIndex((c, idx) => idx > 0 && (handCounts.get(c.id) ?? 0) < 2);
+        if (lowCopyIdx !== -1) {
+          drawIdx = lowCopyIdx;
+        }
+      }
+    }
+  }
+
+  const drawn = deck[drawIdx];
+  const restDeck = deck.filter((_, idx) => idx !== drawIdx);
   // Newest draw becomes the first (leftmost) hand card, so it can fly in from the deck onto it.
   const nextHand = [drawn, ...hand];
   return {
@@ -2262,18 +2324,160 @@ export function beginNextPlayerTurn(state: BattleGridState): BattleGridState {
   };
 }
 
+function estimateBasicAttackDamage(attacker: BattleBoardUnit, defender: BattleBoardUnit): number {
+  const mode: EffectModeId = attacker.card.attackMode ?? 'strike';
+  const elemMult = getElementalMultiplier(attacker.card.element, defender.card.element);
+  const rawBase = Math.round(attacker.attack * 0.62 * elemMult);
+  const modeFactor =
+    mode === 'lightning'
+      ? 1.15
+      : mode === 'heal'
+        ? 0.85
+        : mode === 'shield'
+          ? 0.9
+          : 1;
+  return clampNumber(Math.round(rawBase * modeFactor), 6, 560);
+}
+
+function scoreEnemySummonSlot(
+  state: BattleGridState,
+  slot: number,
+  cardToSummon?: CardData
+): number {
+  const playerOpp = state.playerBoard[slot];
+  let score = (playerOpp && playerOpp.currentHealth > 0 ? 600 : 0) - Math.abs(slot - CENTER_SLOT_INDEX) * 8;
+
+  if (!cardToSummon) {
+    return score;
+  }
+
+  if (playerOpp && playerOpp.currentHealth > 0) {
+    const elemMult = getElementalMultiplier(cardToSummon.element, playerOpp.card.element);
+    if (elemMult > 1) score += 220;
+    else if (elemMult < 1) score -= 110;
+    // Value blocking high-attack player units with durable bodies
+    if (playerOpp.attack >= 60 && cardToSummon.health >= playerOpp.attack * 0.7) {
+      score += 140;
+    }
+    // Slight caution placing a fragile high-ATK glass cannon opposite a heavy hitter that KOs it
+    if (cardToSummon.health <= playerOpp.attack * 0.5 && cardToSummon.attack > cardToSummon.health) {
+      score -= 60;
+    }
+  }
+
+  const cardSlots = getCardWheelSlots(cardToSummon);
+  const burstSlot = cardSlots.find((s) => s.enabled && s.effectId === 'summon-burst');
+  if (burstSlot) {
+    const burstDmg = resolveSlotValue(burstSlot, 'summon-burst');
+    for (const tSlot of [slot - 1, slot, slot + 1]) {
+      if (tSlot < 0 || tSlot >= GRID_SLOT_COUNT) continue;
+      const pUnit = state.playerBoard[tSlot];
+      if (!pUnit || pUnit.currentHealth <= 0) continue;
+      score += 320;
+      if (pUnit.currentHealth <= burstDmg) {
+        score += pUnit.isCommander ? 1800 : 900 + pUnit.attack * 2;
+      }
+    }
+  }
+
+  const blessSlot = cardSlots.find((s) => s.enabled && s.effectId === 'summon-bless');
+  if (blessSlot) {
+    const blessAmt = resolveSlotValue(blessSlot, 'summon-bless');
+    for (const adj of [slot - 1, slot + 1]) {
+      if (adj < 0 || adj >= GRID_SLOT_COUNT) continue;
+      const ally = state.enemyBoard[adj];
+      if (!ally || ally.currentHealth <= 0) continue;
+      const missing = Math.max(0, ally.maxHealth - ally.currentHealth);
+      if (missing > 0) {
+        score += Math.min(blessAmt, missing) * (ally.isCommander ? 3.5 : 2);
+      }
+    }
+  }
+
+  return score;
+}
+
+function scoreEnemySummonCard(
+  state: BattleGridState,
+  card: CardData,
+  cost: number
+): number {
+  const playerUnits = state.playerBoard.filter(
+    (u): u is BattleBoardUnit => Boolean(u && u.currentHealth > 0)
+  );
+  const enemyCommander = state.enemyBoard.find((u) => u?.isCommander && u.currentHealth > 0);
+  const enemyCommanderLow =
+    enemyCommander !== undefined &&
+    enemyCommander.currentHealth / Math.max(1, enemyCommander.maxHealth) <= 0.55;
+
+  // Favor showing the strongest impactful affordable card by Power + combat stats
+  let score = cost * 260 + card.attack * 2.4 + card.health * 1.15;
+
+  // Field-adaptive elemental matchup against opponent units
+  let hasElemAdv = false;
+  let totalIncomingDanger = 0;
+  for (const pUnit of playerUnits) {
+    totalIncomingDanger += pUnit.attack;
+    if (getElementalMultiplier(card.element, pUnit.card.element) > 1) {
+      hasElemAdv = true;
+      score += 120;
+    }
+  }
+  if (hasElemAdv) score += 160;
+
+  // Defensive value if player field threatens enemy commander
+  if (enemyCommanderLow || (enemyCommander && totalIncomingDanger * 0.65 >= enemyCommander.currentHealth)) {
+    score += card.health * 0.85;
+  }
+
+  // On-summon draw value when hand has room
+  const drawPotential = Math.min(
+    Math.max(0, Math.floor(card.drawOnSummon ?? 0)),
+    state.enemyDeck.length,
+    Math.max(0, MAX_HAND_SIZE - state.enemyHand.length + 1)
+  );
+  if (drawPotential > 0 && state.enemyHand.length <= 6) {
+    score += drawPotential * 220;
+  }
+
+  // Best open-slot synergy bonus (summon-burst / summon-bless / lane counter)
+  const openSlots = state.enemyBoard
+    .map((u, idx) => (u === null ? idx : -1))
+    .filter((idx) => idx !== -1);
+  if (openSlots.length > 0) {
+    let bestSlotBonus = -Infinity;
+    for (const s of openSlots) {
+      const slotScore = scoreEnemySummonSlot(state, s, card);
+      if (slotScore > bestSlotBonus) bestSlotBonus = slotScore;
+    }
+    if (Number.isFinite(bestSlotBonus)) {
+      score += Math.round(bestSlotBonus * 0.45);
+    }
+  }
+
+  // Variety encouragement: avoid flooding identical copies on board when other options exist
+  const boardCopies = state.enemyBoard.filter(
+    (u) => u && u.currentHealth > 0 && u.card.id === card.id
+  ).length;
+  if (boardCopies > 0) {
+    score -= boardCopies * 140 + (boardCopies >= 2 ? 180 : 0);
+  }
+
+  return score;
+}
+
 export function pickEnemySummonHandIndex(
   state: BattleGridState,
   allCardsCostOnePower = false
 ): number {
   let bestIdx = -1;
-  let bestScore = -1;
+  let bestScore = -Infinity;
   for (let i = 0; i < state.enemyHand.length; i++) {
     const card = state.enemyHand[i];
     if (card.cardType === 'spell') continue;
     const cost = getCardSummonPowerCost(card, allCardsCostOnePower);
     if (cost <= state.enemyPower) {
-      const score = cost * 1000 + card.attack + card.health;
+      const score = scoreEnemySummonCard(state, card, cost);
       if (score > bestScore) {
         bestScore = score;
         bestIdx = i;
@@ -2283,50 +2487,492 @@ export function pickEnemySummonHandIndex(
   return bestIdx;
 }
 
-export function pickEnemySummonSlot(state: BattleGridState): number | null {
-  // Prefer open slots opposite occupied player units, then center-out flanks (3, 5, 2, 6, 1, 7, 0, 8)
+export function pickEnemySummonSlot(
+  state: BattleGridState,
+  cardToSummon?: CardData
+): number | null {
   const openSlots = state.enemyBoard
     .map((u, idx) => (u === null ? idx : -1))
     .filter((idx) => idx !== -1);
   if (openSlots.length === 0) return null;
 
-  const opposingOpen = openSlots.filter((idx) => state.playerBoard[idx] !== null);
-  if (opposingOpen.length > 0) {
-    // Sort closest to center slot 4
-    opposingOpen.sort((a, b) => Math.abs(a - CENTER_SLOT_INDEX) - Math.abs(b - CENTER_SLOT_INDEX));
-    return opposingOpen[0];
-  }
-
-  openSlots.sort((a, b) => Math.abs(a - CENTER_SLOT_INDEX) - Math.abs(b - CENTER_SLOT_INDEX));
+  openSlots.sort(
+    (a, b) =>
+      scoreEnemySummonSlot(state, b, cardToSummon) -
+        scoreEnemySummonSlot(state, a, cardToSummon) ||
+      Math.abs(a - CENTER_SLOT_INDEX) - Math.abs(b - CENTER_SLOT_INDEX) ||
+      a - b
+  );
   return openSlots[0];
 }
 
-export function pickEnemyAttackPair(
-  state: BattleGridState
-): { attackerSlot: number; targetSlot: number } | null {
-  const attackerSlot = state.enemyBoard.findIndex(
-    (u) => u !== null && u.currentHealth > 0 && !u.hasAttacked && u.canAttack !== false && u.attack > 0
-  );
-  if (attackerSlot === -1) return null;
+export type EnemyTurnPlayDecision =
+  | { kind: 'summon'; handIndex: number; slot: number; card: CardData; score: number }
+  | {
+      kind: 'spell';
+      handIndex: number;
+      card: CardData;
+      targetSide?: 'player' | 'enemy';
+      targetSlot?: number;
+      score: number;
+    };
 
-  // Prefer directly opposing player unit, otherwise nearest occupied player unit (tie-break: lowest HP)
-  const directTarget = state.playerBoard[attackerSlot];
-  if (directTarget && directTarget.currentHealth > 0) {
-    return { attackerSlot, targetSlot: attackerSlot };
+export function pickBestEnemyHandPlay(
+  state: BattleGridState,
+  allCardsCostOnePower = false,
+  options?: CombatRuleOptions
+): EnemyTurnPlayDecision | null {
+  let bestDecision: EnemyTurnPlayDecision | null = null;
+  const openSlots = state.enemyBoard
+    .map((u, idx) => (u === null ? idx : -1))
+    .filter((idx) => idx !== -1);
+
+  for (let i = 0; i < state.enemyHand.length; i++) {
+    const card = state.enemyHand[i];
+    const cost = getCardSummonPowerCost(card, allCardsCostOnePower);
+    if (cost > state.enemyPower) continue;
+
+    if (card.cardType !== 'spell') {
+      if (openSlots.length === 0) continue;
+      const slot = pickEnemySummonSlot(state, card);
+      if (slot === null) continue;
+      const score = scoreEnemySummonCard(state, card, cost);
+      if (!bestDecision || score > bestDecision.score) {
+        bestDecision = { kind: 'summon', handIndex: i, slot, card, score };
+      }
+      continue;
+    }
+
+    // Evaluate spell card impact against live field
+    const targetRule = card.spellTarget ?? 'none';
+    const effect = card.spellEffect ?? { kind: 'damage', value: 80 };
+    const bonusPwr = Math.max(0, Math.round(effect.bonusPower ?? 0));
+
+    if (effect.kind === 'slay-below-hp' || effect.kind === 'damage') {
+      const thresholdHp = Math.max(1, effect.thresholdHp ?? 200);
+      const rawDmg = Math.max(1, Math.round(effect.value ?? 100));
+      let bestTargetSlot = -1;
+      let bestTargetScore = -Infinity;
+
+      for (let s = 0; s < GRID_SLOT_COUNT; s++) {
+        const pUnit = state.playerBoard[s];
+        if (!pUnit || pUnit.currentHealth <= 0) continue;
+        if (!canSpellTargetUnit(card, 'player', pUnit, 'enemy')) continue;
+        if (effect.kind === 'slay-below-hp' && pUnit.currentHealth >= thresholdHp) continue;
+
+        const isProtected = isUnitProtectedByHeroesNeverDie(pUnit, s, 'player', options);
+        const dmg = effect.kind === 'slay-below-hp' ? pUnit.currentHealth : rawDmg;
+        const ko = !isProtected && pUnit.currentHealth <= dmg;
+
+        let tScore = 0;
+        if (pUnit.isCommander && ko) {
+          tScore = 25_000;
+        } else if (ko) {
+          tScore = 3200 + pUnit.attack * 6 + pUnit.card.power * 35;
+        } else {
+          tScore = Math.min(dmg, pUnit.currentHealth) * 6 + pUnit.attack * 2.5 + (pUnit.isCommander ? 300 : 0);
+        }
+        if (tScore > bestTargetScore) {
+          bestTargetScore = tScore;
+          bestTargetSlot = s;
+        }
+      }
+
+      if (bestTargetSlot !== -1) {
+        const totalScore = bestTargetScore + bonusPwr * 120;
+        if (!bestDecision || totalScore > bestDecision.score) {
+          bestDecision = {
+            kind: 'spell',
+            handIndex: i,
+            card,
+            targetSide: 'player',
+            targetSlot: bestTargetSlot,
+            score: totalScore,
+          };
+        }
+      }
+    } else if (targetRule === 'all-enemies' || effect.kind === 'aoe-damage') {
+      const dmg = Math.max(1, Math.round(effect.value ?? 75));
+      let hits = 0;
+      let koCount = 0;
+      let commanderKo = false;
+      let totalDmg = 0;
+      for (let s = 0; s < GRID_SLOT_COUNT; s++) {
+        const pUnit = state.playerBoard[s];
+        if (!pUnit || pUnit.currentHealth <= 0) continue;
+        hits++;
+        const isProtected = isUnitProtectedByHeroesNeverDie(pUnit, s, 'player', options);
+        const effective = Math.min(pUnit.currentHealth, dmg);
+        totalDmg += effective;
+        if (!isProtected && pUnit.currentHealth <= dmg) {
+          koCount++;
+          if (pUnit.isCommander) commanderKo = true;
+        }
+      }
+      if (hits > 0) {
+        const score =
+          (commanderKo ? 25_000 : 0) +
+          koCount * 2200 +
+          totalDmg * 5 +
+          hits * 220 +
+          bonusPwr * 120;
+        if (!bestDecision || score > bestDecision.score) {
+          bestDecision = { kind: 'spell', handIndex: i, card, score };
+        }
+      }
+    } else if (effect.kind === 'curse-burn' || effect.kind === 'curse-poison') {
+      const impactId: TargetImpactEffectId = effect.kind === 'curse-burn' ? 'burn' : 'poison';
+      const dotDmg = Math.max(1, Math.round(effect.value ?? 45));
+      const turns = Math.max(1, Math.round(effect.durationTurns ?? 3));
+      let bestTargetSlot = -1;
+      let bestTargetScore = -Infinity;
+      for (let s = 0; s < GRID_SLOT_COUNT; s++) {
+        const pUnit = state.playerBoard[s];
+        if (!pUnit || pUnit.currentHealth <= 0) continue;
+        if (!canSpellTargetUnit(card, 'player', pUnit, 'enemy')) continue;
+        const alreadyHas = pUnit.activeImpacts?.some((imp) => imp.effectId === impactId) ?? false;
+        const expectedTotal = Math.min(pUnit.currentHealth, dotDmg * turns);
+        const tScore =
+          expectedTotal * 4.5 +
+          pUnit.attack * 2.5 +
+          (pUnit.isCommander ? 450 : 0) -
+          (alreadyHas ? 600 : 0);
+        if (tScore > bestTargetScore) {
+          bestTargetScore = tScore;
+          bestTargetSlot = s;
+        }
+      }
+      if (bestTargetSlot !== -1 && bestTargetScore > 150) {
+        const score = bestTargetScore + bonusPwr * 120;
+        if (!bestDecision || score > bestDecision.score) {
+          bestDecision = {
+            kind: 'spell',
+            handIndex: i,
+            card,
+            targetSide: 'player',
+            targetSlot: bestTargetSlot,
+            score,
+          };
+        }
+      }
+    } else if (effect.kind === 'heal' || effect.kind === 'shield') {
+      const amount = Math.max(1, Math.round(effect.value ?? 140));
+      if (targetRule === 'all-allies') {
+        let totalValue = 0;
+        for (let s = 0; s < GRID_SLOT_COUNT; s++) {
+          const ally = state.enemyBoard[s];
+          if (!ally || ally.currentHealth <= 0) continue;
+          const missing = Math.max(0, ally.maxHealth - ally.currentHealth);
+          const weight = ally.isCommander ? 2.5 : 1.2;
+          totalValue +=
+            effect.kind === 'heal'
+              ? Math.min(missing, amount) * 5 * weight
+              : amount * 2.5 * weight;
+        }
+        if (totalValue >= 220) {
+          const score = totalValue + bonusPwr * 120;
+          if (!bestDecision || score > bestDecision.score) {
+            bestDecision = { kind: 'spell', handIndex: i, card, score };
+          }
+        }
+      } else {
+        let bestTargetSlot = -1;
+        let bestTargetScore = -Infinity;
+        for (let s = 0; s < GRID_SLOT_COUNT; s++) {
+          const ally = state.enemyBoard[s];
+          if (!ally || ally.currentHealth <= 0) continue;
+          if (!canSpellTargetUnit(card, 'enemy', ally, 'enemy')) continue;
+          const missing = Math.max(0, ally.maxHealth - ally.currentHealth);
+          if (effect.kind === 'heal' && missing < Math.min(25, ally.maxHealth * 0.15)) {
+            continue;
+          }
+          const hpRatio = ally.currentHealth / Math.max(1, ally.maxHealth);
+          const urgency = hpRatio <= 0.45 ? 1100 : hpRatio <= 0.7 ? 500 : 120;
+          const tScore =
+            (effect.kind === 'heal' ? Math.min(missing, amount) * 5.5 : amount * 3.8) +
+            urgency +
+            (ally.isCommander ? 650 : ally.attack * 2);
+          if (tScore > bestTargetScore) {
+            bestTargetScore = tScore;
+            bestTargetSlot = s;
+          }
+        }
+        if (bestTargetSlot !== -1) {
+          const score = bestTargetScore + bonusPwr * 120;
+          if (!bestDecision || score > bestDecision.score) {
+            bestDecision = {
+              kind: 'spell',
+              handIndex: i,
+              card,
+              targetSide: 'enemy',
+              targetSlot: bestTargetSlot,
+              score,
+            };
+          }
+        }
+      }
+    } else if (effect.kind === 'draw') {
+      const requested = Math.max(1, Math.round(effect.value ?? 1));
+      const room = Math.max(0, MAX_HAND_SIZE - (state.enemyHand.length - 1));
+      const actualDraw = Math.min(requested, state.enemyDeck.length, room);
+      if (actualDraw > 0) {
+        const score = (state.enemyHand.length <= 4 ? 1350 : 720) + actualDraw * 340 + bonusPwr * 120;
+        if (!bestDecision || score > bestDecision.score) {
+          bestDecision = { kind: 'spell', handIndex: i, card, score };
+        }
+      }
+    } else if (effect.kind === 'gain-power') {
+      const gained = Math.max(0, Math.round((effect.value ?? 0) + bonusPwr));
+      const projectedPower = Math.max(0, state.enemyPower - cost) + gained;
+      if (projectedPower > state.enemyPower) {
+        const unlocksBiggerCard = state.enemyHand.some((other, idx) => {
+          if (idx === i) return false;
+          const otherCost = getCardSummonPowerCost(other, allCardsCostOnePower);
+          return otherCost > state.enemyPower && otherCost <= projectedPower;
+        });
+        if (unlocksBiggerCard || gained >= 2) {
+          const score = (unlocksBiggerCard ? 2600 : 800) + gained * 280;
+          if (!bestDecision || score > bestDecision.score) {
+            bestDecision = { kind: 'spell', handIndex: i, card, score };
+          }
+        }
+      }
+    }
   }
+
+  return bestDecision;
+}
+
+export interface EnemyWheelActionDecision {
+  unitSlot: number;
+  effectId: WheelEffectId;
+  holdDurationMs?: number;
+  score: number;
+}
+
+export function pickEnemyWheelAbilityAction(
+  state: BattleGridState,
+  allCards: CardData[] = SEED_CARDS,
+  options?: CombatRuleOptions
+): EnemyWheelActionDecision | null {
+  let best: EnemyWheelActionDecision | null = null;
+  const alivePlayers = state.playerBoard
+    .map((u, idx) => (u && u.currentHealth > 0 ? { u, idx } : null))
+    .filter((item): item is { u: BattleBoardUnit; idx: number } => item !== null);
+  const aliveEnemies = state.enemyBoard
+    .map((u, idx) => (u && u.currentHealth > 0 ? { u, idx } : null))
+    .filter((item): item is { u: BattleBoardUnit; idx: number } => item !== null);
+
+  for (let slot = 0; slot < GRID_SLOT_COUNT; slot++) {
+    const unit = state.enemyBoard[slot];
+    if (!unit || unit.hasAttacked || unit.currentHealth <= 0) continue;
+    const wheelSlots = unit.isCommander
+      ? resolveCommanderWheelSlots(unit.card, undefined, unit.heroEffectSlots, unit.allowTransform)
+      : getCardWheelSlots(unit.card);
+
+    for (const wSlot of wheelSlots) {
+      if (!wSlot.enabled || wSlot.effectId === 'strike' || wSlot.effectId === 'drag') continue;
+      if (!isWheelSlotUnlocked(wSlot, unit.turnsSurvived ?? 0)) continue;
+      const amount = resolveSlotValue(wSlot, wSlot.effectId);
+
+      if (wSlot.effectId === 'transform') {
+        if (unit.isCommander && unit.allowTransform === false) continue;
+        const pool = allCards.length > 0 ? allCards : SEED_CARDS;
+        const targetCard = wSlot.targetCardId
+          ? pool.find((c) => c.id === wSlot.targetCardId) ??
+            SEED_CARDS.find((c) => c.id === wSlot.targetCardId)
+          : getDefaultNextEvolutionCard(unit.card, pool) ??
+            getDefaultNextEvolutionCard(unit.card, SEED_CARDS);
+        if (targetCard) {
+          const statGain = Math.max(
+            0,
+            targetCard.attack + targetCard.health - (unit.attack + unit.maxHealth)
+          );
+          const score = 8500 + statGain * 6;
+          if (!best || score > best.score) {
+            best = { unitSlot: slot, effectId: 'transform', score };
+          }
+        }
+        continue;
+      }
+
+      if (wSlot.effectId === 'heal' || wSlot.effectId === 'summon-bless') {
+        const candidates =
+          wSlot.effectId === 'summon-bless'
+            ? aliveEnemies.filter((e) => Math.abs(e.idx - slot) <= 1)
+            : aliveEnemies;
+        let maxNeedScore = 0;
+        for (const ally of candidates) {
+          const missing = Math.max(0, ally.u.maxHealth - ally.u.currentHealth);
+          const ratio = ally.u.currentHealth / Math.max(1, ally.u.maxHealth);
+          if (ratio <= 0.62 && missing >= 20) {
+            const need =
+              Math.min(amount, missing) * 8 +
+              (ally.u.isCommander ? 3200 : 900) +
+              (ratio <= 0.35 ? 2500 : 0);
+            if (need > maxNeedScore) maxNeedScore = need;
+          }
+        }
+        if (maxNeedScore > 0 && (!best || maxNeedScore > best.score)) {
+          best = { unitSlot: slot, effectId: wSlot.effectId, score: maxNeedScore };
+        }
+        continue;
+      }
+
+      if (alivePlayers.length === 0) continue;
+      // Targeted offensive wheel abilities hit opposing or nearest player unit
+      const targetEntry =
+        alivePlayers.find((p) => p.idx === slot) ??
+        [...alivePlayers].sort(
+          (a, b) => Math.abs(a.idx - slot) - Math.abs(b.idx - slot)
+        )[0];
+      if (!targetEntry) continue;
+      const target = targetEntry.u;
+      const targetProtected = isUnitProtectedByHeroesNeverDie(
+        target,
+        targetEntry.idx,
+        'player',
+        options
+      );
+      const elemMult = getElementalMultiplier(unit.card.element, target.card.element);
+      const basicDmg = unit.attack > 0 ? estimateBasicAttackDamage(unit, target) : 0;
+
+      if (wSlot.effectId === 'super-power') {
+        const capMs = getUnitSuperPowerCapMs(unit);
+        const metrics = computeSuperPowerStrikeMetrics(unit.attack, amount, capMs, elemMult);
+        let splashBonus = 0;
+        let anySplashKo = false;
+        if (metrics.splashScope === 'adjacent') {
+          for (const p of alivePlayers) {
+            if (Math.abs(p.idx - targetEntry.idx) === 1) {
+              splashBonus += Math.min(p.u.currentHealth, metrics.splashDamage);
+              if (p.u.currentHealth <= metrics.splashDamage) anySplashKo = true;
+            }
+          }
+        } else if (metrics.splashScope === 'all') {
+          for (const p of alivePlayers) {
+            if (p.idx !== targetEntry.idx) {
+              splashBonus += Math.min(p.u.currentHealth, metrics.splashDamage);
+              if (p.u.currentHealth <= metrics.splashDamage) anySplashKo = true;
+            }
+          }
+        }
+        const totalSuperDmg = Math.min(target.currentHealth, metrics.primaryDamage) + splashBonus;
+        const primaryKo = !targetProtected && target.currentHealth <= metrics.primaryDamage;
+        const basicKo = !targetProtected && target.currentHealth <= basicDmg;
+        if (
+          (target.isCommander && primaryKo) ||
+          (primaryKo && !basicKo) ||
+          anySplashKo ||
+          totalSuperDmg >= basicDmg * 1.25
+        ) {
+          const score =
+            (target.isCommander && primaryKo ? 950_000 : 0) +
+            (primaryKo ? 14_000 : 0) +
+            totalSuperDmg * 14;
+          if (!best || score > best.score) {
+            best = { unitSlot: slot, effectId: 'super-power', holdDurationMs: capMs, score };
+          }
+        }
+      } else if (wSlot.effectId === 'crit') {
+        const isExec = target.currentHealth < target.maxHealth * 0.5;
+        const base = Math.round(unit.attack * 0.52 * elemMult) + amount;
+        const dmg = clampNumber(isExec ? base * 2 : base, 10, 820);
+        if (dmg > basicDmg * 1.15 || (!targetProtected && target.currentHealth <= dmg && target.currentHealth > basicDmg)) {
+          const ko = !targetProtected && target.currentHealth <= dmg;
+          const score = (target.isCommander && ko ? 950_000 : ko ? 14_000 : 0) + dmg * 13;
+          if (!best || score > best.score) {
+            best = { unitSlot: slot, effectId: 'crit', score };
+          }
+        }
+      } else if (wSlot.effectId === 'drain' || wSlot.effectId === 'blood') {
+        const dmg = clampNumber(Math.round(unit.attack * 0.48 * elemMult) + amount, 10, 680);
+        const unitHurt = unit.currentHealth < unit.maxHealth * 0.78;
+        if (unitHurt || dmg > basicDmg) {
+          const ko = !targetProtected && target.currentHealth <= dmg;
+          const score = (target.isCommander && ko ? 950_000 : ko ? 14_000 : 0) + dmg * 11 + (unitHurt ? 850 : 0);
+          if (!best || score > best.score) {
+            best = { unitSlot: slot, effectId: wSlot.effectId, score };
+          }
+        }
+      } else if (wSlot.effectId === 'burn' || wSlot.effectId === 'poison') {
+        const dmg = clampNumber(Math.round(unit.attack * 0.55 * elemMult) + amount, 10, 700);
+        const ko = !targetProtected && target.currentHealth <= dmg;
+        if (dmg > basicDmg || (!ko && target.currentHealth > basicDmg * 1.3)) {
+          const score = (target.isCommander && ko ? 950_000 : ko ? 14_000 : 0) + dmg * 12 + (ko ? 0 : 750);
+          if (!best || score > best.score) {
+            best = { unitSlot: slot, effectId: wSlot.effectId, score };
+          }
+        }
+      }
+    }
+  }
+
+  return best;
+}
+
+export function pickEnemyAttackPair(
+  state: BattleGridState,
+  options?: CombatRuleOptions
+): { attackerSlot: number; targetSlot: number } | null {
+  const attackerSlots = state.enemyBoard
+    .map((u, idx) =>
+      u !== null && u.currentHealth > 0 && !u.hasAttacked && u.canAttack !== false && u.attack > 0
+        ? idx
+        : -1
+    )
+    .filter((idx) => idx !== -1);
+  if (attackerSlots.length === 0) return null;
 
   const occupiedPlayerSlots = state.playerBoard
     .map((u, idx) => (u && u.currentHealth > 0 ? idx : -1))
     .filter((idx) => idx !== -1);
   if (occupiedPlayerSlots.length === 0) return null;
 
-  occupiedPlayerSlots.sort((a, b) => {
-    const distDiff = Math.abs(a - attackerSlot) - Math.abs(b - attackerSlot);
-    if (distDiff !== 0) return distDiff;
-    return (state.playerBoard[a]?.currentHealth ?? 9999) - (state.playerBoard[b]?.currentHealth ?? 9999);
-  });
+  let bestPair: { attackerSlot: number; targetSlot: number } | null = null;
+  let bestScore = -Infinity;
 
-  return { attackerSlot, targetSlot: occupiedPlayerSlots[0] };
+  for (const attackerSlot of attackerSlots) {
+    const attacker = state.enemyBoard[attackerSlot]!;
+    for (const targetSlot of occupiedPlayerSlots) {
+      const target = state.playerBoard[targetSlot]!;
+      const isProtected = isUnitProtectedByHeroesNeverDie(target, targetSlot, 'player', options);
+      const dmg = estimateBasicAttackDamage(attacker, target);
+      const effectiveDmg = Math.min(target.currentHealth, dmg);
+      const ko = !isProtected && target.currentHealth <= dmg;
+      const overkill = ko ? Math.max(0, dmg - target.currentHealth) : 0;
+      const elemMult = getElementalMultiplier(attacker.card.element, target.card.element);
+
+      let score = 0;
+      if (ko && target.isCommander) {
+        // Immediate game-winning lethal strike on player commander
+        score = 1_000_000 - overkill;
+      } else if (ko) {
+        // Reward eliminating high-ATK/high-power threats cleanly without wasting huge overkill
+        score = 20_000 + target.attack * 30 + target.card.power * 90 - overkill * 5;
+      } else {
+        score =
+          effectiveDmg * 14 +
+          target.attack * 16 +
+          (target.isCommander ? 350 : 0) +
+          (elemMult > 1 ? 260 : elemMult < 1 ? -140 : 0);
+      }
+
+      // Preserve opposing-lane tie-breaker for symmetrical matches & baseline tests
+      if (attackerSlot === targetSlot) {
+        score += 120;
+      } else {
+        score -= Math.abs(attackerSlot - targetSlot) * 2;
+      }
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestPair = { attackerSlot, targetSlot };
+      }
+    }
+  }
+
+  return bestPair;
 }
 
 export function processBoardTargetImpactTicks(

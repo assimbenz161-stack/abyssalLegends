@@ -15,11 +15,14 @@ import {
   CAMPAIGN_TOTAL_STAGES,
   addCardToCampaignDeck,
   applyStageDeltaToProgression,
+  buildSmartBalancedStageDeck,
   completeCampaignStage,
   createInitialCampaignState,
+  deduplicateStageCardIds,
   getCampaignDecksForEditor,
   getCampaignFirstTenCards,
   getCampaignReadyDecks,
+  getDuplicateCardStats,
   getStageDefinition,
   loadPersistedCampaignStageOverrides,
   loadPersistedCampaignState,
@@ -33,6 +36,7 @@ import {
   savePersistedCampaignStageOverrides,
   savePersistedCampaignState,
   setCampaignLeadHero,
+  sortStageCardIds,
   syncCampaignDecksIntoState,
   upsertCampaignStageOverride,
 } from './campaignLogic.ts';
@@ -517,4 +521,53 @@ test('assigned enemy cards without an explicit hero still load exact deck with a
   assert.notEqual(input.leadHeroId, 'card-terrabane-lvl1');
   assert.deepEqual(input.heroIds, [input.leadHeroId]);
 });
+
+test('stage deck deduplication, sorting, interleaving, and smart AI deck builder prevent duplicate clutter', () => {
+  const medusara = 'card-medusara-lvl1';
+  const aeliana = 'card-aeliana-lvl1';
+  const dawnblade = 'card-dawnblade-lvl1';
+  const ironclad = 'card-ironclad-lvl1';
+
+  const cluttered = [
+    ...Array(10).fill(medusara),
+    ...Array(5).fill(aeliana),
+    dawnblade,
+    ironclad,
+  ];
+  const stats = getDuplicateCardStats(cluttered, 2);
+  assert.equal(stats.maxCopies, 10);
+  assert.equal(stats.overCapIds.includes(medusara), true);
+  assert.equal(stats.overCapIds.includes(aeliana), true);
+
+  const cleaned = deduplicateStageCardIds(cluttered, 2);
+  assert.equal(cleaned.filter((id) => id === medusara).length, 2);
+  assert.equal(cleaned.filter((id) => id === aeliana).length, 2);
+  assert.equal(cleaned.length, 6);
+
+  // Interleave spaces duplicates apart so opening draw slots don't clump
+  const interleaved = sortStageCardIds(cleaned, SEED_CARDS, 'variety-interleave');
+  assert.equal(interleaved.length, 6);
+  const openingFourUnique = new Set(interleaved.slice(0, 4)).size;
+  assert.equal(openingFourUnique, 4);
+
+  // Sort by Power Desc puts highest power first
+  const byPowerDesc = sortStageCardIds(cleaned, SEED_CARDS, 'power-desc');
+  const byId = new Map(SEED_CARDS.map((c) => [c.id, c]));
+  for (let i = 1; i < byPowerDesc.length; i++) {
+    assert.ok((byId.get(byPowerDesc[i - 1])?.power ?? 0) >= (byId.get(byPowerDesc[i])?.power ?? 0));
+  }
+
+  // Smart balanced AI deck caps duplicates and respects excludeIds
+  const built = buildSmartBalancedStageDeck(SEED_CARDS, {
+    enemyLevel: 5,
+    maxCards: 10,
+    maxCopies: 2,
+    excludeIds: ['card-blightfang-lvl1'],
+  });
+  assert.equal(built.length, 10);
+  assert.equal(built.includes('card-blightfang-lvl1'), false);
+  const builtStats = getDuplicateCardStats(built, 2);
+  assert.equal(builtStats.overCapIds.length, 0);
+});
+
 

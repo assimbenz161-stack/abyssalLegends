@@ -47,6 +47,7 @@ import {
   savePersistedForgePresets,
   savePersistedSettings,
   loadLocalGlobalDefaultGame,
+  mergeForgedCardWithOriginal,
   stripLegacyCoreCards,
 } from './game/cardLogic';
 import { enterFullscreenOnPlay } from './utils/fullscreen';
@@ -616,6 +617,7 @@ export default function App() {
       cardsCount: liveCards.length,
       heroProfilesCount: Object.keys(liveSettings.heroConfig?.heroProfilesByCardId ?? {}).length,
       decksCount: liveDecks.decks.length,
+      campaignStagesCount: campaignState.defeatedStages.length,
       savedAt: Date.now(),
     };
   }, [cachedArtMap, campaignState, campaignDialogues, campaignStageOverrides, cloudUser]);
@@ -650,15 +652,22 @@ export default function App() {
   const handleSaveCustomCard = (newCard: CardData) => {
     setCards((prev) => {
       const normalizedNewName = newCard.name.trim().toUpperCase();
-      const filtered = prev.filter(
+      const newIsSpell = newCard.cardType === 'spell';
+      const existingMatch = prev.find(
         (c) =>
-          c.id !== newCard.id &&
-          !(
-            (c.cardType === 'spell') === (newCard.cardType === 'spell') &&
-            c.name.trim().toUpperCase() === normalizedNewName
-          )
+          c.id === newCard.id ||
+          ((c.cardType === 'spell') === newIsSpell &&
+            c.name.trim().toUpperCase() === normalizedNewName)
       );
-      const updated = deduplicateAndSanitizeCards([newCard, ...filtered]);
+      if (existingMatch) {
+        const merged = mergeForgedCardWithOriginal(newCard, existingMatch);
+        const updated = deduplicateAndSanitizeCards(
+          prev.map((c) => (c.id === existingMatch.id ? merged : c))
+        );
+        savePersistedCards(updated);
+        return updated;
+      }
+      const updated = deduplicateAndSanitizeCards([newCard, ...prev]);
       savePersistedCards(updated);
       return updated;
     });
@@ -1664,6 +1673,10 @@ export default function App() {
           onSelectStage={handleSelectCampaignStage}
           onUpdateCampaignDecks={handleUpdateCampaignDecks}
           onSelectCampaignDeckIndex={handleSelectCampaignDeckIndex}
+          onUpdateStageOverrides={(next) => {
+            setCampaignStageOverrides(next);
+            savePersistedCampaignStageOverrides(next);
+          }}
           onOpenPack={handleOpenCampaignPack}
           onStartStageBattle={(stage, chosenDeckIndex) => {
             if (typeof chosenDeckIndex === 'number') {
@@ -1911,6 +1924,8 @@ export default function App() {
           heroProfiles: Object.keys(settings.heroConfig?.heroProfilesByCardId ?? {}).length,
           deletedItems: deletedItems.length,
           customArt: Object.keys(cachedArtMap).length,
+          campaignStages: campaignState.defeatedStages.length,
+          campaignUnlocked: campaignState.unlockedCardIds.length,
         }}
         onExportBackup={handleExportBackup}
         onImportBackup={handleImportBackup}

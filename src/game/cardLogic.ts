@@ -667,6 +667,80 @@ export function validateAndBuildCustomCard(input: {
   return { valid: true, errors: [], sanitized };
 }
 
+const FORGE_CONTROLLED_OPTIONAL_KEYS: (keyof CardData)[] = [
+  'cardType',
+  'spellSchool',
+  'spellTarget',
+  'spellEffect',
+  'spellScrollConfig',
+  'spellImpactEffect',
+  'spellCastTrigger',
+  'secondaryElement',
+  'customArtUrl',
+  'subtitle',
+  'nameColor',
+  'classification',
+  'classificationColor',
+  'attackRange',
+  'cardFrame',
+  'cardStyle',
+  'crestButton',
+  'powerStyle',
+  'typeShape',
+  'typeScale',
+  'typeWidth',
+  'typeHeight',
+  'typeOffsetX',
+  'typeOffsetY',
+  'cardScale',
+  'cardWidth',
+  'cardHeight',
+  'artScale',
+  'artPanX',
+  'artPanY',
+  'attackIcon',
+  'attackColor',
+  'attackIconColor',
+  'attackSize',
+  'attackOffsetX',
+  'attackOffsetY',
+  'healthIcon',
+  'healthColor',
+  'healthIconColor',
+  'healthSize',
+  'healthOffsetX',
+  'healthOffsetY',
+  'attackSequence',
+  'attackSpeed',
+  'attackSmoothness',
+];
+
+/**
+ * Merges newly forged card data onto an existing original card while preserving
+ * the original card's identity (`id`, `isCustom`, `createdAt`) and any non-forge
+ * metadata (summon/ability animations, effect wheel slots, super power caps, etc.).
+ * Clears forge-controlled optional fields that were reset to default or emptied.
+ */
+export function mergeForgedCardWithOriginal(
+  forged: CardData,
+  original: CardData,
+  overrides?: Partial<CardData>
+): CardData {
+  const base: CardData = { ...original };
+  for (const key of FORGE_CONTROLLED_OPTIONAL_KEYS) {
+    delete base[key];
+  }
+  const merged: CardData = {
+    ...base,
+    ...forged,
+    id: original.id,
+    isCustom: original.isCustom,
+    createdAt: original.createdAt,
+    ...(overrides ?? {}),
+  };
+  return merged;
+}
+
 export function createEmptyStatuses(): StatusState {
   return {
     burn: 0,

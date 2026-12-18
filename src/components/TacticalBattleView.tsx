@@ -37,9 +37,9 @@ import {
   getUnitRemainingDrags,
   getUnitSuperPowerCapMs,
   moveOrSwapBoardUnit,
+  pickBestEnemyHandPlay,
   pickEnemyAttackPair,
-  pickEnemySummonHandIndex,
-  pickEnemySummonSlot,
+  pickEnemyWheelAbilityAction,
   processBoardTargetImpactTicks,
   resolveBoardUnitAttack,
   resolveBoardUnitSupportAction,
@@ -4078,7 +4078,95 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     };
 
     const executeNextEnemyAttack = (current: BattleGridState, attacksDone: number) => {
-      const pair = attacksDone < 3 ? pickEnemyAttackPair(current) : null;
+      if (finishIfEnded(current)) return;
+
+      const wheelDecision =
+        attacksDone < 9
+          ? pickEnemyWheelAbilityAction(current, allCards, combatOptionsRef.current)
+          : null;
+      if (wheelDecision) {
+        const casterUnit = current.enemyBoard[wheelDecision.unitSlot];
+        const libCard = casterUnit
+          ? allCards.find((c) => c.id === casterUnit.card.id) ?? casterUnit.card
+          : undefined;
+        const wheelRes = resolveBoardWheelEffectTrigger(
+          current,
+          'enemy',
+          wheelDecision.unitSlot,
+          wheelDecision.effectId,
+          false,
+          undefined,
+          activeTargetImpacts,
+          combatOptionsRef.current,
+          allCards,
+          wheelDecision.holdDurationMs
+        );
+        if (wheelRes.triggered && casterUnit && libCard) {
+          const updated = wheelRes.nextState;
+          setGrid(updated);
+
+          if (wheelRes.event?.transformedFromCard && wheelRes.event?.transformedToCard) {
+            const fromCard = wheelRes.event.transformedFromCard;
+            const toCard = wheelRes.event.transformedToCard;
+            const slotPos = getSlotCenter('enemy', wheelDecision.unitSlot);
+            soundEngine.playAbility('lightning', true);
+            const transformToken = ++animTokenRef.current;
+            setTransformingSlots((prev) =>
+              setSlotAnimValue(prev, 'enemy', wheelDecision.unitSlot, transformToken)
+            );
+            scheduleTimeout(() => {
+              setTransformingSlots((prev) =>
+                clearSlotAnimIfMatch(prev, 'enemy', wheelDecision.unitSlot, transformToken)
+              );
+            }, 950);
+            vfxRef.current?.spawnShockwave(slotPos.x, slotPos.y, '#d97706');
+            showBannerNotice(`ENEMY TRANSFORM: ${fromCard.name} → ${toCard.name}`, 'buff', 2600);
+            setCombatLog(
+              `Enemy ${fromCard.name} evolved into ${toCard.name} (ATK ${toCard.attack} · HP ${toCard.health})!`
+            );
+          } else {
+            const mode = wheelEffectToModeId(wheelDecision.effectId);
+            if (wheelRes.event) {
+              playHitVfx(wheelRes.event, libCard, mode, wheelDecision.effectId);
+            }
+            if (wheelRes.splashEvents && wheelRes.splashEvents.length > 0) {
+              for (const splashEv of wheelRes.splashEvents) {
+                playHitVfx(splashEv, libCard, mode, wheelDecision.effectId);
+              }
+            }
+            const totalWheelDmg =
+              (wheelRes.event?.damage ?? 0) +
+              (wheelRes.splashEvents?.reduce((sum, ev) => sum + ev.damage, 0) ?? 0);
+            const wheelHeal = wheelRes.event?.heal ?? 0;
+            const wheelLabel = WHEEL_EFFECT_META[wheelDecision.effectId].label;
+            if (totalWheelDmg > 0) {
+              const anyKo =
+                Boolean(wheelRes.event?.ko) ||
+                Boolean(wheelRes.splashEvents?.some((ev) => ev.ko));
+              showBannerNotice(
+                `ENEMY ${wheelLabel} · DAMAGE: ${totalWheelDmg}${anyKo ? ' (KO!)' : ''}`,
+                'damage'
+              );
+              setCombatLog(
+                `Enemy ${casterUnit.card.name} unleashed ${wheelLabel} for ${totalWheelDmg} damage${anyKo ? ' (KO!)' : ''}!`
+              );
+            } else if (wheelHeal > 0) {
+              showBannerNotice(`ENEMY ${wheelLabel} · HEAL: +${wheelHeal} HP`, 'heal');
+              setCombatLog(
+                `Enemy ${casterUnit.card.name} activated ${wheelLabel} (+${wheelHeal} HP)!`
+              );
+            }
+          }
+
+          scheduleTimeout(() => {
+            if (finishIfEnded(updated)) return;
+            executeNextEnemyAttack(updated, attacksDone + 1);
+          }, aiDelay(560));
+          return;
+        }
+      }
+
+      const pair = attacksDone < 9 ? pickEnemyAttackPair(current, combatOptionsRef.current) : null;
       if (!pair) {
         scheduleTimeout(() => {
           if (finishIfEnded(current)) return;
@@ -4212,6 +4300,131 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     setGrid(working);
     setCombatLog('Enemy drew a card.');
 
+    let aiCardPlaysDone = 0;
+    const MAX_AI_CARD_PLAYS_PER_TURN = 4;
+
+    const executeNextEnemyHandPlay = (stateNow: BattleGridState) => {
+      if (finishIfEnded(stateNow)) return;
+      if (aiCardPlaysDone >= MAX_AI_CARD_PLAYS_PER_TURN) {
+        scheduleTimeout(() => runEnemyAttacks(stateNow), aiDelay(420));
+        return;
+      }
+
+      const decision = pickBestEnemyHandPlay(
+        stateNow,
+        Boolean(settings.allCardsCostOnePower),
+        combatOptionsRef.current
+      );
+      if (!decision) {
+        scheduleTimeout(() => runEnemyAttacks(stateNow), aiDelay(420));
+        return;
+      }
+
+      aiCardPlaysDone++;
+
+      if (decision.kind === 'summon') {
+        setEnemySummonFlights((prev) => [
+          ...prev,
+          {
+            card: decision.card,
+            key: `enemy-summon-${++animTokenRef.current}`,
+            slot: decision.slot,
+          },
+        ]);
+        return;
+      }
+
+      // Enemy Spell Play
+      const spellRes = castSpellCard(
+        stateNow,
+        'enemy',
+        decision.handIndex,
+        decision.targetSide,
+        decision.targetSlot,
+        combatOptionsRef.current,
+        activeTargetImpacts,
+        true
+      );
+      if (!spellRes.cast) {
+        scheduleTimeout(() => runEnemyAttacks(stateNow), aiDelay(420));
+        return;
+      }
+
+      let afterSpell = spellRes.nextState;
+      setGrid(afterSpell);
+      soundEngine.playCardOverlay();
+      const beam = getElementBeamColors(decision.card.element);
+      if (spellRes.events.length > 0) {
+        spellRes.events.forEach((ev) => {
+          playHitVfx(ev, decision.card);
+          const pos = getSlotCenter(
+            ev.mode === 'heal' || ev.mode === 'shield' ? ev.side : ev.side === 'player' ? 'enemy' : 'player',
+            ev.toSlot
+          );
+          vfxRef.current?.spawnShockwave(pos.x, pos.y, ev.color || beam.color);
+        });
+      }
+
+      const anyKo = spellRes.events.some((e) => e.ko);
+      const totalBurst = spellRes.events.reduce((acc, e) => acc + e.damage, 0);
+      const totalHeal = spellRes.events.reduce((acc, e) => acc + (e.heal ?? 0), 0);
+      if (totalBurst > 0) {
+        showBannerNotice(
+          `ENEMY SPELL: ${decision.card.name} · DMG ${totalBurst}${anyKo ? ' (KO!)' : ''}`,
+          'damage'
+        );
+        setCombatLog(
+          `Enemy cast ${decision.card.name} dealing ${totalBurst} damage${anyKo ? ' (KO!)' : ''}!`
+        );
+      } else if (totalHeal > 0) {
+        showBannerNotice(`ENEMY SPELL: ${decision.card.name} · +${totalHeal} HP`, 'heal');
+        setCombatLog(`Enemy cast ${decision.card.name} restoring +${totalHeal} HP!`);
+      } else {
+        showBannerNotice(`ENEMY SPELL: ${decision.card.name}`, 'draw');
+        setCombatLog(`Enemy cast ${decision.card.name}!`);
+      }
+
+      const intended = spellRes.intendedDraw;
+      if (intended > 0) {
+        const multi = intended > 1 ? Math.max(1, settings.drawMultipleSpeed * intended) : 1;
+        drawMultiSpeedRef.current = multi;
+        let rem = intended;
+        const gap = Math.max(80, Math.round((settings.cardDrawSpeedMs + 150) / multi));
+        const finalDelay = Math.max(80, Math.round((settings.cardDrawSpeedMs + 100) / multi));
+        const drawSpellOne = () => {
+          const next = drawCardForSide(afterSpell, 'enemy');
+          if (next === afterSpell) {
+            rem = 0;
+            drawMultiSpeedRef.current = 1;
+            executeNextEnemyHandPlay(afterSpell);
+            return;
+          }
+          const drawnCard = next.enemyHand[0];
+          afterSpell = next;
+          setGrid((cur) => drawCardForSide(cur, 'enemy'));
+          setEnemyDrawFlights((prev) => [
+            ...prev,
+            { card: drawnCard, key: `enemy-draw-${++animTokenRef.current}`, speedMultiplier: multi },
+          ]);
+          rem--;
+          if (rem > 0) {
+            scheduleTimeout(drawSpellOne, gap);
+          } else {
+            scheduleTimeout(() => {
+              drawMultiSpeedRef.current = 1;
+              executeNextEnemyHandPlay(afterSpell);
+            }, finalDelay);
+          }
+        };
+        scheduleTimeout(drawSpellOne, Math.max(100, settings.aiSummonDelayMs));
+      } else {
+        scheduleTimeout(
+          () => executeNextEnemyHandPlay(afterSpell),
+          Math.max(100, settings.aiSummonDelayMs)
+        );
+      }
+    };
+
     handleEnemySummonFinishedRef.current = (entry: EnemySummonFlightEntry) => {
       setEnemySummonFlights((prev) => prev.filter((f) => f.key !== entry.key));
       const latestGrid = gridRef.current;
@@ -4299,7 +4512,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           if (next === afterSummon) {
             rem = 0;
             drawMultiSpeedRef.current = 1;
-            runEnemyAttacks(afterSummon);
+            executeNextEnemyHandPlay(afterSummon);
             return;
           }
           const drawnCard = next.enemyHand[0];
@@ -4315,33 +4528,21 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           } else {
             scheduleTimeout(() => {
               drawMultiSpeedRef.current = 1;
-              runEnemyAttacks(afterSummon);
+              executeNextEnemyHandPlay(afterSummon);
             }, finalDelay);
           }
         };
         scheduleTimeout(drawOne, Math.max(100, settings.aiSummonDelayMs));
       } else {
-        scheduleTimeout(() => runEnemyAttacks(afterSummon), Math.max(100, settings.aiSummonDelayMs));
+        scheduleTimeout(
+          () => executeNextEnemyHandPlay(afterSummon),
+          Math.max(100, settings.aiSummonDelayMs)
+        );
       }
     };
 
     scheduleTimeout(() => {
-      const summonSlot = pickEnemySummonSlot(working);
-      const summonHandIdx = pickEnemySummonHandIndex(working, Boolean(settings.allCardsCostOnePower));
-      if (summonSlot !== null && summonHandIdx !== -1) {
-        const summonCard = working.enemyHand[summonHandIdx];
-        setEnemySummonFlights((prev) => [
-          ...prev,
-          {
-            card: summonCard,
-            key: `enemy-summon-${++animTokenRef.current}`,
-            slot: summonSlot,
-          },
-        ]);
-      } else {
-        if (finishIfEnded(working)) return;
-        scheduleTimeout(() => runEnemyAttacks(working), aiDelay(520));
-      }
+      executeNextEnemyHandPlay(working);
     }, aiDelay(520) + (drawnEnemyCard ? settings.cardDrawSpeedMs : 0));
   };
 

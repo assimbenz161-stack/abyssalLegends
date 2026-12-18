@@ -10,6 +10,7 @@ import {
   computeSuperPowerStrikeMetrics,
   createInitialBattleGridState,
   dealOpeningHandsFromDecks,
+  drawCardForSide,
   findMagneticOpenSlot,
   getCardSummonPowerCost,
   getSuperPowerTierFromHoldMs,
@@ -20,9 +21,11 @@ import {
   MAX_SUPER_POWER_CAP_MS,
   MIN_SUPER_POWER_CAP_MS,
   moveOrSwapBoardUnit,
+  pickBestEnemyHandPlay,
   pickEnemyAttackPair,
   pickEnemySummonHandIndex,
   pickEnemySummonSlot,
+  pickEnemyWheelAbilityAction,
   processBoardTargetImpactTicks,
   resolveBoardUnitAttack,
   resolveBoardUnitSupportAction,
@@ -1796,3 +1799,132 @@ test('emptyFieldIntro initializes blank boards and hands, then supports progress
   assert.equal(dealt.playerHand.length, 5);
   assert.equal(dealt.enemyHand.length, 5);
 });
+
+test('enemy drawCardForSide skips 3rd+ duplicate clutter when varied cards remain in enemyDeck', () => {
+  const medusara = SEED_CARDS.find((c) => c.id === 'card-medusara-lvl1') ?? SEED_CARDS[0];
+  const aeliana = SEED_CARDS.find((c) => c.id === 'card-aeliana-lvl1') ?? SEED_CARDS[1];
+  const ironclad = SEED_CARDS.find((c) => c.id === 'card-ironclad-lvl1') ?? SEED_CARDS[2];
+
+  const base = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1']);
+  const cloggedState = {
+    ...base,
+    enemyHand: [medusara, medusara, aeliana],
+    enemyDeck: [medusara, medusara, medusara, ironclad],
+  };
+
+  const afterDraw = drawCardForSide(cloggedState, 'enemy');
+  assert.equal(afterDraw.enemyHand[0].id, ironclad.id);
+  assert.equal(
+    afterDraw.enemyHand.filter((c) => c.id === medusara.id).length,
+    2
+  );
+});
+
+test('smart adaptive AI plays best Power/field card, casts lethal/removal spells, targets lethal & uses wheel transform', () => {
+  const ironclad = SEED_CARDS.find((c) => c.id === 'card-ironclad-lvl1')!;
+  const malakor = SEED_CARDS.find((c) => c.id === 'card-malakor-lvl1')!;
+  const frostveil = SEED_CARDS.find((c) => c.id === 'card-frostveil-lvl1')!;
+  const boltSpell = SEED_SPELL_CARDS.find((c) => c.spellEffect?.kind === 'damage') ?? SEED_SPELL_CARDS[0];
+  const healSpell = SEED_SPELL_CARDS.find((c) => c.spellEffect?.kind === 'heal');
+
+  const base = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1']);
+
+  // 1) Picks highest-impact affordable card based on Power & combat stats
+  const weakUnit = { ...ironclad, id: 'weak-1', power: 2, attack: 20, health: 40 };
+  const strongUnit = { ...malakor, id: 'strong-6', power: 6, attack: 160, health: 240 };
+  const powerState = {
+    ...base,
+    enemyPower: 6,
+    enemyHand: [weakUnit, strongUnit],
+  };
+  assert.equal(pickEnemySummonHandIndex(powerState, false), 1);
+
+  // 2) Casts lethal / removal spell onto a low-HP player threat instead of wasting heal on full HP allies
+  const removalState = {
+    ...base,
+    enemyPower: 8,
+    enemyHand: [
+      ...(healSpell ? [healSpell] : []),
+      { ...boltSpell, power: 2, spellTarget: 'enemy-unit' as const, spellEffect: { kind: 'damage' as const, value: 150 } },
+    ],
+    playerBoard: base.playerBoard.map((u, idx) =>
+      idx === CENTER_SLOT_INDEX && u ? { ...u, currentHealth: 110 } : u
+    ),
+  };
+  const playDecision = pickBestEnemyHandPlay(removalState, false);
+  assert.ok(playDecision);
+  assert.equal(playDecision?.kind, 'spell');
+  if (playDecision?.kind === 'spell') {
+    assert.equal(playDecision.targetSlot, CENTER_SLOT_INDEX);
+  }
+
+  // 3) pickEnemyAttackPair spots guaranteed lethal on wounded Player Commander even from non-opposing slot
+  const lethalAttackState = {
+    ...base,
+    enemyBoard: base.enemyBoard.map((u, idx) => {
+      if (idx === 0) {
+        return {
+          uid: 'e-flank',
+          card: strongUnit,
+          currentHealth: 200,
+          maxHealth: 200,
+          attack: 120,
+          isCommander: false,
+          hasAttacked: false,
+          turnsSurvived: 1,
+        };
+      }
+      if (idx === CENTER_SLOT_INDEX && u) {
+        return { ...u, hasAttacked: true };
+      }
+      return u;
+    }),
+    playerBoard: base.playerBoard.map((u, idx) => {
+      if (idx === 0) {
+        return {
+          uid: 'p-wall',
+          card: ironclad,
+          currentHealth: 500,
+          maxHealth: 500,
+          attack: 10,
+          isCommander: false,
+          hasAttacked: false,
+          turnsSurvived: 1,
+        };
+      }
+      if (idx === CENTER_SLOT_INDEX && u) {
+        return { ...u, currentHealth: 30 };
+      }
+      return u;
+    }),
+  };
+  const atkPair = pickEnemyAttackPair(lethalAttackState);
+  assert.deepEqual(atkPair, { attackerSlot: 0, targetSlot: CENTER_SLOT_INDEX });
+
+  // 4) pickEnemyWheelAbilityAction triggers unlocked transform evolution
+  const terrabane = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl1')!;
+  const transformReadyState = {
+    ...base,
+    enemyBoard: base.enemyBoard.map((u, idx) =>
+      idx === 2
+        ? {
+            uid: 'e-evo',
+            card: terrabane,
+            currentHealth: terrabane.health,
+            maxHealth: terrabane.health,
+            attack: terrabane.attack,
+            isCommander: false,
+            hasAttacked: false,
+            turnsSurvived: 3,
+          }
+        : idx === CENTER_SLOT_INDEX && u
+          ? { ...u, hasAttacked: true }
+          : u
+    ),
+  };
+  const wheelAction = pickEnemyWheelAbilityAction(transformReadyState, SEED_CARDS);
+  assert.ok(wheelAction);
+  assert.equal(wheelAction?.unitSlot, 2);
+  assert.equal(wheelAction?.effectId, 'transform');
+});
+

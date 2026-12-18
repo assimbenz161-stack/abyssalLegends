@@ -1,7 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Crown,
+  Filter,
   Flame,
   Plus,
   RotateCcw,
@@ -12,6 +18,7 @@ import {
   Swords,
   Trash2,
   Users,
+  Wand2,
 } from 'lucide-react';
 import type {
   CampaignAllyDeckMode,
@@ -24,9 +31,14 @@ import type {
 import {
   CAMPAIGN_MAX_DECK_SIZE,
   CAMPAIGN_TOTAL_STAGES,
+  buildSmartBalancedStageDeck,
+  deduplicateStageCardIds,
+  getDuplicateCardStats,
   getStageDefinition,
   resetCampaignStageOverride,
+  sortStageCardIds,
   upsertCampaignStageOverride,
+  type StageDeckSortKey,
 } from '../game/campaignLogic';
 import { MAX_BATTLE_DECK_COPIES } from '../game/cardLogic';
 import { FantasyArt } from './FantasyArt';
@@ -36,6 +48,7 @@ interface CampaignStageDecksPanelProps {
   cachedArtMap: Record<string, string>;
   stageOverrides: CampaignStageOverrideStore;
   onUpdateStageOverrides: (next: CampaignStageOverrideStore) => void;
+  initialStage?: number;
 }
 
 const QUICK_STAGE_PRESETS = [
@@ -126,14 +139,30 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
   cachedArtMap,
   stageOverrides,
   onUpdateStageOverrides,
+  initialStage = 1,
 }) => {
-  const [selectedStage, setSelectedStage] = useState<number>(1);
+  const safeInitialStage = Math.max(1, Math.min(CAMPAIGN_TOTAL_STAGES, Math.floor(initialStage)));
+  const [selectedStage, setSelectedStage] = useState<number>(safeInitialStage);
   const [draft, setDraft] = useState<CampaignStageOverrideConfig>(() =>
-    buildDraftFromStage(1, stageOverrides)
+    buildDraftFromStage(safeInitialStage, stageOverrides)
   );
   const [cardSearch, setCardSearch] = useState('');
   const [pickerCardId, setPickerCardId] = useState<string>(() => cards[0]?.id ?? '');
+  const [listViewMode, setListViewMode] = useState<'order' | 'grouped'>('order');
+  const [sortMethodByField, setSortMethodByField] = useState<Record<string, StageDeckSortKey>>({
+    enemyCardIds: 'variety-interleave',
+    allyCardIds: 'variety-interleave',
+    addedAllyCardIds: 'power-desc',
+    lostAllyCardIds: 'power-desc',
+  });
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const target = Math.max(1, Math.min(CAMPAIGN_TOTAL_STAGES, Math.floor(initialStage)));
+    setSelectedStage(target);
+    setDraft(buildDraftFromStage(target, stageOverrides));
+    setStatusMsg(null);
+  }, [initialStage]);
 
   const cardById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
 
@@ -196,6 +225,107 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
           : {};
       return { ...prev, ...extra, [field]: list };
     });
+  };
+
+  const moveCardSlot = (
+    field: 'enemyCardIds' | 'allyCardIds' | 'addedAllyCardIds' | 'lostAllyCardIds',
+    fromIndex: number,
+    toIndex: number
+  ) => {
+    setDraft((prev) => {
+      const list = [...(prev[field] ?? [])];
+      if (
+        fromIndex < 0 ||
+        fromIndex >= list.length ||
+        toIndex < 0 ||
+        toIndex >= list.length ||
+        fromIndex === toIndex
+      ) {
+        return prev;
+      }
+      const [item] = list.splice(fromIndex, 1);
+      list.splice(toIndex, 0, item);
+      return { ...prev, [field]: list };
+    });
+  };
+
+  const removeCardAtIndex = (
+    field: 'enemyCardIds' | 'allyCardIds' | 'addedAllyCardIds' | 'lostAllyCardIds',
+    index: number
+  ) => {
+    setDraft((prev) => {
+      const list = [...(prev[field] ?? [])];
+      if (index < 0 || index >= list.length) return prev;
+      list.splice(index, 1);
+      const extra: Partial<CampaignStageOverrideConfig> =
+        field === 'enemyCardIds'
+          ? { enemyAssigned: Boolean(prev.enemyHeroId) || list.length > 0 }
+          : {};
+      return { ...prev, ...extra, [field]: list };
+    });
+  };
+
+  const handleSortFieldList = (
+    field: 'enemyCardIds' | 'allyCardIds' | 'addedAllyCardIds' | 'lostAllyCardIds',
+    sortKey: StageDeckSortKey
+  ) => {
+    setSortMethodByField((prev) => ({ ...prev, [field]: sortKey }));
+    setDraft((prev) => {
+      const list = prev[field] ?? [];
+      if (list.length <= 1) return prev;
+      const sorted = sortStageCardIds(list, cards, sortKey);
+      return { ...prev, [field]: sorted };
+    });
+    const labelMap: Record<StageDeckSortKey, string> = {
+      'variety-interleave': 'Smart Variety Interleave (Balanced Hand)',
+      'power-desc': 'Power High → Low',
+      'power-asc': 'Power Low → High',
+      'attack-desc': 'Attack High → Low',
+      'health-desc': 'Health High → Low',
+      'rarity-desc': 'Rarity High → Low',
+      'name-asc': 'Name A–Z',
+    };
+    setStatusMsg(`Sorted deck by ${labelMap[sortKey]} — click Save Stage ${selectedStage} to persist.`);
+  };
+
+  const handleDeduplicateFieldList = (
+    field: 'enemyCardIds' | 'allyCardIds' | 'addedAllyCardIds' | 'lostAllyCardIds',
+    maxCopies = 2
+  ) => {
+    setDraft((prev) => {
+      const list = prev[field] ?? [];
+      const cleaned = deduplicateStageCardIds(list, maxCopies);
+      const removedCount = list.length - cleaned.length;
+      if (removedCount === 0) {
+        setStatusMsg(`No duplicates above ${maxCopies}× found in list.`);
+        return prev;
+      }
+      setStatusMsg(
+        `Cleaned ${removedCount} excess duplicate card${removedCount === 1 ? '' : 's'} (max ${maxCopies}× per card) — click Save to persist.`
+      );
+      const extra: Partial<CampaignStageOverrideConfig> =
+        field === 'enemyCardIds'
+          ? { enemyAssigned: Boolean(prev.enemyHeroId) || cleaned.length > 0 }
+          : {};
+      return { ...prev, ...extra, [field]: cleaned };
+    });
+  };
+
+  const handleAutoBuildEnemyDeck = () => {
+    const built = buildSmartBalancedStageDeck(cards, {
+      enemyLevel: draft.enemyLevel ?? 1,
+      maxCards: Math.max(8, Math.min(14, (draft.enemyLevel ?? 1) >= 15 ? 14 : 10)),
+      maxCopies: 2,
+      excludeIds: (draft.enemyHeroIds ?? []).filter(Boolean),
+    });
+    setDraft((prev) => ({
+      ...prev,
+      enemyCardIds: built,
+      enemyAssigned: Boolean(prev.enemyHeroId) || built.length > 0,
+    }));
+    setStatusMsg(
+      `Generated balanced ${built.length}-card Smart AI Enemy Deck (max 2× per card, varied draw order) — click Save to persist.`
+    );
   };
 
   const setHeroSlot = (field: 'enemy' | 'ally', index: number, value: string) => {
@@ -376,9 +506,11 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
   ) => {
     const ids = draft[field] ?? [];
     const grouped = groupCardIds(ids);
+    const dupStats = getDuplicateCardStats(ids, 2);
+    const activeSort = sortMethodByField[field] ?? 'variety-interleave';
     return (
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
             disabled={!effectivePickerId || ids.length >= CAMPAIGN_MAX_DECK_SIZE}
@@ -388,20 +520,199 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
             <Plus className="w-3.5 h-3.5" />
             Add Selected Card ({ids.length}/{CAMPAIGN_MAX_DECK_SIZE})
           </button>
-          {ids.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setDraft((prev) => ({ ...prev, [field]: [] }))}
-              className="px-2 py-1 rounded border border-[#4c3923] text-[10px] text-[#baa88d] hover:border-rose-400 hover:text-rose-200 cursor-pointer"
-            >
-              Clear List
-            </button>
-          )}
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {field === 'enemyCardIds' && (
+              <button
+                type="button"
+                data-testid="stage-enemy-autobuild-btn"
+                onClick={handleAutoBuildEnemyDeck}
+                title="Generate a balanced, non-repetitive AI deck scaled to Enemy Level"
+                className="px-2 py-1 rounded border border-amber-400/60 bg-amber-950/45 text-[10px] font-display font-bold text-amber-200 hover:border-amber-300 inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Wand2 className="w-3 h-3" />
+                Smart AI Build
+              </button>
+            )}
+            {ids.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setDraft((prev) => ({ ...prev, [field]: [] }))}
+                className="px-2 py-1 rounded border border-[#4c3923] text-[10px] text-[#baa88d] hover:border-rose-400 hover:text-rose-200 cursor-pointer"
+              >
+                Clear List
+              </button>
+            )}
+          </div>
         </div>
 
-        {grouped.length === 0 ? (
+        {/* Sort, Clean Duplicates & View Mode Bar */}
+        {ids.length > 0 && (
+          <div className="rounded-lg border border-[#4c3923] bg-[#0e0b09] p-2 flex flex-wrap items-center gap-1.5">
+            <div className="flex items-center gap-1 flex-1 min-w-[165px]">
+              <ArrowUpDown className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              <select
+                aria-label={`Sort ${field}`}
+                data-testid={`${field}-sort-select`}
+                value={activeSort}
+                onChange={(e) => handleSortFieldList(field, e.target.value as StageDeckSortKey)}
+                className="w-full bg-[#15110d] border border-[#5b472f] rounded px-2 py-1 text-[10.5px] text-[#f3ead8]"
+              >
+                <option value="variety-interleave">Sort: Smart Variety Interleave</option>
+                <option value="power-desc">Sort: Power High → Low</option>
+                <option value="power-asc">Sort: Power Low → High</option>
+                <option value="attack-desc">Sort: Attack High → Low</option>
+                <option value="health-desc">Sort: Health High → Low</option>
+                <option value="rarity-desc">Sort: Rarity High → Low</option>
+                <option value="name-asc">Sort: Name A–Z</option>
+              </select>
+            </div>
+
+            <button
+              type="button"
+              data-testid={`${field}-sort-apply-btn`}
+              onClick={() => handleSortFieldList(field, activeSort)}
+              className="px-2 py-1 rounded border border-sky-400/50 bg-sky-950/40 text-[10px] font-display font-bold text-sky-200 hover:border-sky-300 cursor-pointer"
+            >
+              Apply Sort
+            </button>
+
+            <button
+              type="button"
+              data-testid={`${field}-dedupe-btn`}
+              disabled={dupStats.overCapIds.length === 0}
+              onClick={() => handleDeduplicateFieldList(field, 2)}
+              title="Cap duplicate copies to max 2× per card so AI doesn't get stuck drawing one card"
+              className="px-2 py-1 rounded border border-emerald-400/55 bg-emerald-950/40 text-[10px] font-display font-bold text-emerald-200 hover:border-emerald-300 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <Filter className="w-3 h-3" />
+              Clean Dupes (Max 2×)
+            </button>
+
+            <div className="inline-flex rounded border border-[#54402a] overflow-hidden shrink-0">
+              <button
+                type="button"
+                onClick={() => setListViewMode('order')}
+                className={`px-2 py-1 text-[10px] font-display font-bold cursor-pointer ${
+                  listViewMode === 'order'
+                    ? 'bg-amber-400/20 text-amber-200'
+                    : 'bg-[#14100c] text-[#a79880]'
+                }`}
+              >
+                Order
+              </button>
+              <button
+                type="button"
+                onClick={() => setListViewMode('grouped')}
+                className={`px-2 py-1 text-[10px] font-display font-bold cursor-pointer ${
+                  listViewMode === 'grouped'
+                    ? 'bg-amber-400/20 text-amber-200'
+                    : 'bg-[#14100c] text-[#a79880]'
+                }`}
+              >
+                Grouped
+              </button>
+            </div>
+          </div>
+        )}
+
+        {dupStats.maxCopies >= 3 && (
+          <div className="rounded-md border border-amber-400/50 bg-amber-950/35 px-2.5 py-1.5 text-[10.5px] text-amber-200 flex items-center justify-between gap-2">
+            <span>
+              Notice: Up to <strong>{dupStats.maxCopies}×</strong> identical copies in this list — consider{' '}
+              <strong>Clean Dupes</strong> or <strong>Smart Variety Interleave</strong> so draws stay varied.
+            </span>
+          </div>
+        )}
+
+        {ids.length === 0 ? (
           <div className="rounded-lg border border-dashed border-[#4d3c27] bg-[#0e0b09] px-3 py-4 text-center text-xs text-[#9b8c74]">
             {emptyLabel}
+          </div>
+        ) : listViewMode === 'order' ? (
+          <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
+            {ids.map((cardId, idx) => {
+              const card = cardById.get(cardId);
+              const isOpeningHand = idx < 5;
+              return (
+                <div
+                  key={`${field}-slot-${idx}-${cardId}`}
+                  className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 ${
+                    isOpeningHand
+                      ? 'border-amber-500/45 bg-[#18130e]'
+                      : 'border-[#4c3924] bg-[#14100d]'
+                  }`}
+                >
+                  <div className="w-10 shrink-0 text-center">
+                    <div className="text-[10px] font-mono-nums font-bold text-[#f3cf88]">
+                      #{idx + 1}
+                    </div>
+                    {isOpeningHand && (
+                      <div className="text-[8px] font-display font-bold tracking-wider text-amber-300/90">
+                        HAND
+                      </div>
+                    )}
+                  </div>
+                  <div className="w-8 h-10 rounded overflow-hidden border border-[#6e5536] bg-[#090b10] shrink-0">
+                    {card && (
+                      <FantasyArt
+                        artKey={card.artKey}
+                        customArtUrl={card.customArtUrl}
+                        cachedArtMap={cachedArtMap}
+                        alt={card.name}
+                      />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[11px] font-display font-bold text-[#f3ead8] truncate">
+                      {card?.name ?? cardId}
+                    </div>
+                    <div className="text-[10px] font-mono-nums text-[#b8aa93] truncate">
+                      {card
+                        ? `PWR ${card.power} · ATK ${card.attack} / HP ${card.health} · ${card.element}`
+                        : cardId}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      title="Move to top (#1)"
+                      onClick={() => moveCardSlot(field, idx, 0)}
+                      className="px-1.5 h-6 rounded border border-[#5b472f] bg-[#1c1612] text-[9px] font-display font-bold text-amber-200 hover:border-amber-300 cursor-pointer disabled:opacity-30"
+                    >
+                      TOP
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      aria-label={`Move ${card?.name ?? cardId} up`}
+                      onClick={() => moveCardSlot(field, idx, idx - 1)}
+                      className="w-6 h-6 rounded border border-[#5b472f] bg-[#1c1612] flex items-center justify-center text-[#e5d5ba] hover:border-amber-300 cursor-pointer disabled:opacity-30"
+                    >
+                      <ArrowUp className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === ids.length - 1}
+                      aria-label={`Move ${card?.name ?? cardId} down`}
+                      onClick={() => moveCardSlot(field, idx, idx + 1)}
+                      className="w-6 h-6 rounded border border-[#5b472f] bg-[#1c1612] flex items-center justify-center text-[#e5d5ba] hover:border-amber-300 cursor-pointer disabled:opacity-30"
+                    >
+                      <ArrowDown className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Remove slot ${idx + 1} (${card?.name ?? cardId})`}
+                      onClick={() => removeCardAtIndex(field, idx)}
+                      className="p-1 rounded border border-rose-500/40 text-rose-300 hover:bg-rose-950/50 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-60 overflow-y-auto pr-1">
@@ -427,7 +738,7 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
                       {card?.name ?? cardId}
                     </div>
                     <div className="text-[10px] font-mono-nums text-[#b8aa93]">
-                      ×{count} {card ? `· ATK ${card.attack} / HP ${card.health}` : ''}
+                      ×{count} {card ? `· PWR ${card.power} · ATK ${card.attack} / HP ${card.health}` : ''}
                     </div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
@@ -535,6 +846,15 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
           })}
 
           <div className="flex items-center gap-1.5 ml-auto">
+            <button
+              type="button"
+              disabled={selectedStage <= 1}
+              aria-label="Previous Stage"
+              onClick={() => handleSelectStage(selectedStage - 1)}
+              className="p-1.5 rounded border border-[#5b472f] bg-[#120e0b] text-[#e5d5ba] hover:border-amber-300 cursor-pointer disabled:opacity-35"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
             <label
               htmlFor="stage-deck-custom-num"
               className="text-[10px] font-display font-bold tracking-wider text-[#b8aa93]"
@@ -548,8 +868,17 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
               max={CAMPAIGN_TOTAL_STAGES}
               value={selectedStage}
               onChange={(e) => handleSelectStage(Number(e.target.value) || 1)}
-              className="w-20 bg-[#120e0b] border border-[#5b472f] rounded-md px-2 py-1.5 text-xs text-center font-mono-nums text-[#f3ead8]"
+              className="w-16 bg-[#120e0b] border border-[#5b472f] rounded-md px-2 py-1.5 text-xs text-center font-mono-nums text-[#f3ead8]"
             />
+            <button
+              type="button"
+              disabled={selectedStage >= CAMPAIGN_TOTAL_STAGES}
+              aria-label="Next Stage"
+              onClick={() => handleSelectStage(selectedStage + 1)}
+              className="p-1.5 rounded border border-[#5b472f] bg-[#120e0b] text-[#e5d5ba] hover:border-amber-300 cursor-pointer disabled:opacity-35"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
       </div>

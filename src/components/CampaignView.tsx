@@ -42,6 +42,7 @@ import {
 } from '../game/campaignLogic';
 import { BattleDeckBuilderView } from './BattleDeckBuilderView';
 import { CampaignPackOpeningView } from './CampaignPackOpeningView';
+import { CampaignStageDecksPanel } from './CampaignStageDecksPanel';
 import { FantasyArt } from './FantasyArt';
 import { ElementEmblem } from './PowerSocketIcon';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
@@ -50,7 +51,8 @@ export type CampaignSidebarTab =
   | 'map'
   | 'deck-edit'
   | 'rewards'
-  | 'enemy-preview';
+  | 'enemy-preview'
+  | 'stage-editor';
 
 interface CampaignViewProps {
   campaignState: CampaignState;
@@ -63,6 +65,7 @@ interface CampaignViewProps {
   onSelectStage: (stageNumber: number) => void;
   onUpdateCampaignDecks: (decks: BattleDeckEntry[], equippedIndex: number) => void;
   onSelectCampaignDeckIndex: (deckIndex: number) => void;
+  onUpdateStageOverrides?: (next: CampaignStageOverrideStore) => void;
   onOpenPack: (packId: string) => CardData[] | null;
   onStartStageBattle: (stage: CampaignStageDefinition, chosenDeckIndex?: number) => void;
   onReturnToMenu: () => void;
@@ -94,6 +97,7 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
   onSelectStage,
   onUpdateCampaignDecks,
   onSelectCampaignDeckIndex,
+  onUpdateStageOverrides,
   onOpenPack,
   onStartStageBattle,
   onReturnToMenu,
@@ -553,6 +557,22 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
             <Eye className="w-4 h-4 text-rose-300 shrink-0" />
             ENEMY DECK PREVIEW
           </button>
+
+          {onUpdateStageOverrides && (
+            <button
+              type="button"
+              data-testid="campaign-sidebar-stage-editor-btn"
+              onClick={() => setActiveTab('stage-editor')}
+              className={`flex-1 lg:flex-none px-4 py-3.5 rounded-lg border-2 font-display text-xs font-extrabold tracking-wider flex items-center gap-2.5 cursor-pointer transition-all whitespace-nowrap shadow-[0_8px_18px_rgba(0,0,0,0.65)] ${
+                activeTab === 'stage-editor'
+                  ? 'bg-gradient-to-b from-[#4a1d24] via-[#311318] to-[#1e0b0f] border-rose-400 text-rose-100 shadow-[0_0_18px_rgba(244,63,94,0.32)]'
+                  : 'bg-gradient-to-b from-[#231d17] to-[#15110e] border-[#6a5234] text-[#dfd1ba] hover:border-rose-400/80'
+              }`}
+            >
+              <Swords className="w-4 h-4 text-rose-300 shrink-0" />
+              EDIT STAGE ENEMY
+            </button>
+          )}
 
           {onOpenLibraryCampaignArt && (
             <button
@@ -1163,13 +1183,25 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
                         : 'Boss commanders and enemy squads are intentionally left empty until you specify which boss and cards appear on each stage.'}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('map')}
-                    className="btn-bronze-gold px-4 py-2 rounded-lg font-display text-xs font-bold tracking-wider cursor-pointer"
-                  >
-                    Back to Map
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {onUpdateStageOverrides && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('stage-editor')}
+                        className="btn-bronze-stone px-4 py-2 rounded-lg font-display text-xs font-bold tracking-wider inline-flex items-center gap-1.5 cursor-pointer border border-rose-400/60 text-rose-100"
+                      >
+                        <Swords className="w-3.5 h-3.5 text-rose-300" />
+                        Edit &amp; Sort Enemy Deck
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('map')}
+                      className="btn-bronze-gold px-4 py-2 rounded-lg font-display text-xs font-bold tracking-wider cursor-pointer"
+                    >
+                      Back to Map
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
@@ -1260,6 +1292,30 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
               </div>
             );
           })()}
+
+          {activeTab === 'stage-editor' && onUpdateStageOverrides && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="text-xs text-[#d6c5a8]">
+                  Editing opponent deck &amp; draw order for <strong>Stage {selectedStageDef.stageNumber}</strong>. Changes save straight to your Campaign.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('map')}
+                  className="btn-bronze-gold px-4 py-2 rounded-lg font-display text-xs font-bold tracking-wider cursor-pointer shrink-0"
+                >
+                  Back to Map
+                </button>
+              </div>
+              <CampaignStageDecksPanel
+                cards={allCards}
+                cachedArtMap={cachedArtMap}
+                stageOverrides={stageOverrides ?? {}}
+                onUpdateStageOverrides={onUpdateStageOverrides}
+                initialStage={selectedStageDef.stageNumber}
+              />
+            </div>
+          )}
         </main>
       </div>
 

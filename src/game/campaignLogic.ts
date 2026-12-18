@@ -1304,3 +1304,192 @@ export function applyStageDeltaToProgression(
   };
 }
 
+export type StageDeckSortKey =
+  | 'variety-interleave'
+  | 'power-desc'
+  | 'power-asc'
+  | 'attack-desc'
+  | 'health-desc'
+  | 'rarity-desc'
+  | 'name-asc';
+
+export function getDuplicateCardStats(
+  cardIds: string[],
+  softCap = 2
+): {
+  maxCopies: number;
+  overCapIds: string[];
+  counts: Record<string, number>;
+} {
+  const counts: Record<string, number> = {};
+  let maxCopies = 0;
+  for (const id of cardIds) {
+    const next = (counts[id] ?? 0) + 1;
+    counts[id] = next;
+    if (next > maxCopies) maxCopies = next;
+  }
+  const overCapIds = Object.entries(counts)
+    .filter(([, c]) => c > softCap)
+    .map(([id]) => id);
+  return { maxCopies, overCapIds, counts };
+}
+
+export function deduplicateStageCardIds(
+  cardIds: string[],
+  maxCopiesPerCard = 2
+): string[] {
+  const cap = Math.max(1, Math.floor(maxCopiesPerCard));
+  const counts = new Map<string, number>();
+  const out: string[] = [];
+  for (const id of cardIds) {
+    const cur = counts.get(id) ?? 0;
+    if (cur < cap) {
+      counts.set(id, cur + 1);
+      out.push(id);
+    }
+  }
+  return out;
+}
+
+export function sortStageCardIds(
+  cardIds: string[],
+  allCards: CardData[],
+  sortBy: StageDeckSortKey
+): string[] {
+  if (cardIds.length <= 1) return [...cardIds];
+  const byId = new Map(allCards.map((c) => [c.id, c]));
+
+  const compareCards = (idA: string, idB: string, mode: Exclude<StageDeckSortKey, 'variety-interleave'>): number => {
+    const a = byId.get(idA);
+    const b = byId.get(idB);
+    if (!a || !b) return idA.localeCompare(idB);
+    if (mode === 'power-desc') {
+      return b.power - a.power || b.attack + b.health - (a.attack + a.health) || a.name.localeCompare(b.name);
+    }
+    if (mode === 'power-asc') {
+      return a.power - b.power || b.attack + b.health - (a.attack + a.health) || a.name.localeCompare(b.name);
+    }
+    if (mode === 'attack-desc') {
+      return b.attack - a.attack || b.power - a.power || b.health - a.health || a.name.localeCompare(b.name);
+    }
+    if (mode === 'health-desc') {
+      return b.health - a.health || b.attack - a.attack || b.power - a.power || a.name.localeCompare(b.name);
+    }
+    if (mode === 'rarity-desc') {
+      return (
+        RARITY_ORDER[b.rarity] - RARITY_ORDER[a.rarity] ||
+        b.power - a.power ||
+        b.attack + b.health - (a.attack + a.health) ||
+        a.name.localeCompare(b.name)
+      );
+    }
+    return a.name.localeCompare(b.name) || b.power - a.power;
+  };
+
+  if (sortBy === 'variety-interleave') {
+    const buckets = new Map<string, string[]>();
+    for (const id of cardIds) {
+      const list = buckets.get(id);
+      if (list) list.push(id);
+      else buckets.set(id, [id]);
+    }
+    // Order distinct cards from highest power curve + combat rating so early hand sees variety & impact
+    const orderedKeys = Array.from(buckets.keys()).sort((idA, idB) =>
+      compareCards(idA, idB, 'power-asc')
+    );
+    const result: string[] = [];
+    let added = true;
+    while (added) {
+      added = false;
+      for (const key of orderedKeys) {
+        const list = buckets.get(key)!;
+        const item = list.shift();
+        if (item !== undefined) {
+          result.push(item);
+          added = true;
+        }
+      }
+    }
+    return result;
+  }
+
+  return [...cardIds].sort((a, b) => compareCards(a, b, sortBy));
+}
+
+export function buildSmartBalancedStageDeck(
+  allCards: CardData[],
+  options?: {
+    enemyLevel?: number;
+    maxCards?: number;
+    maxCopies?: number;
+    excludeIds?: string[];
+  }
+): string[] {
+  const enemyLevel = Math.max(1, Math.round(options?.enemyLevel ?? 5));
+  const maxCards = Math.max(4, Math.min(CAMPAIGN_MAX_DECK_SIZE, Math.round(options?.maxCards ?? 10)));
+  const maxCopies = Math.max(1, Math.min(4, Math.round(options?.maxCopies ?? 2)));
+  const exclude = new Set(options?.excludeIds ?? []);
+
+  const baseCandidates = allCards.filter((c) => {
+    if (exclude.has(c.id)) return false;
+    if (enemyLevel < 15 && isEvolutionLockedTier(c)) return false;
+    return true;
+  });
+  const pool = baseCandidates.length > 0 ? baseCandidates : allCards.filter((c) => !exclude.has(c.id));
+  if (pool.length === 0) return [];
+
+  const units = pool
+    .filter((c) => c.cardType !== 'spell')
+    .sort((a, b) => b.power - a.power || b.attack + b.health - (a.attack + a.health));
+  const spells = pool
+    .filter((c) => c.cardType === 'spell')
+    .sort((a, b) => b.power - a.power);
+
+  // Pick varied power curve: early drops (power <= 3), mid drops (4-7), heavy threats (8+)
+  const lowUnits = units.filter((c) => c.power <= 3);
+  const midUnits = units.filter((c) => c.power >= 4 && c.power <= 7);
+  const highUnits = units.filter((c) => c.power >= 8);
+
+  const picked: string[] = [];
+  const counts = new Map<string, number>();
+  const tryPush = (c: CardData | undefined): boolean => {
+    if (!c || picked.length >= maxCards) return false;
+    const cur = counts.get(c.id) ?? 0;
+    if (cur >= maxCopies) return false;
+    counts.set(c.id, cur + 1);
+    picked.push(c.id);
+    return true;
+  };
+
+  // Ensure diverse units across tiers first (1 copy of distinct cards, then up to maxCopies)
+  for (let round = 0; round < maxCopies && picked.length < maxCards; round++) {
+    for (let i = 0; i < Math.max(lowUnits.length, midUnits.length, highUnits.length, spells.length); i++) {
+      if (picked.length >= maxCards) break;
+      if (i < lowUnits.length) tryPush(lowUnits[i]);
+      if (i < midUnits.length) tryPush(midUnits[i]);
+      if (i === 0 && spells.length > 0 && round === 0) {
+        tryPush(spells[0]);
+        if (maxCards >= 10 && spells.length > 1) tryPush(spells[1]);
+      }
+      if (i < highUnits.length && (enemyLevel >= 6 || lowUnits.length + midUnits.length < 4)) {
+        tryPush(highUnits[i]);
+      }
+    }
+  }
+
+  // Fill any remaining slots from full pool respecting maxCopies
+  let round = 0;
+  while (picked.length < maxCards && round < maxCopies + 1) {
+    let added = false;
+    for (const c of pool) {
+      if (picked.length >= maxCards) break;
+      if (tryPush(c)) added = true;
+    }
+    if (!added) break;
+    round++;
+  }
+
+  return sortStageCardIds(picked.slice(0, maxCards), allCards, 'variety-interleave');
+}
+
+
