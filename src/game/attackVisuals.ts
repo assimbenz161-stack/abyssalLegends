@@ -399,6 +399,7 @@ export function cardWheelAttackSpec(
     case 'burn':
       return attackArtSpec('flame-slash', card.element);
     case 'poison':
+    case 'acidic-corrosion':
       return attackArtSpec('venom-fang', card.element);
     case 'drain':
       return attackArtSpec('void-rift', card.element);

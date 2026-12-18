@@ -127,6 +127,20 @@ export const TARGET_IMPACT_EFFECTS: TargetImpactEffectMeta[] = [
     beneficial: false,
   },
   {
+    id: 'acidic-corrosion',
+    title: 'ACIDIC CORROSION',
+    subtitle: 'General Layer · Target loses tweaked HP at End of Turn',
+    badgeLabel: 'ACIDIC CORROSION',
+    accentColor: '#84cc16',
+    secondaryColor: '#d9f99d',
+    vfxType: 'poison',
+    wheelEffectId: 'acidic-corrosion',
+    defaultTickDamage: 15,
+    defaultTickHeal: 0,
+    defaultTurns: 3,
+    beneficial: false,
+  },
+  {
     id: 'drain',
     title: 'VOID DRAIN',
     subtitle: '90 Void + Heal',
@@ -153,7 +167,9 @@ export interface TargetImpactArtworkOption {
   secondaryColor: string;
   emberColor: string;
   smokeColor: string;
-  styleKind: 'flame' | 'hellfire' | 'smoke' | 'volcanic' | 'slash' | 'radiance' | 'aegis' | 'hex' | 'lightning' | 'venom' | 'void' | 'none';
+  /** True when this artwork is a general reusable overlay layer usable on any card. */
+  isGeneralLayer?: boolean;
+  styleKind: 'flame' | 'hellfire' | 'smoke' | 'volcanic' | 'slash' | 'radiance' | 'aegis' | 'hex' | 'lightning' | 'venom' | 'acid-corrosion' | 'void' | 'none';
 }
 
 export const TARGET_IMPACT_ARTWORKS: TargetImpactArtworkOption[] = [
@@ -288,6 +304,20 @@ export const TARGET_IMPACT_ARTWORKS: TargetImpactArtworkOption[] = [
     styleKind: 'venom',
   },
   {
+    id: 'acidic-corrosion-layer',
+    title: 'ACIDIC CORROSION (GENERAL LAYER)',
+    shortName: 'Acidic Corrosion',
+    description: 'Reusable toxic-lime corroding border layer for any card',
+    footerNote: '(General Layer — works on any card border)',
+    effects: ['acidic-corrosion', 'poison', 'curse', 'burn', 'strike'],
+    primaryColor: '#84cc16',
+    secondaryColor: '#d9f99d',
+    emberColor: '#a3e635',
+    smokeColor: 'rgba(20, 83, 45, 0.48)',
+    isGeneralLayer: true,
+    styleKind: 'acid-corrosion',
+  },
+  {
     id: 'void-corruption',
     title: 'VOID CORRUPTION',
     shortName: 'Void Corruption',
@@ -306,7 +336,7 @@ export const TARGET_IMPACT_ARTWORKS: TargetImpactArtworkOption[] = [
     shortName: 'None',
     description: 'Disable continuous overlay visual on target',
     footerNote: '(Visual overlay disabled)',
-    effects: ['strike', 'heal', 'shield', 'burn', 'curse', 'overcharge', 'poison', 'drain'],
+    effects: ['strike', 'heal', 'shield', 'burn', 'curse', 'overcharge', 'poison', 'acidic-corrosion', 'drain'],
     primaryColor: '#78716c',
     secondaryColor: '#d6d3d1',
     emberColor: '#a8a29e',
@@ -370,6 +400,13 @@ export const DEFAULT_TARGET_IMPACTS: TargetImpactsMap = {
     timing: 'start-of-turn',
     speed: 1.0,
     transparency: 85,
+  },
+  'acidic-corrosion': {
+    effectId: 'acidic-corrosion',
+    artworkId: 'acidic-corrosion-layer',
+    timing: 'end-of-turn',
+    speed: 1.0,
+    transparency: 92,
   },
   drain: {
     effectId: 'drain',
@@ -478,6 +515,8 @@ export function wheelEffectToTargetImpactId(effectId?: WheelEffectId | null): Ta
       return 'overcharge';
     case 'poison':
       return 'poison';
+    case 'acidic-corrosion':
+      return 'acidic-corrosion';
     case 'drain':
     case 'blood':
       return 'drain';
@@ -505,11 +544,16 @@ export function effectModeToTargetImpactId(mode?: EffectModeId | null): TargetIm
 export function createActiveBoardTargetImpact(
   effectId: TargetImpactEffectId,
   sourceCardName: string,
-  map?: TargetImpactsMap
+  map?: TargetImpactsMap,
+  tickDamageOverride?: number
 ): ActiveBoardTargetImpact | null {
   const cfg = (map ?? DEFAULT_TARGET_IMPACTS)[effectId];
   if (!cfg || cfg.artworkId === 'none') return null;
   const meta = targetImpactEffectMeta(effectId);
+  const resolvedTickDamage =
+    typeof tickDamageOverride === 'number' && Number.isFinite(tickDamageOverride)
+      ? Math.max(0, Math.round(tickDamageOverride))
+      : meta.defaultTickDamage;
   return {
     effectId,
     artworkId: cfg.artworkId,
@@ -517,7 +561,7 @@ export function createActiveBoardTargetImpact(
     speed: clampImpactSpeed(cfg.speed),
     transparency: clampImpactTransparency(cfg.transparency),
     turnsRemaining: meta.defaultTurns,
-    tickDamage: meta.defaultTickDamage,
+    tickDamage: resolvedTickDamage,
     tickHeal: meta.defaultTickHeal,
     sourceCardName,
   };

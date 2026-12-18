@@ -9650,6 +9650,13 @@ export const SEED_CARDS: CardData[] = [
     healthIcon: 'shield',
     healthIconColor: '#10b981',
     sockets: ['dark', 'poison', 'curse'],
+    effectSlots: [
+      { slotNumber: 1, effectId: 'strike', enabled: true, durationMs: 1200 },
+      { slotNumber: 2, effectId: 'acidic-corrosion', enabled: true, durationMs: 1500, value: 35 },
+      { slotNumber: 3, effectId: null, enabled: false, durationMs: 1500 },
+      { slotNumber: 4, effectId: null, enabled: false, durationMs: 1500 },
+      { slotNumber: 5, effectId: null, enabled: false, durationMs: 1500 },
+    ],
   },
   {
     id: 'card-medusara-lvl2',

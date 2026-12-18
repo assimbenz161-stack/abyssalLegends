@@ -300,6 +300,7 @@ const SPELL_IMPACT_VFX_OPTIONS: { id: TargetImpactEffectId | 'none'; label: stri
   { id: 'curse', label: 'Soul Curse' },
   { id: 'burn', label: 'Burn Flame' },
   { id: 'poison', label: 'Venom Cloud' },
+  { id: 'acidic-corrosion', label: 'Acidic Corrosion (General Layer)' },
   { id: 'strike', label: 'Crimson Impact' },
   { id: 'heal', label: 'Divine Heal' },
   { id: 'shield', label: 'Aegis Barrier' },
@@ -1644,6 +1645,12 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
       setStageMode('attack');
     } else {
       setStageMode('ability');
+    }
+    if (slot.effectId === 'acidic-corrosion') {
+      const dmg = resolveSlotValue(slot, 'acidic-corrosion');
+      setStudioNotice(
+        `Acidic Corrosion (General Layer): target loses ${dmg} HP at End of Turn — click FULL STAGE MODAL to watch it touch & tick on an enemy.`
+      );
     }
     setStageReplayToken((t) => t + 1);
   };
@@ -3571,6 +3578,16 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                               <span className="font-display text-[9px] font-bold tracking-wider text-center text-[#f3ead8] leading-tight">
                                 {item.label}
                               </span>
+                              {item.artScope === 'general' && (
+                                <span className="px-1.5 py-[1px] rounded border border-lime-400/60 bg-lime-950/80 text-[7.5px] font-display font-bold tracking-wider text-lime-200">
+                                  GENERAL
+                                </span>
+                              )}
+                              {item.artScope === 'creature' && (
+                                <span className="px-1.5 py-[1px] rounded border border-amber-400/50 bg-amber-950/70 text-[7.5px] font-display font-bold tracking-wider text-amber-200">
+                                  UNIQUE
+                                </span>
+                              )}
                             </button>
                           );
                         })}
@@ -4792,6 +4809,24 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                       cardScale={1.15}
                       currentHealth={(transformedPreviewCard ?? previewCardWithDraft).health}
                       maxHealth={(transformedPreviewCard ?? previewCardWithDraft).health}
+                      activeImpacts={
+                        activeSlotEffectId === 'acidic-corrosion'
+                          ? [
+                              {
+                                effectId: 'acidic-corrosion',
+                                artworkId: savedTargetImpacts['acidic-corrosion'].artworkId,
+                                timing: savedTargetImpacts['acidic-corrosion'].timing,
+                                speed: savedTargetImpacts['acidic-corrosion'].speed,
+                                transparency: savedTargetImpacts['acidic-corrosion'].transparency,
+                                turnsRemaining: 3,
+                                tickDamage: activeSlotValue,
+                                tickHeal: 0,
+                                sourceCardName: (transformedPreviewCard ?? previewCardWithDraft).name,
+                              },
+                            ]
+                          : undefined
+                      }
+                      impactVariant="preview"
                       turnsSurvived={simTurnsSurvived}
                       animState={transformedPreviewCard ? 'transform' : 'idle'}
                       onClick={() => {
@@ -4957,7 +4992,10 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
           activeSlotEffectId ??
           'draw';
         const dotKey: TargetImpactEffectId | null =
-          modalEffectId === 'burn' || modalEffectId === 'poison' || modalEffectId === 'curse'
+          modalEffectId === 'acidic-corrosion' ||
+          modalEffectId === 'burn' ||
+          modalEffectId === 'poison' ||
+          modalEffectId === 'curse'
             ? modalEffectId
             : null;
         return (

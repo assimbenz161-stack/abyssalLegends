@@ -68,6 +68,8 @@ export interface WheelEffectMeta {
   secondary: string;
   glow: string;
   aura: VisualArtAura;
+  /** 'general' = reusable overlay layer usable on any card; 'creature' = unique per-creature art. */
+  artScope?: 'general' | 'creature';
   tweak?: WheelEffectTweakSpec;
   formatShortDetail: (value: number) => string;
   formatBannerText: (value: number) => string;
@@ -561,6 +563,7 @@ export const WHEEL_EFFECT_META: Record<WheelEffectId, WheelEffectMeta> = {
     color: '#ea580c',
     secondary: '#fef08a',
     glow: 'rgba(249, 115, 22, 0.98)',
+    artScope: 'creature',
     aura: {
       art: 'radial-gradient(circle at 50% 34%, #fef08a 0%, #f97316 36%, #991b1b 72%, #1c0503 100%)',
       ring: 'rgba(253,224,71,0.96)',
@@ -579,6 +582,36 @@ export const WHEEL_EFFECT_META: Record<WheelEffectId, WheelEffectMeta> = {
     formatShortDetail: (v) => `${v} Base DMG (Hold 2s–6s)`,
     formatBannerText: (v) => `SUPER POWER ${v}`,
     formatEffectTextLine: (v) => `Super Power : ${v} Base DMG (Hold up to 6s)`,
+  },
+  'acidic-corrosion': {
+    id: 'acidic-corrosion',
+    label: 'ACIDIC CORROSION',
+    modeTitle: 'ACIDIC CORROSION · GENERAL LAYER',
+    shortDetail: '-15 HP End of Turn',
+    bannerText: 'ACIDIC CORROSION',
+    color: '#84cc16',
+    secondary: '#d9f99d',
+    glow: 'rgba(132, 204, 22, 0.96)',
+    artScope: 'general',
+    aura: {
+      art: 'radial-gradient(circle at 50% 35%, #d9f99d 0%, #84cc16 32%, #15803d 68%, #052e16 100%)',
+      ring: 'rgba(163,230,53,0.95)',
+      glow: '0 0 24px rgba(132,204,22,0.95), 0 0 58px rgba(34,197,94,0.58)',
+      wash: 'radial-gradient(ellipse at 50% 114%, rgba(163,230,53,0.62) 0%, rgba(22,163,74,0.28) 48%, rgba(5,46,22,0) 76%)',
+    },
+    tweak: {
+      label: 'END-OF-TURN ACID DMG',
+      unit: 'DMG',
+      min: 1,
+      max: 200,
+      step: 1,
+      defaultValue: 15,
+      presets: [5, 10, 15, 25, 40],
+    },
+    formatShortDetail: (v) => `-${v} HP End of Turn`,
+    formatBannerText: (v) => `ACIDIC CORROSION · -${v}/TURN`,
+    formatEffectTextLine: (v) =>
+      `Acidic Corrosion (General Layer) : Target loses ${v} HP at end of each turn`,
   },
   'upgrade-super-power': {
     id: 'upgrade-super-power',
@@ -612,6 +645,7 @@ export const WHEEL_EFFECT_META: Record<WheelEffectId, WheelEffectMeta> = {
 
 /** All non-strike effects in the game, collected in the Effect Gallery. */
 export const EFFECT_GALLERY_IDS: WheelEffectId[] = [
+  'acidic-corrosion',
   'draw',
   'drag',
   'super-power',
@@ -735,6 +769,7 @@ export function wheelEffectToModeId(effectId: WheelEffectId | null | undefined):
     case 'curse':
     case 'drain':
     case 'poison':
+    case 'acidic-corrosion':
     case 'summon-burst':
       return 'curse';
     case 'overcharge':

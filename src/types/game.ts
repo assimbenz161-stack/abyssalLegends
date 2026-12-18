@@ -2753,6 +2753,7 @@ export type WheelEffectId =
   | 'curse'
   | 'overcharge'
   | 'poison'
+  | 'acidic-corrosion'
   | 'drain'
   | 'blood'
   | 'fury'
@@ -2845,6 +2846,7 @@ export type TargetImpactEffectId =
   | 'curse'
   | 'overcharge'
   | 'poison'
+  | 'acidic-corrosion'
   | 'drain';
 
 export type TargetImpactTiming = 'start-of-turn' | 'end-of-turn' | 'always';
@@ -2860,6 +2862,7 @@ export type TargetImpactArtworkId =
   | 'soul-hex-miasma'
   | 'storm-surge-arc'
   | 'venom-cloud'
+  | 'acidic-corrosion-layer'
   | 'void-corruption'
   | 'none';
 

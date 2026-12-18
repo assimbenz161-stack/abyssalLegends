@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Flame, RotateCcw, Sparkles, X } from 'lucide-react';
 import type {
+  ActiveBoardTargetImpact,
   AttackArtId,
   CardData,
   CardWheelSlot,
@@ -33,6 +34,11 @@ import {
 import { getDefaultNextEvolutionCard } from '../game/cardLogic';
 import { preloadExtractZ3SuperFrames } from '../game/extractZ3SuperSheet';
 import { attackArtSpec } from '../game/attackVisuals';
+import {
+  DEFAULT_TARGET_IMPACTS,
+  createActiveBoardTargetImpact,
+  wheelEffectToTargetImpactId,
+} from '../game/targetImpactVisuals';
 import {
   resolveCardAbilityPlayback,
   resolveExtractAutoLvl3Z3HeroForCard,
@@ -72,6 +78,7 @@ interface EffectPreviewModalProps {
 }
 
 const OFFENSIVE_EFFECTS = new Set<WheelEffectId>([
+  'acidic-corrosion',
   'burn',
   'curse',
   'poison',
@@ -126,6 +133,7 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
   );
   const [enemyHp, setEnemyHp] = useState(defaultEnemy.health);
   const [enemyHit, setEnemyHit] = useState(false);
+  const [enemyImpacts, setEnemyImpacts] = useState<ActiveBoardTargetImpact[]>([]);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const slotRef = useRef<HTMLDivElement | null>(null);
@@ -161,6 +169,7 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
 
   useEffect(() => {
     setEnemyHp(defaultEnemy.health);
+    setEnemyImpacts([]);
     setTransformedCard(null);
   }, [defaultEnemy.id, defaultEnemy.health, card.id]);
 
@@ -383,6 +392,14 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
       setAnimTriggerToken((t) => t + 1);
       setArenaShake(false);
       setEnemyHp(defaultEnemy.health);
+      setEnemyImpacts([]);
+      if (effId === 'acidic-corrosion') {
+        setStageNotice(
+          `Casting Acidic Corrosion on ${defaultEnemy.name} — applies General border art & deals -${resolveSlotValue(targetSlot, 'acidic-corrosion')} HP at End of Turn.`
+        );
+      } else {
+        setStageNotice(null);
+      }
 
       const triggerVfx = () => {
         const stageEl = stageRef.current;
@@ -410,7 +427,7 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
               ? 'lightning'
               : effId === 'curse' || effId === 'summon-burst'
                 ? 'skull'
-                : effId === 'poison'
+                : effId === 'poison' || effId === 'acidic-corrosion'
                   ? 'poison'
                   : effId === 'drain'
                     ? 'void'
@@ -440,16 +457,62 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
             spawnSkulls: effId === 'curse' || effId === 'drain' || effId === 'summon-burst',
           });
           const amt = resolveSlotValue(targetSlot, effId);
-          const dmg = Math.max(15, Math.round(card.attack * 0.65) + (effId === 'strike' ? 0 : amt));
-          schedule(() => {
-            setEnemyHit(true);
-            setEnemyHp(Math.max(0, defaultEnemy.health - dmg));
-            schedule(() => setEnemyHit(false), 320);
-          }, 220);
+          const impactId = wheelEffectToTargetImpactId(effId);
+          const customImpactMap =
+            impactId && activeImpactConfig && activeImpactConfig.effectId === impactId
+              ? { ...DEFAULT_TARGET_IMPACTS, [impactId]: activeImpactConfig }
+              : DEFAULT_TARGET_IMPACTS;
+          const createdImpact =
+            impactId &&
+            (impactId === 'acidic-corrosion' ||
+              impactId === 'burn' ||
+              impactId === 'poison' ||
+              impactId === 'curse' ||
+              impactId === 'drain')
+              ? createActiveBoardTargetImpact(
+                  impactId,
+                  card.name,
+                  customImpactMap,
+                  impactId === 'acidic-corrosion' ? amt : undefined
+                )
+              : null;
+
+          if (effId === 'acidic-corrosion') {
+            schedule(() => {
+              setEnemyHit(true);
+              if (createdImpact) setEnemyImpacts([createdImpact]);
+              setStageNotice(
+                `TOUCHED: Acidic Corrosion General Art applied! (${defaultEnemy.name} loses ${amt} HP at End of Turn)`
+              );
+              schedule(() => setEnemyHit(false), 260);
+            }, 220);
+
+            schedule(() => {
+              soundEngine.playAbility('poison', false);
+              setEnemyHit(true);
+              setArenaShake(true);
+              setEnemyHp((prev) => Math.max(0, prev - amt));
+              setStageNotice(
+                `END OF TURN TICK: ${defaultEnemy.name} lost -${amt} HP from Acidic Corrosion!`
+              );
+              schedule(() => setEnemyHit(false), 320);
+              schedule(() => setArenaShake(false), 260);
+            }, 1350);
+          } else {
+            const dmg = Math.max(15, Math.round(card.attack * 0.65) + (effId === 'strike' ? 0 : amt));
+            schedule(() => {
+              setEnemyHit(true);
+              setEnemyHp(Math.max(0, defaultEnemy.health - dmg));
+              if (createdImpact) setEnemyImpacts([createdImpact]);
+              schedule(() => setEnemyHit(false), 320);
+            }, 220);
+          }
         }
 
-        setArenaShake(true);
-        schedule(() => setArenaShake(false), 260);
+        if (effId !== 'acidic-corrosion') {
+          setArenaShake(true);
+          schedule(() => setArenaShake(false), 260);
+        }
       };
 
       schedule(triggerVfx, 140);
@@ -463,9 +526,24 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
       enemyCards,
       card,
       defaultEnemy.health,
+      defaultEnemy.name,
       attackSpec,
+      activeImpactConfig,
     ]
   );
+
+  const triggerManualEndOfTurnTick = useCallback(() => {
+    const activeAcid = enemyImpacts.find((imp) => imp.effectId === 'acidic-corrosion');
+    const tickAmt = activeAcid?.tickDamage ?? slotValue;
+    if (tickAmt <= 0) return;
+    soundEngine.playAbility('poison', false);
+    setEnemyHit(true);
+    setArenaShake(true);
+    setEnemyHp((prev) => Math.max(0, prev - tickAmt));
+    setStageNotice(`END OF TURN TICK: ${defaultEnemy.name} lost -${tickAmt} HP!`);
+    window.setTimeout(() => setEnemyHit(false), 320);
+    window.setTimeout(() => setArenaShake(false), 260);
+  }, [enemyImpacts, slotValue, defaultEnemy.name]);
 
   useEffect(() => {
     if (resolvedEffectId === 'super-power' || resolvedEffectId === 'transform') {
@@ -476,7 +554,10 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
       };
     }
     playEffectAnimation();
-    const repeatEvery = Math.max(2400, (effectiveDurationMs ?? 1500) + 1200);
+    const repeatEvery =
+      resolvedEffectId === 'acidic-corrosion'
+        ? Math.max(3600, (effectiveDurationMs ?? 1500) + 2100)
+        : Math.max(2400, (effectiveDurationMs ?? 1500) + 1200);
     const interval = window.setInterval(() => {
       playEffectAnimation();
     }, repeatEvery);
@@ -525,7 +606,11 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
                 {effectMeta.label} ({detailLabel})
               </strong>{' '}
               · {durationLabel}
-              {activeImpactConfig && (resolvedEffectId === 'burn' || resolvedEffectId === 'poison' || resolvedEffectId === 'curse')
+              {activeImpactConfig &&
+              (resolvedEffectId === 'acidic-corrosion' ||
+                resolvedEffectId === 'burn' ||
+                resolvedEffectId === 'poison' ||
+                resolvedEffectId === 'curse')
                 ? ` · DoT ${activeImpactConfig.speed.toFixed(1)}x`
                 : ''}
             </p>
@@ -616,6 +701,22 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
           </div>
         )}
 
+        {resolvedEffectId === 'acidic-corrosion' && (
+          <div className="mb-2.5 rounded-lg border border-lime-500/45 bg-[#0f1a10] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
+            <span className="font-display text-[10px] font-bold tracking-wider text-lime-200">
+              END OF EACH TURN · TARGET LOSES -{slotValue} HP
+            </span>
+            <button
+              type="button"
+              data-testid="effect-preview-end-turn-tick-btn"
+              onClick={triggerManualEndOfTurnTick}
+              className="px-2.5 py-0.5 rounded border border-lime-400/80 bg-lime-950/80 hover:bg-lime-900 font-display text-[9.5px] font-bold tracking-wider text-lime-100 cursor-pointer"
+            >
+              END TURN TICK (-{slotValue} HP)
+            </button>
+          </div>
+        )}
+
         {stageNotice && (
           <div className="mb-2 rounded-md border border-amber-400/35 bg-[#17120c] px-3 py-1 text-[11px] text-amber-200">
             {stageNotice}
@@ -668,6 +769,8 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
                   cardScale={0.8}
                   currentHealth={enemyHp}
                   maxHealth={defaultEnemy.health}
+                  activeImpacts={enemyImpacts}
+                  impactVariant="preview"
                   animState={enemyHit ? 'hit' : 'idle'}
                   isValidTarget
                   targetColor="red"

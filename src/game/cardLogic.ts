@@ -2593,6 +2593,14 @@ export function formatWheelAbilityBanner(params: {
       return { text: `BURN · DAMAGE: ${damage}${koSuffix}`, tone: 'damage' };
     case 'poison':
       return { text: `POISON · DAMAGE: ${damage}${koSuffix}`, tone: 'damage' };
+    case 'acidic-corrosion':
+      return {
+        text:
+          damage > 0
+            ? `ACIDIC CORROSION · DAMAGE: ${damage}${koSuffix}`
+            : `ACIDIC CORROSION · -${amount} HP AT END OF TURN`,
+        tone: 'damage',
+      };
     case 'curse':
       return { text: `CURSE (-${amount}% ATK) · DAMAGE: ${damage}${koSuffix}`, tone: 'damage' };
     case 'overcharge':

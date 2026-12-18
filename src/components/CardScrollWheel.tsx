@@ -285,6 +285,33 @@ export function WheelEffectGlyph({
         </svg>
       );
 
+    case 'acidic-corrosion':
+      return (
+        <svg viewBox="0 0 28 28" className="w-[68%] h-[68%]" fill="none">
+          <rect
+            x="6.5"
+            y="4.5"
+            width="15"
+            height="19"
+            rx="2"
+            fill="#0d1f14"
+            stroke={active ? '#a3e635' : '#65a30d'}
+            strokeWidth="1.4"
+          />
+          <path
+            d="M5.5 9 L6.5 4.5 H11 M17 4.5 H21.5 L22.5 9.5 M22.5 18 L21.5 23.5 H16.5 M11.5 23.5 H6.5 L5.5 18.5"
+            stroke={active ? '#d9f99d' : '#a3e635'}
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="14" cy="13.5" r="2.6" fill={active ? '#84cc16' : '#4d7c0f'} />
+          <circle cx="14" cy="13.5" r="1.1" fill="#ecfccb" />
+          <circle cx="7.5" cy="6.2" r="1" fill="#d9f99d" />
+          <circle cx="20.6" cy="21.8" r="1" fill="#bef264" />
+        </svg>
+      );
+
     case 'drain':
       return (
         <svg viewBox="0 0 28 28" className="w-[66%] h-[66%]" fill="none">

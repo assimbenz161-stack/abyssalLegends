@@ -108,6 +108,7 @@ import { BattleDeckBuilderView } from './components/BattleDeckBuilderView';
 import { TacticalBattleView } from './components/TacticalBattleView';
 import { CampaignView, type CampaignSidebarTab } from './components/CampaignView';
 import {
+  addCardToCampaignDeck,
   applyStageDeltaToProgression,
   claimAllCampaignRewardCards,
   claimCampaignRewardCard,
@@ -172,6 +173,8 @@ export default function App() {
   const [campaignState, setCampaignState] = useState<CampaignState>(() =>
     loadPersistedCampaignState(loadPersistedCards())
   );
+  const campaignStateRef = useRef(campaignState);
+  campaignStateRef.current = campaignState;
   const [campaignDialogues, setCampaignDialogues] = useState<CampaignDialogueStore>(() =>
     loadPersistedCampaignDialogues(loadPersistedCards())
   );
@@ -1603,24 +1606,47 @@ export default function App() {
 
   const handleOpenCampaignPack = useCallback(
     (packId: string): CardData[] | null => {
-      let revealed: CardData[] | null = null;
-      setCampaignState((prev) => {
-        const outcome = openCampaignPack(
-          prev,
-          packId,
-          cardsRef.current,
-          undefined,
-          campaignStageOverrides
-        );
-        if (!outcome) return prev;
-        revealed = outcome.revealedCards;
-        savePersistedCampaignState(outcome.nextState);
-        return outcome.nextState;
-      });
-      return revealed;
+      const outcome = openCampaignPack(
+        campaignStateRef.current,
+        packId,
+        cardsRef.current,
+        undefined,
+        campaignStageOverrides
+      );
+      if (!outcome) return null;
+      campaignStateRef.current = outcome.nextState;
+      savePersistedCampaignState(outcome.nextState);
+      setCampaignState(outcome.nextState);
+      return outcome.revealedCards;
     },
     [campaignStageOverrides]
   );
+
+  const handleAddCardIdsToCampaignDeck = useCallback((cardIds: string[]) => {
+    if (cardIds.length === 0) return;
+    setCampaignState((prev) => {
+      let nextDeck = prev.campaignDeck;
+      for (const id of cardIds) {
+        nextDeck = addCardToCampaignDeck(nextDeck, id);
+      }
+      const equippedIdx = prev.campaignEquippedDeckIndex ?? 0;
+      const nextDecks =
+        prev.campaignDecks && prev.campaignDecks.length > 0
+          ? prev.campaignDecks.map((d, i) =>
+              i === equippedIdx ? { ...d, cardIds: nextDeck.cardIds } : d
+            )
+          : prev.campaignDecks;
+      const next: CampaignState = {
+        ...prev,
+        unlockedCardIds: Array.from(new Set([...prev.unlockedCardIds, ...cardIds])),
+        campaignDeck: nextDeck,
+        ...(nextDecks ? { campaignDecks: nextDecks } : {}),
+      };
+      campaignStateRef.current = next;
+      savePersistedCampaignState(next);
+      return next;
+    });
+  }, []);
 
   const handleClaimCampaignRewardCard = useCallback(
     (cardId: string, addToDeck: boolean) => {
@@ -1821,6 +1847,7 @@ export default function App() {
           onUpdateStageOverrides={handleUpdateCampaignStageOverrides}
           onClaimRewardCard={handleClaimCampaignRewardCard}
           onClaimAllRewards={handleClaimAllCampaignRewardCards}
+          onAddRewardCardsToDeck={handleAddCardIdsToCampaignDeck}
           onRemoveCardFromPool={handleRemoveCardFromCampaignPool}
           onResetPoolFresh={handleResetCampaignPoolFresh}
           onOpenPack={handleOpenCampaignPack}

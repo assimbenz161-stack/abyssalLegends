@@ -74,6 +74,7 @@ interface CampaignViewProps {
   onUpdateStageOverrides?: (next: CampaignStageOverrideStore, savedStageNumber?: number) => void;
   onClaimRewardCard?: (cardId: string, addToDeck: boolean) => void;
   onClaimAllRewards?: (addToDeck: boolean) => void;
+  onAddRewardCardsToDeck?: (cardIds: string[]) => void;
   onRemoveCardFromPool?: (cardId: string) => void;
   onResetPoolFresh?: (stageNumber: number) => void;
   onOpenPack: (packId: string) => CardData[] | null;
@@ -114,6 +115,7 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
   onUpdateStageOverrides,
   onClaimRewardCard,
   onClaimAllRewards,
+  onAddRewardCardsToDeck,
   onRemoveCardFromPool,
   onResetPoolFresh,
   onOpenPack,
@@ -1206,11 +1208,13 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
             <CampaignPackOpeningView
               unopenedPacks={campaignState.unopenedPacks}
               unlockedCardIds={campaignState.unlockedCardIds}
+              deckCardIds={campaignState.campaignDeck.cardIds}
               pendingRewardCardIds={campaignState.pendingRewardCardIds ?? []}
               allCards={allCards}
               cachedArtMap={cachedArtMap}
               onOpenPack={onOpenPack}
               onClaimRewardCard={onClaimRewardCard}
+              onAddCardsToDeck={onAddRewardCardsToDeck}
               onOpenDeckEdit={() => setActiveTab('deck-edit')}
               onReturnToCampaign={() => setActiveTab('map')}
             />

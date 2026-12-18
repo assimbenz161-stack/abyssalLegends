@@ -587,7 +587,17 @@ test('all default SEED_CARDS start with zero effects (except Terrabane & Malakor
     }
     assert.equal(card.drawOnSummon, undefined);
   }
-  assert.equal(EFFECT_GALLERY_ITEMS.length, 18);
+  assert.equal(EFFECT_GALLERY_ITEMS.length, 19);
+  assert.equal(EFFECT_GALLERY_ITEMS[0]?.id, 'acidic-corrosion');
+  const acidItem = EFFECT_GALLERY_ITEMS.find((i) => i.id === 'acidic-corrosion');
+  assert.ok(acidItem);
+  assert.equal(acidItem?.artScope, 'general');
+  assert.equal(acidItem?.tweak?.min, 1);
+  assert.equal(acidItem?.tweak?.step, 1);
+  const superItem = EFFECT_GALLERY_ITEMS.find((i) => i.id === 'super-power');
+  assert.equal(superItem?.artScope, 'creature');
+  const medusaraLv1 = SEED_CARDS.find((c) => c.id === 'card-medusara-lvl1');
+  assert.equal(medusaraLv1?.effectSlots?.[1]?.effectId, 'acidic-corrosion');
 
   const bareSlots = getCardWheelSlots({});
   assert.equal(buildEffectTextFromSlots(bareSlots), '');

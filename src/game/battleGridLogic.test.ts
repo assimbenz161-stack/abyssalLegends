@@ -126,7 +126,7 @@ test('AI picks strategic summon slot, targets player units, and beginNextPlayerT
   assert.equal(summonSlot, 2); // Mirrors player slot 2
 
   const atkPair = pickEnemyAttackPair(state);
-  assert.deepEqual(atkPair, { attackerSlot: 4, targetSlot: 4 });
+  assert.deepEqual(atkPair, { attackerSlot: 4, targetSlot: 2 }); // Hero Guard: targets player monster in slot 2 first
 
   const spent = resolveBoardUnitAttack(state, 'player', 4, 4).nextState;
   assert.equal(spent.playerBoard[4]?.hasAttacked, true);
@@ -189,9 +189,88 @@ test('resolveBoardUnitAttack applies distinct wheel mode effects (heal, curse, l
       (baseState.enemyBoard[CENTER_SLOT_INDEX]?.attack ?? 0)
   );
 
+  const expectedAtk = baseState.playerBoard[CENTER_SLOT_INDEX]!.attack;
+  assert.equal(healAtk.event?.damage, expectedAtk);
+  assert.equal(curseAtk.event?.damage, expectedAtk);
+
   const lightningAtk = resolveBoardUnitAttack(baseState, 'player', CENTER_SLOT_INDEX, CENTER_SLOT_INDEX, 'lightning');
   assert.equal(lightningAtk.event?.mode, 'lightning');
-  assert.ok((lightningAtk.event?.damage ?? 0) > (healAtk.event?.damage ?? 0));
+  assert.equal(lightningAtk.event?.damage, expectedAtk);
+});
+
+test('basic attacks deal the exact attack value shown on the field for monsters and Hero overrides', () => {
+  const baseCard = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl1')!;
+  const monster4x8 = { ...baseCard, id: 'test-4-8', name: 'Scout 4/8', attack: 4, health: 8 };
+  const heroCard6 = { ...baseCard, id: 'test-hero-6', name: 'Hero Base 6', attack: 6, health: 12 };
+  const heroConfig = {
+    ...DEFAULT_HERO_CONFIG,
+    heroNames: ['Hero Base 6'],
+    heroCardIds: ['test-hero-6'],
+    heroOverridesEnabled: true,
+    heroProfilesByCardId: {
+      'test-hero-6': {
+        customAttack: 3,
+        customHealth: 10,
+        canAttack: true,
+      },
+    },
+    heroNoAttack: false,
+  };
+
+  const state = createInitialBattleGridState(
+    [heroCard6, monster4x8],
+    ['test-hero-6'],
+    undefined,
+    undefined,
+    { heroConfig }
+  );
+  const seeded = {
+    ...state,
+    playerBoard: state.playerBoard.map((u, idx) =>
+      idx === 0
+        ? {
+            uid: 'p-4-8',
+            card: monster4x8,
+            currentHealth: 8,
+            maxHealth: 8,
+            attack: 4,
+            isCommander: false,
+            hasAttacked: false,
+            turnsSurvived: 0,
+          }
+        : u
+    ),
+    enemyBoard: state.enemyBoard.map((u, idx) =>
+      idx === 0
+        ? {
+            uid: 'e-target',
+            card: monster4x8,
+            currentHealth: 8,
+            maxHealth: 8,
+            attack: 3,
+            isCommander: false,
+            hasAttacked: false,
+            turnsSurvived: 0,
+          }
+        : u
+    ),
+  };
+
+  // Hero shows customAttack 3 (not card's base 6) and deals exactly 3 damage
+  assert.equal(seeded.playerBoard[CENTER_SLOT_INDEX]?.attack, 3);
+  const heroHit = resolveBoardUnitAttack(seeded, 'player', CENTER_SLOT_INDEX, 0);
+  assert.equal(heroHit.event?.damage, 3);
+  assert.equal(heroHit.nextState.enemyBoard[0]?.currentHealth, 5);
+
+  // 4/8 card deals exactly 4 damage (not clamped up to 6)
+  const monsterHit = resolveBoardUnitAttack(seeded, 'player', 0, 0);
+  assert.equal(monsterHit.event?.damage, 4);
+  assert.equal(monsterHit.nextState.enemyBoard[0]?.currentHealth, 4);
+
+  // Curse on a 3-attack target lowers attack instead of jumping up to 5
+  const curseHit = resolveBoardUnitAttack(seeded, 'player', 0, 0, 'curse');
+  assert.equal(curseHit.event?.damage, 4);
+  assert.equal(curseHit.nextState.enemyBoard[0]?.attack, 2);
 });
 
 test('resolveBoardUnitSupportAction heals or shields injured friendly allies on the field', () => {
@@ -1256,7 +1335,10 @@ test('Extract Z3 Super Power & Upgrade Super Power scale hold cap (2s -> 4s -> 6
   assert.equal(tier1Res.splashEvents?.length ?? 0, 0);
   const t1Metrics = computeSuperPowerStrikeMetrics(heroUnit.attack, 85, 2000, 1);
   assert.equal(tier1Res.event?.damage, t1Metrics.primaryDamage);
-  assert.equal(tier1Res.nextState.enemyBoard[3]?.currentHealth, 1000);
+  // Hero Guard: Tier 1 single-target strikes nearest monster (slot 3) while monsters guard the Enemy Hero
+  assert.equal(tier1Res.event?.toSlot, 3);
+  assert.equal(tier1Res.nextState.enemyBoard[0]?.currentHealth, 1000);
+  assert.equal(tier1Res.nextState.enemyBoard[CENTER_SLOT_INDEX]?.currentHealth, 1200);
 
   // First Upgrade Super Power -> 4s cap
   const upg1 = resolveBoardWheelEffectTrigger(
@@ -1278,7 +1360,8 @@ test('Extract Z3 Super Power & Upgrade Super Power scale hold cap (2s -> 4s -> 6
     ),
   };
 
-  // Holding 4s unleashes Tier 2 rock fire + adjacent enemy splash (slots 3 and 5) + burn
+  // Holding 4s unleashes Tier 2 rock fire targeting nearest monster (slot 3) + burn;
+  // Hero Guard keeps the Enemy Commander on slot 4 untouched and unburned while monsters live.
   const tier2Res = resolveBoardWheelEffectTrigger(
     refreshedAfterUpg1,
     'player',
@@ -1293,11 +1376,40 @@ test('Extract Z3 Super Power & Upgrade Super Power scale hold cap (2s -> 4s -> 6
   );
   assert.equal(tier2Res.triggered, true);
   assert.equal(tier2Res.superPowerTier, 2);
-  assert.equal(tier2Res.splashEvents?.length, 2);
+  assert.equal(tier2Res.event?.toSlot, 3);
+  assert.equal(tier2Res.splashEvents?.length, 0);
   assert.ok((tier2Res.nextState.enemyBoard[3]?.currentHealth ?? 1000) < 1000);
-  assert.ok((tier2Res.nextState.enemyBoard[5]?.currentHealth ?? 1000) < 1000);
+  assert.equal(tier2Res.nextState.enemyBoard[3]?.activeImpacts?.[0]?.effectId, 'burn');
   assert.equal(tier2Res.nextState.enemyBoard[0]?.currentHealth, 1000);
-  assert.equal(tier2Res.nextState.enemyBoard[CENTER_SLOT_INDEX]?.activeImpacts?.[0]?.effectId, 'burn');
+  assert.equal(tier2Res.nextState.enemyBoard[CENTER_SLOT_INDEX]?.currentHealth, 1200);
+  assert.equal(tier2Res.nextState.enemyBoard[CENTER_SLOT_INDEX]?.activeImpacts?.length ?? 0, 0);
+
+  // When center slot 4 is a monster (not a guarded Hero), Tier 2 splashes adjacent monsters (slots 3 and 5)
+  const allMonstersCenter = {
+    ...refreshedAfterUpg1,
+    enemyBoard: refreshedAfterUpg1.enemyBoard.map((u, idx) =>
+      idx === CENTER_SLOT_INDEX && u ? { ...u, isCommander: false } : u
+    ),
+  };
+  const tier2AdjacentRes = resolveBoardWheelEffectTrigger(
+    allMonstersCenter,
+    'player',
+    CENTER_SLOT_INDEX,
+    'super-power',
+    false,
+    85,
+    DEFAULT_TARGET_IMPACTS,
+    undefined,
+    SEED_CARDS,
+    4000
+  );
+  assert.equal(tier2AdjacentRes.triggered, true);
+  assert.equal(tier2AdjacentRes.superPowerTier, 2);
+  assert.equal(tier2AdjacentRes.splashEvents?.length, 2);
+  assert.ok((tier2AdjacentRes.nextState.enemyBoard[3]?.currentHealth ?? 1000) < 1000);
+  assert.ok((tier2AdjacentRes.nextState.enemyBoard[5]?.currentHealth ?? 1000) < 1000);
+  assert.equal(tier2AdjacentRes.nextState.enemyBoard[0]?.currentHealth, 1000);
+  assert.equal(tier2AdjacentRes.nextState.enemyBoard[CENTER_SLOT_INDEX]?.activeImpacts?.[0]?.effectId, 'burn');
 
   // Second Upgrade Super Power -> 6s max cap
   const upg2 = resolveBoardWheelEffectTrigger(
@@ -1327,7 +1439,7 @@ test('Extract Z3 Super Power & Upgrade Super Power scale hold cap (2s -> 4s -> 6
   );
   assert.equal(upg3Blocked.triggered, false);
 
-  // Full 6s hold hits primary + ALL remaining enemies (slots 0, 3, 5)
+  // Full 6s hold hits primary monster (slot 3) + ALL other monsters (slots 0, 5), keeping guarded Hero untouched
   const tier3Res = resolveBoardWheelEffectTrigger(
     {
       ...upg2.nextState,
@@ -1347,8 +1459,11 @@ test('Extract Z3 Super Power & Upgrade Super Power scale hold cap (2s -> 4s -> 6
   );
   assert.equal(tier3Res.triggered, true);
   assert.equal(tier3Res.superPowerTier, 3);
-  assert.equal(tier3Res.splashEvents?.length, 3);
+  assert.equal(tier3Res.event?.toSlot, 3);
+  assert.equal(tier3Res.splashEvents?.length, 2);
   assert.ok((tier3Res.nextState.enemyBoard[0]?.currentHealth ?? 1000) < 1000);
+  assert.ok((tier3Res.nextState.enemyBoard[5]?.currentHealth ?? 1000) < 1000);
+  assert.equal(tier3Res.nextState.enemyBoard[CENTER_SLOT_INDEX]?.currentHealth, 1200);
 });
 
 test('heroNoAttack zeroes player commander attack, blocks unarmed strike, and still allows utility abilities', () => {
@@ -1779,8 +1894,11 @@ test('Hero custom startingSlot places Hero in chosen slot and leaves Slot 5 as a
   assert.equal(lethalOnSlot5.nextState.playerBoard[CENTER_SLOT_INDEX], null);
 
   const nearDeathHero = {
-    ...stateWithSlot5Unit,
-    playerBoard: stateWithSlot5Unit.playerBoard.map((u, idx) =>
+    ...lethalOnSlot5.nextState,
+    enemyBoard: lethalOnSlot5.nextState.enemyBoard.map((u, idx) =>
+      idx === CENTER_SLOT_INDEX && u ? { ...u, hasAttacked: false } : u
+    ),
+    playerBoard: lethalOnSlot5.nextState.playerBoard.map((u, idx) =>
       idx === 1 && u ? { ...u, currentHealth: 5 } : u
     ),
   };
@@ -1887,7 +2005,7 @@ test('smart adaptive AI plays best Power/field card, casts lethal/removal spells
     assert.equal(playDecision.targetSlot, CENTER_SLOT_INDEX);
   }
 
-  // 3) pickEnemyAttackPair spots guaranteed lethal on wounded Player Commander even from non-opposing slot
+  // 3) Hero Guard Rule: pickEnemyAttackPair must target player monsters first even if Commander is wounded
   const lethalAttackState = {
     ...base,
     enemyBoard: base.enemyBoard.map((u, idx) => {
@@ -1928,7 +2046,34 @@ test('smart adaptive AI plays best Power/field card, casts lethal/removal spells
     }),
   };
   const atkPair = pickEnemyAttackPair(lethalAttackState);
-  assert.deepEqual(atkPair, { attackerSlot: 0, targetSlot: CENTER_SLOT_INDEX });
+  assert.deepEqual(atkPair, { attackerSlot: 0, targetSlot: 0 });
+  // Direct attack on player Hero while monster p-wall is alive is blocked
+  const blockedEnemyHit = resolveBoardUnitAttack(lethalAttackState, 'enemy', 0, CENTER_SLOT_INDEX);
+  assert.equal(blockedEnemyHit.event, null);
+  // Once player monster is destroyed, enemy AI targets the exposed Player Commander
+  const exposedPlayerState = {
+    ...lethalAttackState,
+    playerBoard: lethalAttackState.playerBoard.map((u, idx) => (idx === 0 ? null : u)),
+  };
+  assert.deepEqual(pickEnemyAttackPair(exposedPlayerState), {
+    attackerSlot: 0,
+    targetSlot: CENTER_SLOT_INDEX,
+  });
+  // Symmetrically, player cannot attack enemy Hero while an enemy monster (slot 0) is alive
+  const blockedPlayerHit = resolveBoardUnitAttack(
+    lethalAttackState,
+    'player',
+    CENTER_SLOT_INDEX,
+    CENTER_SLOT_INDEX
+  );
+  assert.equal(blockedPlayerHit.event, null);
+  const exposedEnemyState = {
+    ...lethalAttackState,
+    enemyBoard: lethalAttackState.enemyBoard.map((u, idx) => (idx === 0 ? null : u)),
+  };
+  assert.ok(
+    resolveBoardUnitAttack(exposedEnemyState, 'player', CENTER_SLOT_INDEX, CENTER_SLOT_INDEX).event
+  );
 
   // 4) pickEnemyWheelAbilityAction triggers unlocked transform evolution
   const terrabane = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl1')!;
@@ -1956,4 +2101,46 @@ test('smart adaptive AI plays best Power/field card, casts lethal/removal spells
   assert.equal(wheelAction?.unitSlot, 2);
   assert.equal(wheelAction?.effectId, 'transform');
 });
+
+test('Acidic Corrosion attaches acidic-corrosion-layer and deals exact tweaked Tweak Ability damage only at End of Turn', () => {
+  const initial = createInitialBattleGridState(SEED_CARDS, ['card-medusara-lvl1']);
+  const base = {
+    ...initial,
+    enemyBoard: initial.enemyBoard.map((u, idx) =>
+      idx === CENTER_SLOT_INDEX && u ? { ...u, maxHealth: 200, currentHealth: 200 } : u
+    ),
+  };
+
+  // Triggering Acidic Corrosion with tweaked value = 22 touches target (0 instant DMG) and applies General overlay
+  const res = resolveBoardWheelEffectTrigger(
+    base,
+    'player',
+    CENTER_SLOT_INDEX,
+    'acidic-corrosion',
+    false,
+    22,
+    DEFAULT_TARGET_IMPACTS
+  );
+  assert.equal(res.triggered, true);
+  assert.equal(res.event?.damage, 0);
+  const corrodedEnemy = res.nextState.enemyBoard[CENTER_SLOT_INDEX];
+  assert.ok(corrodedEnemy);
+  assert.equal(corrodedEnemy?.currentHealth, 200);
+  assert.equal(corrodedEnemy?.activeImpacts?.[0]?.effectId, 'acidic-corrosion');
+  assert.equal(corrodedEnemy?.activeImpacts?.[0]?.artworkId, 'acidic-corrosion-layer');
+  assert.equal(corrodedEnemy?.activeImpacts?.[0]?.timing, 'end-of-turn');
+  assert.equal(corrodedEnemy?.activeImpacts?.[0]?.tickDamage, 22);
+
+  // Start-of-turn must NOT tick Acidic Corrosion
+  const startTick = processBoardTargetImpactTicks(res.nextState, 'enemy', 'start-of-turn');
+  assert.equal(startTick.events.length, 0);
+  assert.equal(startTick.nextState.enemyBoard[CENTER_SLOT_INDEX]?.currentHealth, 200);
+
+  // End-of-turn deals exact tweaked damage (22)
+  const endTick = processBoardTargetImpactTicks(startTick.nextState, 'enemy', 'end-of-turn');
+  assert.equal(endTick.events.length, 1);
+  assert.equal(endTick.events[0]?.damage, 22);
+  assert.equal(endTick.nextState.enemyBoard[CENTER_SLOT_INDEX]?.currentHealth, 178);
+});
+
 

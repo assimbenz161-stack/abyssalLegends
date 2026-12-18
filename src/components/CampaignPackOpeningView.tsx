@@ -1,18 +1,22 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Package, Sparkles } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Check, Layers, Package, Plus, Sparkles } from 'lucide-react';
 import type { CampaignPack, CardData, RarityTier } from '../types/game';
 import { BUNDLED_ART_URLS } from '../data/artRegistry';
 import { GameCard } from './GameCard';
+import { TargetImpactOverlay } from './TargetImpactOverlay';
 import { getCardStyleSpec } from '../game/cardForgeStyles';
+import { CAMPAIGN_MAX_DECK_SIZE } from '../game/campaignLogic';
 
 interface CampaignPackOpeningViewProps {
   unopenedPacks: CampaignPack[];
   unlockedCardIds: string[];
+  deckCardIds?: string[];
   pendingRewardCardIds?: string[];
   allCards: CardData[];
   cachedArtMap: Record<string, string>;
   onOpenPack: (packId: string) => CardData[] | null;
   onClaimRewardCard?: (cardId: string, addToDeck: boolean) => void;
+  onAddCardsToDeck?: (cardIds: string[]) => void;
   onOpenDeckEdit?: () => void;
   onReturnToCampaign: () => void;
 }
@@ -53,20 +57,30 @@ const RARITY_GLOW: Record<
   },
 };
 
+function cardHasAcidicCorrosion(card: CardData): boolean {
+  return Boolean(
+    card.effectSlots?.some((slot) => slot.enabled && slot.effectId === 'acidic-corrosion')
+  );
+}
+
 export const CampaignPackOpeningView: React.FC<CampaignPackOpeningViewProps> = ({
   unopenedPacks,
   unlockedCardIds,
+  deckCardIds = [],
   pendingRewardCardIds = [],
   allCards,
   cachedArtMap,
   onOpenPack,
   onClaimRewardCard,
+  onAddCardsToDeck,
   onOpenDeckEdit,
   onReturnToCampaign,
 }) => {
   const [revealedCards, setRevealedCards] = useState<CardData[] | null>(null);
   const [openedPackLabel, setOpenedPackLabel] = useState<string | null>(null);
   const [revealStage, setRevealStage] = useState<'idle' | 'bursting' | 'revealed'>('idle');
+  const [addedSlots, setAddedSlots] = useState<Record<number, boolean>>({});
+  const [deckToast, setDeckToast] = useState<string | null>(null);
 
   useEffect(() => {
     if (revealStage !== 'bursting') return;
@@ -76,14 +90,62 @@ export const CampaignPackOpeningView: React.FC<CampaignPackOpeningViewProps> = (
     return () => window.clearTimeout(timer);
   }, [revealStage]);
 
+  useEffect(() => {
+    if (!deckToast) return;
+    const timer = window.setTimeout(() => setDeckToast(null), 2400);
+    return () => window.clearTimeout(timer);
+  }, [deckToast]);
+
   const cardBackSrc = cachedArtMap['card-back'] || BUNDLED_ART_URLS.cardBack;
+  const deckCountMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const id of deckCardIds) {
+      map.set(id, (map.get(id) ?? 0) + 1);
+    }
+    return map;
+  }, [deckCardIds]);
+
+  const remainingDeckSpace = Math.max(0, CAMPAIGN_MAX_DECK_SIZE - deckCardIds.length);
+  const deckIsFull = remainingDeckSpace === 0;
 
   const handleTriggerOpen = (packId: string, label: string) => {
     const cards = onOpenPack(packId);
     if (!cards || cards.length === 0) return;
     setOpenedPackLabel(label);
     setRevealedCards(cards);
+    setAddedSlots({});
     setRevealStage('bursting');
+  };
+
+  const handleAddSingleToDeck = (slotIdx: number, card: CardData) => {
+    if (!onAddCardsToDeck || deckIsFull) return;
+    onAddCardsToDeck([card.id]);
+    setAddedSlots((prev) => ({ ...prev, [slotIdx]: true }));
+    setDeckToast(`Added ${card.name} to your Campaign Deck!`);
+  };
+
+  const handleAddAllRevealedToDeck = () => {
+    if (!onAddCardsToDeck || !revealedCards || deckIsFull) return;
+    const unadded = revealedCards
+      .map((card, idx) => ({ card, idx }))
+      .filter(({ idx }) => !addedSlots[idx]);
+    const targetList = unadded.length > 0 ? unadded : revealedCards.map((card, idx) => ({ card, idx }));
+    const toAdd = targetList.slice(0, remainingDeckSpace);
+    if (toAdd.length === 0) return;
+
+    onAddCardsToDeck(toAdd.map(({ card }) => card.id));
+    setAddedSlots((prev) => {
+      const next = { ...prev };
+      for (const { idx } of toAdd) next[idx] = true;
+      return next;
+    });
+    const firstName = toAdd[0].card.name;
+    const allSame = toAdd.every(({ card }) => card.id === toAdd[0].card.id);
+    setDeckToast(
+      allSame
+        ? `Added ${toAdd.length}× ${firstName} to your Campaign Deck!`
+        : `Added ${toAdd.length} reward cards to your Campaign Deck!`
+    );
   };
 
   return (
@@ -106,22 +168,42 @@ export const CampaignPackOpeningView: React.FC<CampaignPackOpeningViewProps> = (
               {revealStage === 'revealed' && revealedCards
                 ? `PACK REVEALED · ${revealedCards.length} CARDS ACQUIRED (${openedPackLabel ?? 'Campaign Pack'})`
                 : unopenedPacks.length > 0
-                  ? 'Select a reserve pack on the shelf or click Open Next Pack to unseal 3 cards.'
+                  ? 'Select a reserve pack on the shelf or click Open Next Pack to reveal your reward cards.'
                   : 'Defeat campaign stages to earn new 3-card reward packs.'}
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={onReturnToCampaign}
-            className="btn-bronze-gold px-5 py-2.5 rounded-lg font-display text-xs sm:text-sm font-bold tracking-wider text-amber-100 flex items-center gap-2 cursor-pointer whitespace-nowrap"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            RETURN TO CAMPAIGN
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            {onOpenDeckEdit && (
+              <button
+                type="button"
+                onClick={onOpenDeckEdit}
+                className="px-4 py-2.5 rounded-lg border border-emerald-400/70 bg-emerald-950/75 hover:bg-emerald-900/80 font-display text-xs font-bold tracking-wider text-emerald-100 flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <Layers className="w-4 h-4 text-emerald-300" />
+                DECK ({deckCardIds.length}/{CAMPAIGN_MAX_DECK_SIZE})
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onReturnToCampaign}
+              className="btn-bronze-gold px-5 py-2.5 rounded-lg font-display text-xs sm:text-sm font-bold tracking-wider text-amber-100 flex items-center gap-2 cursor-pointer whitespace-nowrap"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              RETURN TO CAMPAIGN
+            </button>
+          </div>
         </div>
 
-        {/* Unclaimed Stage Victory Reward Cards (e.g. Medusa from Stage 1) */}
+        {/* Deck Toast Confirmation */}
+        {deckToast && (
+          <div className="rounded-lg border border-emerald-400/80 bg-emerald-950/90 px-4 py-2.5 flex items-center gap-2 text-xs sm:text-sm font-display font-bold tracking-wide text-emerald-100 shadow-[0_0_20px_rgba(52,211,153,0.28)]">
+            <Check className="w-4 h-4 text-emerald-300 shrink-0" />
+            <span>{deckToast}</span>
+          </div>
+        )}
+
+        {/* Unclaimed Stage Victory Reward Cards (shows actual card art + Acidic Corrosion aura) */}
         {pendingRewardCardIds.length > 0 && (
           <div className="rounded-xl border-2 border-amber-400/75 bg-gradient-to-r from-[#26190c] via-[#32200e] to-[#26190c] p-4 space-y-3 shadow-[0_0_24px_rgba(245,158,11,0.22)]">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -141,41 +223,70 @@ export const CampaignPackOpeningView: React.FC<CampaignPackOpeningViewProps> = (
                 </button>
               )}
             </div>
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap gap-4">
               {pendingRewardCardIds.map((cardId, idx) => {
                 const card = allCards.find((c) => c.id === cardId);
                 if (!card) return null;
+                const hasAcid = cardHasAcidicCorrosion(card);
                 return (
                   <div
                     key={`rewards-tab-pending-${cardId}-${idx}`}
-                    className="flex items-center gap-3 rounded-lg border border-amber-400/70 bg-[#120d08]/95 px-3 py-2"
+                    className="flex items-center gap-3.5 rounded-xl border border-amber-400/70 bg-[#120d08]/95 p-3"
                   >
-                    <div className="text-left">
+                    <div className="relative w-[84px] shrink-0">
+                      <div className="scale-[0.42] origin-top-left -mb-[148px] -mr-[112px]">
+                        <div className="relative">
+                          <GameCard
+                            card={card}
+                            cachedArtMap={cachedArtMap}
+                            socketLayout="none"
+                            showPowerLabel={
+                              getCardStyleSpec(card.cardStyle).layout === 'crest-bar'
+                            }
+                          />
+                          {hasAcid && (
+                            <TargetImpactOverlay
+                              artworkId="acidic-corrosion-layer"
+                              variant="board"
+                              speed={1.0}
+                              transparency={90}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-left space-y-1.5">
                       <div className="font-display text-xs font-extrabold text-amber-100">
                         {card.name}
                       </div>
                       <div className="text-[10px] font-mono-nums text-[#cbbba0]">
                         PWR {card.power} · ATK {card.attack} · HP {card.health}
                       </div>
+                      {hasAcid && (
+                        <div className="text-[9.5px] font-display font-bold tracking-wider text-lime-300">
+                          ACIDIC CORROSION · GENERAL LAYER
+                        </div>
+                      )}
+                      {onClaimRewardCard && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => onClaimRewardCard(cardId, false)}
+                            className="px-2.5 py-1 rounded border border-amber-400/60 bg-[#21180f] hover:border-amber-300 text-[10px] font-display font-bold text-amber-200 cursor-pointer"
+                          >
+                            Claim to Pool
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onClaimRewardCard(cardId, true)}
+                            disabled={deckIsFull}
+                            className="px-2.5 py-1 rounded border border-emerald-400/75 bg-emerald-900/75 hover:bg-emerald-800/85 disabled:opacity-45 text-[10px] font-display font-bold text-emerald-100 cursor-pointer"
+                          >
+                            + Add to Deck
+                          </button>
+                        </div>
+                      )}
                     </div>
-                    {onClaimRewardCard && (
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => onClaimRewardCard(cardId, false)}
-                          className="px-2.5 py-1 rounded border border-amber-400/60 bg-[#21180f] hover:border-amber-300 text-[10px] font-display font-bold text-amber-200 cursor-pointer"
-                        >
-                          Claim
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onClaimRewardCard(cardId, true)}
-                          className="px-2.5 py-1 rounded border border-emerald-400/75 bg-emerald-900/70 hover:bg-emerald-800/80 text-[10px] font-display font-bold text-emerald-100 cursor-pointer"
-                        >
-                          + Add to Deck
-                        </button>
-                      </div>
-                    )}
                   </div>
                 );
               })}
@@ -273,13 +384,16 @@ export const CampaignPackOpeningView: React.FC<CampaignPackOpeningViewProps> = (
               <div className="flex-1 rounded-lg bg-[#e9dec6] text-[#241a10] px-4 py-2.5 border border-[#8e6e43] shadow-md">
                 <div className="font-display text-sm font-bold">
                   {revealStage === 'revealed'
-                    ? 'Nice pull! Check Deck Edit!'
+                    ? 'Reward unlocked! Add it to your deck!'
                     : unopenedPacks.length > 0
                       ? 'Hi! Good luck!'
                       : 'Win a stage for more packs!'}
                 </div>
                 <div className="text-[11px] text-[#5c462e] mt-0.5">
-                  Unlocked Pool: <strong className="tabular-nums">{unlockedCardIds.length}</strong> cards
+                  Unlocked Pool: <strong className="tabular-nums">{unlockedCardIds.length}</strong> cards · Deck:{' '}
+                  <strong className="tabular-nums">
+                    {deckCardIds.length}/{CAMPAIGN_MAX_DECK_SIZE}
+                  </strong>
                 </div>
               </div>
             </div>
@@ -290,11 +404,11 @@ export const CampaignPackOpeningView: React.FC<CampaignPackOpeningViewProps> = (
             <div className="text-center">
               <div className="font-display text-base sm:text-lg font-bold tracking-[0.18em] text-[#f3cf88]">
                 {revealStage === 'revealed'
-                  ? 'PACK REVEALED · 3 CARDS ACQUIRED'
+                  ? `PACK REVEALED · ${revealedCards?.length ?? 3} REWARD CARDS`
                   : 'RUNE SUMMONING ALTAR'}
               </div>
               <p className="text-xs text-[#b8aa93] mt-1">
-                Every pack adds its 3 reward cards straight into your Campaign Pool so you can add them to your deck in Deck Edit.
+                Every opened pack unlocks its reward cards in your Campaign Pool — click <strong className="text-emerald-300">+ Add to Deck</strong> on any revealed card to equip it right away.
               </p>
             </div>
 
@@ -303,10 +417,14 @@ export const CampaignPackOpeningView: React.FC<CampaignPackOpeningViewProps> = (
                 const card = revealedCards?.[slotIdx] ?? null;
                 const style = card ? RARITY_GLOW[card.rarity] : null;
                 const isCenter = slotIdx === 1;
+                const hasAcid = card ? cardHasAcidicCorrosion(card) : false;
+                const wasAdded = Boolean(addedSlots[slotIdx]);
+                const copiesInDeck = card ? deckCountMap.get(card.id) ?? 0 : 0;
+
                 return (
                   <div
                     key={`pack-slot-${slotIdx}`}
-                    className={`w-full max-w-[230px] flex flex-col items-center gap-3 transition-all duration-200 ${
+                    className={`w-full max-w-[238px] flex flex-col items-center gap-3 transition-all duration-200 ${
                       revealStage === 'bursting'
                         ? 'scale-95 opacity-70'
                         : 'scale-100 opacity-100'
@@ -314,25 +432,82 @@ export const CampaignPackOpeningView: React.FC<CampaignPackOpeningViewProps> = (
                   >
                     {card && style ? (
                       <div
-                        className={`rounded-xl p-1.5 border-2 ${style.border} ${style.glow} bg-[#11151d] transition-transform duration-200`}
+                        className={`w-full rounded-xl p-2 border-2 ${
+                          hasAcid
+                            ? 'border-lime-400/90 shadow-[0_0_32px_rgba(132,204,22,0.55)]'
+                            : `${style.border} ${style.glow}`
+                        } bg-[#11151d] transition-transform duration-200 space-y-2`}
                       >
-                        <div className="scale-[0.86] origin-top -mb-10">
-                          <GameCard
-                            card={card}
-                            cachedArtMap={cachedArtMap}
-                            socketLayout="none"
-                            showPowerLabel={
-                              getCardStyleSpec(card.cardStyle).layout === 'crest-bar'
-                            }
-                          />
+                        <div className="flex justify-center">
+                          <div className="relative scale-[0.84] origin-top -mb-11">
+                            <GameCard
+                              card={card}
+                              cachedArtMap={cachedArtMap}
+                              socketLayout="none"
+                              showPowerLabel={
+                                getCardStyleSpec(card.cardStyle).layout === 'crest-bar'
+                              }
+                            />
+                            {hasAcid && (
+                              <TargetImpactOverlay
+                                artworkId="acidic-corrosion-layer"
+                                variant="board"
+                                speed={1.0}
+                                transparency={92}
+                              />
+                            )}
+                          </div>
                         </div>
-                        <div className="pt-2 pb-1 text-center">
-                          <span
-                            className={`inline-block px-2.5 py-0.5 rounded border text-[10px] font-display font-bold tracking-widest ${style.badge}`}
+
+                        <div className="pt-1 text-center space-y-1">
+                          <div className="font-display text-xs font-extrabold tracking-wide text-amber-100 truncate">
+                            {card.name}
+                          </div>
+                          <div className="flex flex-wrap items-center justify-center gap-1.5">
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded border text-[9px] font-display font-bold tracking-widest ${style.badge}`}
+                            >
+                              {style.label}
+                            </span>
+                            {hasAcid && (
+                              <span className="inline-block px-2 py-0.5 rounded border border-lime-400/70 bg-lime-950/90 text-[9px] font-display font-bold tracking-wider text-lime-200">
+                                ACIDIC CORROSION
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] font-mono-nums text-[#cbbba0]">
+                            PWR {card.power} · ATK {card.attack} · HP {card.health}
+                          </div>
+                        </div>
+
+                        {onAddCardsToDeck && (
+                          <button
+                            type="button"
+                            onClick={() => handleAddSingleToDeck(slotIdx, card)}
+                            disabled={deckIsFull}
+                            className={`w-full py-2 px-3 rounded-lg border font-display text-[11px] font-bold tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-all disabled:opacity-45 disabled:cursor-not-allowed ${
+                              wasAdded
+                                ? 'border-emerald-300 bg-emerald-800/85 hover:bg-emerald-700/90 text-emerald-50 shadow-[0_0_16px_rgba(52,211,153,0.45)]'
+                                : 'border-emerald-400/80 bg-emerald-950/90 hover:bg-emerald-800/85 text-emerald-100'
+                            }`}
                           >
-                            {style.label}
-                          </span>
-                        </div>
+                            {wasAdded ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 text-emerald-200" />
+                                Added to Deck{copiesInDeck > 0 ? ` (×${copiesInDeck})` : ''}
+                              </>
+                            ) : (
+                              <>
+                                <Plus className="w-3.5 h-3.5 text-emerald-300" />
+                                {deckIsFull
+                                  ? 'Deck Full'
+                                  : copiesInDeck > 0
+                                    ? `Add Copy (×${copiesInDeck})`
+                                    : 'Add to Deck'}
+                              </>
+                            )}
+                          </button>
+                        )}
                       </div>
                     ) : (
                       <div className="w-full aspect-[3/4] max-w-[190px] rounded-xl border-2 border-dashed border-[#5c4830] bg-[#0b0e14]/80 flex flex-col items-center justify-center p-4 text-center gap-2">
@@ -359,7 +534,7 @@ export const CampaignPackOpeningView: React.FC<CampaignPackOpeningViewProps> = (
               })}
             </div>
 
-            {/* Recently Acquired Pool Strip */}
+            {/* Revealed Actions & Pool Summary Strip */}
             <div className="border-t border-[#4b3a27]/70 pt-4 flex flex-wrap items-center justify-between gap-3">
               <div className="text-xs text-[#c8b99f]">
                 Campaign Collection Unlocked:{' '}
@@ -379,17 +554,40 @@ export const CampaignPackOpeningView: React.FC<CampaignPackOpeningViewProps> = (
                   </span>
                 )}
               </div>
-              {unopenedPacks.length > 0 && revealStage === 'revealed' && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleTriggerOpen(unopenedPacks[0].id, unopenedPacks[0].label)
-                  }
-                  className="btn-bronze-orange px-4 py-2 rounded-lg font-display text-xs font-bold tracking-wider text-white cursor-pointer"
-                >
-                  Open Another Pack ({unopenedPacks.length} Left)
-                </button>
-              )}
+
+              <div className="flex flex-wrap items-center gap-2">
+                {revealStage === 'revealed' && revealedCards && onAddCardsToDeck && (
+                  <button
+                    type="button"
+                    onClick={handleAddAllRevealedToDeck}
+                    disabled={deckIsFull}
+                    className="px-4 py-2 rounded-lg border border-emerald-400/80 bg-emerald-900/80 hover:bg-emerald-800/90 disabled:opacity-45 font-display text-xs font-bold tracking-wider text-emerald-50 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add All {revealedCards.length} to Deck
+                  </button>
+                )}
+                {revealStage === 'revealed' && onOpenDeckEdit && (
+                  <button
+                    type="button"
+                    onClick={onOpenDeckEdit}
+                    className="btn-bronze-gold px-4 py-2 rounded-lg font-display text-xs font-bold tracking-wider cursor-pointer"
+                  >
+                    Edit Campaign Deck
+                  </button>
+                )}
+                {unopenedPacks.length > 0 && revealStage === 'revealed' && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleTriggerOpen(unopenedPacks[0].id, unopenedPacks[0].label)
+                    }
+                    className="btn-bronze-orange px-4 py-2 rounded-lg font-display text-xs font-bold tracking-wider text-white cursor-pointer"
+                  >
+                    Open Another Pack ({unopenedPacks.length} Left)
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>

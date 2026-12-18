@@ -36,6 +36,7 @@ import {
   getSuperPowerTierFromHoldMs,
   getUnitRemainingDrags,
   getUnitSuperPowerCapMs,
+  isTargetBlockedByMonsters,
   moveOrSwapBoardUnit,
   pickBestEnemyHandPlay,
   pickEnemyAttackPair,
@@ -1803,7 +1804,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         }, playback.durationMs);
       }
 
-      if (ev.damage > 0) {
+      if (ev.damage > 0 || wheelEffectOverride === 'acidic-corrosion') {
         const hitToken = ++animTokenRef.current;
         setHitSlots((prev) => setSlotAnimValue(prev, targetSide, ev.toSlot, hitToken));
         scheduleTimeout(() => {
@@ -2271,6 +2272,10 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     } else if (effectId === 'shield' || effectId === 'thorns') {
       setCombatLog(
         `✦ ${unit.card.name} triggered ${meta.label} (+${primaryEvent?.shieldAmount ?? resolvedAmount} Shield)!`
+      );
+    } else if (effectId === 'acidic-corrosion') {
+      setCombatLog(
+        `☣ ${unit.card.name} touched the target with ACIDIC CORROSION (-${resolvedAmount} HP at end of each turn)!`
       );
     } else {
       setCombatLog(
@@ -3343,6 +3348,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     const currentGrid = gridRef.current;
     const attacker = currentGrid.playerBoard[attackerSlot];
     if (!attacker) return;
+    if (isTargetBlockedByMonsters(currentGrid.enemyBoard, currentGrid.enemyBoard[targetSlot])) {
+      setCombatLog(
+        'Cannot attack the opposing Hero yet — destroy all monsters on the opponent’s field first!'
+      );
+      return;
+    }
     const libCard = cardFromLibrary(attacker.card);
     const activeWheelEffect = getUnitActiveWheelEffect(attacker.uid, attacker.card, attacker);
     const slots = getUnitWheelSlots(attacker);
@@ -3982,7 +3993,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         'damage'
       );
       setCombatLog(
-        `${meta.badgeLabel} burned ${primary.unitName} for ${totalDmg} damage${primary.ko ? ' (KO!)' : ''}!`
+        `${meta.badgeLabel} dealt ${totalDmg} damage to ${primary.unitName}${primary.ko ? ' (KO!)' : ''}!`
       );
     } else if (totalHeal > 0) {
       showBannerNotice(`${meta.badgeLabel} TICK · HEAL: +${totalHeal} HP`, 'heal');
@@ -5032,7 +5043,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   isCommander={unit.isCommander}
                   isValidTarget={
                     phase === 'player' &&
-                    (selectedAttackerSlot !== null ||
+                    ((selectedAttackerSlot !== null &&
+                      !isTargetBlockedByMonsters(grid.enemyBoard, unit)) ||
                       (activeSelectedSpellCard !== null &&
                         canSpellTargetUnit(activeSelectedSpellCard, 'enemy', unit, 'player')))
                   }

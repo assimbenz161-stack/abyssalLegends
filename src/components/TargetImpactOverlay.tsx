@@ -133,6 +133,23 @@ export const TargetImpactOverlay: React.FC<TargetImpactOverlayProps> = ({
         };
       }
 
+      if (style === 'acid-corrosion') {
+        const isMist = roll < 0.28;
+        const isDrip = !isMist && roll < 0.65;
+        return {
+          x,
+          y,
+          vx: (Math.random() - 0.5) * 12,
+          vy: isDrip ? 8 + Math.random() * 20 : -(6 + Math.random() * 14),
+          size: isMist ? 6 + Math.random() * 9 : isDrip ? 1.6 + Math.random() * 2.2 : 2 + Math.random() * 3.2,
+          alpha: isMist ? 0.34 : 0.92,
+          life: 0,
+          maxLife: isMist ? 0.9 + Math.random() * 0.6 : 0.55 + Math.random() * 0.5,
+          kind: isMist ? 'smoke' : 'ember',
+          hueShift: Math.random(),
+        };
+      }
+
       // Flame, hellfire, volcanic, slash, hex, venom, void
       const isSmoke = roll < (style === 'hellfire' ? 0.34 : 0.18);
       const isEmber = !isSmoke && roll < 0.52;
@@ -326,24 +343,48 @@ export const TargetImpactOverlay: React.FC<TargetImpactOverlayProps> = ({
         transformStyle: 'preserve-3d',
       }}
     >
-      {/* 3D Tilted Continuous Energy Ring */}
-      <div
-        className="animate-extract-y-3d-ring pointer-events-none absolute left-1/2 top-1/2 w-[168%] aspect-square rounded-full border"
-        style={{
-          borderColor: art.secondaryColor,
-          boxShadow: `0 0 18px ${art.primaryColor}`,
-        }}
-      />
+      {/* 3D Tilted Continuous Energy Ring (hidden for clean border-layer mode like Acidic Corrosion) */}
+      {art.styleKind !== 'acid-corrosion' && (
+        <div
+          className="animate-extract-y-3d-ring pointer-events-none absolute left-1/2 top-1/2 w-[168%] aspect-square rounded-full border"
+          style={{
+            borderColor: art.secondaryColor,
+            boxShadow: `0 0 18px ${art.primaryColor}`,
+          }}
+        />
+      )}
 
       {/* Blazing perimeter frame glow right on the card edge */}
       <div
-        className="absolute -inset-[3px] rounded-[11px]"
+        className={`absolute -inset-[3px] ${variant === 'hero' ? 'rounded-full' : 'rounded-[11px]'}`}
         style={{
           transform: 'translateZ(12px)',
           border: `2px solid ${art.secondaryColor}`,
           boxShadow: `0 0 18px ${art.primaryColor}, inset 0 0 14px ${art.primaryColor}`,
         }}
       />
+
+      {/* Acidic Corrosion — General reusable extracted toxic-lime border layer (transparent center for any card) */}
+      {art.styleKind === 'acid-corrosion' && (
+        <picture
+          className={`pointer-events-none absolute -inset-[4px] w-[calc(100%+8px)] h-[calc(100%+8px)] ${
+            variant === 'hero' ? 'rounded-full overflow-hidden' : ''
+          }`}
+          style={{ transform: 'translateZ(18px)' }}
+        >
+          <source srcSet="/assets/vfx/extract_y/acidic_corrosion_frame.webp" type="image/webp" />
+          <img
+            src="/assets/vfx/extract_y/acidic_corrosion_frame.png"
+            alt=""
+            aria-hidden="true"
+            className="w-full h-full object-fill select-none"
+            style={{
+              filter:
+                'drop-shadow(0 0 8px rgba(132, 204, 22, 0.92)) drop-shadow(0 0 16px rgba(34, 197, 94, 0.52))',
+            }}
+          />
+        </picture>
+      )}
 
       {/* Volcanic molten magma fissures accent when volcanic-rupture is active */}
       {art.styleKind === 'volcanic' && (
@@ -507,6 +548,21 @@ export const TargetImpactArtworkThumb: React.FC<{
           <circle cx="26" cy="22" r="2.2" fill="#bef264" />
           <circle cx="42" cy="26" r="1.8" fill="#6ee7b7" />
         </svg>
+      )}
+      {artwork.styleKind === 'acid-corrosion' && (
+        <div className="relative w-full h-full flex items-center justify-center bg-[#0d1712] p-1">
+          <div className="relative w-[74%] h-[88%] rounded-[4px] border border-[#5b6659]/80 bg-[#14201b]">
+            <picture className="pointer-events-none absolute -inset-[3px] w-[calc(100%+6px)] h-[calc(100%+6px)]">
+              <source srcSet="/assets/vfx/extract_y/acidic_corrosion_frame.webp" type="image/webp" />
+              <img
+                src="/assets/vfx/extract_y/acidic_corrosion_frame.png"
+                alt={artwork.shortName}
+                className="w-full h-full object-fill"
+                style={{ filter: 'drop-shadow(0 0 4px rgba(132, 204, 22, 0.9))' }}
+              />
+            </picture>
+          </div>
+        </div>
       )}
       {artwork.styleKind === 'void' && (
         <svg viewBox="0 0 64 64" className="w-full h-full">

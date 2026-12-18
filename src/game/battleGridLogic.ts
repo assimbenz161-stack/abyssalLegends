@@ -99,6 +99,29 @@ export function isUnitProtectedByHeroesNeverDie(
   return side === 'player';
 }
 
+/**
+ * Returns true if the given board still has at least one living non-commander monster.
+ */
+export function hasAliveMonstersOnBoard(
+  board: (BattleBoardUnit | null)[]
+): boolean {
+  return board.some((u) => u !== null && u.currentHealth > 0 && !u.isCommander);
+}
+
+/**
+ * Hero Guard Rule: you cannot attack an opposing Hero (commander) until every
+ * monster on the opposing side's field is destroyed. Applies equally to both sides.
+ */
+export function isTargetBlockedByMonsters(
+  defendingBoard: (BattleBoardUnit | null)[],
+  targetUnit: BattleBoardUnit | null | undefined
+): boolean {
+  if (!targetUnit || targetUnit.currentHealth <= 0 || !targetUnit.isCommander) {
+    return false;
+  }
+  return hasAliveMonstersOnBoard(defendingBoard);
+}
+
 export function findCommanderSlotIndex(
   board: (BattleBoardUnit | null)[],
   fallback = CENTER_SLOT_INDEX
@@ -140,10 +163,16 @@ function attachUnitTargetImpact(
   unit: BattleBoardUnit,
   effectId: TargetImpactEffectId | null,
   sourceCardName: string,
-  targetImpacts?: TargetImpactsMap
+  targetImpacts?: TargetImpactsMap,
+  tickDamageOverride?: number
 ): BattleBoardUnit {
-  if (!effectId || !targetImpacts) return unit;
-  const created = createActiveBoardTargetImpact(effectId, sourceCardName, targetImpacts);
+  if (!effectId) return unit;
+  const created = createActiveBoardTargetImpact(
+    effectId,
+    sourceCardName,
+    targetImpacts,
+    tickDamageOverride
+  );
   if (!created) return unit;
   const existing = unit.activeImpacts ?? [];
   const filtered = existing.filter((i) => i.effectId !== effectId);
@@ -1341,6 +1370,10 @@ export function resolveBoardUnitAttack(
   if (!attacker || !defender || attacker.hasAttacked || attacker.currentHealth <= 0 || defender.currentHealth <= 0) {
     return { nextState: state, event: null };
   }
+  // Hero Guard Rule: opposing Hero cannot be attacked while opposing monsters remain alive
+  if (isTargetBlockedByMonsters(defBoard, defender)) {
+    return { nextState: state, event: null };
+  }
 
   const defSide = attackerSide === 'player' ? 'enemy' : 'player';
   const defenderProtected = isUnitProtectedByHeroesNeverDie(defender, targetSlot, defSide, options);
@@ -1352,17 +1385,8 @@ export function resolveBoardUnitAttack(
   if (attacker.attack <= 0 && mode === 'strike' && (!wheelEffectOverride || wheelEffectOverride === 'strike')) {
     return { nextState: state, event: null };
   }
-  const elemMult = getElementalMultiplier(attacker.card.element, defender.card.element);
-  const rawBase = Math.round(attacker.attack * 0.62 * elemMult);
-  const modeFactor =
-    mode === 'lightning'
-      ? 1.15
-      : mode === 'heal'
-      ? 0.85
-      : mode === 'shield'
-      ? 0.9
-      : 1;
-  const damage = clampNumber(Math.round(rawBase * modeFactor), 6, 560);
+  // Deal the exact Attack value shown on the unit on the field (no hidden scaling or min-6 clamp).
+  const damage = roundStat(Math.max(0, attacker.attack), 0);
   const nextHp = roundStat(
     defenderProtected
       ? Math.max(1, defender.currentHealth - damage)
@@ -1378,7 +1402,7 @@ export function resolveBoardUnitAttack(
     : attacker.currentHealth;
   if (mode === 'heal') {
     selfHeal = roundStat(
-      Math.min(attacker.maxHealth - attacker.currentHealth, Math.max(6, Math.round(damage * 0.45))),
+      Math.min(attacker.maxHealth - attacker.currentHealth, Math.max(1, Math.round(damage * 0.45))),
       0
     );
     nextAttackerHp = roundStat(attacker.currentHealth + selfHeal, 0);
@@ -1412,14 +1436,36 @@ export function resolveBoardUnitAttack(
     defGraveyard.push(defender.card);
   } else {
     const nextDefAtk =
-      mode === 'curse' ? Math.max(5, Math.round(defender.attack * 0.9)) : defender.attack;
+      mode === 'curse' && defender.attack > 0
+        ? Math.max(0, Math.min(defender.attack - 1, Math.round(defender.attack * 0.9)))
+        : defender.attack;
     let updatedDefender: BattleBoardUnit = { ...defender, currentHealth: nextHp, attack: nextDefAtk };
-    if (impactId === 'burn' || impactId === 'poison' || impactId === 'curse' || impactId === 'drain') {
+    if (
+      impactId === 'burn' ||
+      impactId === 'poison' ||
+      impactId === 'curse' ||
+      impactId === 'drain' ||
+      impactId === 'acidic-corrosion'
+    ) {
+      let tickOverride: number | undefined;
+      if (impactId === 'acidic-corrosion' && wheelEffectOverride === 'acidic-corrosion') {
+        const atkSlots = attacker.isCommander
+          ? resolveCommanderWheelSlots(
+              attacker.card,
+              undefined,
+              attacker.heroEffectSlots,
+              attacker.allowTransform
+            )
+          : getCardWheelSlots(attacker.card);
+        const matched = atkSlots.find((s) => s.enabled && s.effectId === 'acidic-corrosion');
+        tickOverride = resolveSlotValue(matched, 'acidic-corrosion');
+      }
       updatedDefender = attachUnitTargetImpact(
         updatedDefender,
         impactId,
         attacker.card.name,
-        targetImpacts
+        targetImpacts,
+        tickOverride
       );
     }
     defBoard[targetSlot] = updatedDefender;
@@ -1902,11 +1948,21 @@ export function resolveBoardWheelEffectTrigger(
     };
   }
 
-  // Targeted offensive wheel effects: pick opposing or nearest enemy
-  let targetSlot = oppBoard[unitSlot] && oppBoard[unitSlot]!.currentHealth > 0 ? unitSlot : -1;
+  // Targeted offensive wheel effects: pick opposing or nearest living monster first
+  // (Hero Guard Rule: cannot target the opposing Hero while monsters guard the field).
+  const oppHasMonsters = hasAliveMonstersOnBoard(oppBoard);
+  const directOpp = oppBoard[unitSlot];
+  let targetSlot =
+    directOpp &&
+    directOpp.currentHealth > 0 &&
+    (!oppHasMonsters || !directOpp.isCommander)
+      ? unitSlot
+      : -1;
   if (targetSlot === -1) {
     const candidates = oppBoard
-      .map((u, idx) => (u && u.currentHealth > 0 ? idx : -1))
+      .map((u, idx) =>
+        u && u.currentHealth > 0 && (!oppHasMonsters || !u.isCommander) ? idx : -1
+      )
       .filter((idx) => idx !== -1)
       .sort((a, b) => Math.abs(a - unitSlot) - Math.abs(b - unitSlot));
     targetSlot = candidates[0] ?? -1;
@@ -1970,13 +2026,24 @@ export function resolveBoardWheelEffectTrigger(
     const splashTargets: number[] = [];
     if (metrics.splashScope === 'adjacent') {
       for (const s of [targetSlot - 1, targetSlot + 1]) {
-        if (s >= 0 && s < GRID_SLOT_COUNT && oppBoard[s] && oppBoard[s]!.currentHealth > 0) {
+        if (
+          s >= 0 &&
+          s < GRID_SLOT_COUNT &&
+          oppBoard[s] &&
+          oppBoard[s]!.currentHealth > 0 &&
+          (!oppHasMonsters || !oppBoard[s]!.isCommander)
+        ) {
           splashTargets.push(s);
         }
       }
     } else if (metrics.splashScope === 'all') {
       for (let s = 0; s < GRID_SLOT_COUNT; s++) {
-        if (s !== targetSlot && oppBoard[s] && oppBoard[s]!.currentHealth > 0) {
+        if (
+          s !== targetSlot &&
+          oppBoard[s] &&
+          oppBoard[s]!.currentHealth > 0 &&
+          (!oppHasMonsters || !oppBoard[s]!.isCommander)
+        ) {
           splashTargets.push(s);
         }
       }
@@ -2011,6 +2078,40 @@ export function resolveBoardWheelEffectTrigger(
       superPowerTier: metrics.tier,
       event: primaryEvent,
       splashEvents,
+    };
+  }
+
+  if (effectId === 'acidic-corrosion') {
+    board[unitSlot] = { ...caster, hasAttacked: true };
+    oppBoard[targetSlot] = attachUnitTargetImpact(
+      target,
+      'acidic-corrosion',
+      caster.card.name,
+      targetImpacts,
+      amount
+    );
+
+    return {
+      nextState: {
+        ...state,
+        playerBoard: side === 'player' ? board : oppBoard,
+        enemyBoard: side === 'player' ? oppBoard : board,
+        playerGraveyard: side === 'player' ? state.playerGraveyard : oppGraveyard,
+        enemyGraveyard: side === 'player' ? oppGraveyard : state.enemyGraveyard,
+      },
+      triggered: true,
+      intendedDraw: 0,
+      event: {
+        side,
+        fromSlot: unitSlot,
+        toSlot: targetSlot,
+        damage: 0,
+        mode: 'curse',
+        label: `${caster.card.name} ${meta.label}`,
+        color: meta.color,
+        secondary: meta.secondary,
+        ko: false,
+      },
     };
   }
 
@@ -2341,19 +2442,8 @@ export function beginNextPlayerTurn(
   };
 }
 
-function estimateBasicAttackDamage(attacker: BattleBoardUnit, defender: BattleBoardUnit): number {
-  const mode: EffectModeId = attacker.card.attackMode ?? 'strike';
-  const elemMult = getElementalMultiplier(attacker.card.element, defender.card.element);
-  const rawBase = Math.round(attacker.attack * 0.62 * elemMult);
-  const modeFactor =
-    mode === 'lightning'
-      ? 1.15
-      : mode === 'heal'
-        ? 0.85
-        : mode === 'shield'
-          ? 0.9
-          : 1;
-  return clampNumber(Math.round(rawBase * modeFactor), 6, 560);
+function estimateBasicAttackDamage(attacker: BattleBoardUnit, _defender: BattleBoardUnit): number {
+  return roundStat(Math.max(0, attacker.attack), 0);
 }
 
 function scoreEnemySummonSlot(
@@ -2575,6 +2665,7 @@ export function pickBestEnemyHandPlay(
         const pUnit = state.playerBoard[s];
         if (!pUnit || pUnit.currentHealth <= 0) continue;
         if (!canSpellTargetUnit(card, 'player', pUnit, 'enemy')) continue;
+        if (isTargetBlockedByMonsters(state.playerBoard, pUnit)) continue;
         if (effect.kind === 'slay-below-hp' && pUnit.currentHealth >= thresholdHp) continue;
 
         const isProtected = isUnitProtectedByHeroesNeverDie(pUnit, s, 'player', options);
@@ -2837,10 +2928,13 @@ export function pickEnemyWheelAbilityAction(
       }
 
       if (alivePlayers.length === 0) continue;
-      // Targeted offensive wheel abilities hit opposing or nearest player unit
+      // Targeted offensive wheel abilities strictly target monsters while any guard the field
+      const targetablePlayers = hasAliveMonstersOnBoard(state.playerBoard)
+        ? alivePlayers.filter((p) => !p.u.isCommander)
+        : alivePlayers;
       const targetEntry =
-        alivePlayers.find((p) => p.idx === slot) ??
-        [...alivePlayers].sort(
+        targetablePlayers.find((p) => p.idx === slot) ??
+        [...targetablePlayers].sort(
           (a, b) => Math.abs(a.idx - slot) - Math.abs(b.idx - slot)
         )[0];
       if (!targetEntry) continue;
@@ -2912,6 +3006,17 @@ export function pickEnemyWheelAbilityAction(
             best = { unitSlot: slot, effectId: wSlot.effectId, score };
           }
         }
+      } else if (wSlot.effectId === 'acidic-corrosion') {
+        const alreadyCorroded = target.activeImpacts?.some(
+          (i) => i.effectId === 'acidic-corrosion'
+        );
+        const totalAcidValue = amount * 3;
+        if (!alreadyCorroded && (totalAcidValue > basicDmg || target.currentHealth > basicDmg)) {
+          const score = amount * 24 + 800;
+          if (!best || score > best.score) {
+            best = { unitSlot: slot, effectId: 'acidic-corrosion', score };
+          }
+        }
       } else if (wSlot.effectId === 'burn' || wSlot.effectId === 'poison') {
         const dmg = clampNumber(Math.round(unit.attack * 0.55 * elemMult) + amount, 10, 700);
         const ko = !targetProtected && target.currentHealth <= dmg;
@@ -2941,8 +3046,13 @@ export function pickEnemyAttackPair(
     .filter((idx) => idx !== -1);
   if (attackerSlots.length === 0) return null;
 
+  // Hero Guard Rule: Enemy AI must destroy all monsters on the player's field
+  // before it can target the player's Hero (commander).
+  const playerHasMonsters = hasAliveMonstersOnBoard(state.playerBoard);
   const occupiedPlayerSlots = state.playerBoard
-    .map((u, idx) => (u && u.currentHealth > 0 ? idx : -1))
+    .map((u, idx) =>
+      u && u.currentHealth > 0 && (!playerHasMonsters || !u.isCommander) ? idx : -1
+    )
     .filter((idx) => idx !== -1);
   if (occupiedPlayerSlots.length === 0) return null;
 

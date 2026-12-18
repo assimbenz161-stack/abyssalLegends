@@ -45,6 +45,7 @@ import {
   resolveCardSummonPlayback,
 } from '../game/attackSequences';
 import { CardAttackSequenceOverlay } from './CardAttackSequenceOverlay';
+import { TargetImpactOverlay } from './TargetImpactOverlay';
 import { useCardDisplaySettings } from './CardDisplaySettingsContext';
 import {
   isFieldCardHoverScaleDisabled,
@@ -1783,6 +1784,20 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
               />
             </div>
 
+        {!hideStaticCardForSequence && activeImpacts && activeImpacts.length > 0 && (
+          <div className="pointer-events-none absolute inset-0 rounded-full z-30">
+            {activeImpacts.map((imp) => (
+              <TargetImpactOverlay
+                key={`${imp.effectId}-${imp.artworkId}`}
+                artworkId={imp.artworkId}
+                speed={imp.speed}
+                transparency={imp.transparency}
+                variant={impactVariant ?? 'hero'}
+              />
+            ))}
+          </div>
+        )}
+
         {attackSequencePlaying && (
           <CardAttackSequenceOverlay
             mode="attack"
@@ -2417,6 +2432,20 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
       </div>
 
 
+
+      {!hideStaticCardForSequence && activeImpacts && activeImpacts.length > 0 && (
+        <div className="pointer-events-none absolute inset-0 z-30">
+          {activeImpacts.map((imp) => (
+            <TargetImpactOverlay
+              key={`${imp.effectId}-${imp.artworkId}`}
+              artworkId={imp.artworkId}
+              speed={imp.speed}
+              transparency={imp.transparency}
+              variant={impactVariant ?? (isHero ? 'hero' : 'board')}
+            />
+          ))}
+        </div>
+      )}
 
       {attackSequencePlaying && (
         <CardAttackSequenceOverlay

@@ -2123,6 +2123,15 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
                   Master magnetic summoning, 5-slot scroll-wheel casting, and evolution transformations to outmaneuver the AI opponent.
                 </p>
               </div>
+              <div className="fantasy-inset rounded-lg p-5 space-y-2 border border-amber-400/50 bg-amber-950/20">
+                <div className="font-display text-xs font-bold tracking-wider text-amber-300">
+                  HERO GUARD RULE (MONSTERS FIRST)
+                </div>
+                <p className="text-xs text-[#efe3c8] leading-relaxed">
+                  <strong>You cannot attack the opposing Hero until you destroy all monsters on the opposing side&apos;s field.</strong>{' '}
+                  This rule applies equally to both sides — your Hero is guarded while any monster on your field is alive, and the opponent&apos;s Hero is guarded while any monster on the opponent&apos;s field is alive. The Enemy AI strictly targets your monsters until your field is cleared of monsters.
+                </p>
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="fantasy-inset rounded-lg p-5 space-y-3">
                   <div className="font-display text-xs font-bold tracking-wider text-amber-300">
