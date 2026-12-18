@@ -271,7 +271,7 @@ export function buildExtractAutoProfile(
   let element: ElementType = 'EARTH';
   let role = 'Apex Titan Colossus';
 
-  if (typeof queryOrCard === 'object' && queryOrCard !== null) {
+  if (typeof queryOrCard !== 'string') {
     card = queryOrCard;
     cleanName = card.name;
     element = card.element || 'EARTH';

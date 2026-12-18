@@ -47,9 +47,9 @@ function installMemoryStorage() {
   return mem;
 }
 
-test('initial campaign state starts at stage 1 with Terrabane 10-card vanguard, Stage 1 Blightfang enemy, and unassigned later stages', () => {
+test('initial campaign state starts at stage 1 with Terrabane 8-card vanguard, Stage 1 Blightfang enemy, and unassigned later stages', () => {
   assert.equal(CAMPAIGN_MAX_DECK_SIZE, 50);
-  assert.equal(CAMPAIGN_STARTER_DECK_SIZE, 10);
+  assert.equal(CAMPAIGN_STARTER_DECK_SIZE, 8);
   assert.equal(MAX_BATTLE_DECK_COPIES, 20);
 
   const state = createInitialCampaignState();
@@ -57,20 +57,21 @@ test('initial campaign state starts at stage 1 with Terrabane 10-card vanguard, 
   assert.deepEqual(state.defeatedStages, []);
   assert.equal(state.campaignDeck.leadHeroId, CAMPAIGN_STARTER_LEAD_HERO_ID);
   assert.equal(state.campaignDeck.leadHeroId, 'card-terrabane-lvl1');
-  assert.equal(state.campaignDeck.cardIds.length, 10);
+  assert.equal(state.campaignDeck.cardIds.length, 8);
   assert.deepEqual(state.campaignDeck.cardIds, [...CAMPAIGN_STARTER_DECK_CARD_IDS]);
 
-  // Verify exact ally squad composition: 1x Dawnblade Lv1, 7x Ironclad Lv1, 2x Alarion Lv1
+  // Verify exact ally squad composition: 1x Dawnblade Lv1, 7x Ironclad Lv1 (no Alarion horse)
   const counts = state.campaignDeck.cardIds.reduce<Record<string, number>>((acc, id) => {
     acc[id] = (acc[id] ?? 0) + 1;
     return acc;
   }, {});
   assert.equal(counts['card-dawnblade-lvl1'], 1);
   assert.equal(counts['card-ironclad-lvl1'], 7);
-  assert.equal(counts['card-alarion-lvl1'], 2);
+  assert.equal(counts['card-alarion-lvl1'], undefined);
 
   // Starter unlocked pool hides all other cards until earned
   assert.deepEqual(state.unlockedCardIds, [...CAMPAIGN_STARTER_UNLOCKED_IDS]);
+  assert.equal(state.unlockedCardIds.includes('card-alarion-lvl1'), false);
   assert.deepEqual(state.unopenedPacks, []);
 
   // Stage 1 Forest Crossing mission, rewards & enemy roster
@@ -101,7 +102,7 @@ test('initial campaign state starts at stage 1 with Terrabane 10-card vanguard, 
   assert.equal(finalBoss.enemyAssigned, false);
 });
 
-test('sanitizeCampaignState migrates untouched legacy-empty save to Terrabane 10-card vanguard', () => {
+test('sanitizeCampaignState migrates untouched legacy-empty save to Terrabane 8-card vanguard', () => {
   const migrated = sanitizeCampaignState(
     {
       highestUnlockedStage: 1,
@@ -116,8 +117,89 @@ test('sanitizeCampaignState migrates untouched legacy-empty save to Terrabane 10
   );
 
   assert.equal(migrated.campaignDeck.leadHeroId, 'card-terrabane-lvl1');
-  assert.equal(migrated.campaignDeck.cardIds.length, 10);
+  assert.equal(migrated.campaignDeck.cardIds.length, 8);
   assert.deepEqual(migrated.unlockedCardIds, [...CAMPAIGN_STARTER_UNLOCKED_IDS]);
+});
+
+test('sanitizeCampaignState strips unearned legacy Alarion from save while keeping pack-earned Alarion', () => {
+  const stripped = sanitizeCampaignState(
+    {
+      highestUnlockedStage: 2,
+      defeatedStages: [1],
+      selectedStage: 2,
+      gold: 10,
+      unopenedPacks: [],
+      openedHistory: [
+        {
+          packId: 'pack-1',
+          stageNumber: 1,
+          openedAt: 1000,
+          cardIds: ['card-frostveil-lvl1', 'card-emberfang-lvl1', 'card-gorokan-lvl1'],
+        },
+      ],
+      unlockedCardIds: [
+        'card-terrabane-lvl1',
+        'card-dawnblade-lvl1',
+        'card-ironclad-lvl1',
+        'card-alarion-lvl1',
+        'card-frostveil-lvl1',
+      ],
+      campaignDeck: {
+        leadHeroId: 'card-terrabane-lvl1',
+        cardIds: [
+          'card-dawnblade-lvl1',
+          'card-ironclad-lvl1',
+          'card-alarion-lvl1',
+          'card-alarion-lvl1',
+        ],
+      },
+      campaignDecks: [
+        {
+          name: 'TERRABANE VANGUARD',
+          leadHeroId: 'card-terrabane-lvl1',
+          cardIds: ['card-dawnblade-lvl1', 'card-alarion-lvl1'],
+        },
+      ],
+    },
+    SEED_CARDS
+  );
+
+  assert.equal(stripped.unlockedCardIds.includes('card-alarion-lvl1'), false);
+  assert.equal(stripped.unlockedCardIds.includes('card-frostveil-lvl1'), true);
+  assert.equal(stripped.campaignDeck.cardIds.includes('card-alarion-lvl1'), false);
+  assert.equal(stripped.campaignDecks?.[0].cardIds.includes('card-alarion-lvl1'), false);
+
+  const earned = sanitizeCampaignState(
+    {
+      highestUnlockedStage: 2,
+      defeatedStages: [1],
+      selectedStage: 2,
+      gold: 10,
+      unopenedPacks: [],
+      openedHistory: [
+        {
+          packId: 'pack-1',
+          stageNumber: 1,
+          openedAt: 1000,
+          cardIds: ['card-alarion-lvl1', 'card-frostveil-lvl1', 'card-gorokan-lvl1'],
+        },
+      ],
+      unlockedCardIds: [
+        'card-terrabane-lvl1',
+        'card-dawnblade-lvl1',
+        'card-ironclad-lvl1',
+        'card-alarion-lvl1',
+      ],
+      campaignDeck: {
+        leadHeroId: 'card-terrabane-lvl1',
+        cardIds: ['card-dawnblade-lvl1', 'card-alarion-lvl1'],
+      },
+    },
+    SEED_CARDS
+  );
+
+  assert.equal(earned.unlockedCardIds.includes('card-alarion-lvl1'), true);
+  assert.equal(earned.campaignDeck.cardIds.includes('card-alarion-lvl1'), true);
 });
 
 test('campaign deck edit enforces lead hero exclusion and 50-card maximum limit', () => {
@@ -177,7 +259,7 @@ test('sequential stage progression unlocks next stage and awards Stage 1 10 gold
   assert.equal(state.openedHistory.length, 1);
 });
 
-test('campaign state persists cleanly to localStorage and exactDeckOnly keeps starter 10-card and Stage 1 enemy decks exact', () => {
+test('campaign state persists cleanly to localStorage and exactDeckOnly keeps starter 8-card and Stage 1 enemy decks exact', () => {
   installMemoryStorage();
   let state = createInitialCampaignState();
   const clear1 = completeCampaignStage(state, 1, 3000);
@@ -189,9 +271,9 @@ test('campaign state persists cleanly to localStorage and exactDeckOnly keeps st
   assert.equal(loaded.gold, 10);
   assert.equal(loaded.unopenedPacks.length, 1);
   assert.equal(loaded.campaignDeck.leadHeroId, 'card-terrabane-lvl1');
-  assert.equal(loaded.campaignDeck.cardIds.length, 10);
+  assert.equal(loaded.campaignDeck.cardIds.length, 8);
 
-  // Exact deck mode keeps Terrabane + 10 allies and Blightfang + 10 enemies unpadded
+  // Exact deck mode keeps Terrabane + 8 allies and Blightfang + 10 enemies unpadded
   const enemyInput = resolveCampaignEnemyDeckInput(
     getStageDefinition(1),
     SEED_CARDS,
@@ -212,7 +294,7 @@ test('campaign state persists cleanly to localStorage and exactDeckOnly keeps st
   );
   assert.equal(grid.playerBoard[4]?.card.id, 'card-terrabane-lvl1');
   assert.equal(grid.enemyBoard[4]?.card.id, 'card-blightfang-lvl1');
-  assert.equal(grid.playerHand.length + grid.playerDeck.length, 10);
+  assert.equal(grid.playerHand.length + grid.playerDeck.length, 8);
   assert.equal(grid.enemyHand.length + grid.enemyDeck.length, 10);
 });
 
@@ -286,7 +368,7 @@ test('per-stage overrides customize enemy deck, ally volcano losses, permanent p
     stageNumber: 87,
     allyMode: 'delta',
     addedAllyCardIds: ['card-blightfang-lvl1'],
-    lostAllyCardIds: ['card-ironclad-lvl1', 'card-ironclad-lvl1', 'card-alarion-lvl1'],
+    lostAllyCardIds: ['card-ironclad-lvl1', 'card-ironclad-lvl1'],
     applyDeltaToProgression: true,
     unlockedEffectStyle: 'golden-burst',
   });
@@ -306,16 +388,16 @@ test('per-stage overrides customize enemy deck, ally volcano losses, permanent p
   assert.equal(ally2.mode, 'custom');
   assert.deepEqual(ally2.cardIds, ['card-dawnblade-lvl1', 'card-alarion-lvl1']);
 
-  // Stage 87 delta mode removes 2 Ironclads & 1 Alarion and adds 1 Blightfang: 10 - 3 + 1 = 8
+  // Stage 87 delta mode removes 2 Ironclads and adds 1 Blightfang: 8 - 2 + 1 = 7
   const ally87 = resolveCampaignAllyDeckForStage(baseState, 87, reloadedOverrides, SEED_CARDS);
   assert.equal(ally87.mode, 'delta');
-  assert.equal(ally87.cardIds.length, 8);
+  assert.equal(ally87.cardIds.length, 7);
   assert.equal(ally87.cardIds.includes('card-blightfang-lvl1'), true);
   assert.equal(ally87.cardIds.filter((id) => id === 'card-ironclad-lvl1').length, 5);
 
   // Applying Stage 87 delta permanently carries updated roster forward into progression
   const after87 = applyStageDeltaToProgression(baseState, 87, reloadedOverrides, SEED_CARDS);
-  assert.equal(after87.campaignDeck.cardIds.length, 8);
+  assert.equal(after87.campaignDeck.cardIds.length, 7);
   assert.equal(after87.unlockedCardIds.includes('card-blightfang-lvl1'), true);
 
   const resetStore = resetCampaignStageOverride(reloadedOverrides, 2);

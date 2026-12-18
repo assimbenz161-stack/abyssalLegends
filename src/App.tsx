@@ -387,7 +387,6 @@ export default function App() {
         'card-blightfang-lvl1',
         'card-dawnblade-lvl1',
         'card-ironclad-lvl1',
-        'card-alarion-lvl1',
         'card-aeliana-lvl1',
         'card-medusara-lvl1',
         'card-malakor-lvl1',

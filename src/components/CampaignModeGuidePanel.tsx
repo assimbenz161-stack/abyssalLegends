@@ -911,8 +911,8 @@ export const CampaignModeGuidePanel: React.FC<CampaignModeGuidePanelProps> = ({
 
           <ul className="space-y-2.5 text-xs sm:text-sm text-[#d6c9b2]">
             <li className="fantasy-inset rounded-lg p-3">
-              <strong className="text-amber-300 font-display">Terrabane 10-Card Starter Squad:</strong>{' '}
-              Terrabane (Lv. 1) leads Campaign Stage 1 with {CAMPAIGN_STARTER_DECK_SIZE} ally cards (1× Dawnblade Lv. 1, 7× Ironclad Lv. 1, 2× Alarion Lv. 1).
+              <strong className="text-amber-300 font-display">Terrabane 8-Card Starter Squad:</strong>{' '}
+              Terrabane (Lv. 1) leads Campaign Stage 1 with {CAMPAIGN_STARTER_DECK_SIZE} ally cards (1× Dawnblade Lv. 1, 7× Ironclad Lv. 1).
             </li>
             <li className="fantasy-inset rounded-lg p-3">
               <strong className="text-amber-300 font-display">50-Card Max &amp; 20× Repeat Cap:</strong>{' '}

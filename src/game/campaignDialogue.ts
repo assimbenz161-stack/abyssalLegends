@@ -32,7 +32,7 @@ const DEFAULT_STAGE_DIALOGUES: Record<number, CampaignStageDialogueKit> = {
         speakerCardId: 'card-terrabane-lvl1',
         speakerTitleOverride: 'TERRABANE (LV. 1)',
         side: 'player',
-        text: 'I followed the abyssal tremors down from the mountain ridge—with Dawnblade, Alarion, and seven Ironclad sworn at my back to clear this crossing!',
+        text: 'I followed the abyssal tremors down from the mountain ridge—with Dawnblade and seven Ironclad sworn at my back to clear this crossing!',
         ctaLabel: 'CONTINUE',
         summonOnShow: true,
         summonSide: 'player',

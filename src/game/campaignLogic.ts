@@ -23,7 +23,7 @@ export const CAMPAIGN_TOTAL_STAGES = 500;
 export const CAMPAIGN_STAGES_PER_ACT = 50;
 export const CAMPAIGN_SUBTIER_SIZE = 10;
 export const CAMPAIGN_MAX_DECK_SIZE = 50;
-export const CAMPAIGN_STARTER_DECK_SIZE = 10;
+export const CAMPAIGN_STARTER_DECK_SIZE = 8;
 export const CAMPAIGN_FIRST_CARDS_LIMIT = 10;
 export const CAMPAIGN_PACK_CARD_COUNT = 3;
 export const CAMPAIGN_TEST_HERO_ID = 'card-terrabane-lvl1';
@@ -38,14 +38,11 @@ export const CAMPAIGN_STARTER_DECK_CARD_IDS: readonly string[] = [
   'card-ironclad-lvl1',
   'card-ironclad-lvl1',
   'card-ironclad-lvl1',
-  'card-alarion-lvl1',
-  'card-alarion-lvl1',
 ];
 export const CAMPAIGN_STARTER_UNLOCKED_IDS: readonly string[] = [
   'card-terrabane-lvl1',
   'card-dawnblade-lvl1',
   'card-ironclad-lvl1',
-  'card-alarion-lvl1',
 ];
 
 export const CAMPAIGN_ACTS: CampaignActDefinition[] = [
@@ -521,10 +518,36 @@ export function sanitizeCampaignState(
     };
   }
 
+  // Strip legacy starter 'card-alarion-lvl1' unless legitimately earned via a Campaign Pack
+  const LEGACY_REMOVED_STARTER_ID = 'card-alarion-lvl1';
+  const earnedAlarionViaPack = openedHistory.some(
+    (entry) => Array.isArray(entry.cardIds) && entry.cardIds.includes(LEGACY_REMOVED_STARTER_ID)
+  );
+
+  const sanitizedCampaignDeck = earnedAlarionViaPack
+    ? campaignDeck
+    : {
+        ...campaignDeck,
+        cardIds: campaignDeck.cardIds.filter((id) => id !== LEGACY_REMOVED_STARTER_ID),
+      };
+
+  const sanitizedCampaignDecks = rawCampaignDecks?.map((deck) =>
+    earnedAlarionViaPack
+      ? deck
+      : {
+          ...deck,
+          cardIds: deck.cardIds.filter((id) => id !== LEGACY_REMOVED_STARTER_ID),
+        }
+  );
+
   // Ensure any cards already equipped in starter/campaign decks remain unlocked in the pool
+  const filteredUnlockedIds = earnedAlarionViaPack
+    ? unlockedCardIds
+    : unlockedCardIds.filter((id) => id !== LEGACY_REMOVED_STARTER_ID);
+
   const mergedUnlockedIds = Array.from(
     new Set([
-      ...unlockedCardIds,
+      ...filteredUnlockedIds,
       ...CAMPAIGN_STARTER_UNLOCKED_IDS.filter((id) => validIds.has(id)),
     ])
   );
@@ -538,8 +561,10 @@ export function sanitizeCampaignState(
     totalPacksEarned,
     openedHistory,
     unlockedCardIds: mergedUnlockedIds,
-    campaignDeck,
-    ...(rawCampaignDecks ? { campaignDecks: rawCampaignDecks, campaignEquippedDeckIndex } : {}),
+    campaignDeck: sanitizedCampaignDeck,
+    ...(sanitizedCampaignDecks
+      ? { campaignDecks: sanitizedCampaignDecks, campaignEquippedDeckIndex }
+      : {}),
   };
 }
 

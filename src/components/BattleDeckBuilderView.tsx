@@ -3,6 +3,8 @@ import {
   ArrowLeft,
   ArrowUpDown,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Crown,
   Eye,
@@ -13,6 +15,7 @@ import {
   LayoutGrid,
   Lock,
   Minus,
+  MoveHorizontal,
   Play,
   Plus,
   RotateCcw,
@@ -56,6 +59,7 @@ import {
   loadPersistedDeckBuilderTab,
   savePersistedDeckBuilderTab,
 } from '../game/uiStatePersistence';
+import { useDragToSlide } from '../utils/useDragToSlide';
 
 export interface CampaignDeckBuilderMode {
   maxDeckSize: number;
@@ -81,7 +85,8 @@ const RARITY_OPTIONS: ('ALL' | RarityTier)[] = ['ALL', 'COMMON', 'UNCOMMON', 'RA
 const ALL_LEVELS = [1, 2, 3, 4, 5, 6] as const;
 const MAX_SAVED_DECKS = 12;
 type DeckSortBy = 'default' | 'power-asc' | 'attack-desc' | 'health-desc' | 'level-asc';
-type VaultViewMode = 'grid' | 'families';
+type VaultViewMode = 'slide' | 'grid' | 'families';
+type DeckGestureMode = 'slide' | 'reorder';
 type CardDensity = 'S' | 'M' | 'L';
 
 function getCardLevelNumber(card: CardData): number {
@@ -125,11 +130,14 @@ interface DeckVaultCardTileProps {
   isDeckFull: boolean;
   testMode: boolean;
   densityTileScale: number;
+  isHighlighted?: boolean;
+  tileRef?: (el: HTMLElement | null) => void;
   onAddCopy: (card: CardData) => void;
   onAddMaxCopies: (card: CardData) => void;
   onRemoveCopy: (cardId: string) => void;
   onSetLead: (card: CardData) => void;
   onOpenLevelPreview: (card: CardData) => void;
+  onLocateInDeck: (card: CardData) => void;
   onHoverStart: (card: CardData, el: HTMLElement) => void;
   onHoverEnd: () => void;
 }
@@ -148,17 +156,41 @@ const DeckVaultCardTile = memo<DeckVaultCardTileProps>(({
   isDeckFull,
   testMode,
   densityTileScale,
+  isHighlighted = false,
+  tileRef,
   onAddCopy,
   onAddMaxCopies,
   onRemoveCopy,
   onSetLead,
   onOpenLevelPreview,
+  onLocateInDeck,
   onHoverStart,
   onHoverEnd,
 }) => {
   const hasEvoPack = evoPackLength > 1;
   return (
-    <div className="flex flex-col items-center gap-1.5">
+    <div
+      ref={tileRef}
+      data-pool-card-id={card.id}
+      onMouseDown={(e) => {
+        if (e.button === 1) {
+          e.preventDefault();
+          e.stopPropagation();
+          onLocateInDeck(card);
+        }
+      }}
+      onAuxClick={(e) => {
+        if (e.button === 1) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }}
+      className={`flex flex-col items-center gap-1.5 rounded-xl transition-all duration-200 ${
+        isHighlighted
+          ? 'ring-4 ring-amber-300 shadow-[0_0_28px_rgba(251,191,36,0.95)] scale-[1.04] bg-amber-500/15 animate-pulse p-1 -m-1 z-20'
+          : ''
+      }`}
+    >
       <div
         className={`relative flex justify-center rounded-[11px] transition-transform duration-150 ${
           isLead
@@ -397,7 +429,8 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     5: true,
     6: true,
   });
-  const [viewMode, setViewMode] = useState<VaultViewMode>('grid');
+  const [viewMode, setViewMode] = useState<VaultViewMode>(() => (campaignMode ? 'slide' : 'grid'));
+  const [deckGestureMode, setDeckGestureMode] = useState<DeckGestureMode>('slide');
   const [cardDensity, setCardDensity] = useState<CardDensity>('M');
   const [inDeckOnly, setInDeckOnly] = useState(false);
   const [heroesOnly, setHeroesOnly] = useState(
@@ -421,7 +454,23 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
   deckIdsRef.current = deckIds;
   const deckStripRef = useRef<HTMLDivElement | null>(null);
   const deckItemRefs = useRef<(HTMLElement | null)[]>([]);
+  const poolCardRefs = useRef<Map<string, HTMLElement>>(new Map());
   const suppressNextDeckClickRef = useRef(false);
+
+  const [highlightedPoolCardId, setHighlightedPoolCardId] = useState<string | null>(null);
+  const [highlightedDeckCardId, setHighlightedDeckCardId] = useState<string | null>(null);
+  const [highlightedDeckSlotIdx, setHighlightedDeckSlotIdx] = useState<number | null>(null);
+  const [highlightedLeadHero, setHighlightedLeadHero] = useState(false);
+  const poolHighlightTimerRef = useRef<number | null>(null);
+  const deckHighlightTimerRef = useRef<number | null>(null);
+  const lastLocatedSlotRef = useRef<{ cardId: string; slotIdx: number } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (poolHighlightTimerRef.current !== null) window.clearTimeout(poolHighlightTimerRef.current);
+      if (deckHighlightTimerRef.current !== null) window.clearTimeout(deckHighlightTimerRef.current);
+    };
+  }, []);
 
   // Hover inspect: the hovered card plus the anchor rect of the grid tile.
   const [inspect, setInspect] = useState<{ card: CardData; rect: DOMRect } | null>(null);
@@ -432,10 +481,39 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
   const lastInspectWheelRef = useRef(0);
   const isInspectActive = Boolean(inspect);
 
+  const shouldTranslateHoverWheel = useCallback((e: React.WheelEvent<HTMLDivElement>) => {
+    if (e.shiftKey) return true;
+    const currentInspect = inspectRef.current;
+    if (!currentInspect) return true;
+    const pack = getEvolutionPackCards(currentInspect.card, cardsRef.current);
+    return pack.length <= 1;
+  }, []);
+
+  const poolSlide = useDragToSlide({
+    enabled: viewMode === 'slide',
+    shouldTranslateWheel: shouldTranslateHoverWheel,
+    onDragStart: () => setInspect(null),
+  });
+
+  const deckStripSlide = useDragToSlide({
+    enabled: true,
+    shouldTranslateWheel: shouldTranslateHoverWheel,
+    onDragStart: () => setInspect(null),
+  });
+
+  const attachDeckStripRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      deckStripRef.current = node;
+      deckStripSlide.setContainerRef(node);
+    },
+    [deckStripSlide.setContainerRef]
+  );
+
   // While hovering any card with an Evolution Pack, vertical mouse-wheel scrolling steps through LVL 1–6.
   useEffect(() => {
     if (!isInspectActive) return;
     const handleWheel = (e: WheelEvent) => {
+      if (e.shiftKey) return;
       const currentInspect = inspectRef.current;
       if (!currentInspect) return;
       const pack = getEvolutionPackCards(currentInspect.card, cardsRef.current);
@@ -1430,15 +1508,183 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     });
   }, []);
 
-  const handleHoverStart = useCallback((card: CardData, el: HTMLElement) => {
-    if (!deckDragRef.current) {
-      setInspect({ card, rect: el.getBoundingClientRect() });
+  const triggerPoolHighlight = useCallback((cardId: string) => {
+    if (poolHighlightTimerRef.current !== null) {
+      window.clearTimeout(poolHighlightTimerRef.current);
     }
+    setHighlightedPoolCardId(cardId);
+    poolHighlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedPoolCardId(null);
+      poolHighlightTimerRef.current = null;
+    }, 2200);
   }, []);
+
+  const triggerDeckHighlight = useCallback(
+    (opts: { cardId?: string | null; slotIdx?: number | null; leadHero?: boolean }) => {
+      if (deckHighlightTimerRef.current !== null) {
+        window.clearTimeout(deckHighlightTimerRef.current);
+      }
+      setHighlightedDeckCardId(opts.cardId ?? null);
+      setHighlightedDeckSlotIdx(typeof opts.slotIdx === 'number' ? opts.slotIdx : null);
+      setHighlightedLeadHero(Boolean(opts.leadHero));
+      deckHighlightTimerRef.current = window.setTimeout(() => {
+        setHighlightedDeckCardId(null);
+        setHighlightedDeckSlotIdx(null);
+        setHighlightedLeadHero(false);
+        deckHighlightTimerRef.current = null;
+      }, 2200);
+    },
+    []
+  );
+
+  const scrollAndHighlightPoolCard = useCallback(
+    (cardId: string) => {
+      const el = poolCardRefs.current.get(cardId);
+      if (!el) return;
+      const scroller = poolSlide.containerRef.current;
+      if (viewMode === 'slide' && scroller) {
+        const scrollerRect = scroller.getBoundingClientRect();
+        const elRect = el.getBoundingClientRect();
+        const targetScrollLeft =
+          scroller.scrollLeft + (elRect.left - scrollerRect.left) - (scrollerRect.width - elRect.width) / 2;
+        scroller.scrollTo({ left: Math.max(0, targetScrollLeft), behavior: 'smooth' });
+        if (elRect.top < 78 || elRect.bottom > window.innerHeight - 190) {
+          scroller.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      } else {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+      }
+      triggerPoolHighlight(cardId);
+    },
+    [poolSlide.containerRef, triggerPoolHighlight, viewMode]
+  );
+
+  const locateCardInPool = useCallback(
+    (card: CardData) => {
+      soundEngine.playClick();
+      setInspect(null);
+      const isVisibleNow = filteredCards.some((c) => c.id === card.id);
+      if (!isVisibleNow) {
+        setSearch('');
+        setCardTypeFilter('ALL');
+        setElementFilter('ALL');
+        setRarityFilter('ALL');
+        setPowerMin('0');
+        setPowerMax('100');
+        setAttackMin('0');
+        setAttackMax('1000');
+        setEnabledLevels({ 1: true, 2: true, 3: true, 4: true, 5: true, 6: true });
+        setInDeckOnly(false);
+        setHeroesOnly(false);
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => {
+            scrollAndHighlightPoolCard(card.id);
+          });
+        });
+      } else {
+        scrollAndHighlightPoolCard(card.id);
+      }
+      setNotice(`Located ${card.name} in Card Pool.`);
+    },
+    [filteredCards, scrollAndHighlightPoolCard]
+  );
+
+  const locateCardInDeck = useCallback(
+    (card: CardData) => {
+      soundEngine.playClick();
+      setInspect(null);
+
+      const matchingSlots: number[] = [];
+      for (let i = 0; i < deckIds.length; i++) {
+        if (deckIds[i] === card.id) matchingSlots.push(i);
+      }
+
+      if (matchingSlots.length === 0) {
+        if (card.id === leadHeroId) {
+          triggerDeckHighlight({ leadHero: true });
+          setNotice(`Located ${card.name} in Lead Hero Slot.`);
+          return;
+        }
+        setNotice(`${card.name} is not in your active deck yet — left-click to add a copy.`);
+        return;
+      }
+
+      if (deckTrayMode === 'order') {
+        const last = lastLocatedSlotRef.current;
+        let pickSlot = matchingSlots[0];
+        if (last && last.cardId === card.id) {
+          const nextIdx = matchingSlots.find((s) => s > last.slotIdx);
+          pickSlot = nextIdx !== undefined ? nextIdx : matchingSlots[0];
+        }
+        lastLocatedSlotRef.current = { cardId: card.id, slotIdx: pickSlot };
+
+        const targetEl = deckItemRefs.current[pickSlot];
+        const strip = deckStripRef.current;
+        if (strip && targetEl) {
+          const stripRect = strip.getBoundingClientRect();
+          const itemRect = targetEl.getBoundingClientRect();
+          const targetScrollLeft =
+            strip.scrollLeft + (itemRect.left - stripRect.left) - (stripRect.width - itemRect.width) / 2;
+          strip.scrollTo({ left: Math.max(0, targetScrollLeft), behavior: 'smooth' });
+        }
+        triggerDeckHighlight({
+          cardId: card.id,
+          slotIdx: pickSlot,
+          leadHero: card.id === leadHeroId,
+        });
+        setNotice(
+          `Located ${card.name} in Deck Cards (#${pickSlot + 1}${matchingSlots.length > 1 ? ` · ${matchingSlots.length}× in deck` : ''}).`
+        );
+      } else {
+        const stackIdx = deckCards.findIndex((row) => row.id === card.id);
+        const targetEl = stackIdx >= 0 ? deckItemRefs.current[stackIdx] : null;
+        const strip = deckStripRef.current;
+        if (strip && targetEl) {
+          const stripRect = strip.getBoundingClientRect();
+          const itemRect = targetEl.getBoundingClientRect();
+          const targetScrollLeft =
+            strip.scrollLeft + (itemRect.left - stripRect.left) - (stripRect.width - itemRect.width) / 2;
+          strip.scrollTo({ left: Math.max(0, targetScrollLeft), behavior: 'smooth' });
+        }
+        triggerDeckHighlight({
+          cardId: card.id,
+          leadHero: card.id === leadHeroId,
+        });
+        setNotice(`Located ${card.name} in Deck Cards.`);
+      }
+    },
+    [deckCards, deckIds, deckTrayMode, leadHeroId, triggerDeckHighlight]
+  );
+
+  const handleHoverStart = useCallback(
+    (card: CardData, el: HTMLElement) => {
+      if (!deckDragRef.current && !poolSlide.isSliding && !deckStripSlide.isSliding) {
+        setInspect({ card, rect: el.getBoundingClientRect() });
+      }
+    },
+    [deckStripSlide.isSliding, poolSlide.isSliding]
+  );
 
   const handleHoverEnd = useCallback(() => {
     setInspect(null);
   }, []);
+
+  // Refresh scroll bounds whenever pool cards, layout mode, or deck strip items change
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => {
+      poolSlide.refreshScrollBounds();
+      deckStripSlide.refreshScrollBounds();
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [
+    filteredCards.length,
+    viewMode,
+    cardDensity,
+    deckIds.length,
+    deckTrayMode,
+    poolSlide.refreshScrollBounds,
+    deckStripSlide.refreshScrollBounds,
+  ]);
 
   // Keep the inspect card fully on screen: prefer the tile's right side,
   // flip to the left near the edge, and clamp vertically above the footer tray.
@@ -1915,9 +2161,22 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
               <div className="inline-flex rounded-md overflow-hidden border border-[#5b472f] bg-[#0e0b0a]">
                 <button
                   type="button"
+                  data-testid="deck-layout-slide"
+                  onClick={() => { soundEngine.playClick(); setViewMode('slide'); }}
+                  className={`px-2.5 py-1 text-[9.5px] font-display font-bold tracking-wider inline-flex items-center gap-1 cursor-pointer ${
+                    viewMode === 'slide'
+                      ? 'bg-amber-400 text-[#241a0c]'
+                      : 'text-[#b8aa93] hover:text-amber-200'
+                  }`}
+                >
+                  <MoveHorizontal className="w-3 h-3" />
+                  SLIDE
+                </button>
+                <button
+                  type="button"
                   data-testid="deck-layout-grid"
                   onClick={() => { soundEngine.playClick(); setViewMode('grid'); }}
-                  className={`px-2.5 py-1 text-[9.5px] font-display font-bold tracking-wider inline-flex items-center gap-1 cursor-pointer ${
+                  className={`px-2.5 py-1 text-[9.5px] font-display font-bold tracking-wider inline-flex items-center gap-1 border-l border-[#5b472f] cursor-pointer ${
                     viewMode === 'grid'
                       ? 'bg-amber-400 text-[#241a0c]'
                       : 'text-[#b8aa93] hover:text-amber-200'
@@ -2052,7 +2311,9 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
             )}
           </div>
           <span className="text-[10px] text-[#8a7d6a] hidden sm:inline">
-            Left-click card to add · Right-click to remove · Scroll hovered card to preview LVL 1–6 · Crown sets Lead
+            {viewMode === 'slide'
+              ? 'Drag background or cards to slide · Left-click to add · Right-click to remove · Middle-click to locate in Deck'
+              : 'Left-click card to add · Right-click to remove · Middle-click to locate in Deck · Crown sets Lead'}
           </span>
         </div>
 
@@ -2093,11 +2354,17 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                 isDeckFull={isDeckFull}
                 testMode={testMode}
                 densityTileScale={densityTileScale}
+                isHighlighted={highlightedPoolCardId === card.id}
+                tileRef={(el) => {
+                  if (el) poolCardRefs.current.set(card.id, el);
+                  else poolCardRefs.current.delete(card.id);
+                }}
                 onAddCopy={addCopy}
                 onAddMaxCopies={addMaxCopies}
                 onRemoveCopy={removeCopy}
                 onSetLead={setLead}
                 onOpenLevelPreview={openLevelPreview}
+                onLocateInDeck={locateCardInDeck}
                 onHoverStart={handleHoverStart}
                 onHoverEnd={handleHoverEnd}
               />
@@ -2108,6 +2375,49 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
             return (
               <div className="fantasy-inset rounded-xl py-14 text-center text-sm text-[#b8aa93]">
                 No cards match those filters. Try enabling more levels or resetting filters.
+              </div>
+            );
+          }
+
+          if (viewMode === 'slide') {
+            return (
+              <div className="relative flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="Slide card pool left"
+                  disabled={!poolSlide.canScrollLeft}
+                  onClick={() => poolSlide.slideBy(-360)}
+                  className="hidden sm:flex w-8 h-24 rounded-lg border border-[#5b472f] bg-[#16120f]/95 hover:border-amber-400 text-amber-200 items-center justify-center shrink-0 cursor-pointer disabled:opacity-25 disabled:cursor-not-allowed transition-colors"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <div
+                  ref={poolSlide.setContainerRef}
+                  data-testid="card-pool-slide-strip"
+                  {...poolSlide.containerProps}
+                  className={`flex-1 overflow-x-auto forge-gallery-scroll rounded-xl border border-[#3a2d1f] bg-[#100d0b]/75 px-3 py-3 select-none ${
+                    poolSlide.isSliding ? 'cursor-grabbing' : 'cursor-grab'
+                  }`}
+                >
+                  <div
+                    className={
+                      filteredCards.length <= 8
+                        ? 'flex items-start gap-3.5 w-max min-w-full py-1 px-1'
+                        : 'grid grid-rows-2 grid-flow-col auto-cols-max items-start gap-x-3.5 gap-y-4 w-max py-1 px-1'
+                    }
+                  >
+                    {filteredCards.map((card) => renderVaultCard(card))}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Slide card pool right"
+                  disabled={!poolSlide.canScrollRight}
+                  onClick={() => poolSlide.slideBy(360)}
+                  className="hidden sm:flex w-8 h-24 rounded-lg border border-[#5b472f] bg-[#16120f]/95 hover:border-amber-400 text-amber-200 items-center justify-center shrink-0 cursor-pointer disabled:opacity-25 disabled:cursor-not-allowed transition-colors"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
               </div>
             );
           }
@@ -2485,8 +2795,12 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
         <div className="max-w-[1420px] mx-auto flex flex-col lg:flex-row items-stretch gap-2.5">
           {/* Lead Hero Slot */}
           <section
-            className={`fantasy-panel rounded-lg px-3 py-2 w-full lg:w-[195px] shrink-0 ${
+            className={`fantasy-panel rounded-lg px-3 py-2 w-full lg:w-[195px] shrink-0 transition-all ${
               activeSide === 'enemy' ? 'border-rose-500/45' : ''
+            } ${
+              highlightedLeadHero
+                ? 'ring-4 ring-amber-300 shadow-[0_0_26px_rgba(251,191,36,0.95)] animate-pulse'
+                : ''
             }`}
           >
             <h3
@@ -2503,8 +2817,22 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
             {leadCard ? (
               <div
                 className="mt-1.5 flex items-center gap-2 min-w-0 cursor-pointer group"
+                onMouseDown={(e) => {
+                  if (e.button === 1) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    locateCardInPool(leadCard);
+                  }
+                }}
+                onAuxClick={(e) => {
+                  if (e.button === 1) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }
+                }}
                 onMouseEnter={(e) => setInspect({ card: leadCard, rect: e.currentTarget.getBoundingClientRect() })}
                 onMouseLeave={() => setInspect(null)}
+                title={`${leadCard.name} — Middle-click to locate in Card Pool`}
               >
                 <div
                   className={`relative shrink-0 overflow-hidden border-2 border-amber-400/80 group-hover:border-amber-300 transition-colors shadow-md ${
@@ -2627,6 +2955,46 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                     STACKS
                   </button>
                 </div>
+                {/* Slide vs Reorder gesture mode toggle */}
+                <div
+                  role="group"
+                  aria-label="Deck tray drag behavior"
+                  className="inline-flex rounded border border-[#5b472f] bg-[#0e0b0a] overflow-hidden"
+                >
+                  <button
+                    type="button"
+                    data-testid="deck-gesture-slide"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setDeckGestureMode('slide');
+                    }}
+                    title="Click and drag across deck cards to slide horizontally"
+                    className={`px-2 py-0.5 text-[8.5px] font-display font-bold tracking-wider inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                      deckGestureMode === 'slide'
+                        ? 'bg-amber-400 text-[#241a0c]'
+                        : 'text-[#b8aa93] hover:text-amber-200'
+                    }`}
+                  >
+                    <MoveHorizontal className="w-2.5 h-2.5" />
+                    SLIDE
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="deck-gesture-reorder"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setDeckGestureMode('reorder');
+                    }}
+                    title="Drag deck cards to reorder draw sequence (#1–#5 Opening Hand)"
+                    className={`px-2 py-0.5 text-[8.5px] font-display font-bold tracking-wider border-l border-[#5b472f] cursor-pointer transition-colors ${
+                      deckGestureMode === 'reorder'
+                        ? 'bg-amber-400 text-[#241a0c]'
+                        : 'text-[#b8aa93] hover:text-amber-200'
+                    }`}
+                  >
+                    REORDER
+                  </button>
+                </div>
                 {testMode && (
                   <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/60 text-[8.5px] font-display font-extrabold tracking-wider text-cyan-200">
                     TEST
@@ -2666,7 +3034,9 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
               <div className="flex items-center gap-3">
                 {deckIds.length > 1 && (
                   <span className="hidden xl:inline text-[9px] text-[#b8aa93]">
-                    Drag cards to sort draw order (#1–#5 start hand)
+                    {deckGestureMode === 'slide'
+                      ? 'Drag cards to slide · Middle-click to locate in Pool'
+                      : 'Drag cards to reorder (#1–#5 start) · Middle-click to locate in Pool'}
                   </span>
                 )}
                 <div className="hidden sm:flex items-end gap-[3px] h-6" title="Total power curve" aria-hidden="true">
@@ -2700,16 +3070,29 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                 )}
               </div>
             </div>
-            <div
-              ref={deckStripRef}
-              data-testid="deck-tray-strip"
-              className="mt-2 flex gap-2.5 overflow-x-auto no-scrollbar py-1.5 px-1 items-center min-h-[134px] sm:min-h-[146px] select-none"
-            >
-              {deckIds.length === 0 ? (
-                <p className="text-[11px] text-[#8a7d6a] px-1">
-                  No cards yet — left-click cards in the vault above to add copies (right-click to remove).
-                </p>
-              ) : deckTrayMode === 'order' ? (
+            <div className="mt-2 flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-label="Slide deck cards left"
+                disabled={!deckStripSlide.canScrollLeft}
+                onClick={() => deckStripSlide.slideBy(-280)}
+                className="hidden sm:flex w-6 h-[116px] rounded border border-[#5b472f] bg-[#16120f]/95 hover:border-amber-400 text-amber-200 items-center justify-center shrink-0 cursor-pointer disabled:opacity-25 disabled:cursor-not-allowed transition-colors"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <div
+                ref={attachDeckStripRef}
+                data-testid="deck-tray-strip"
+                {...deckStripSlide.containerProps}
+                className={`flex-1 flex gap-2.5 overflow-x-auto forge-gallery-scroll py-1.5 px-1 items-center min-h-[134px] sm:min-h-[146px] select-none ${
+                  deckStripSlide.isSliding ? 'cursor-grabbing' : 'cursor-grab'
+                }`}
+              >
+                {deckIds.length === 0 ? (
+                  <p className="text-[11px] text-[#8a7d6a] px-1">
+                    No cards yet — left-click cards in the vault above to add copies (right-click to remove).
+                  </p>
+                ) : deckTrayMode === 'order' ? (
                 deckOrderCards.map(({ card, slotIndex }, idx) => {
                   const lvl = getCardLevelNumber(card);
                   const isStartHand = slotIndex < 5;
@@ -2764,15 +3147,31 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                           draggable={false}
                           data-testid={`deck-tray-card-${slotIndex}`}
                           onDragStart={(e) => e.preventDefault()}
-                          onPointerDown={(e) =>
-                            beginDeckTrayDrag(e, {
-                              mode: 'order',
-                              fromIndex: slotIndex,
-                              card,
-                              count,
-                              itemCount: totalItems,
-                            })
-                          }
+                          onMouseDown={(e) => {
+                            if (e.button === 1) {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              locateCardInPool(card);
+                            }
+                          }}
+                          onAuxClick={(e) => {
+                            if (e.button === 1) {
+                              e.preventDefault();
+                              e.stopPropagation();
+                            }
+                          }}
+                          onPointerDown={(e) => {
+                            if (deckGestureMode === 'reorder' && e.button === 0 && totalItems > 1) {
+                              e.stopPropagation();
+                              beginDeckTrayDrag(e, {
+                                mode: 'order',
+                                fromIndex: slotIndex,
+                                card,
+                                count,
+                                itemCount: totalItems,
+                              });
+                            }
+                          }}
                           onClick={() => {
                             if (suppressNextDeckClickRef.current) return;
                             addCopy(card);
@@ -2784,25 +3183,28 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                             removeCopyAt(slotIndex);
                           }}
                           onMouseEnter={(e) => {
-                            if (!deckDragRef.current) {
+                            if (!deckDragRef.current && !deckStripSlide.isSliding) {
                               setInspect({ card, rect: e.currentTarget.getBoundingClientRect() });
                             }
                           }}
                           onMouseLeave={() => setInspect(null)}
-                          title={`Draw #${slotIndex + 1}${isStartHand ? ' (Opening Hand)' : ''} · ${card.name} — Drag to reorder · Left-click to add copy · Right-click to remove · Scroll to preview LVL 1–6`}
-                          aria-label={`Draw position ${slotIndex + 1}${isStartHand ? ', opening hand' : ''}: ${card.name}. Drag to reorder, left-click to add a copy, right-click to remove.`}
+                          title={`Draw #${slotIndex + 1}${isStartHand ? ' (Opening Hand)' : ''} · ${card.name} — ${deckGestureMode === 'slide' ? 'Drag to slide' : 'Drag to reorder'} · Left-click to add · Right-click to remove · Middle-click to locate in Pool`}
+                          aria-label={`Draw position ${slotIndex + 1}${isStartHand ? ', opening hand' : ''}: ${card.name}. Middle-click to locate in card pool, left-click to add a copy, right-click to remove.`}
                           className={`relative shrink-0 w-[88px] h-[122px] sm:w-[98px] sm:h-[134px] rounded-[8px] overflow-hidden border-2 bg-[#121014] flex flex-col transition-transform duration-100 shadow-[0_4px_12px_rgba(0,0,0,0.85)] group text-left ${
-                            totalItems > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                            deckGestureMode === 'slide' || totalItems > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
                           } ${
                             isDraggedSource
                               ? 'opacity-30 scale-95 border-amber-300'
-                              : isStartHand
-                                ? lvl > 1
-                                  ? 'border-cyan-300 ring-1 ring-amber-400/65 hover:scale-[1.03]'
-                                  : 'border-amber-400/90 hover:border-amber-200 hover:scale-[1.03]'
-                                : lvl > 1
-                                  ? 'border-cyan-400/80 hover:border-cyan-200 hover:scale-[1.03]'
-                                  : 'border-[#72767d] hover:border-amber-300 hover:scale-[1.03]'
+                              : highlightedDeckSlotIdx === slotIndex ||
+                                  (highlightedDeckSlotIdx === null && highlightedDeckCardId === card.id)
+                                ? 'ring-4 ring-amber-300 border-amber-200 shadow-[0_0_26px_rgba(251,191,36,0.95)] scale-[1.06] animate-pulse z-10'
+                                : isStartHand
+                                  ? lvl > 1
+                                    ? 'border-cyan-300 ring-1 ring-amber-400/65 hover:scale-[1.03]'
+                                    : 'border-amber-400/90 hover:border-amber-200 hover:scale-[1.03]'
+                                  : lvl > 1
+                                    ? 'border-cyan-400/80 hover:border-cyan-200 hover:scale-[1.03]'
+                                    : 'border-[#72767d] hover:border-amber-300 hover:scale-[1.03]'
                           }`}
                         >
                           <div className="relative flex-1 w-full bg-[#0b0d12] overflow-hidden">
@@ -2942,15 +3344,31 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                         draggable={false}
                         data-testid={`deck-tray-stack-${stackIndex}`}
                         onDragStart={(e) => e.preventDefault()}
-                        onPointerDown={(e) =>
-                          beginDeckTrayDrag(e, {
-                            mode: 'stacks',
-                            fromIndex: stackIndex,
-                            card,
-                            count,
-                            itemCount: totalItems,
-                          })
-                        }
+                        onMouseDown={(e) => {
+                          if (e.button === 1) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            locateCardInPool(card);
+                          }
+                        }}
+                        onAuxClick={(e) => {
+                          if (e.button === 1) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                          }
+                        }}
+                        onPointerDown={(e) => {
+                          if (deckGestureMode === 'reorder' && e.button === 0 && totalItems > 1) {
+                            e.stopPropagation();
+                            beginDeckTrayDrag(e, {
+                              mode: 'stacks',
+                              fromIndex: stackIndex,
+                              card,
+                              count,
+                              itemCount: totalItems,
+                            });
+                          }
+                        }}
                         onClick={() => {
                           if (suppressNextDeckClickRef.current) return;
                           addCopy(card);
@@ -2964,21 +3382,23 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                           }
                         }}
                         onMouseEnter={(e) => {
-                          if (!deckDragRef.current) {
+                          if (!deckDragRef.current && !deckStripSlide.isSliding) {
                             setInspect({ card, rect: e.currentTarget.getBoundingClientRect() });
                           }
                         }}
                         onMouseLeave={() => setInspect(null)}
-                        title={`${card.name} (${count}/${MAX_BATTLE_DECK_COPIES}, starts #${firstIndex + 1}) — Drag stack to reorder · Left-click to add · Right-click to remove · Scroll to preview LVL 1–6`}
-                        aria-label={`${card.name}, ${count} in deck, first draw position ${firstIndex + 1}. Drag to reorder stack, left-click to add one copy, right-click to remove one copy.`}
+                        title={`${card.name} (${count}/${MAX_BATTLE_DECK_COPIES}, starts #${firstIndex + 1}) — ${deckGestureMode === 'slide' ? 'Drag to slide' : 'Drag stack to reorder'} · Left-click to add · Right-click to remove · Middle-click to locate in Pool`}
+                        aria-label={`${card.name}, ${count} in deck, first draw position ${firstIndex + 1}. Middle-click to locate in card pool, left-click to add one copy, right-click to remove one copy.`}
                         className={`relative shrink-0 w-[88px] h-[122px] sm:w-[98px] sm:h-[134px] rounded-[8px] overflow-hidden border-2 bg-[#121014] flex flex-col transition-transform duration-100 shadow-[0_4px_12px_rgba(0,0,0,0.85)] group text-left ${
-                          totalItems > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                          deckGestureMode === 'slide' || totalItems > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
                         } ${
                           isDraggedSource
                             ? 'opacity-30 scale-95 border-amber-300'
-                            : lvl > 1
-                              ? 'border-cyan-400/85 hover:border-cyan-200 hover:scale-[1.03]'
-                              : 'border-[#8b8f96] hover:border-amber-300 hover:scale-[1.03]'
+                            : highlightedDeckCardId === card.id
+                              ? 'ring-4 ring-amber-300 border-amber-200 shadow-[0_0_26px_rgba(251,191,36,0.95)] scale-[1.06] animate-pulse z-10'
+                              : lvl > 1
+                                ? 'border-cyan-400/85 hover:border-cyan-200 hover:scale-[1.03]'
+                                : 'border-[#8b8f96] hover:border-amber-300 hover:scale-[1.03]'
                         }`}
                       >
                         <div className="relative flex-1 w-full bg-[#0b0d12] overflow-hidden">
@@ -3088,6 +3508,16 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                   );
                 })
               )}
+              </div>
+              <button
+                type="button"
+                aria-label="Slide deck cards right"
+                disabled={!deckStripSlide.canScrollRight}
+                onClick={() => deckStripSlide.slideBy(280)}
+                className="hidden sm:flex w-6 h-[116px] rounded border border-[#5b472f] bg-[#16120f]/95 hover:border-amber-400 text-amber-200 items-center justify-center shrink-0 cursor-pointer disabled:opacity-25 disabled:cursor-not-allowed transition-colors"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
             </div>
           </section>
 

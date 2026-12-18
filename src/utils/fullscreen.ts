@@ -1,17 +1,29 @@
-export function enterFullscreenOnPlay(): void {
+/**
+ * Utility to request full screen on user interaction when supported by the browser.
+ * Safely ignores errors in iframe sandbox environments.
+ */
+export async function enterFullscreenOnPlay(): Promise<void> {
   if (typeof document === 'undefined') return;
-  const el = document.documentElement as HTMLElement & {
-    webkitRequestFullscreen?: () => Promise<void> | void;
-  };
-  if (document.fullscreenElement) return;
+
   try {
-    const req = el.requestFullscreen?.() ?? el.webkitRequestFullscreen?.();
-    if (req && typeof (req as Promise<void>).catch === 'function') {
-      (req as Promise<void>).catch(() => {
-        // Ignore fullscreen rejection in embedded preview iframes or restricted contexts
-      });
+    if (document.fullscreenElement) return;
+
+    const docEl = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void>;
+      mozRequestFullScreen?: () => Promise<void>;
+      msRequestFullscreen?: () => Promise<void>;
+    };
+
+    if (typeof docEl.requestFullscreen === 'function') {
+      await docEl.requestFullscreen().catch(() => {});
+    } else if (typeof docEl.webkitRequestFullscreen === 'function') {
+      await docEl.webkitRequestFullscreen().catch?.(() => {});
+    } else if (typeof docEl.mozRequestFullScreen === 'function') {
+      await docEl.mozRequestFullScreen().catch?.(() => {});
+    } else if (typeof docEl.msRequestFullscreen === 'function') {
+      await docEl.msRequestFullscreen().catch?.(() => {});
     }
   } catch {
-    // Ignore unsupported environments
+    // Gracefully ignore iframe permission errors or browser security restrictions
   }
 }
