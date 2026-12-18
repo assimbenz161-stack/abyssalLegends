@@ -1,29 +1,18 @@
 /**
- * Utility to request full screen on user interaction when supported by the browser.
- * Safely ignores errors in iframe sandbox environments.
+ * Safely requests fullscreen mode when starting gameplay, ignoring browser or iframe rejections.
  */
-export async function enterFullscreenOnPlay(): Promise<void> {
+export function enterFullscreenOnPlay(): void {
   if (typeof document === 'undefined') return;
-
   try {
     if (document.fullscreenElement) return;
-
-    const docEl = document.documentElement as HTMLElement & {
-      webkitRequestFullscreen?: () => Promise<void>;
-      mozRequestFullScreen?: () => Promise<void>;
-      msRequestFullscreen?: () => Promise<void>;
-    };
-
-    if (typeof docEl.requestFullscreen === 'function') {
-      await docEl.requestFullscreen().catch(() => {});
-    } else if (typeof docEl.webkitRequestFullscreen === 'function') {
-      await docEl.webkitRequestFullscreen().catch?.(() => {});
-    } else if (typeof docEl.mozRequestFullScreen === 'function') {
-      await docEl.mozRequestFullScreen().catch?.(() => {});
-    } else if (typeof docEl.msRequestFullscreen === 'function') {
-      await docEl.msRequestFullscreen().catch?.(() => {});
+    const root = document.documentElement;
+    if (typeof root.requestFullscreen === 'function') {
+      const result = root.requestFullscreen();
+      if (result && typeof result.catch === 'function') {
+        result.catch(() => {});
+      }
     }
   } catch {
-    // Gracefully ignore iframe permission errors or browser security restrictions
+    // Fullscreen may be blocked inside embedded iframes or without a direct user gesture.
   }
 }

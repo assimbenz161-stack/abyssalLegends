@@ -2407,7 +2407,7 @@ function scoreEnemySummonCard(
   );
   const enemyCommander = state.enemyBoard.find((u) => u?.isCommander && u.currentHealth > 0);
   const enemyCommanderLow =
-    enemyCommander !== undefined &&
+    enemyCommander != null &&
     enemyCommander.currentHealth / Math.max(1, enemyCommander.maxHealth) <= 0.55;
 
   // Favor showing the strongest impactful affordable card by Power + combat stats
@@ -2771,7 +2771,7 @@ export function pickEnemyWheelAbilityAction(
       : getCardWheelSlots(unit.card);
 
     for (const wSlot of wheelSlots) {
-      if (!wSlot.enabled || wSlot.effectId === 'strike' || wSlot.effectId === 'drag') continue;
+      if (!wSlot.enabled || !wSlot.effectId || wSlot.effectId === 'strike' || wSlot.effectId === 'drag') continue;
       if (!isWheelSlotUnlocked(wSlot, unit.turnsSurvived ?? 0)) continue;
       const amount = resolveSlotValue(wSlot, wSlot.effectId);
 

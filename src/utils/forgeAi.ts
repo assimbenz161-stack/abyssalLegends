@@ -1,35 +1,5 @@
 import type { CardType, ElementType, RarityTier } from '../types/game';
 
-export type ForgeFieldKey =
-  | 'name'
-  | 'element'
-  | 'power'
-  | 'attack'
-  | 'health'
-  | 'rarity'
-  | 'effectText'
-  | 'artPrompt';
-
-export interface ForgeCardDraft {
-  name: string;
-  element: ElementType;
-  power: number;
-  attack: number;
-  health: number;
-  rarity: RarityTier;
-  effectText: string;
-  artPrompt: string;
-  cardType?: CardType;
-  spellSchool?: string;
-}
-
-export interface ForgeAnalysis {
-  summary: string;
-  synergyTags: string[];
-  alternateArtPrompts: string[];
-  balanceNote: string;
-}
-
 export const FORGE_ELEMENTS: ElementType[] = [
   'DARK',
   'FIRE',
@@ -48,235 +18,189 @@ export const FORGE_RARITIES: RarityTier[] = [
   'LEGENDARY',
 ];
 
-const ELEMENT_SYNERGIES: Record<ElementType, string[]> = {
-  DARK: ['SHADOW ASSAULT', 'SOUL DRAIN', 'VOID VEIL'],
-  FIRE: ['BURN SCALING', 'AGGRO PRESSURE', 'INFERNO CASCADE'],
-  LIGHT: ['HOLY RETRIBUTION', 'GUARDIAN STANCE', 'AURA CLEANSING'],
-  'POISON / DARK': ['TOXIN STACKS', 'CORROSION', 'VENOM MIASMA'],
-  LIGHTNING: ['STORM SURGE', 'BURST DAMAGE', 'STATIC OVERLOAD'],
-  FROST: ['DEEP CHILL', 'CONTROL LOCK', 'GLACIAL EMBRACE'],
-  EARTH: ['TANK FRONTLINE', 'THORNS WALL', 'STONE BULWARK'],
-};
+export type ForgeFieldKey =
+  | 'name'
+  | 'element'
+  | 'power'
+  | 'attack'
+  | 'health'
+  | 'rarity'
+  | 'effectText'
+  | 'artPrompt';
 
-/**
- * Call the backend Gemini text generation API.
- */
-async function callGenerateText(system: string, prompt: string): Promise<string> {
+export interface ForgeCardDraft {
+  cardType?: CardType;
+  spellSchool?: string;
+  name: string;
+  element: ElementType;
+  power: number;
+  attack: number;
+  health: number;
+  rarity: RarityTier;
+  effectText: string;
+  artPrompt: string;
+}
+
+export interface ForgeAnalysis {
+  summary: string;
+  synergyTags: string[];
+  alternateArtPrompts: string[];
+  balanceNote: string;
+}
+
+async function callGenerateTextJson<T>(system: string, prompt: string): Promise<T> {
   const res = await fetch('/api/generate-text', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ system, prompt }),
   });
 
-  const data = (await res.json().catch(() => ({}))) as {
-    text?: string;
-    error?: string;
-  };
-
-  if (!res.ok || !data.text) {
-    throw new Error(data.error || 'Failed to generate text from Gemini.');
+  let payload: { text?: string; error?: string } | null = null;
+  try {
+    payload = (await res.json()) as { text?: string; error?: string };
+  } catch {
+    payload = null;
   }
 
-  return data.text;
-}
+  if (!res.ok || !payload?.text) {
+    throw new Error(
+      payload?.error || 'Gemini text generation failed. Check GEMINI_API_KEY configuration.'
+    );
+  }
 
-/**
- * Extract JSON object from Gemini response string.
- */
-function extractJson<T>(raw: string): T | null {
+  const raw = payload.text.trim();
   try {
     return JSON.parse(raw) as T;
   } catch {
-    const start = raw.indexOf('{');
-    const end = raw.lastIndexOf('}');
-    if (start !== -1 && end > start) {
-      try {
-        return JSON.parse(raw.slice(start, end + 1)) as T;
-      } catch {
-        return null;
-      }
-    }
-    return null;
+    const cleaned = raw
+      .replace(/^```(?:json)?/i, '')
+      .replace(/```$/i, '')
+      .trim();
+    return JSON.parse(cleaned) as T;
   }
 }
 
-/**
- * Generate a complete or partial card draft for the requested fields.
- */
+function normalizeElement(val: unknown): ElementType | undefined {
+  if (typeof val !== 'string') return undefined;
+  const upper = val.trim().toUpperCase();
+  if (upper === 'POISON' || upper === 'POISON/DARK' || upper === 'POISON / DARK') {
+    return 'POISON / DARK';
+  }
+  return FORGE_ELEMENTS.find((el) => el === upper);
+}
+
+function normalizeRarity(val: unknown): RarityTier | undefined {
+  if (typeof val !== 'string') return undefined;
+  const upper = val.trim().toUpperCase();
+  return FORGE_RARITIES.find((r) => r === upper);
+}
+
+function clampInt(val: unknown, min: number, max: number): number | undefined {
+  const n = typeof val === 'number' ? val : Number(val);
+  if (!Number.isFinite(n)) return undefined;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
 export async function generateForgeDraft(
   concept: string,
   fields: ForgeFieldKey[],
-  cardType: 'unit' | 'spell' = 'unit'
+  cardType: CardType = 'unit'
 ): Promise<Partial<ForgeCardDraft>> {
-  const systemPrompt = `You are an expert card designer for Abyssal Legends, a AAA dark fantasy card battler.
-Return a single JSON object containing only the requested fields from this list:
-${fields.join(', ')}
+  const system = [
+    'You are a dark fantasy trading card designer for Abyssal Legends.',
+    'Always respond with valid JSON containing ONLY the requested field keys.',
+    `Allowed elements: ${FORGE_ELEMENTS.join(', ')}.`,
+    `Allowed rarities: ${FORGE_RARITIES.join(', ')}.`,
+    cardType === 'spell'
+      ? 'For spell cards: power is 1-10, attack is 0, health is 0, effectText describes a concise tactical spell effect.'
+      : 'For unit cards: power (deploy cost) is 1-10 (or up to 100 for boss scale), attack is 100-1200, health is 100-1400, effectText is 1-2 punchy dark-fantasy sentences.',
+    'artPrompt should describe a dramatic dark fantasy digital painting portrait with no text, letters, or card border.',
+  ].join(' ');
 
-Field rules:
-- name: string, evocative dark fantasy title (e.g. "Vesperion the Soulweaver", "Obsidian Golem")
-- element: one of ["DARK", "FIRE", "LIGHT", "POISON / DARK", "LIGHTNING", "FROST", "EARTH"]
-- power: integer 1 to 10 (deploy/mana cost)
-- attack: integer 1 to 15 (if spell, can be 0 or direct spell damage)
-- health: integer 1 to 20 (if spell, can be 0)
-- rarity: one of ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY"]
-- effectText: concise tactical card ability rules (e.g. "On Summon: Burn target enemy for 3 turns.")
-- artPrompt: vivid descriptive prompt for painting dark fantasy character artwork`;
+  const prompt = [
+    `Card type: ${cardType}.`,
+    `Requested JSON keys: ${fields.join(', ')}.`,
+    `Concept:\n${concept}`,
+  ].join('\n\n');
 
-  const userPrompt = `Card Type: ${cardType}
-Requested Fields: ${JSON.stringify(fields)}
-Concept/Idea:
-${concept}`;
+  const raw = await callGenerateTextJson<Record<string, unknown>>(system, prompt);
+  const out: Partial<ForgeCardDraft> = {};
 
-  try {
-    const text = await callGenerateText(systemPrompt, userPrompt);
-    const parsed = extractJson<Record<string, unknown>>(text);
-    if (parsed) {
-      const draft: Partial<ForgeCardDraft> = {};
-      if (fields.includes('name') && typeof parsed.name === 'string') {
-        draft.name = parsed.name.trim();
-      }
-      if (fields.includes('element') && typeof parsed.element === 'string') {
-        const el = parsed.element.toUpperCase();
-        if (FORGE_ELEMENTS.includes(el as ElementType)) {
-          draft.element = el as ElementType;
-        }
-      }
-      if (fields.includes('power') && typeof parsed.power === 'number') {
-        draft.power = Math.max(1, Math.min(10, Math.round(parsed.power)));
-      }
-      if (fields.includes('attack') && typeof parsed.attack === 'number') {
-        draft.attack = Math.max(0, Math.min(20, Math.round(parsed.attack)));
-      }
-      if (fields.includes('health') && typeof parsed.health === 'number') {
-        draft.health = Math.max(0, Math.min(30, Math.round(parsed.health)));
-      }
-      if (fields.includes('rarity') && typeof parsed.rarity === 'string') {
-        const rar = parsed.rarity.toUpperCase();
-        if (FORGE_RARITIES.includes(rar as RarityTier)) {
-          draft.rarity = rar as RarityTier;
-        }
-      }
-      if (fields.includes('effectText') && typeof parsed.effectText === 'string') {
-        draft.effectText = parsed.effectText.trim();
-      }
-      if (fields.includes('artPrompt') && typeof parsed.artPrompt === 'string') {
-        draft.artPrompt = parsed.artPrompt.trim();
-      }
-      return draft;
-    }
-  } catch (err) {
-    // If backend text API is unavailable, construct flavorful fallback
-    console.warn('[forgeAi] AI draft generation failed, using fallback:', err);
-  }
-
-  // Fallback heuristic generator
-  const fallback: Partial<ForgeCardDraft> = {};
-  const isSpell = cardType === 'spell';
-
-  if (fields.includes('name')) {
-    fallback.name = isSpell ? 'Abyssal Cataclysm' : 'Vanguard of the Abyss';
+  if (fields.includes('name') && typeof raw.name === 'string' && raw.name.trim()) {
+    out.name = raw.name.trim().toUpperCase().slice(0, 36);
   }
   if (fields.includes('element')) {
-    fallback.element = 'DARK';
-  }
-  if (fields.includes('power')) {
-    fallback.power = isSpell ? 3 : 4;
-  }
-  if (fields.includes('attack')) {
-    fallback.attack = isSpell ? 4 : 5;
-  }
-  if (fields.includes('health')) {
-    fallback.health = isSpell ? 0 : 6;
+    const el = normalizeElement(raw.element);
+    if (el) out.element = el;
   }
   if (fields.includes('rarity')) {
-    fallback.rarity = 'RARE';
+    const r = normalizeRarity(raw.rarity);
+    if (r) out.rarity = r;
   }
-  if (fields.includes('effectText')) {
-    fallback.effectText = isSpell
-      ? 'Deal 4 Dark damage to target enemy unit and weaken its attack by 2.'
-      : 'On Summon: Deal 2 Dark damage to adjacent enemies and grant 1 Armor to self.';
+  if (fields.includes('power')) {
+    const p = clampInt(raw.power, 0, 120);
+    if (p !== undefined) out.power = p;
   }
-  if (fields.includes('artPrompt')) {
-    fallback.artPrompt = `${fallback.name || 'Abyssal Warrior'}, dark fantasy digital painting, dramatic cinematic lighting`;
+  if (fields.includes('attack')) {
+    const a = clampInt(raw.attack, 0, 2000);
+    if (a !== undefined) out.attack = a;
+  }
+  if (fields.includes('health')) {
+    const h = clampInt(raw.health, cardType === 'spell' ? 0 : 50, 2500);
+    if (h !== undefined) out.health = h;
+  }
+  if (fields.includes('effectText') && typeof raw.effectText === 'string' && raw.effectText.trim()) {
+    out.effectText = raw.effectText.trim().slice(0, 280);
+  }
+  if (fields.includes('artPrompt') && typeof raw.artPrompt === 'string' && raw.artPrompt.trim()) {
+    out.artPrompt = raw.artPrompt.trim().slice(0, 360);
   }
 
-  return fallback;
+  return out;
 }
 
-/**
- * Generate a detailed image generation prompt from card attributes.
- */
 export async function generateForgeArtPrompt(
   name: string,
-  element: ElementType | string,
+  element: ElementType,
   effectText: string,
-  cardType: 'unit' | 'spell' = 'unit'
+  cardType: CardType = 'unit'
 ): Promise<string> {
-  const systemPrompt = `You are a visual director for AAA dark fantasy games. Create a single concise art prompt (1-2 sentences) for an image generator (like Imagen / Midjourney) portraying this card without borders or text.`;
-  const userPrompt = `Card Name: ${name}
-Element: ${element}
-Type: ${cardType}
-Effect/Flavor: ${effectText}`;
-
-  try {
-    const text = await callGenerateText(systemPrompt, userPrompt);
-    const parsed = extractJson<{ prompt?: string }>(text);
-    if (parsed?.prompt) {
-      return parsed.prompt.trim();
-    }
-    if (text && text.trim().length > 10) {
-      return text.trim();
-    }
-  } catch {
-    // Ignore and fallback below
+  const system =
+    'You write concise, vivid dark fantasy art prompts. Return JSON: { "artPrompt": "..." }. No text, letters, or card borders in the image description.';
+  const prompt = `Create an art prompt for a ${cardType} card named "${name || 'Abyssal Champion'}", element ${element}, ability: "${effectText || 'Dark fantasy warrior'}".`;
+  const data = await callGenerateTextJson<{ artPrompt?: string }>(system, prompt);
+  if (typeof data.artPrompt === 'string' && data.artPrompt.trim()) {
+    return data.artPrompt.trim();
   }
-
-  return `Majestic ${element.toLowerCase()} ${cardType === 'spell' ? 'magic incantation' : 'warrior hero'}, ${name}, AAA dark fantasy concept art, dynamic cinematic lighting, rich brushwork`;
+  return `${name || 'Abyssal Champion'}, ${element} dark fantasy ${cardType} portrait, dramatic lighting, moody atmosphere, no text, no border`;
 }
 
-/**
- * Analyze a card's strategic strengths, synergies, and balance.
- */
 export async function analyzeForgedCard(draft: ForgeCardDraft): Promise<ForgeAnalysis> {
-  const systemPrompt = `You are a grandmaster game balance designer for a dark fantasy card battler.
-Given a card draft, return a JSON object with:
-{
-  "summary": "1-2 sentence overview of tactical combat role",
-  "synergyTags": ["TAG 1", "TAG 2", "TAG 3"],
-  "alternateArtPrompts": ["Art concept 1", "Art concept 2"],
-  "balanceNote": "Evaluation of cost vs stats & effect"
-}`;
+  const system = [
+    'You are a card game balance analyst for Abyssal Legends.',
+    'Respond with JSON: { "summary": string, "synergyTags": string[], "alternateArtPrompts": string[], "balanceNote": string }.',
+    'Provide 3-5 uppercase synergyTags and 2 distinct alternateArtPrompts.',
+  ].join(' ');
 
-  const userPrompt = JSON.stringify(draft);
+  const prompt = [
+    `Analyze this ${draft.cardType ?? 'unit'} card:`,
+    `Name: ${draft.name}`,
+    `Element: ${draft.element}`,
+    `Rarity: ${draft.rarity}`,
+    `Power Cost: ${draft.power}`,
+    `Attack: ${draft.attack}, Health: ${draft.health}`,
+    `Effect: ${draft.effectText}`,
+  ].join('\n');
 
-  try {
-    const text = await callGenerateText(systemPrompt, userPrompt);
-    const parsed = extractJson<ForgeAnalysis>(text);
-    if (parsed && parsed.summary && Array.isArray(parsed.synergyTags)) {
-      return {
-        summary: parsed.summary,
-        synergyTags: parsed.synergyTags.slice(0, 5),
-        alternateArtPrompts: Array.isArray(parsed.alternateArtPrompts)
-          ? parsed.alternateArtPrompts.slice(0, 3)
-          : [],
-        balanceNote: parsed.balanceNote || `Power ${draft.power} provides good balance for this card's stats.`,
-      };
-    }
-  } catch {
-    // Ignore and fallback
-  }
-
-  const tags = [...(ELEMENT_SYNERGIES[draft.element] || ['BATTLEGROUND PRESSURE'])];
-  if (draft.rarity === 'LEGENDARY') tags.push('APEX THREAT');
-  if (draft.rarity === 'COMMON') tags.push('SWARM FILLER');
-
+  const data = await callGenerateTextJson<Partial<ForgeAnalysis>>(system, prompt);
   return {
-    summary: `${draft.name} is a ${draft.rarity} ${draft.element} combatant forged for tactical front line dominance.`,
-    synergyTags: tags.slice(0, 5),
-    alternateArtPrompts: [
-      `${draft.name}, dramatic alternate combat stance amid obsidian runes, cinematic dark fantasy painting, no text`,
-      `${draft.name}, channeling deep elemental energy on a misty cliff, AAA dark fantasy concept art, no text`,
-    ],
-    balanceNote: `Power ${draft.power} aligns with ${draft.rarity} tier curve; ATK ${draft.attack} / HP ${draft.health} provides stable board presence.`,
+    summary: typeof data.summary === 'string' ? data.summary : '',
+    synergyTags: Array.isArray(data.synergyTags)
+      ? data.synergyTags.filter((t): t is string => typeof t === 'string').slice(0, 5)
+      : [],
+    alternateArtPrompts: Array.isArray(data.alternateArtPrompts)
+      ? data.alternateArtPrompts.filter((p): p is string => typeof p === 'string').slice(0, 3)
+      : [],
+    balanceNote: typeof data.balanceNote === 'string' ? data.balanceNote : '',
   };
 }
