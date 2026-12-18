@@ -550,4 +550,317 @@ export async function extractAutoSolidBackdropFromImageUrl(
   };
 }
 
+export const ACIDIC_CORROSION_SOURCE_URL = '/assets/aistudio/image_47df81f1.png';
+export const ACIDIC_CORROSION_FRAME_URL = '/assets/vfx/extract_y/acidic_corrosion_frame.webp';
+
+export const CARD_BORDER_LAYER_PROMPT = [
+  'General reusable Acidic Corrosion card-border VFX layer (1:1 transparent RGBA overlay frame).',
+  'Extract glowing lime-chartreuse (#a3e635 / #bef264) and deep emerald (#15803d) acid veins, bubbling drips, and toxic corrosion wisps wrapping all 4 outer card edges & corners.',
+  'Clear 100% of exterior backdrop, card metal frame, corner stat orbs, and central character portrait to pure alpha=0 so the glowing green layer wraps cleanly onto ANY card.',
+].join(' ');
+
+export interface CardBorderCutoutOptions {
+  /** Sensitivity (0-100) for green/chartreuse/emerald corrosion retention. Default 56. */
+  chromaSensitivity?: number;
+  /** Width of the perimeter border band (0.06-0.22 of card size) kept around edges. Default 0.125. */
+  borderBandRatio?: number;
+  /** Auto-crop outer slate/text margin to the detected card frame bounds. Default true. */
+  cropToCardBounds?: boolean;
+  /** Mirror top-left acid wisps softly across empty top-right badge gap. Default true. */
+  bridgeTopRightCorner?: boolean;
+}
+
+export interface CardBorderExtractionResult {
+  rgba: Uint8ClampedArray;
+  width: number;
+  height: number;
+  keptBorderPixels: number;
+  clearedInteriorPixels: number;
+  bounds: { x: number; y: number; width: number; height: number };
+}
+
+function rgbToHueDeg(r: number, g: number, b: number): { hue: number; sat: number; val: number } {
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  const sat = max === 0 ? 0 : d / max;
+  const val = max / 255;
+  let hue = 0;
+  if (d > 0) {
+    if (max === r) {
+      hue = ((g - b) / d) % 6;
+    } else if (max === g) {
+      hue = (b - r) / d + 2;
+    } else {
+      hue = (r - g) / d + 4;
+    }
+    hue *= 60;
+    if (hue < 0) hue += 360;
+  }
+  return { hue, sat, val };
+}
+
+/**
+ * Extracts a general, card-agnostic glowing green corrosion / elemental border overlay
+ * from a card screenshot or frame sheet:
+ * 1. Detects the outer chromatic border bounds (ignoring caption headers above the card).
+ * 2. Preserves vivid lime, chartreuse, and emerald corrosion tendrils/aura around the perimeter.
+ * 3. Strips slate exterior backdrop, neutral/gold card metalwork, stats, and center portrait to alpha=0.
+ * 4. Optionally mirrors sparse top-right badge cutouts from the upper-left corner so all 4 corners glow evenly.
+ */
+export function extractCardBorderLayerRgba(
+  inputRgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+  options: CardBorderCutoutOptions = {}
+): CardBorderExtractionResult {
+  if (width <= 0 || height <= 0 || inputRgba.length === 0) {
+    return {
+      rgba: new Uint8ClampedArray(0),
+      width: 0,
+      height: 0,
+      keptBorderPixels: 0,
+      clearedInteriorPixels: 0,
+      bounds: { x: 0, y: 0, width: 0, height: 0 },
+    };
+  }
+
+  const sensitivity = Math.max(10, Math.min(100, options.chromaSensitivity ?? 56));
+  const bandRatio = Math.max(0.06, Math.min(0.24, options.borderBandRatio ?? 0.125));
+  const cropToBounds = options.cropToCardBounds ?? true;
+  const bridgeTopRight = options.bridgeTopRightCorner ?? true;
+
+  // 1. Auto-detect card border bounding box via strong green-chroma rim pixels
+  let minX = width;
+  let maxX = -1;
+  let minY = height;
+  let maxY = -1;
+  const startScanY = cropToBounds ? Math.floor(height * 0.08) : 0;
+
+  if (cropToBounds) {
+    for (let y = startScanY; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const off = (y * width + x) * 4;
+        const a = inputRgba[off + 3];
+        if (a < 25) continue;
+        const r = inputRgba[off];
+        const g = inputRgba[off + 1];
+        const b = inputRgba[off + 2];
+        if (g > b + 20 && g >= r * 0.84 && g >= 52) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+  }
+
+  const hasValidCrop =
+    cropToBounds &&
+    maxX > minX + width * 0.35 &&
+    maxY > minY + height * 0.35;
+
+  const pad = hasValidCrop ? Math.max(4, Math.round(Math.min(width, height) * 0.014)) : 0;
+  const bx = hasValidCrop ? Math.max(0, minX - pad) : 0;
+  const by = hasValidCrop ? Math.max(0, minY - pad) : 0;
+  const bx2 = hasValidCrop ? Math.min(width - 1, maxX + pad) : width - 1;
+  const by2 = hasValidCrop ? Math.min(height - 1, maxY + pad) : height - 1;
+  const cw = bx2 - bx + 1;
+  const ch = by2 - by + 1;
+
+  const out = new Uint8ClampedArray(cw * ch * 4);
+  const sensScale = 0.65 + (sensitivity / 100) * 0.75; // ~1.07 at default 56
+
+  let keptBorderPixels = 0;
+  let clearedInteriorPixels = 0;
+
+  for (let y = 0; y < ch; y++) {
+    const srcY = by + y;
+    const ny = ch > 1 ? y / (ch - 1) : 0.5;
+    const edgeDistY = Math.min(ny, 1 - ny);
+
+    for (let x = 0; x < cw; x++) {
+      const srcX = bx + x;
+      const srcOff = (srcY * width + srcX) * 4;
+      const dstOff = (y * cw + x) * 4;
+
+      const origAlpha = inputRgba[srcOff + 3];
+      if (origAlpha < 12) continue;
+
+      const r = inputRgba[srcOff];
+      const g = inputRgba[srcOff + 1];
+      const b = inputRgba[srcOff + 2];
+
+      const nx = cw > 1 ? x / (cw - 1) : 0.5;
+      const edgeDistX = Math.min(nx, 1 - nx);
+      const edgeMin = Math.min(edgeDistX, edgeDistY);
+      // Smooth continuous boost toward corners so there is zero rectangular seam
+      const cornerDiag = Math.sqrt(edgeDistX * edgeDistX + edgeDistY * edgeDistY);
+      const cornerBoost = 1 + 0.42 * Math.max(0, Math.min(1, 1 - cornerDiag / 0.28));
+
+      const effectiveBand = bandRatio * cornerBoost;
+      if (edgeMin > effectiveBand + 0.03) {
+        clearedInteriorPixels++;
+        continue;
+      }
+
+      const { hue, sat } = rgbToHueDeg(r, g, b);
+      // Vivid green / chartreuse / emerald corrosion range (~60°-156°); strip grey-green slate mist (sat < 0.25)
+      if (hue < 60 || hue > 158 || sat < 0.25) {
+        clearedInteriorPixels++;
+        continue;
+      }
+
+      // Compute green dominance relative to red & blue channels
+      const greenVsBlue = g - b;
+      const greenVsRed = g - r * 0.78;
+      const greenSignal = (greenVsBlue * 1.1 + greenVsRed * 0.95) * sensScale;
+      if (greenSignal < 36 || g < b + 18) {
+        clearedInteriorPixels++;
+        continue;
+      }
+
+      // Smooth falloff as pixels step further inward from card rim toward portrait center
+      const rimFalloff =
+        edgeMin <= effectiveBand * 0.68
+          ? 1
+          : Math.max(
+              0,
+              Math.min(1, 1 - (edgeMin - effectiveBand * 0.68) / (effectiveBand * 0.32 + 0.03))
+            );
+
+      // Hue confidence peaks in 72°-136° (chartreuse/toxic lime) and tapers cleanly at edges
+      const hueConfidence =
+        hue < 70
+          ? Math.max(0, (hue - 60) / 10)
+          : hue > 142
+            ? Math.max(0, (158 - hue) / 16)
+            : 1;
+
+      const chromaStrength = Math.min(1, (greenSignal - 32) / 118);
+      const rawAlpha = Math.round(
+        255 * Math.pow(chromaStrength, 0.78) * rimFalloff * hueConfidence * (origAlpha / 255)
+      );
+
+      if (rawAlpha <= 14) {
+        clearedInteriorPixels++;
+        continue;
+      }
+
+      // Boost saturated toxic-lime / emerald pigment on semi-transparent fringes so no grey slate halo remains
+      const glowLift = rawAlpha < 210 ? 1 + (1 - rawAlpha / 210) * 0.45 : 1;
+      out[dstOff] = Math.min(255, Math.round(r * (glowLift * 0.86)));
+      out[dstOff + 1] = Math.min(255, Math.round(Math.max(g * glowLift + 14, 96)));
+      out[dstOff + 2] = Math.min(255, Math.round(b * 0.55));
+      out[dstOff + 3] = Math.min(255, rawAlpha);
+      keptBorderPixels++;
+    }
+  }
+
+  // 2. Smoothly mirror upper-left & top-center corrosion tendrils across empty top-right badge pocket
+  if (bridgeTopRight && cw > 32 && ch > 32) {
+    const blendStartX = Math.floor(cw * 0.66);
+    const fullStartX = Math.floor(cw * 0.76);
+    const trEndY = Math.floor(ch * 0.24);
+    for (let y = 0; y < trEndY; y++) {
+      const yFade = y < trEndY * 0.7 ? 1 : Math.max(0, 1 - (y - trEndY * 0.7) / (trEndY * 0.3));
+      for (let x = blendStartX; x < cw; x++) {
+        const dstOff = (y * cw + x) * 4;
+        const xFade = x >= fullStartX ? 1 : (x - blendStartX) / Math.max(1, fullStartX - blendStartX);
+        const mirrorX = cw - 1 - x;
+        const srcOff = (y * cw + mirrorX) * 4;
+        const srcA = Math.round(out[srcOff + 3] * 0.82 * xFade * yFade);
+        if (srcA > out[dstOff + 3] && srcA > 18) {
+          out[dstOff] = out[srcOff];
+          out[dstOff + 1] = out[srcOff + 1];
+          out[dstOff + 2] = out[srcOff + 2];
+          out[dstOff + 3] = srcA;
+          keptBorderPixels++;
+        }
+      }
+    }
+  }
+
+  return {
+    rgba: out,
+    width: cw,
+    height: ch,
+    keptBorderPixels,
+    clearedInteriorPixels,
+    bounds: { x: bx, y: by, width: cw, height: ch },
+  };
+}
+
+/**
+ * Browser-side Extract Auto helper for General Card-Border VFX layers:
+ * loads any screenshot or asset into Canvas, carves the glowing green corrosion rim
+ * cleanly into a transparent PNG data URL without keeping background or interior card art.
+ */
+export async function extractCardBorderLayerFromImageUrl(
+  imageSrc: string,
+  options: CardBorderCutoutOptions & { maxDimension?: number } = {}
+): Promise<BrowserHeroFrameCutoutOutput> {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') {
+    throw new Error('Browser canvas API is required for extractCardBorderLayerFromImageUrl.');
+  }
+
+  const maxDimension = Math.max(128, Math.min(1024, options.maxDimension ?? 640));
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.crossOrigin = 'anonymous';
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Could not decode card border image source.'));
+    el.src = imageSrc;
+  });
+
+  const srcW = img.naturalWidth || img.width || 512;
+  const srcH = img.naturalHeight || img.height || 620;
+  const scale = Math.min(1, maxDimension / Math.max(srcW, srcH));
+  const drawW = Math.max(64, Math.round(srcW * scale));
+  const drawH = Math.max(64, Math.round(srcH * scale));
+
+  const srcCanvas = document.createElement('canvas');
+  srcCanvas.width = drawW;
+  srcCanvas.height = drawH;
+  const srcCtx = srcCanvas.getContext('2d');
+  if (!srcCtx) {
+    throw new Error('Could not acquire 2D canvas context.');
+  }
+
+  srcCtx.clearRect(0, 0, drawW, drawH);
+  srcCtx.drawImage(img, 0, 0, drawW, drawH);
+  const imageData = srcCtx.getImageData(0, 0, drawW, drawH);
+
+  const extracted = extractCardBorderLayerRgba(imageData.data, drawW, drawH, options);
+
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = Math.max(1, extracted.width);
+  outCanvas.height = Math.max(1, extracted.height);
+  const outCtx = outCanvas.getContext('2d');
+  if (!outCtx) {
+    throw new Error('Could not acquire output 2D canvas context.');
+  }
+
+  if (extracted.width > 0 && extracted.height > 0) {
+    const outData = new ImageData(
+      new Uint8ClampedArray(extracted.rgba),
+      extracted.width,
+      extracted.height
+    );
+    outCtx.putImageData(outData, 0, 0);
+  }
+
+  return {
+    dataUrl: outCanvas.toDataURL('image/png'),
+    width: extracted.width,
+    height: extracted.height,
+    exteriorKind: 'dark',
+    centerClearedPixels: extracted.clearedInteriorPixels,
+    exteriorClearedPixels: extracted.keptBorderPixels,
+  };
+}
+
+
 

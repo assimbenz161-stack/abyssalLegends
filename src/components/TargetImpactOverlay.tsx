@@ -354,20 +354,28 @@ export const TargetImpactOverlay: React.FC<TargetImpactOverlayProps> = ({
         />
       )}
 
-      {/* Blazing perimeter frame glow right on the card edge */}
+      {/* Blazing perimeter frame glow right on the card edge (soft outer aura only for organic extracted acid-corrosion) */}
       <div
         className={`absolute -inset-[3px] ${variant === 'hero' ? 'rounded-full' : 'rounded-[11px]'}`}
-        style={{
-          transform: 'translateZ(12px)',
-          border: `2px solid ${art.secondaryColor}`,
-          boxShadow: `0 0 18px ${art.primaryColor}, inset 0 0 14px ${art.primaryColor}`,
-        }}
+        style={
+          art.styleKind === 'acid-corrosion'
+            ? {
+                transform: 'translateZ(12px)',
+                boxShadow:
+                  '0 0 18px rgba(132, 204, 22, 0.48), inset 0 0 14px rgba(21, 128, 61, 0.46)',
+              }
+            : {
+                transform: 'translateZ(12px)',
+                border: `2px solid ${art.secondaryColor}`,
+                boxShadow: `0 0 18px ${art.primaryColor}, inset 0 0 14px ${art.primaryColor}`,
+              }
+        }
       />
 
       {/* Acidic Corrosion — General reusable extracted toxic-lime border layer (transparent center for any card) */}
       {art.styleKind === 'acid-corrosion' && (
         <picture
-          className={`pointer-events-none absolute -inset-[4px] w-[calc(100%+8px)] h-[calc(100%+8px)] ${
+          className={`pointer-events-none absolute -inset-[6px] w-[calc(100%+12px)] h-[calc(100%+12px)] ${
             variant === 'hero' ? 'rounded-full overflow-hidden' : ''
           }`}
           style={{ transform: 'translateZ(18px)' }}
@@ -380,7 +388,7 @@ export const TargetImpactOverlay: React.FC<TargetImpactOverlayProps> = ({
             className="w-full h-full object-fill select-none"
             style={{
               filter:
-                'drop-shadow(0 0 8px rgba(132, 204, 22, 0.92)) drop-shadow(0 0 16px rgba(34, 197, 94, 0.52))',
+                'drop-shadow(0 0 8px rgba(132, 204, 22, 0.94)) drop-shadow(0 0 18px rgba(21, 128, 61, 0.65))',
             }}
           />
         </picture>

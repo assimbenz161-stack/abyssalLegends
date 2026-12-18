@@ -10,7 +10,8 @@ import type {
   WheelEffectId,
 } from '../types/game';
 
-export const TARGET_IMPACTS_STORAGE_KEY = 'abyssal_target_impacts_v1';
+export const TARGET_IMPACTS_STORAGE_KEY = 'abyssal_target_impacts_v2';
+const LEGACY_TARGET_IMPACTS_STORAGE_KEY = 'abyssal_target_impacts_v1';
 
 export interface TargetImpactEffectMeta {
   id: TargetImpactEffectId;
@@ -396,10 +397,10 @@ export const DEFAULT_TARGET_IMPACTS: TargetImpactsMap = {
   },
   poison: {
     effectId: 'poison',
-    artworkId: 'venom-cloud',
+    artworkId: 'acidic-corrosion-layer',
     timing: 'start-of-turn',
     speed: 1.0,
-    transparency: 85,
+    transparency: 92,
   },
   'acidic-corrosion': {
     effectId: 'acidic-corrosion',
@@ -477,9 +478,26 @@ export function sanitizeTargetImpacts(raw: unknown): TargetImpactsMap {
 export function loadPersistedTargetImpacts(): TargetImpactsMap {
   try {
     if (typeof localStorage === 'undefined') return { ...DEFAULT_TARGET_IMPACTS };
-    const raw = localStorage.getItem(TARGET_IMPACTS_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_TARGET_IMPACTS };
-    return sanitizeTargetImpacts(JSON.parse(raw));
+    const rawV2 = localStorage.getItem(TARGET_IMPACTS_STORAGE_KEY);
+    if (rawV2) return sanitizeTargetImpacts(JSON.parse(rawV2));
+    const rawLegacy = localStorage.getItem(LEGACY_TARGET_IMPACTS_STORAGE_KEY);
+    if (!rawLegacy) return { ...DEFAULT_TARGET_IMPACTS };
+    const migrated = sanitizeTargetImpacts(JSON.parse(rawLegacy));
+    if (migrated.poison.artworkId === 'venom-cloud') {
+      migrated.poison = {
+        ...migrated.poison,
+        artworkId: 'acidic-corrosion-layer',
+        transparency: 92,
+      };
+    }
+    if (migrated['acidic-corrosion'].timing === 'always') {
+      migrated['acidic-corrosion'] = {
+        ...migrated['acidic-corrosion'],
+        timing: 'end-of-turn',
+      };
+    }
+    localStorage.setItem(TARGET_IMPACTS_STORAGE_KEY, JSON.stringify(migrated));
+    return migrated;
   } catch {
     return { ...DEFAULT_TARGET_IMPACTS };
   }

@@ -88,8 +88,11 @@ import {
   PLAYER_HERO_CIRCLE_FRAME_URL,
 } from '../game/heroLogic';
 import {
+  ACIDIC_CORROSION_SOURCE_URL,
+  CARD_BORDER_LAYER_PROMPT,
   HERO_FRAME_SOLID_BACKDROP_PROMPT,
   extractAutoSolidBackdropFromImageUrl,
+  extractCardBorderLayerFromImageUrl,
   extractHeroCircleFrameFromImageUrl,
   type BrowserHeroFrameCutoutOutput,
 } from '../game/heroFrameExtractor';
@@ -199,9 +202,9 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
   const [autoFrameBusy, setAutoFrameBusy] = useState<boolean>(false);
   const [autoFrameStatus, setAutoFrameStatus] = useState<string>('');
   const [autoFrameTargetSide, setAutoFrameTargetSide] = useState<'player' | 'enemy'>('player');
-  const [autoFrameCutoutMode, setAutoFrameCutoutMode] = useState<'hollow-frame' | 'solid-backdrop'>(
-    'hollow-frame'
-  );
+  const [autoFrameCutoutMode, setAutoFrameCutoutMode] = useState<
+    'hollow-frame' | 'solid-backdrop' | 'card-border-layer'
+  >('hollow-frame');
 
   // Extract S (Chained Spell Scroll + 100% Transparent Portrait Studio) state
   const extractSFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -450,7 +453,19 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
       setAutoFrameBusy(true);
       setAutoFrameStatus('');
       try {
-        if (cutoutMode === 'solid-backdrop') {
+        if (cutoutMode === 'card-border-layer') {
+          const res = await extractCardBorderLayerFromImageUrl(srcUrl, {
+            chromaSensitivity: Math.max(35, Math.min(90, 42 + extTol)),
+            borderBandRatio: 0.125,
+            cropToCardBounds: true,
+            bridgeTopRightCorner: true,
+            maxDimension: 640,
+          });
+          setAutoFrameCutout(res);
+          setAutoFrameStatus(
+            `Extracted ${res.width}×${res.height} General Card-Border PNG (${res.exteriorClearedPixels.toLocaleString()} green rim px extracted, center crystal-clear).`
+          );
+        } else if (cutoutMode === 'solid-backdrop') {
           const res = await extractAutoSolidBackdropFromImageUrl(srcUrl, {
             exteriorTolerance: Math.max(24, extTol),
             decontaminateEdges: true,
@@ -509,7 +524,18 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
       const profile = buildExtractAutoProfile(cmdToRun, cards);
       setActiveAutoProfile(profile);
       setAutoAppliedToast(null);
-      if (profile.extractionMode === 'hero-circle-frame') {
+      if (profile.extractionMode === 'card-border-layer') {
+        setAutoFrameCutoutMode('card-border-layer');
+        setAutoFrameSourceUrl(ACIDIC_CORROSION_SOURCE_URL);
+        void runAutoFrameMethodCutout(
+          ACIDIC_CORROSION_SOURCE_URL,
+          18,
+          autoFrameCenTol,
+          autoFrameCenterY,
+          'card-border-layer'
+        );
+        setAutoSubTab('frame-method');
+      } else if (profile.extractionMode === 'hero-circle-frame') {
         const isEnemyCmd = /enemy|boss|spiked/i.test(cmdToRun);
         const frameSrc = isEnemyCmd
           ? ENEMY_HERO_CIRCLE_FRAME_URL
@@ -1193,6 +1219,25 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                     </button>
                     <button
                       type="button"
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setAutoFrameCutoutMode('card-border-layer');
+                        setAutoFrameSourceUrl(ACIDIC_CORROSION_SOURCE_URL);
+                        void runAutoFrameMethodCutout(
+                          ACIDIC_CORROSION_SOURCE_URL,
+                          18,
+                          autoFrameCenTol,
+                          autoFrameCenterY,
+                          'card-border-layer'
+                        );
+                      }}
+                      className="btn-bronze-stone px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 cursor-pointer border-lime-500/45"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-lime-300" />
+                      Acidic Corrosion
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => autoFrameFileInputRef.current?.click()}
                       className="btn-bronze-gold px-3.5 py-1.5 rounded-lg text-xs font-display font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
                     >
@@ -1202,7 +1247,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                   </div>
                 </div>
 
-                {/* Mode Switcher: Hollow Frame vs Solid Medallion */}
+                {/* Mode Switcher: Hollow Frame vs Solid Medallion vs General Card-Border Layer */}
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="font-display font-bold text-[#c9b99e]">CUTOUT MODE:</span>
                   <button
@@ -1246,6 +1291,27 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                     }`}
                   >
                     Solid Emblem Cutout (Campaign Medallions &amp; Styles)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setAutoFrameCutoutMode('card-border-layer');
+                      void runAutoFrameMethodCutout(
+                        autoFrameSourceUrl,
+                        autoFrameExtTol,
+                        autoFrameCenTol,
+                        autoFrameCenterY,
+                        'card-border-layer'
+                      );
+                    }}
+                    className={`px-3 py-1 rounded-md border font-display text-[11px] font-bold cursor-pointer ${
+                      autoFrameCutoutMode === 'card-border-layer'
+                        ? 'bg-[#192b12] border-lime-400 text-lime-100'
+                        : 'bg-[#120e0b] border-[#4b3824] text-[#b4a48b]'
+                    }`}
+                  >
+                    General Card-Border Layer (Acidic Corrosion)
                   </button>
                 </div>
 
@@ -1331,12 +1397,40 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
 
                     <div className="fantasy-inset rounded-lg p-3 space-y-2 text-center">
                       <div className="text-[10.5px] font-display font-bold text-amber-300">
-                        {autoFrameCutoutMode === 'solid-backdrop'
-                          ? '3. LIVE OVER MAP'
-                          : '3. LIVE OVER HERO'}
+                        {autoFrameCutoutMode === 'card-border-layer'
+                          ? '3. LIVE OVER CARD'
+                          : autoFrameCutoutMode === 'solid-backdrop'
+                            ? '3. LIVE OVER MAP'
+                            : '3. LIVE OVER HERO'}
                       </div>
                       <div className="relative aspect-square rounded-lg bg-[#100d0b] border border-amber-500/45 flex items-center justify-center p-2 overflow-hidden">
-                        {autoFrameCutoutMode === 'solid-backdrop' ? (
+                        {autoFrameCutoutMode === 'card-border-layer' && terrabaneLv6Card ? (
+                          <div className="relative flex items-center justify-center scale-[0.76]">
+                            <div className="relative">
+                              <BattleCardTile
+                                card={terrabaneLv6Card}
+                                variant="board"
+                                ownerSide="player"
+                                attackOverride={terrabaneLv6Card.attack}
+                                currentHealth={terrabaneLv6Card.health}
+                                maxHealth={terrabaneLv6Card.health}
+                                cachedArtMap={cachedArtMap}
+                              />
+                              <img
+                                src={
+                                  autoFrameCutout?.dataUrl ||
+                                  '/assets/vfx/extract_y/acidic_corrosion_frame.png'
+                                }
+                                alt="Extracted green corrosion border over card"
+                                className="pointer-events-none absolute -inset-[6px] z-30 w-[calc(100%+12px)] h-[calc(100%+12px)] object-fill select-none"
+                                style={{
+                                  filter:
+                                    'drop-shadow(0 0 8px rgba(132, 204, 22, 0.94)) drop-shadow(0 0 18px rgba(21, 128, 61, 0.65))',
+                                }}
+                              />
+                            </div>
+                          </div>
+                        ) : autoFrameCutoutMode === 'solid-backdrop' ? (
                           <>
                             <img
                               src={BUNDLED_ART_URLS.campaignMapVerdant}
@@ -1462,12 +1556,19 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                     <div className="rounded-lg bg-black/55 border border-[#4a3622] p-2.5 space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[10.5px] font-display font-bold text-amber-300">
-                          READY SOLID-BACKDROP HOLLOW RING PROMPT
+                          {autoFrameCutoutMode === 'card-border-layer'
+                            ? 'GENERAL CARD-BORDER LAYER PROMPT'
+                            : 'READY SOLID-BACKDROP HOLLOW RING PROMPT'}
                         </span>
                         <button
                           type="button"
                           onClick={() =>
-                            copyAutoPrompt('hero-frame-prompt', HERO_FRAME_SOLID_BACKDROP_PROMPT)
+                            copyAutoPrompt(
+                              'hero-frame-prompt',
+                              autoFrameCutoutMode === 'card-border-layer'
+                                ? CARD_BORDER_LAYER_PROMPT
+                                : HERO_FRAME_SOLID_BACKDROP_PROMPT
+                            )
                           }
                           className="btn-bronze-gold px-2.5 py-1 rounded text-[10px] font-display font-bold flex items-center gap-1 cursor-pointer"
                         >
@@ -1483,14 +1584,20 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                         </button>
                       </div>
                       <p className="font-mono text-[10px] text-[#d6c9b2] leading-relaxed select-all">
-                        {HERO_FRAME_SOLID_BACKDROP_PROMPT}
+                        {autoFrameCutoutMode === 'card-border-layer'
+                          ? CARD_BORDER_LAYER_PROMPT
+                          : HERO_FRAME_SOLID_BACKDROP_PROMPT}
                       </p>
                     </div>
 
                     {autoFrameCutout?.dataUrl && (
                       <a
                         href={autoFrameCutout.dataUrl}
-                        download="hero-circle-frame-clean.png"
+                        download={
+                          autoFrameCutoutMode === 'card-border-layer'
+                            ? 'acidic-corrosion-border-layer.png'
+                            : 'hero-circle-frame-clean.png'
+                        }
                         className="btn-bronze-stone w-full py-2 rounded-lg text-xs font-display font-bold flex items-center justify-center gap-1.5"
                       >
                         <Download className="w-3.5 h-3.5 text-amber-300" />

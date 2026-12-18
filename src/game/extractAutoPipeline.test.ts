@@ -185,3 +185,11 @@ test('buildExtractAutoProfile detects spell-scroll extraction mode and matches S
   assert.equal(spellProfile.recommendedCardPatch.cardType, 'spell');
 });
 
+test('buildExtractAutoProfile resolves Acidic Corrosion as a reusable card-border-layer', () => {
+  const corrosionProfile = buildExtractAutoProfile('extract auto "acidic corrosion"', SEED_CARDS);
+  assert.equal(corrosionProfile.extractionMode, 'card-border-layer');
+  assert.ok(corrosionProfile.extractZ3.heroImageUrl.includes('acidic_corrosion_frame'));
+  assert.ok(corrosionProfile.prompts.z3HeroPrompt.includes('Acidic Corrosion'));
+});
+
+
