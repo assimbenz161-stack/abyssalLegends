@@ -1044,6 +1044,129 @@ test('Reordered deck cards determine exact opening hand (#1-#5) and sequential d
   assert.equal(turn2.playerHand[0]?.id, 'card-ironclad-lvl1');
 });
 
+test('multi-hero squads place up to five distinct commanders collision-safely on both sides', () => {
+  const heroIds = [
+    'card-terrabane-lvl1',
+    'card-malakor-lvl1',
+    'card-dawnblade-lvl1',
+    'card-blightfang-lvl1',
+    'card-frostveil-lvl1',
+  ];
+  // Force every hero to prefer the same center slot to exercise collision fallback.
+  const heroProfilesByCardId = Object.fromEntries(
+    heroIds.map((id) => [id, { startingSlot: 5 }])
+  );
+  const grid = createInitialBattleGridState(
+    SEED_CARDS,
+    [],
+    {
+      leadHeroId: heroIds[0],
+      heroIds,
+      cardIds: ['card-ironclad-lvl1', 'card-ironclad-lvl1'],
+      exactDeckOnly: true,
+    },
+    {
+      leadHeroId: heroIds[1],
+      heroIds: [...heroIds].reverse(),
+      cardIds: ['card-blightfang-lvl1'],
+      exactDeckOnly: true,
+    },
+    {
+      heroConfig: { ...DEFAULT_HERO_CONFIG, heroProfilesByCardId },
+    }
+  );
+
+  const playerUnits = grid.playerBoard.filter((u): u is NonNullable<typeof u> => Boolean(u));
+  const enemyUnits = grid.enemyBoard.filter((u): u is NonNullable<typeof u> => Boolean(u));
+  assert.equal(playerUnits.length, 5);
+  assert.equal(enemyUnits.length, 5);
+  assert.deepEqual(
+    playerUnits.map((u) => u.card.id).sort(),
+    [...heroIds].sort()
+  );
+  assert.deepEqual(
+    enemyUnits.map((u) => u.card.id).sort(),
+    [...heroIds].sort()
+  );
+  assert.ok(playerUnits.every((u) => u.isCommander));
+  assert.ok(enemyUnits.every((u) => u.isCommander));
+  // Lead hero takes the shared preferred slot, the rest fan out to different open slots.
+  assert.equal(grid.playerBoard[CENTER_SLOT_INDEX]?.card.id, heroIds[0]);
+  assert.equal(grid.enemyBoard[CENTER_SLOT_INDEX]?.card.id, heroIds[4]);
+  const occupiedPlayerSlots = grid.playerBoard
+    .map((u, idx) => (u ? idx : -1))
+    .filter((idx) => idx >= 0);
+  assert.equal(new Set(occupiedPlayerSlots).size, 5);
+});
+
+test('exact campaign decks preserve duplicate and evolved-tier cards without padding and deal in deck order', () => {
+  const exactOrder = [
+    'card-blightfang-lvl6',
+    'card-ironclad-lvl2',
+    'card-ironclad-lvl2',
+    'card-malakor-lvl6',
+    'card-aeliana-lvl1',
+    'card-medusara-lvl1',
+    'card-blightfang-lvl6',
+  ];
+  const grid = createInitialBattleGridState(
+    SEED_CARDS,
+    [],
+    {
+      leadHeroId: 'card-terrabane-lvl1',
+      heroIds: ['card-terrabane-lvl1', 'card-dawnblade-lvl1'],
+      cardIds: exactOrder,
+      exactDeckOnly: true,
+    },
+    {
+      leadHeroId: 'card-blightfang-lvl1',
+      cardIds: exactOrder,
+      exactDeckOnly: true,
+    }
+  );
+
+  assert.deepEqual(
+    [...grid.playerHand, ...grid.playerDeck].map((c) => c.id),
+    exactOrder
+  );
+  assert.deepEqual(
+    [...grid.enemyHand, ...grid.enemyDeck].map((c) => c.id),
+    exactOrder
+  );
+  assert.deepEqual(
+    grid.playerHand.map((c) => c.id),
+    exactOrder.slice(0, 5)
+  );
+  assert.deepEqual(
+    grid.playerDeck.map((c) => c.id),
+    exactOrder.slice(5)
+  );
+
+  // Empty-field intro starts with full deck in deck and deals the first 5 in order.
+  const intro = createInitialBattleGridState(
+    SEED_CARDS,
+    [],
+    {
+      leadHeroId: 'card-terrabane-lvl1',
+      cardIds: exactOrder,
+      exactDeckOnly: true,
+    },
+    {
+      leadHeroId: 'card-blightfang-lvl1',
+      cardIds: exactOrder,
+      exactDeckOnly: true,
+    },
+    { emptyFieldIntro: true }
+  );
+  assert.equal(intro.playerHand.length, 0);
+  assert.deepEqual(intro.playerDeck.map((c) => c.id), exactOrder);
+  const dealt = dealOpeningHandsFromDecks(intro, 5);
+  assert.deepEqual(dealt.playerHand.map((c) => c.id), exactOrder.slice(0, 5));
+  assert.deepEqual(dealt.playerDeck.map((c) => c.id), exactOrder.slice(5));
+  assert.deepEqual(dealt.enemyHand.map((c) => c.id), exactOrder.slice(0, 5));
+  assert.deepEqual(dealt.enemyDeck.map((c) => c.id), exactOrder.slice(5));
+});
+
 test('Extract Z3 Super Power & Upgrade Super Power scale hold cap (2s -> 4s -> 6s) and rock barrage tiers', () => {
   assert.equal(clampSlotDurationMs(6000, 'super-power'), MAX_SUPER_POWER_CAP_MS);
   assert.equal(clampSlotDurationMs(6000, 'burn'), 3000);

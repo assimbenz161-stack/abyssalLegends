@@ -278,34 +278,61 @@ export function createInitialBattleGridState(
     heroNoAttack: false,
   };
 
-  const playerHeroIds = battleDeck?.heroIds && battleDeck.heroIds.length > 0
+  const rawPlayerHeroIds = battleDeck?.heroIds && battleDeck.heroIds.length > 0
     ? battleDeck.heroIds
     : [primaryHero.id];
-  const enemyHeroIds = enemyBattleDeck?.heroIds && enemyBattleDeck.heroIds.length > 0
+  const playerHeroIds = Array.from(
+    new Set(rawPlayerHeroIds.filter((id): id is string => typeof id === 'string' && id.length > 0))
+  ).slice(0, GRID_SLOT_COUNT);
+  const rawEnemyHeroIds = enemyBattleDeck?.heroIds && enemyBattleDeck.heroIds.length > 0
     ? enemyBattleDeck.heroIds
     : [enemyCommander.id];
+  const enemyHeroIds = Array.from(
+    new Set(rawEnemyHeroIds.filter((id): id is string => typeof id === 'string' && id.length > 0))
+  ).slice(0, GRID_SLOT_COUNT);
+
+  // Lead hero takes the center, then flank slots; additional squad heroes fill outward.
+  const heroSlotFallbacks = [
+    CENTER_SLOT_INDEX,
+    1,
+    7,
+    3,
+    5,
+    0,
+    2,
+    6,
+    8,
+  ];
 
   if (!options?.emptyFieldIntro) {
     playerHeroIds.forEach((hId, idx) => {
       const heroCard = allCards.find((c) => c.id === hId) || primaryHero;
-      const slot = getHeroStartingSlotIndex(
+      const fallbackSlot = heroSlotFallbacks[idx] ?? CENTER_SLOT_INDEX;
+      const preferredSlot = getHeroStartingSlotIndex(
         heroCard.id,
         playerHeroConfig,
-        idx === 0 ? CENTER_SLOT_INDEX : (idx === 1 ? 1 : 7)
+        fallbackSlot
       );
-      if (!playerBoard[slot]) {
+      const slot = playerBoard[preferredSlot] === null
+        ? preferredSlot
+        : findOpenCenterOutSlot(playerBoard, preferredSlot);
+      if (slot >= 0 && !playerBoard[slot]) {
         playerBoard[slot] = createBoardUnit(heroCard, `p-cmd-${idx}`, true, playerHeroConfig, true);
       }
     });
 
     enemyHeroIds.forEach((hId, idx) => {
       const heroCard = allCards.find((c) => c.id === hId) || enemyCommander;
-      const slot = getHeroStartingSlotIndex(
+      const fallbackSlot = heroSlotFallbacks[idx] ?? CENTER_SLOT_INDEX;
+      const preferredSlot = getHeroStartingSlotIndex(
         heroCard.id,
         enemyHeroConfig,
-        idx === 0 ? CENTER_SLOT_INDEX : (idx === 1 ? 1 : 7)
+        fallbackSlot
       );
-      if (!enemyBoard[slot]) {
+      const slot = enemyBoard[preferredSlot] === null
+        ? preferredSlot
+        : findOpenCenterOutSlot(enemyBoard, preferredSlot);
+      if (slot >= 0 && !enemyBoard[slot]) {
         enemyBoard[slot] = createBoardUnit(heroCard, `e-cmd-${idx}`, true, enemyHeroConfig, false);
       }
     });
@@ -322,7 +349,11 @@ export function createInitialBattleGridState(
     .map((id) => allCards.find((c) => c.id === id))
     .filter(
       (c): c is CardData =>
-        Boolean(c && (battleDeck?.exactDeckOnly || c.id !== primaryHero.id) && (allowAllPlayerLevels || !isEvolutionLockedTier(c)))
+        Boolean(
+          c &&
+            (battleDeck?.exactDeckOnly || c.id !== primaryHero.id) &&
+            (battleDeck?.exactDeckOnly || allowAllPlayerLevels || !isEvolutionLockedTier(c))
+        )
     )
     .map((c) => ({ ...c, sockets: [...c.sockets] }));
 
@@ -352,7 +383,11 @@ export function createInitialBattleGridState(
     .map((id) => allCards.find((c) => c.id === id))
     .filter(
       (c): c is CardData =>
-        Boolean(c && (enemyBattleDeck?.exactDeckOnly || c.id !== enemyCommander.id) && (allowAllEnemyLevels || !isEvolutionLockedTier(c)))
+        Boolean(
+          c &&
+            (enemyBattleDeck?.exactDeckOnly || c.id !== enemyCommander.id) &&
+            (enemyBattleDeck?.exactDeckOnly || allowAllEnemyLevels || !isEvolutionLockedTier(c))
+        )
     )
     .map((c) => ({ ...c, sockets: [...c.sockets] }));
 
@@ -454,15 +489,16 @@ export function dealOpeningHandsFromDecks(
   handSize = 5
 ): BattleGridState {
   const safeCount = Math.max(1, Math.min(MAX_HAND_SIZE, Math.round(handSize)));
-  const pNeed = Math.max(0, safeCount - state.playerHand.length);
-  const eNeed = Math.max(0, safeCount - state.enemyHand.length);
+  const pNeed = Math.max(0, Math.min(safeCount, MAX_HAND_SIZE) - state.playerHand.length);
+  const eNeed = Math.max(0, Math.min(safeCount, MAX_HAND_SIZE) - state.enemyHand.length);
   const pDrawn = state.playerDeck.slice(0, pNeed);
   const eDrawn = state.enemyDeck.slice(0, eNeed);
+  // Dealt cards keep deck order at the front of the hand, matching the opening hand convention.
   return {
     ...state,
-    playerHand: [...state.playerHand, ...pDrawn],
+    playerHand: [...pDrawn, ...state.playerHand],
     playerDeck: state.playerDeck.slice(pDrawn.length),
-    enemyHand: [...state.enemyHand, ...eDrawn],
+    enemyHand: [...eDrawn, ...state.enemyHand],
     enemyDeck: state.enemyDeck.slice(eDrawn.length),
   };
 }

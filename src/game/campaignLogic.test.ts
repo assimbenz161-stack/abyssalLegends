@@ -28,6 +28,7 @@ import {
   resetCampaignStageOverride,
   resolveCampaignAllyDeckForStage,
   resolveCampaignEnemyDeckInput,
+  sanitizeCampaignStageOverrides,
   sanitizeCampaignState,
   savePersistedCampaignStageOverrides,
   savePersistedCampaignState,
@@ -319,5 +320,119 @@ test('per-stage overrides customize enemy deck, ally volcano losses, permanent p
 
   const resetStore = resetCampaignStageOverride(reloadedOverrides, 2);
   assert.equal(getStageDefinition(2, resetStore).enemyHeroId, null);
+});
+
+test('multi-hero stage overrides sanitize, keep up to 5 unique heroes, sync lead ids, and resolve enemy/ally squads', () => {
+  installMemoryStorage();
+  const enemyHeroIds = [
+    'card-blightfang-lvl1',
+    'card-malakor-lvl1',
+    'card-blightfang-lvl1',
+    'card-frostveil-lvl1',
+    'card-dawnblade-lvl1',
+    'card-emberfang-lvl1',
+    'card-terrabane-lvl1',
+    'not-a-real-card',
+  ];
+  const allyHeroIds = [
+    'card-terrabane-lvl1',
+    'card-dawnblade-lvl1',
+    'card-dawnblade-lvl1',
+    'card-emberfang-lvl1',
+  ];
+  const stored = sanitizeCampaignStageOverrides(
+    {
+      3: {
+        stageNumber: 3,
+        enemyHeroIds,
+        enemyHeroId: 'stale-lead-id',
+        enemyCardIds: [
+          'card-blightfang-lvl6',
+          'card-ironclad-lvl2',
+          'card-ironclad-lvl2',
+          'not-a-real-card',
+        ],
+        enemyAssigned: true,
+        allyMode: 'custom',
+        allyHeroIds,
+        allyHeroId: 'stale-ally-lead',
+        allyCardIds: ['card-frostveil-lvl1', 'card-frostveil-lvl1'],
+      },
+      4: {
+        stageNumber: 4,
+        enemyHeroId: 'card-malakor-lvl1',
+        enemyCardIds: ['card-ironclad-lvl1'],
+        allyMode: 'delta',
+        allyHeroId: 'card-dawnblade-lvl1',
+        addedAllyCardIds: ['card-dawnblade-lvl1'],
+      },
+    },
+    SEED_CARDS
+  );
+
+  assert.deepEqual(stored[3].enemyHeroIds, [
+    'card-blightfang-lvl1',
+    'card-malakor-lvl1',
+    'card-frostveil-lvl1',
+    'card-dawnblade-lvl1',
+    'card-emberfang-lvl1',
+  ]);
+  assert.equal(stored[3].enemyHeroId, 'card-blightfang-lvl1');
+  assert.deepEqual(stored[3].allyHeroIds, [
+    'card-terrabane-lvl1',
+    'card-dawnblade-lvl1',
+    'card-emberfang-lvl1',
+  ]);
+  assert.equal(stored[3].allyHeroId, 'card-terrabane-lvl1');
+  // Legacy single-hero overrides are promoted into one-element hero lists.
+  assert.deepEqual(stored[4].enemyHeroIds, ['card-malakor-lvl1']);
+  assert.deepEqual(stored[4].allyHeroIds, ['card-dawnblade-lvl1']);
+
+  const stage3 = getStageDefinition(3, stored);
+  assert.deepEqual(stage3.enemyHeroIds, stored[3].enemyHeroIds);
+  assert.equal(stage3.enemyHeroId, 'card-blightfang-lvl1');
+  assert.deepEqual(stage3.allyHeroIds, stored[3].allyHeroIds);
+
+  const enemyInput = resolveCampaignEnemyDeckInput(stage3, SEED_CARDS, 'card-terrabane-lvl1');
+  assert.deepEqual(enemyInput.heroIds, stored[3].enemyHeroIds);
+  assert.equal(enemyInput.leadHeroId, 'card-blightfang-lvl1');
+  assert.equal(enemyInput.exactDeckOnly, true);
+  // Exact campaign deck keeps duplicates and evolved-tier cards unfiltered.
+  assert.deepEqual(enemyInput.cardIds, [
+    'card-blightfang-lvl6',
+    'card-ironclad-lvl2',
+    'card-ironclad-lvl2',
+  ]);
+
+  const baseState = createInitialCampaignState();
+  const allyCustom = resolveCampaignAllyDeckForStage(baseState, 3, stored, SEED_CARDS);
+  assert.deepEqual(allyCustom.heroIds, stored[3].allyHeroIds);
+  assert.equal(allyCustom.leadHeroId, 'card-terrabane-lvl1');
+  assert.deepEqual(allyCustom.cardIds, ['card-frostveil-lvl1', 'card-frostveil-lvl1']);
+
+  const delta = resolveCampaignAllyDeckForStage(baseState, 4, stored, SEED_CARDS);
+  assert.deepEqual(delta.heroIds, ['card-dawnblade-lvl1']);
+  assert.equal(delta.leadHeroId, 'card-dawnblade-lvl1');
+
+  const inherit = resolveCampaignAllyDeckForStage(baseState, 9, stored, SEED_CARDS);
+  assert.deepEqual(inherit.heroIds, ['card-terrabane-lvl1']);
+});
+
+test('assigned enemy cards without an explicit hero still load exact deck with a fallback commander', () => {
+  const stage = getStageDefinition(4, {
+    4: {
+      stageNumber: 4,
+      enemyAssigned: true,
+      enemyHeroId: null,
+      enemyHeroIds: [],
+      enemyCardIds: ['card-blightfang-lvl6', 'card-ironclad-lvl3'],
+    },
+  });
+  const input = resolveCampaignEnemyDeckInput(stage, SEED_CARDS, 'card-terrabane-lvl1');
+  assert.equal(input.exactDeckOnly, true);
+  assert.deepEqual(input.cardIds, ['card-blightfang-lvl6', 'card-ironclad-lvl3']);
+  assert.ok(input.leadHeroId);
+  assert.notEqual(input.leadHeroId, 'card-terrabane-lvl1');
+  assert.deepEqual(input.heroIds, [input.leadHeroId]);
 });
 

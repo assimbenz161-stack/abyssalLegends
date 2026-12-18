@@ -285,6 +285,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
   } | null>(null);
   const [optionsSearch, setOptionsSearch] = useState('');
   const importInputRef = useRef<HTMLInputElement | null>(null);
+  const restoreAllInputRef = useRef<HTMLInputElement | null>(null);
   const dragStartRef = useRef({ x: 0, y: 0 });
 
   const [previewHeroSide, setPreviewHeroSide] = useState<'player' | 'enemy'>('player');
@@ -520,6 +521,55 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
       setBackupMessage(null);
       setBackupError('Could not export full unified backup.');
     }
+  };
+
+  const handleRestoreFullGame = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setIsBackupBusy(true);
+    setBackupMessage(null);
+    setBackupError(null);
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const parsed = JSON.parse(String(reader.result)) as unknown;
+        if (!onImportBackup) {
+          throw new Error('Import unavailable');
+        }
+        const { importedCategories, availableCategories } = await onImportBackup(parsed, {
+          ...DEFAULT_BACKUP_SELECTION,
+        });
+        if (importedCategories.length === 0) {
+          const availNames = availableCategories
+            .map((id) => BACKUP_CATEGORY_OPTIONS.find((opt) => opt.id === id)?.label ?? id)
+            .join(', ');
+          setBackupError(
+            availableCategories.length > 0
+              ? `This backup contains: ${availNames}.`
+              : 'No importable data found in this file.'
+          );
+        } else {
+          const importedNames = importedCategories
+            .map((id) => BACKUP_CATEGORY_OPTIONS.find((opt) => opt.id === id)?.label ?? id)
+            .join(', ');
+          soundEngine.playClick();
+          setBackupMessage(`Restored full backup: ${importedNames}.`);
+        }
+      } catch {
+        setBackupMessage(null);
+        setBackupError('This file is not a valid Abyssal Legends backup file.');
+      } finally {
+        setIsBackupBusy(false);
+      }
+    };
+    reader.onerror = () => {
+      setIsBackupBusy(false);
+      setBackupMessage(null);
+      setBackupError('Could not read the selected backup file.');
+    };
+    reader.readAsText(file);
   };
 
   const selectedCategoryCount = BACKUP_CATEGORY_OPTIONS.filter(
@@ -976,8 +1026,8 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                   </div>
                 </div>
 
-                {/* Primary Dual Actions */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                {/* Primary Three One-Click Actions */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
                   <button
                     type="button"
                     disabled={isSavingGlobalDefault}
@@ -990,13 +1040,34 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
 
                   <button
                     type="button"
+                    data-testid="backup-all-json-btn"
+                    disabled={isBackupBusy}
                     onClick={handleExportFullGameUnified}
-                    className="btn-bronze-purple py-2.5 px-3 rounded-lg flex items-center justify-center gap-2 font-display text-[11px] font-bold tracking-wider text-amber-100 shadow-md cursor-pointer"
+                    className="btn-bronze-purple py-2.5 px-3 rounded-lg flex items-center justify-center gap-2 font-display text-[11px] font-bold tracking-wider text-amber-100 shadow-md cursor-pointer disabled:opacity-50"
                   >
                     <Download className="w-4 h-4 text-amber-200" />
-                    EXPORT FULL GAME (UNIFIED JSON)
+                    BACKUP ALL DATA (ONE-CLICK JSON)
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="restore-all-json-btn"
+                    disabled={isBackupBusy || !onImportBackup}
+                    onClick={() => restoreAllInputRef.current?.click()}
+                    className="btn-bronze-gold py-2.5 px-3 rounded-lg flex items-center justify-center gap-2 font-display text-[11px] font-bold tracking-wider text-amber-100 shadow-md cursor-pointer disabled:opacity-50"
+                  >
+                    <Upload className="w-4 h-4 text-amber-200" />
+                    {isBackupBusy ? 'RESTORING...' : 'RESTORE ALL DATA (ONE-CLICK JSON)'}
                   </button>
                 </div>
+                <input
+                  ref={restoreAllInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={handleRestoreFullGame}
+                  className="hidden"
+                  aria-label="Restore full game backup JSON"
+                />
               </div>
 
               <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#4a3a27]">

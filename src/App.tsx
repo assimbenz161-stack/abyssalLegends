@@ -117,6 +117,7 @@ import {
   resolveCampaignAllyDeckForStage,
   resolveCampaignEnemyDeckInput,
   sanitizeCampaignStageOverrides,
+  sanitizeCampaignState,
   savePersistedCampaignStageOverrides,
   savePersistedCampaignState,
   syncCampaignDecksIntoState,
@@ -124,6 +125,7 @@ import {
 import {
   getStageDialogueKit,
   loadPersistedCampaignDialogues,
+  sanitizeCampaignDialogueStore,
   savePersistedCampaignDialogues,
 } from './game/campaignDialogue';
 
@@ -1137,15 +1139,23 @@ export default function App() {
       // 8) Campaign State & Dialogues & Stage Overrides
       if (selected.campaign && availableCategories.includes('campaign')) {
         if (obj.campaignState && typeof obj.campaignState === 'object') {
-          setCampaignState(obj.campaignState as CampaignState);
-          savePersistedCampaignState(obj.campaignState as CampaignState);
+          const restoredCampaign = sanitizeCampaignState(obj.campaignState, activeCardsPool);
+          setCampaignState(restoredCampaign);
+          savePersistedCampaignState(restoredCampaign);
         }
         if (obj.campaignDialogues && typeof obj.campaignDialogues === 'object') {
-          setCampaignDialogues(obj.campaignDialogues as CampaignDialogueStore);
-          savePersistedCampaignDialogues(obj.campaignDialogues as CampaignDialogueStore);
+          const restoredDialogues = sanitizeCampaignDialogueStore(
+            obj.campaignDialogues,
+            activeCardsPool
+          );
+          setCampaignDialogues(restoredDialogues);
+          savePersistedCampaignDialogues(restoredDialogues);
         }
         if (obj.campaignStageOverrides && typeof obj.campaignStageOverrides === 'object') {
-          const cleanOverrides = sanitizeCampaignStageOverrides(obj.campaignStageOverrides);
+          const cleanOverrides = sanitizeCampaignStageOverrides(
+            obj.campaignStageOverrides,
+            activeCardsPool
+          );
           setCampaignStageOverrides(cleanOverrides);
           savePersistedCampaignStageOverrides(cleanOverrides);
         }
@@ -1755,12 +1765,12 @@ export default function App() {
         <TacticalBattleView
           key={[
             resolvedActiveCampaignStage
-              ? `campaign-s${resolvedActiveCampaignStage.stageNumber}|${campaignAllyDeckInput?.leadHeroId ?? 'none'}|${(campaignAllyDeckInput?.cardIds ?? []).join(',')}`
+              ? `campaign-s${resolvedActiveCampaignStage.stageNumber}|${campaignAllyDeckInput?.leadHeroId ?? 'none'}|heroes=${(campaignAllyDeckInput?.heroIds ?? []).join(',')}|${(campaignAllyDeckInput?.cardIds ?? []).join(',')}`
               : equippedBattleDeck
                 ? `${equippedBattleDeck.leadHeroId}|${equippedBattleDeck.testMode ? 'test' : 'evo'}|${equippedBattleDeck.cardIds.join(',')}`
                 : 'default-battle-deck',
             resolvedActiveCampaignStage
-              ? `campaign-enemy-${resolvedActiveCampaignStage.stageNumber}|${campaignEnemyDeckInput?.leadHeroId ?? 'none'}|${(campaignEnemyDeckInput?.cardIds ?? []).join(',')}`
+              ? `campaign-enemy-${resolvedActiveCampaignStage.stageNumber}|${campaignEnemyDeckInput?.leadHeroId ?? 'none'}|heroes=${(campaignEnemyDeckInput?.heroIds ?? []).join(',')}|${(campaignEnemyDeckInput?.cardIds ?? []).join(',')}`
               : equippedEnemyDeck
                 ? `${equippedEnemyDeck.leadHeroId}|${equippedEnemyDeck.testMode ? 'test' : 'evo'}|${equippedEnemyDeck.cardIds.join(',')}`
                 : 'default-enemy-deck',

@@ -48,6 +48,33 @@ const QUICK_STAGE_PRESETS = [
   { stage: 500, label: 'Stage 500 · Final Boss' },
 ];
 
+const MAX_HERO_SLOTS = 5;
+
+function normalizeHeroIdsInput(
+  leadHeroId?: string | null,
+  heroIds?: string[],
+  validIds?: Set<string>
+): string[] {
+  const raw =
+    heroIds && heroIds.length > 0
+      ? heroIds
+      : leadHeroId
+        ? [leadHeroId]
+        : [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const id of raw) {
+    if (typeof id !== 'string') continue;
+    const trimmed = id.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    if (validIds && !validIds.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+    if (out.length >= MAX_HERO_SLOTS) break;
+  }
+  return out;
+}
+
 function buildDraftFromStage(
   stageNumber: number,
   overrides: CampaignStageOverrideStore
@@ -55,6 +82,14 @@ function buildDraftFromStage(
   const safeStage = Math.max(1, Math.min(CAMPAIGN_TOTAL_STAGES, Math.floor(stageNumber)));
   const existing = overrides[safeStage];
   const resolved = getStageDefinition(safeStage, overrides);
+  const enemyHeroIds = normalizeHeroIdsInput(
+    existing?.enemyHeroId !== undefined ? existing.enemyHeroId : resolved.enemyHeroId,
+    existing?.enemyHeroIds !== undefined ? existing.enemyHeroIds : resolved.enemyHeroIds
+  );
+  const allyHeroIds = normalizeHeroIdsInput(
+    existing?.allyHeroId ?? null,
+    existing?.allyHeroIds !== undefined ? existing.allyHeroIds : resolved.allyHeroIds
+  );
   return {
     stageNumber: safeStage,
     title: existing?.title ?? resolved.title,
@@ -62,12 +97,14 @@ function buildDraftFromStage(
     missionObjective: existing?.missionObjective ?? resolved.missionObjective,
     stageType: existing?.stageType ?? resolved.stageType,
     enemyLevel: existing?.enemyLevel ?? resolved.enemyLevel,
-    enemyHeroId: existing?.enemyHeroId !== undefined ? existing.enemyHeroId : resolved.enemyHeroId,
+    enemyHeroId: enemyHeroIds[0] ?? null,
+    enemyHeroIds,
     enemyCardIds:
       existing?.enemyCardIds !== undefined ? [...existing.enemyCardIds] : [...resolved.enemyCardIds],
     enemyAssigned: existing?.enemyAssigned ?? resolved.enemyAssigned,
     allyMode: existing?.allyMode ?? 'inherit',
-    allyHeroId: existing?.allyHeroId ?? null,
+    allyHeroId: allyHeroIds[0] ?? null,
+    allyHeroIds,
     allyCardIds: existing?.allyCardIds ? [...existing.allyCardIds] : [],
     addedAllyCardIds: existing?.addedAllyCardIds ? [...existing.addedAllyCardIds] : [],
     lostAllyCardIds: existing?.lostAllyCardIds ? [...existing.lostAllyCardIds] : [],
@@ -161,11 +198,64 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
     });
   };
 
+  const setHeroSlot = (field: 'enemy' | 'ally', index: number, value: string) => {
+    setDraft((prev) => {
+      const listKey = field === 'enemy' ? 'enemyHeroIds' : 'allyHeroIds';
+      const leadKey = field === 'enemy' ? 'enemyHeroId' : 'allyHeroId';
+      const list = [...(prev[listKey] ?? [])];
+      while (list.length <= index) list.push('');
+      if (value && list.some((id, i) => i !== index && id === value)) return prev;
+      list[index] = value;
+      const trimmed = list.slice(0, MAX_HERO_SLOTS);
+      const lead = trimmed.find((id) => Boolean(id)) ?? null;
+      const extra: Partial<CampaignStageOverrideConfig> =
+        field === 'enemy'
+          ? { enemyAssigned: Boolean(lead) || (prev.enemyCardIds?.length ?? 0) > 0 }
+          : {};
+      return { ...prev, ...extra, [listKey]: trimmed, [leadKey]: lead };
+    });
+  };
+
+  const addHeroSlot = (field: 'enemy' | 'ally') => {
+    setDraft((prev) => {
+      const listKey = field === 'enemy' ? 'enemyHeroIds' : 'allyHeroIds';
+      const list = prev[listKey] ?? [];
+      const visibleCount = Math.max(1, list.length);
+      if (visibleCount >= MAX_HERO_SLOTS) return prev;
+      const nextList = list.length === 0 ? ['', ''] : [...list, ''];
+      return { ...prev, [listKey]: nextList };
+    });
+  };
+
+  const removeHeroSlot = (field: 'enemy' | 'ally', index: number) => {
+    setDraft((prev) => {
+      const listKey = field === 'enemy' ? 'enemyHeroIds' : 'allyHeroIds';
+      const leadKey = field === 'enemy' ? 'enemyHeroId' : 'allyHeroId';
+      const list = [...(prev[listKey] ?? [])];
+      list.splice(index, 1);
+      const lead = list.find((id) => Boolean(id)) ?? null;
+      const extra: Partial<CampaignStageOverrideConfig> =
+        field === 'enemy'
+          ? { enemyAssigned: Boolean(lead) || (prev.enemyCardIds?.length ?? 0) > 0 }
+          : {};
+      return { ...prev, ...extra, [listKey]: list, [leadKey]: lead };
+    });
+  };
+
   const handleSave = () => {
-    const enemyAssigned = Boolean(draft.enemyHeroId) || (draft.enemyCardIds?.length ?? 0) > 0;
+    const validIds = new Set(cards.map((c) => c.id));
+    const enemyHeroIds = normalizeHeroIdsInput(draft.enemyHeroId, draft.enemyHeroIds, validIds);
+    const allyHeroIds = normalizeHeroIdsInput(draft.allyHeroId, draft.allyHeroIds, validIds);
+    const enemyHeroId = enemyHeroIds[0] ?? null;
+    const allyHeroId = allyHeroIds[0] ?? null;
+    const enemyAssigned = Boolean(enemyHeroId) || (draft.enemyCardIds?.length ?? 0) > 0;
     const nextConfig: CampaignStageOverrideConfig = {
       ...draft,
       stageNumber: selectedStage,
+      enemyHeroId,
+      enemyHeroIds,
+      allyHeroId,
+      allyHeroIds,
       enemyAssigned,
     };
     const nextStore = upsertCampaignStageOverride(stageOverrides, nextConfig);
@@ -194,6 +284,89 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
       applyDeltaToProgression: true,
     }));
     setStatusMsg('Applied Volcano Casualties preset to Stage draft — click Save to persist.');
+  };
+
+  const renderHeroSlotEditor = (
+    field: 'enemy' | 'ally',
+    emptyLeadLabel: string,
+    accentClass: string
+  ) => {
+    const listKey = field === 'enemy' ? 'enemyHeroIds' : 'allyHeroIds';
+    const rawSlots = draft[listKey] ?? [];
+    const slots = rawSlots.length > 0 ? rawSlots : [''];
+    const firstFilledIdx = slots.findIndex((id) => Boolean(id));
+    const leadIdx = firstFilledIdx === -1 ? 0 : firstFilledIdx;
+    const sideLabel = field === 'enemy' ? 'Enemy' : 'Ally';
+    const selectedCount = slots.filter((id) => Boolean(id)).length;
+
+    return (
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[10px] font-display font-bold tracking-wider text-[#c9b796]">
+            {field === 'enemy' ? 'ENEMY HERO COMMANDER SLOTS' : 'ALLY HERO SLOTS'} ({selectedCount}/
+            {MAX_HERO_SLOTS})
+          </span>
+          <button
+            type="button"
+            data-testid={`${field}-add-hero-slot-btn`}
+            disabled={slots.length >= MAX_HERO_SLOTS}
+            onClick={() => addHeroSlot(field)}
+            className="px-2 py-1 rounded-md border border-[#5b472f] bg-[#1a1410] text-[10px] font-display font-bold tracking-wider text-[#e5d5ba] hover:border-amber-400 inline-flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <Plus className="w-3 h-3" />
+            Add Hero Slot
+          </button>
+        </div>
+
+        <div className="space-y-1.5">
+          {slots.map((heroId, idx) => (
+            <div key={`${field}-hero-slot-${idx}`} className="flex items-center gap-1.5">
+              <span
+                className={`w-12 shrink-0 text-[9.5px] font-display font-bold tracking-wider ${
+                  idx === leadIdx && heroId ? 'text-amber-300' : 'text-[#a99a82]'
+                }`}
+              >
+                {idx === leadIdx ? 'LEAD' : `SLOT ${idx + 1}`}
+              </span>
+              <select
+                aria-label={`${sideLabel} hero slot ${idx + 1}`}
+                data-testid={`${field}-hero-slot-select-${idx}`}
+                value={heroId}
+                onChange={(e) => setHeroSlot(field, idx, e.target.value)}
+                className={`flex-1 min-w-0 bg-[#120e0b] border rounded-md px-2.5 py-1.5 text-xs text-[#f3ead8] ${
+                  idx === leadIdx && heroId ? accentClass : 'border-[#5b472f]'
+                }`}
+              >
+                <option value="">{idx === leadIdx ? emptyLeadLabel : 'Empty Slot'}</option>
+                {cards.map((c) => {
+                  const takenElsewhere = heroId !== c.id && slots.some((id, i) => i !== idx && id === c.id);
+                  return (
+                    <option
+                      key={`${field}-hero-opt-${idx}-${c.id}`}
+                      value={c.id}
+                      disabled={takenElsewhere}
+                    >
+                      {c.name} (ATK {c.attack} · HP {c.health})
+                      {takenElsewhere ? ' · In Squad' : ''}
+                    </option>
+                  );
+                })}
+              </select>
+              {slots.length > 1 && (
+                <button
+                  type="button"
+                  aria-label={`Remove ${sideLabel} hero slot ${idx + 1}`}
+                  onClick={() => removeHeroSlot(field, idx)}
+                  className="p-1.5 rounded border border-rose-500/40 text-rose-300 hover:bg-rose-950/50 cursor-pointer shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
   };
 
   const renderCardListEditor = (
@@ -313,7 +486,7 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
             )}
           </div>
           <p className="text-xs text-[#c8b99f]">
-            Customize any stage&apos;s Enemy Hero, Enemy Deck (up to 50 cards), Stage Mode, Map Unlock Fantasy Glow, and Ally Progression (including friend gains &amp; Stage 87 volcano losses).
+            Customize any stage&apos;s multi-hero Enemy squad &amp; exact deck (up to 50 cards), Stage Mode, Map Unlock Fantasy Glow, and Ally Progression with up to 5 ally hero slots (including friend gains &amp; Stage 87 volcano losses).
           </p>
         </div>
 
@@ -525,42 +698,21 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
             <div className="flex items-center gap-2">
               <Crown className="w-4 h-4 text-rose-300" />
               <h4 className="font-display text-sm font-bold tracking-wider text-rose-200">
-                ENEMY HERO &amp; SQUAD ({enemyCardCount}/{CAMPAIGN_MAX_DECK_SIZE})
+                ENEMY HEROES &amp; SQUAD ({enemyCardCount}/{CAMPAIGN_MAX_DECK_SIZE})
               </h4>
             </div>
             <span className="text-[10px] font-mono-nums text-[#b8aa93]">
-              {draft.enemyHeroId ? 'Assigned' : 'Auto Fallback'}
+              {draft.enemyHeroId
+                ? `${(draft.enemyHeroIds ?? []).filter(Boolean).length} Hero${(draft.enemyHeroIds ?? []).filter(Boolean).length === 1 ? '' : 'es'}`
+                : 'Auto Fallback'}
             </span>
           </div>
 
-          <div>
-            <label
-              htmlFor="stage-enemy-hero-select"
-              className="block text-[10px] font-display font-bold tracking-wider text-[#c9b796] mb-1"
-            >
-              ENEMY HERO COMMANDER
-            </label>
-            <select
-              id="stage-enemy-hero-select"
-              value={draft.enemyHeroId ?? ''}
-              onChange={(e) => {
-                const val = e.target.value || null;
-                setDraft((prev) => ({
-                  ...prev,
-                  enemyHeroId: val,
-                  enemyAssigned: Boolean(val) || (prev.enemyCardIds?.length ?? 0) > 0,
-                }));
-              }}
-              className="w-full bg-[#120e0b] border border-[#5b472f] rounded-md px-2.5 py-2 text-xs text-[#f3ead8]"
-            >
-              <option value="">Unassigned (Auto Guardian Fallback)</option>
-              {cards.map((c) => (
-                <option key={`enemy-hero-${c.id}`} value={c.id}>
-                  {c.name} (ATK {c.attack} · HP {c.health})
-                </option>
-              ))}
-            </select>
-          </div>
+          {renderHeroSlotEditor(
+            'enemy',
+            'Unassigned (Auto Guardian Fallback)',
+            'border-rose-400/70'
+          )}
 
           {renderCardListEditor(
             'enemyCardIds',
@@ -635,31 +787,20 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
             </div>
           )}
 
+          {(draft.allyMode ?? 'inherit') === 'inherit' &&
+            renderHeroSlotEditor(
+              'ally',
+              "Keep Player's Equipped Hero",
+              'border-emerald-400/70'
+            )}
+
           {draft.allyMode === 'delta' && (
             <div className="space-y-3">
-              <div>
-                <label
-                  htmlFor="stage-ally-hero-delta"
-                  className="block text-[10px] font-display font-bold tracking-wider text-[#c9b796] mb-1"
-                >
-                  OPTIONAL STAGE ALLY HERO OVERRIDE
-                </label>
-                <select
-                  id="stage-ally-hero-delta"
-                  value={draft.allyHeroId ?? ''}
-                  onChange={(e) =>
-                    setDraft((prev) => ({ ...prev, allyHeroId: e.target.value || null }))
-                  }
-                  className="w-full bg-[#120e0b] border border-[#5b472f] rounded-md px-2.5 py-1.5 text-xs text-[#f3ead8]"
-                >
-                  <option value="">Keep Player&apos;s Equipped Hero</option>
-                  {cards.map((c) => (
-                    <option key={`ally-delta-hero-${c.id}`} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {renderHeroSlotEditor(
+                'ally',
+                "Keep Player's Equipped Hero",
+                'border-emerald-400/70'
+              )}
 
               <div className="space-y-1">
                 <div className="text-[10px] font-display font-bold tracking-wider text-rose-300">
@@ -704,29 +845,11 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
 
           {draft.allyMode === 'custom' && (
             <div className="space-y-3">
-              <div>
-                <label
-                  htmlFor="stage-ally-hero-custom"
-                  className="block text-[10px] font-display font-bold tracking-wider text-[#c9b796] mb-1"
-                >
-                  CUSTOM STAGE ALLY HERO
-                </label>
-                <select
-                  id="stage-ally-hero-custom"
-                  value={draft.allyHeroId ?? ''}
-                  onChange={(e) =>
-                    setDraft((prev) => ({ ...prev, allyHeroId: e.target.value || null }))
-                  }
-                  className="w-full bg-[#120e0b] border border-[#5b472f] rounded-md px-2.5 py-2 text-xs text-[#f3ead8]"
-                >
-                  <option value="">Keep Player&apos;s Equipped Hero</option>
-                  {cards.map((c) => (
-                    <option key={`ally-custom-hero-${c.id}`} value={c.id}>
-                      {c.name} (ATK {c.attack} · HP {c.health})
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {renderHeroSlotEditor(
+                'ally',
+                "Keep Player's Equipped Hero",
+                'border-emerald-400/70'
+              )}
 
               {renderCardListEditor(
                 'allyCardIds',

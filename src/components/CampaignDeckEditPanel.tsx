@@ -11,11 +11,9 @@ import {
 } from 'lucide-react';
 import type { CampaignDeck, CardData, HeroFieldConfig } from '../types/game';
 import {
-  CAMPAIGN_FIRST_CARDS_LIMIT,
   CAMPAIGN_MAX_DECK_SIZE,
   CAMPAIGN_TEST_HERO_ID,
   addCardToCampaignDeck,
-  getCampaignFirstTenCards,
   removeCardFromCampaignDeck,
   setCampaignLeadHero,
 } from '../game/campaignLogic';
@@ -46,29 +44,32 @@ export const CampaignDeckEditPanel: React.FC<CampaignDeckEditPanelProps> = ({
   onBackToMap,
   selectedStageNumber,
 }) => {
-  const firstTenCards = getCampaignFirstTenCards(allCards);
+  const unlockedSet = new Set(unlockedCardIds);
+
+  // Test hero: the test hero card, or any designated hero from the unlocked set,
+  // or the first available unlocked card.
   const testHeroCard =
     allCards.find((c) => c.id === CAMPAIGN_TEST_HERO_ID) ??
-    firstTenCards.find((c) => isCardHero(c, heroConfig)) ??
-    firstTenCards[0] ??
+    allCards.find((c) => isCardHero(c, heroConfig) && unlockedSet.has(c.id)) ??
+    allCards[0] ??
     null;
 
   const leadHero = campaignDeck.leadHeroId
     ? allCards.find((c) => c.id === campaignDeck.leadHeroId) ?? null
     : null;
 
-  const unlockedSet = new Set(unlockedCardIds);
-
   // Heroes available right now: only characters designated as Heroes (Libraries -> Heroes)
   // that are either the Test Hero or unlocked from Campaign Packs.
-  const selectableHeroes = firstTenCards.filter(
+  const selectableHeroes = allCards.filter(
     (card) =>
       isCardHero(card, heroConfig) &&
       (card.id === testHeroCard?.id || unlockedSet.has(card.id))
   );
 
-  // Campaign card pool strictly capped at the 10 first cards rule
-  const earnedCampaignCards = firstTenCards.filter((card) => unlockedSet.has(card.id));
+  // All unlocked cards from campaign packs (including reward cards beyond the first 10).
+  // The deck is still limited to CAMPAIGN_MAX_DECK_SIZE cards, but the pool now includes
+  // all unlocked cards, not just the first 10 from the library.
+  const allUnlockedCards = allCards.filter((c) => unlockedSet.has(c.id));
 
   const handleSelectHero = (heroId: string | null) => {
     onUpdateDeck(setCampaignLeadHero(campaignDeck, heroId));
@@ -297,18 +298,18 @@ export const CampaignDeckEditPanel: React.FC<CampaignDeckEditPanelProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#5b472f]/60 pb-2.5">
               <div>
                 <div className="font-display text-sm font-bold tracking-wider text-[#f3cf88]">
-                  CAMPAIGN POOL · FIRST {CAMPAIGN_FIRST_CARDS_LIMIT} CARDS RULE
+                  CAMPAIGN POOL · ALL UNLOCKED CARDS (+ REWARD CARDS)
                 </div>
                 <p className="text-xs text-[#b8aa93]">
-                  Only cards unlocked from Campaign Packs appear ready to equip (remaining character slots stay empty until assigned).
+                  All cards unlocked from Campaign Packs (including reward cards beyond the first 10) appear ready to equip.
                 </p>
               </div>
               <span className="text-xs font-mono-nums text-amber-300">
-                {earnedCampaignCards.length} / {CAMPAIGN_FIRST_CARDS_LIMIT} Unlocked
+                {allUnlockedCards.length} Unlocked
               </span>
             </div>
 
-            {earnedCampaignCards.length === 0 ? (
+            {allUnlockedCards.length === 0 ? (
               <div className="rounded-lg border border-dashed border-[#4d3c28] bg-[#0a0d12]/80 p-6 text-center space-y-2">
                 <Sparkles className="w-7 h-7 text-amber-300/70 mx-auto" />
                 <div className="font-display text-sm font-bold text-[#ead7b4]">
@@ -320,9 +321,9 @@ export const CampaignDeckEditPanel: React.FC<CampaignDeckEditPanelProps> = ({
               </div>
             ) : null}
 
-            {/* Display the 10 first-card slots: unlocked ones are addable; locked ones remain sealed */}
+            {/* Display the unlocked campaign pool: all unlocked cards incl. reward cards are addable */}
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
-              {firstTenCards.map((card, idx) => {
+              {allUnlockedCards.map((card, idx) => {
                 const isUnlocked = unlockedSet.has(card.id);
                 const isLead = card.id === campaignDeck.leadHeroId;
                 const canAdd =

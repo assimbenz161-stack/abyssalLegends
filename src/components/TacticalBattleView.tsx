@@ -1272,51 +1272,67 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       let next = gridRef.current;
       let changed = false;
 
-      const ensureCommander = (side: 'player' | 'enemy', heroCardId?: string) => {
-        const board = side === 'player' ? next.playerBoard : next.enemyBoard;
-        if (board.some((u) => Boolean(u?.isCommander))) return;
-        const rawHero =
-          (heroCardId ? allCards.find((c) => c.id === heroCardId) : undefined) ??
-          allCards.find((c) => isCardHero(c, settings.heroConfig)) ??
-          allCards[0];
-        if (!rawHero) return;
-        const heroCard = cardFromLibrary(rawHero);
-        const preferredSlot = getHeroStartingSlotIndex(heroCard.id, settings.heroConfig, 4);
-        const openSlot =
-          board[preferredSlot] === null
-            ? preferredSlot
-            : findOpenCenterOutSlot(board, preferredSlot);
-        if (openSlot < 0) return;
-        const uid = `${side === 'player' ? 'p' : 'e'}-cmd-ensure-${uidCounterRef.current++}`;
-        const res = summonSpecificCardToBoardSlot(
-          next,
-          side,
-          heroCard,
-          openSlot,
-          uid,
-          true,
-          settings.heroConfig,
-          side === 'player' && Boolean(settings.heroConfig?.heroNoAttack)
-        );
-        if (res.summoned) {
-          next = res.nextState;
-          changed = true;
-          setSummoningKeys((prev) => ({ ...prev, [uid]: true }));
-          const useFadeOnly = resolveHeroSummonMode(heroCard.id, settings.heroConfig) === 'fade';
-          const durMs = useFadeOnly ? 520 : summonGrowLifetimeMs;
-          scheduleTimeout(() => {
-            setSummoningKeys((prev) => {
-              if (!prev[uid]) return prev;
-              const copy = { ...prev };
-              delete copy[uid];
-              return copy;
-            });
-          }, durMs);
-        }
+      const heroSlotFallbacks = [4, 1, 7, 3, 5, 0, 2, 6, 8];
+      const ensureSideHeroes = (
+        side: 'player' | 'enemy',
+        configuredIds: string[] | undefined,
+        fallbackHeroId?: string
+      ) => {
+        const candidateIds = Array.from(
+          new Set(
+            [...(configuredIds ?? []), ...(fallbackHeroId ? [fallbackHeroId] : [])].filter(
+              (id): id is string => typeof id === 'string' && id.length > 0
+            )
+          )
+        ).slice(0, 5);
+        candidateIds.forEach((heroCardId, idx) => {
+          const board = side === 'player' ? next.playerBoard : next.enemyBoard;
+          if (board.some((u) => u && u.card.id === heroCardId)) return;
+          const rawHero = allCards.find((c) => c.id === heroCardId);
+          if (!rawHero) return;
+          const heroCard = cardFromLibrary(rawHero);
+          const fallbackSlot = heroSlotFallbacks[idx] ?? 4;
+          const preferredSlot = getHeroStartingSlotIndex(
+            heroCard.id,
+            settings.heroConfig,
+            fallbackSlot
+          );
+          const openSlot =
+            board[preferredSlot] === null
+              ? preferredSlot
+              : findOpenCenterOutSlot(board, preferredSlot);
+          if (openSlot < 0) return;
+          const uid = `${side === 'player' ? 'p' : 'e'}-cmd-ensure-${uidCounterRef.current++}`;
+          const res = summonSpecificCardToBoardSlot(
+            next,
+            side,
+            heroCard,
+            openSlot,
+            uid,
+            true,
+            settings.heroConfig,
+            side === 'player' && Boolean(settings.heroConfig?.heroNoAttack)
+          );
+          if (res.summoned) {
+            next = res.nextState;
+            changed = true;
+            setSummoningKeys((prev) => ({ ...prev, [uid]: true }));
+            const useFadeOnly = resolveHeroSummonMode(heroCard.id, settings.heroConfig) === 'fade';
+            const durMs = useFadeOnly ? 520 : summonGrowLifetimeMs;
+            scheduleTimeout(() => {
+              setSummoningKeys((prev) => {
+                if (!prev[uid]) return prev;
+                const copy = { ...prev };
+                delete copy[uid];
+                return copy;
+              });
+            }, durMs);
+          }
+        });
       };
 
-      ensureCommander('player', configuredPlayerHeroId);
-      ensureCommander('enemy', configuredEnemyHeroId);
+      ensureSideHeroes('player', battleHeroIds, configuredPlayerHeroId);
+      ensureSideHeroes('enemy', enemyBattleHeroIds, configuredEnemyHeroId);
 
       if (next.playerHand.length === 0 && next.enemyHand.length === 0) {
         prevHandRef.current = [];
@@ -1329,7 +1345,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         setGrid(next);
       }
     },
-    [allCards, cardFromLibrary, configuredPlayerHeroId, configuredEnemyHeroId, settings.heroConfig, summonGrowLifetimeMs]
+    [allCards, battleHeroIds, cardFromLibrary, configuredPlayerHeroId, configuredEnemyHeroId, enemyBattleHeroIds, settings.heroConfig, summonGrowLifetimeMs]
   );
 
   // Auto-center the 9-slot arena on the Player Hero's configured slot on narrow viewports
@@ -2640,12 +2656,14 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       chosenHeroIds,
       {
         leadHeroId: battleLeadHeroId,
+        heroIds: battleHeroIds,
         cardIds: battleDeckCardIds,
         testMode: battleDeckTestMode,
         exactDeckOnly,
       },
       {
         leadHeroId: enemyBattleLeadHeroId,
+        heroIds: enemyBattleHeroIds,
         cardIds: enemyBattleDeckCardIds,
         testMode: enemyBattleDeckTestMode,
         exactDeckOnly: enemyExactDeckOnly,
@@ -2657,6 +2675,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       }
     );
     gridRef.current = nextGrid;
+    prevHandRef.current = nextGrid.playerHand;
     setGrid(nextGrid);
     setPhase('player');
     setResultSnapshot(null);

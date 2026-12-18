@@ -223,26 +223,52 @@ export function getStageDefinition(
     override?.enemyLevel ??
     Math.max(5, Math.round(5 + (clamped - 1) * 0.4));
 
-  const resolvedEnemyHeroIds =
+  const cleanHeroIds = (ids: string[] | undefined): string[] =>
+    Array.from(
+      new Set(
+        (ids ?? [])
+          .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+          .map((id) => id.trim())
+      )
+    ).slice(0, 5);
+
+  let rawEnemyHeroIds: string[] =
     userOverride && userOverride.enemyHeroIds !== undefined
       ? userOverride.enemyHeroIds
       : override && (override as any).enemyHeroIds
         ? (override as any).enemyHeroIds
         : userOverride?.enemyHeroId !== undefined
-          ? (userOverride.enemyHeroId ? [userOverride.enemyHeroId] : [])
+          ? userOverride.enemyHeroId
+            ? [userOverride.enemyHeroId]
+            : []
           : override?.enemyHeroId
             ? [override.enemyHeroId]
             : [];
+  // Legacy/inconsistent overrides may carry a lead id alongside an empty hero list.
+  if (
+    rawEnemyHeroIds.length === 0 &&
+    userOverride?.enemyHeroId &&
+    (userOverride.enemyHeroIds !== undefined || userOverride.enemyHeroId !== undefined)
+  ) {
+    rawEnemyHeroIds = [userOverride.enemyHeroId];
+  }
+  const resolvedEnemyHeroIds = cleanHeroIds(rawEnemyHeroIds);
   const resolvedEnemyHeroId = resolvedEnemyHeroIds[0] ?? null;
 
-  const resolvedAllyHeroIds =
+  let rawAllyHeroIds: string[] =
     userOverride && userOverride.allyHeroIds !== undefined
       ? userOverride.allyHeroIds
       : (override as any)?.allyHeroIds
         ? (override as any).allyHeroIds
         : userOverride?.allyHeroId !== undefined
-          ? (userOverride.allyHeroId ? [userOverride.allyHeroId] : [])
+          ? userOverride.allyHeroId
+            ? [userOverride.allyHeroId]
+            : []
           : [];
+  if (rawAllyHeroIds.length === 0 && userOverride?.allyHeroId) {
+    rawAllyHeroIds = [userOverride.allyHeroId];
+  }
+  const resolvedAllyHeroIds = cleanHeroIds(rawAllyHeroIds);
 
   const resolvedEnemyCardIds =
     userOverride && userOverride.enemyCardIds !== undefined
@@ -742,12 +768,48 @@ export function resolveCampaignEnemyDeckInput(
   allCards: CardData[],
   playerLeadHeroId?: string | null
 ): BattleDeckInput {
-  if (stage.enemyAssigned && stage.enemyHeroId) {
-    return {
-      leadHeroId: stage.enemyHeroId,
-      cardIds: stage.enemyCardIds.slice(0, CAMPAIGN_MAX_DECK_SIZE),
-      exactDeckOnly: true,
-    };
+  const validIds = new Set(allCards.map((c) => c.id));
+  const stageHeroIds = Array.from(
+    new Set(
+      (stage.enemyHeroIds && stage.enemyHeroIds.length > 0
+        ? stage.enemyHeroIds
+        : stage.enemyHeroId
+          ? [stage.enemyHeroId]
+          : []
+      ).filter((id): id is string => typeof id === 'string' && validIds.has(id))
+    )
+  ).slice(0, 5);
+  const exactEnemyCardIds = stage.enemyCardIds
+    .filter((id) => validIds.has(id))
+    .slice(0, CAMPAIGN_MAX_DECK_SIZE);
+
+  // Assigned stages always load their exact configured deck list (even when empty)
+  // and every configured enemy hero commander slot.
+  if (stage.enemyAssigned || stageHeroIds.length > 0) {
+    if (stageHeroIds.length > 0) {
+      return {
+        leadHeroId: stageHeroIds[0],
+        heroIds: stageHeroIds,
+        cardIds: exactEnemyCardIds,
+        exactDeckOnly: true,
+      };
+    }
+    // Assigned cards without an explicit hero still keep the exact card list
+    // while borrowing a safe fallback commander.
+    if (exactEnemyCardIds.length > 0) {
+      const playable = allCards.filter((c) => !isEvolutionLockedTier(c));
+      const pool = playable.length > 0 ? playable : allCards;
+      const fallbackGuardian =
+        pool.find((c) => c.id !== playerLeadHeroId && c.id === 'card-malakor-lvl1') ??
+        pool.find((c) => c.id !== playerLeadHeroId) ??
+        pool[0];
+      return {
+        leadHeroId: fallbackGuardian?.id ?? null,
+        heroIds: fallbackGuardian ? [fallbackGuardian.id] : [],
+        cardIds: exactEnemyCardIds,
+        exactDeckOnly: true,
+      };
+    }
   }
 
   const playable = allCards.filter((c) => !isEvolutionLockedTier(c));
@@ -764,6 +826,7 @@ export function resolveCampaignEnemyDeckInput(
 
   return {
     leadHeroId: guardian?.id ?? null,
+    heroIds: guardian ? [guardian.id] : [],
     cardIds: supportCardIds,
     exactDeckOnly: true,
   };
@@ -937,21 +1000,33 @@ export function sanitizeCampaignStageOverrideConfig(
   }
   const filterHeroIds = (list: unknown): string[] | undefined => {
     if (!Array.isArray(list)) return undefined;
-    return list
-      .filter((id): id is string => typeof id === 'string' && id.trim().length > 0 && (!validIds || validIds.has(id)))
-      .slice(0, 5);
+    return Array.from(
+      new Set(
+        list
+          .filter((id): id is string => typeof id === 'string' && id.trim().length > 0 && (!validIds || validIds.has(id.trim())))
+          .map((id) => id.trim())
+      )
+    ).slice(0, 5);
+  };
+  const filterHeroId = (value: unknown): string | null | undefined => {
+    if (value === null) return null;
+    if (typeof value === 'string' && value.trim() && (!validIds || validIds.has(value.trim()))) {
+      return value.trim();
+    }
+    return undefined;
   };
 
-  const enemyHeroIds = filterHeroIds(parsed.enemyHeroIds);
-  if (enemyHeroIds !== undefined) out.enemyHeroIds = enemyHeroIds;
-  if (parsed.enemyHeroId === null) {
+  let enemyHeroIds = filterHeroIds(parsed.enemyHeroIds);
+  const rawEnemyHeroId = filterHeroId(parsed.enemyHeroId);
+  if (rawEnemyHeroId && (!enemyHeroIds || enemyHeroIds.length === 0)) {
+    enemyHeroIds = [rawEnemyHeroId];
+  }
+  if (enemyHeroIds !== undefined) {
+    out.enemyHeroIds = enemyHeroIds;
+    if (enemyHeroIds.length > 0) out.enemyHeroId = enemyHeroIds[0];
+  }
+  if (rawEnemyHeroId === null && (!enemyHeroIds || enemyHeroIds.length === 0)) {
     out.enemyHeroId = null;
-  } else if (
-    typeof parsed.enemyHeroId === 'string' &&
-    parsed.enemyHeroId.trim() &&
-    (!validIds || validIds.has(parsed.enemyHeroId))
-  ) {
-    out.enemyHeroId = parsed.enemyHeroId.trim();
   }
   const enemyCardIds = filterCardIds(parsed.enemyCardIds);
   if (enemyCardIds !== undefined) {
@@ -964,16 +1039,17 @@ export function sanitizeCampaignStageOverrideConfig(
   if (parsed.allyMode && VALID_ALLY_MODES.has(parsed.allyMode)) {
     out.allyMode = parsed.allyMode;
   }
-  const allyHeroIds = filterHeroIds(parsed.allyHeroIds);
-  if (allyHeroIds !== undefined) out.allyHeroIds = allyHeroIds;
-  if (parsed.allyHeroId === null) {
+  let allyHeroIds = filterHeroIds(parsed.allyHeroIds);
+  const rawAllyHeroId = filterHeroId(parsed.allyHeroId);
+  if (rawAllyHeroId && (!allyHeroIds || allyHeroIds.length === 0)) {
+    allyHeroIds = [rawAllyHeroId];
+  }
+  if (allyHeroIds !== undefined) {
+    out.allyHeroIds = allyHeroIds;
+    if (allyHeroIds.length > 0) out.allyHeroId = allyHeroIds[0];
+  }
+  if (rawAllyHeroId === null && (!allyHeroIds || allyHeroIds.length === 0)) {
     out.allyHeroId = null;
-  } else if (
-    typeof parsed.allyHeroId === 'string' &&
-    parsed.allyHeroId.trim() &&
-    (!validIds || validIds.has(parsed.allyHeroId))
-  ) {
-    out.allyHeroId = parsed.allyHeroId.trim();
   }
   const allyCardIds = filterCardIds(parsed.allyCardIds);
   if (allyCardIds !== undefined) out.allyCardIds = allyCardIds;
@@ -1084,13 +1160,19 @@ export function resolveCampaignAllyDeckForStage(
   const mode: CampaignAllyDeckMode = cfg?.allyMode ?? 'inherit';
 
   const defaultHeroIds = baseLead ? [baseLead] : [];
+  const pickHeroIds = (preferredIds?: string[], fallbackId?: string | null): string[] => {
+    const raw = preferredIds && preferredIds.length > 0
+      ? preferredIds
+      : fallbackId
+        ? [fallbackId]
+        : defaultHeroIds;
+    return Array.from(
+      new Set(raw.filter((id): id is string => typeof id === 'string' && (!validIds || validIds.has(id))))
+    ).slice(0, 5);
+  };
 
   if (!cfg || mode === 'inherit') {
-    const heroIds = cfg?.allyHeroIds && cfg.allyHeroIds.length > 0
-      ? cfg.allyHeroIds
-      : cfg?.allyHeroId
-        ? [cfg.allyHeroId]
-        : defaultHeroIds;
+    const heroIds = pickHeroIds(cfg?.allyHeroIds, cfg?.allyHeroId);
     return {
       leadHeroId: heroIds[0] ?? baseLead,
       heroIds,
@@ -1104,11 +1186,7 @@ export function resolveCampaignAllyDeckForStage(
   }
 
   if (mode === 'custom') {
-    const heroIds = cfg.allyHeroIds && cfg.allyHeroIds.length > 0
-      ? cfg.allyHeroIds
-      : cfg.allyHeroId
-        ? [cfg.allyHeroId]
-        : defaultHeroIds;
+    const heroIds = pickHeroIds(cfg.allyHeroIds, cfg.allyHeroId);
     const customLead = heroIds[0] ?? baseLead;
     const customCards = (cfg.allyCardIds ?? [])
       .filter((id) => (!validIds || validIds.has(id)) && !heroIds.includes(id))
@@ -1136,11 +1214,7 @@ export function resolveCampaignAllyDeckForStage(
     }
   }
 
-  const heroIds = cfg.allyHeroIds && cfg.allyHeroIds.length > 0
-    ? cfg.allyHeroIds
-    : cfg.allyHeroId
-      ? [cfg.allyHeroId]
-      : defaultHeroIds;
+  const heroIds = pickHeroIds(cfg.allyHeroIds, cfg.allyHeroId);
   const effectiveLead = heroIds[0] ?? baseLead;
 
   const actuallyAdded: string[] = [];
