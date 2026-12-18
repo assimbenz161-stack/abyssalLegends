@@ -18,6 +18,7 @@ import {
   Scroll,
   Search,
   Sparkles,
+  Swords,
   Trash2,
   Upload,
   X,
@@ -126,6 +127,7 @@ interface LibraryCardForgePanelProps {
   ) => void;
   presetsSyncKey?: number;
   onAddToBattleDeck?: (cardId: string) => boolean;
+  onMoveToStage?: (card: CardData) => void;
   equippedBattleDeckName?: string;
   equippedBattleDeckCount?: number;
   onViewAllCards?: () => void;
@@ -1133,10 +1135,12 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
   onDeleteEffectsToArchive,
   presetsSyncKey = 0,
   onAddToBattleDeck,
+  onMoveToStage,
   equippedBattleDeckName,
   equippedBattleDeckCount = 0,
   onViewAllCards,
 }) => {
+  const [unsavedStageModalOpen, setUnsavedStageModalOpen] = useState(false);
   const [cardType, setCardType] = useState<CardType>(DEFAULT_FORGE_STATE.cardType);
   const [spellSchool, setSpellSchool] = useState(DEFAULT_FORGE_STATE.spellSchool);
   const [spellTarget, setSpellTarget] = useState<SpellTargetMode>(DEFAULT_FORGE_STATE.spellTarget);
@@ -1866,7 +1870,7 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
     reader.readAsDataURL(file);
   };
 
-  const handleForgeCard = (forceCreateNew = false) => {
+  const handleForgeCard = (forceCreateNew = false): CardData | null => {
     soundEngine.playClick();
     setDeckNotice(null);
     const activeOriginal = forceCreateNew ? null : targetOriginalCard;
@@ -1978,7 +1982,7 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
     if (!result.valid || !result.sanitized) {
       setErrors(result.errors);
       setSavedCard(null);
-      return;
+      return null;
     }
 
     setErrors([]);
@@ -2016,6 +2020,8 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
       onUpdateCard(updatedCard);
       setSavedCard(updatedCard);
       setLastSaveMode('updated');
+      soundEngine.playCardOverlay();
+      return updatedCard;
     } else {
       const cardToCreate: CardData =
         cardType === 'spell'
@@ -2039,8 +2045,106 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
       onSaveCard?.(cardToCreate);
       setSavedCard(cardToCreate);
       setLastSaveMode('created');
+      soundEngine.playCardOverlay();
+      return cardToCreate;
     }
-    soundEngine.playCardOverlay();
+  };
+
+  const buildForgeDirtySignature = (card: CardData): string =>
+    JSON.stringify({
+      cardType: card.cardType === 'spell' ? 'spell' : 'unit',
+      name: (card.name ?? '').trim().toUpperCase(),
+      subtitle: (card.subtitle ?? '').trim(),
+      classification: (card.classification ?? '').trim(),
+      nameColor: card.nameColor ?? '',
+      classificationColor: card.classificationColor ?? '',
+      element: card.element,
+      secondaryElement: card.secondaryElement ?? '',
+      power: card.power ?? 0,
+      attack: card.cardType === 'spell' ? 0 : card.attack ?? 0,
+      health: card.cardType === 'spell' ? 0 : card.health ?? 0,
+      attackRange: card.attackRange ?? 'melee',
+      attackIcon: card.attackIcon ?? 'sword',
+      attackColor: card.attackColor ?? '',
+      attackIconColor: card.attackIconColor ?? '',
+      attackSize: card.attackSize ?? 100,
+      attackOffsetX: card.attackOffsetX ?? 0,
+      attackOffsetY: card.attackOffsetY ?? 0,
+      healthIcon: card.healthIcon ?? 'heart',
+      healthColor: card.healthColor ?? '',
+      healthIconColor: card.healthIconColor ?? '',
+      healthSize: card.healthSize ?? 100,
+      healthOffsetX: card.healthOffsetX ?? 0,
+      healthOffsetY: card.healthOffsetY ?? 0,
+      rarity: card.rarity,
+      effectText: (card.effectText ?? '').trim(),
+      cardFrame: card.cardFrame ?? 'default',
+      cardStyle: card.cardStyle ?? 'classic',
+      crestButton: card.crestButton ?? 'default',
+      powerStyle: card.powerStyle ?? 'default',
+      typeShape: card.typeShape ?? 'default',
+      typeWidth: card.typeWidth ?? card.typeScale ?? 100,
+      typeHeight: card.typeHeight ?? card.typeScale ?? 100,
+      typeOffsetX: card.typeOffsetX ?? 0,
+      typeOffsetY: card.typeOffsetY ?? 0,
+      cardWidth: card.cardWidth ?? card.cardScale ?? 100,
+      cardHeight: card.cardHeight ?? card.cardScale ?? 100,
+      artKey: card.artKey,
+      customArtUrl: card.customArtUrl ?? '',
+      artScale: card.artScale ?? 100,
+      artPanX: card.artPanX ?? 0,
+      artPanY: card.artPanY ?? 0,
+      attackSequence: resolveCardAttackSequenceId(card),
+      attackSpeed: clampAttackSpeed(card.attackSpeed),
+      attackSmoothness: clampAttackSmoothness(card.attackSmoothness),
+      spellSchool: card.cardType === 'spell' ? card.spellSchool ?? '' : '',
+      spellTarget: card.cardType === 'spell' ? card.spellTarget ?? '' : '',
+      spellEffect: card.cardType === 'spell' ? card.spellEffect ?? null : null,
+      spellAbilitySequence:
+        card.cardType === 'spell' ? resolveCardAbilitySequenceId(card) : '',
+      spellCustomStripUrl:
+        card.cardType === 'spell' ? card.customAbilityStripUrl ?? '' : '',
+      spellImpactEffect:
+        card.cardType === 'spell' ? card.spellImpactEffect ?? '' : '',
+      spellCastTrigger:
+        card.cardType === 'spell' ? card.spellCastTrigger ?? 'on-cast' : '',
+    });
+
+  const activeStageBaselineCard =
+    savedCard && (!targetOriginalCard || savedCard.id === targetOriginalCard.id)
+      ? savedCard
+      : targetOriginalCard;
+
+  const hasUnsavedForgeChanges = !activeStageBaselineCard
+    ? true
+    : buildForgeDirtySignature(previewCard) !== buildForgeDirtySignature(activeStageBaselineCard);
+
+  const handleRequestMoveToStage = () => {
+    if (!onMoveToStage) return;
+    soundEngine.playClick();
+    if (hasUnsavedForgeChanges) {
+      setUnsavedStageModalOpen(true);
+      return;
+    }
+    onMoveToStage(activeStageBaselineCard!);
+  };
+
+  const handleConfirmSaveAndMoveToStage = () => {
+    if (!onMoveToStage) return;
+    const saved = handleForgeCard(false);
+    if (!saved) {
+      setUnsavedStageModalOpen(false);
+      return;
+    }
+    setUnsavedStageModalOpen(false);
+    onMoveToStage(saved);
+  };
+
+  const handleConfirmDiscardAndMoveToStage = () => {
+    if (!onMoveToStage || !activeStageBaselineCard) return;
+    soundEngine.playClick();
+    setUnsavedStageModalOpen(false);
+    onMoveToStage(activeStageBaselineCard);
   };
 
   const ironcladCardPresets = useMemo(() => {
@@ -9646,6 +9750,18 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
               {targetOriginalCard ? 'FORGE · UPDATE ORIGINAL CARD' : 'FORGE CARD'}
             </button>
 
+            {onMoveToStage && (
+              <button
+                type="button"
+                data-testid="forge-move-to-stage-btn"
+                onClick={handleRequestMoveToStage}
+                className="btn-bronze-orange w-full py-2.5 px-4 rounded-lg font-display text-xs font-bold tracking-wider text-white flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Swords className="w-4 h-4 text-amber-200" />
+                MOVE TO STAGE
+              </button>
+            )}
+
             {targetOriginalCard && (
               <button
                 type="button"
@@ -9695,6 +9811,64 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
         onSelectPreset={handleApplyPreset}
         onDeleteSavedPreset={handleDeletePreset}
       />
+
+      {unsavedStageModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="unsaved-stage-modal-title"
+          data-testid="forge-unsaved-stage-modal"
+          onClick={() => setUnsavedStageModalOpen(false)}
+          className="fixed inset-0 z-[80] bg-black/80 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="fantasy-panel w-full max-w-md rounded-xl p-5 sm:p-6 space-y-4 border-2 border-[#a17843]"
+          >
+            <div className="space-y-1.5">
+              <h3
+                id="unsaved-stage-modal-title"
+                className="font-display text-base font-extrabold tracking-wider text-[#f5d28c]"
+              >
+                UNSAVED FORGE CHANGES
+              </h3>
+              <p className="text-xs text-[#d6c6ac] leading-relaxed">
+                {activeStageBaselineCard
+                  ? `Save your modifications to ${previewCard.name} before moving to Campaign Stage Decks?`
+                  : `${previewCard.name} has not been saved to your collection yet. Save it first so it can be selected and added to any Campaign stage deck.`}
+              </p>
+            </div>
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                data-testid="forge-save-and-move-btn"
+                onClick={handleConfirmSaveAndMoveToStage}
+                className="btn-bronze-gold w-full py-2.5 px-4 rounded-lg font-display text-xs font-bold tracking-wider text-amber-50 flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Hammer className="w-4 h-4 text-amber-200" />
+                Save &amp; Move to Stage
+              </button>
+              {activeStageBaselineCard && (
+                <button
+                  type="button"
+                  data-testid="forge-discard-and-move-btn"
+                  onClick={handleConfirmDiscardAndMoveToStage}
+                  className="btn-bronze-stone w-full py-2 px-4 rounded-lg font-display text-xs font-bold tracking-wider text-[#e2d3ba] cursor-pointer"
+                >
+                  Move Without Saving
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setUnsavedStageModalOpen(false)}
+                className="btn-bronze-stone w-full py-2 px-4 rounded-lg font-display text-xs font-bold tracking-wider text-[#b8aa93] cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

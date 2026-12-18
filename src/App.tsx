@@ -171,6 +171,11 @@ export default function App() {
   const [campaignStageOverrides, setCampaignStageOverrides] =
     useState<CampaignStageOverrideStore>(() => loadPersistedCampaignStageOverrides());
   const [campaignInitialTab, setCampaignInitialTab] = useState<CampaignSidebarTab>('map');
+  const [stageTargetCard, setStageTargetCard] = useState<{
+    cardId: string;
+    stageNumber?: number;
+    key: number;
+  } | null>(null);
   const [activeCampaignStage, setActiveCampaignStage] =
     useState<CampaignStageDefinition | null>(null);
   const [campaignVictorySummary, setCampaignVictorySummary] = useState<string | null>(null);
@@ -220,6 +225,7 @@ export default function App() {
     artForgeSubTab?: ArtForgeSubTab;
     generalSubTab?: GeneralSubTab;
     arenaSlotKey?: string;
+    editCardId?: string;
     key: number;
   }>(() => {
     const tabs = loadPersistedLibrariesTabs();
@@ -1662,7 +1668,7 @@ export default function App() {
 
       {screen === 'campaign' && (
         <CampaignView
-          key={`campaign-${campaignInitialTab}`}
+          key={`campaign-${campaignInitialTab}-${stageTargetCard?.key ?? 0}`}
           campaignState={campaignState}
           stageOverrides={campaignStageOverrides}
           recentlyUnlockedStage={recentlyUnlockedStage}
@@ -1670,6 +1676,18 @@ export default function App() {
           cachedArtMap={cachedArtMap}
           heroConfig={settings.heroConfig}
           initialTab={campaignInitialTab}
+          initialStageEditorStage={stageTargetCard?.stageNumber}
+          initialPickerCardId={stageTargetCard?.cardId ?? null}
+          initialPickerCardKey={stageTargetCard?.key ?? 0}
+          onLoadCardIntoForge={(cardId) => {
+            setLibrariesNav({
+              mainCategory: 'art-forge',
+              artForgeSubTab: 'card-forge',
+              editCardId: cardId,
+              key: Date.now(),
+            });
+            setScreen('libraries');
+          }}
           onSelectStage={handleSelectCampaignStage}
           onUpdateCampaignDecks={handleUpdateCampaignDecks}
           onSelectCampaignDeckIndex={handleSelectCampaignDeckIndex}
@@ -1693,6 +1711,7 @@ export default function App() {
           onReturnToMenu={() => {
             setActiveCampaignStage(null);
             setRecentlyUnlockedStage(null);
+            setStageTargetCard(null);
             setScreen('title');
           }}
           onOpenLibraryCampaignArt={() => {
@@ -1728,6 +1747,19 @@ export default function App() {
           onSaveCard={handleSaveCustomCard}
           onAddToBattleDeck={handleAddCardToBattleDeck}
           onPlayWithCard={handlePlayWithCard}
+          onMoveToStage={(card) => {
+            const targetStage = Math.max(
+              1,
+              campaignState.selectedStage || campaignState.highestUnlockedStage || 1
+            );
+            setStageTargetCard({
+              cardId: card.id,
+              stageNumber: targetStage,
+              key: Date.now(),
+            });
+            setCampaignInitialTab('stage-editor');
+            setScreen('campaign');
+          }}
           equippedBattleDeckName={equippedBattleDeck?.name}
           equippedBattleDeckCount={equippedBattleDeck?.cardIds.length ?? 0}
           initialNavigation={librariesNav}
@@ -1738,6 +1770,7 @@ export default function App() {
           }}
           onOpenCampaign={() => {
             setCampaignInitialTab('map');
+            setStageTargetCard(null);
             setScreen('campaign');
           }}
           settings={settings}

@@ -101,8 +101,11 @@ interface CardsLibraryViewProps {
     artForgeSubTab?: ArtForgeSubTab;
     generalSubTab?: GeneralSubTab;
     arenaSlotKey?: string;
+    editCardId?: string;
     key: number;
   };
+  /** Moves the active Card Forge card into the Campaign Stage Decks editor. */
+  onMoveToStage?: (card: CardData) => void;
   /** Persisted continuous Target Impact visual/timing map. */
   targetImpacts?: TargetImpactsMap;
   onUpdateTargetImpacts?: (next: TargetImpactsMap) => void;
@@ -256,6 +259,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
   equippedBattleDeckName,
   equippedBattleDeckCount,
   initialNavigation,
+  onMoveToStage,
   targetImpacts: targetImpactsProp,
   onUpdateTargetImpacts,
   onOpenCampaign,
@@ -290,6 +294,9 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
       ARENA_ART_ASSETS.some((a) => a.key === initialNavigation.arenaSlotKey)
     ) {
       setSelectedArenaSlot(initialNavigation.arenaSlotKey as ArenaSlotKey);
+    }
+    if (initialNavigation.editCardId) {
+      setEditingForgeCardId(initialNavigation.editCardId);
     }
   }, [initialNavigation]);
 
@@ -2087,6 +2094,7 @@ export const CardsLibraryView: React.FC<CardsLibraryViewProps> = ({
             onDeleteEffectsToArchive={onArchiveDeletedEffects}
             presetsSyncKey={deletedItems.length + externalPresetsSyncKey}
             onAddToBattleDeck={onAddToBattleDeck}
+            onMoveToStage={onMoveToStage}
             equippedBattleDeckName={equippedBattleDeckName}
             equippedBattleDeckCount={equippedBattleDeckCount}
             onViewAllCards={() => {

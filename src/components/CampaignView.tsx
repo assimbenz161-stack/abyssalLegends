@@ -62,6 +62,10 @@ interface CampaignViewProps {
   cachedArtMap: Record<string, string>;
   heroConfig?: HeroFieldConfig;
   initialTab?: CampaignSidebarTab;
+  initialStageEditorStage?: number;
+  initialPickerCardId?: string | null;
+  initialPickerCardKey?: number;
+  onLoadCardIntoForge?: (cardId: string) => void;
   onSelectStage: (stageNumber: number) => void;
   onUpdateCampaignDecks: (decks: BattleDeckEntry[], equippedIndex: number) => void;
   onSelectCampaignDeckIndex: (deckIndex: number) => void;
@@ -94,6 +98,10 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
   cachedArtMap,
   heroConfig,
   initialTab = 'map',
+  initialStageEditorStage,
+  initialPickerCardId = null,
+  initialPickerCardKey = 0,
+  onLoadCardIntoForge,
   onSelectStage,
   onUpdateCampaignDecks,
   onSelectCampaignDeckIndex,
@@ -1312,7 +1320,10 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
                 cachedArtMap={cachedArtMap}
                 stageOverrides={stageOverrides ?? {}}
                 onUpdateStageOverrides={onUpdateStageOverrides}
-                initialStage={selectedStageDef.stageNumber}
+                initialStage={initialStageEditorStage ?? selectedStageDef.stageNumber}
+                initialPickerCardId={initialPickerCardId}
+                initialPickerCardKey={initialPickerCardKey}
+                onLoadCardIntoForge={onLoadCardIntoForge}
               />
             </div>
           )}

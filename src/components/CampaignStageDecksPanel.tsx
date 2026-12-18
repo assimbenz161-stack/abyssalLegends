@@ -9,6 +9,7 @@ import {
   Crown,
   Filter,
   Flame,
+  Hammer,
   Plus,
   RotateCcw,
   Save,
@@ -49,6 +50,9 @@ interface CampaignStageDecksPanelProps {
   stageOverrides: CampaignStageOverrideStore;
   onUpdateStageOverrides: (next: CampaignStageOverrideStore) => void;
   initialStage?: number;
+  initialPickerCardId?: string | null;
+  initialPickerCardKey?: number;
+  onLoadCardIntoForge?: (cardId: string) => void;
 }
 
 const QUICK_STAGE_PRESETS = [
@@ -140,6 +144,9 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
   stageOverrides,
   onUpdateStageOverrides,
   initialStage = 1,
+  initialPickerCardId = null,
+  initialPickerCardKey = 0,
+  onLoadCardIntoForge,
 }) => {
   const safeInitialStage = Math.max(1, Math.min(CAMPAIGN_TOTAL_STAGES, Math.floor(initialStage)));
   const [selectedStage, setSelectedStage] = useState<number>(safeInitialStage);
@@ -147,7 +154,12 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
     buildDraftFromStage(safeInitialStage, stageOverrides)
   );
   const [cardSearch, setCardSearch] = useState('');
-  const [pickerCardId, setPickerCardId] = useState<string>(() => cards[0]?.id ?? '');
+  const [pickerCardId, setPickerCardId] = useState<string>(() =>
+    initialPickerCardId && cards.some((c) => c.id === initialPickerCardId)
+      ? initialPickerCardId
+      : cards[0]?.id ?? ''
+  );
+  const [pickerHighlighted, setPickerHighlighted] = useState(false);
   const [listViewMode, setListViewMode] = useState<'order' | 'grouped'>('order');
   const [sortMethodByField, setSortMethodByField] = useState<Record<string, StageDeckSortKey>>({
     enemyCardIds: 'variety-interleave',
@@ -165,6 +177,26 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
   }, [initialStage]);
 
   const cardById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
+
+  const lastAppliedPickerKeyRef = React.useRef<number>(0);
+
+  useEffect(() => {
+    if (!initialPickerCardId) return;
+    if (initialPickerCardKey > 0 && lastAppliedPickerKeyRef.current === initialPickerCardKey) {
+      return;
+    }
+    const match = cardById.get(initialPickerCardId);
+    if (!match) return;
+    lastAppliedPickerKeyRef.current = initialPickerCardKey;
+    setCardSearch('');
+    setPickerCardId(match.id);
+    setPickerHighlighted(true);
+    setStatusMsg(
+      `Loaded "${match.name}" from Card Forge — pick a squad below and click Add Selected Card.`
+    );
+    const timer = window.setTimeout(() => setPickerHighlighted(false), 2600);
+    return () => window.clearTimeout(timer);
+  }, [initialPickerCardId, initialPickerCardKey, cardById]);
 
   const filteredCards = useMemo(() => {
     const q = cardSearch.trim().toLowerCase();
@@ -482,6 +514,17 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
                   );
                 })}
               </select>
+              {onLoadCardIntoForge && heroId && (
+                <button
+                  type="button"
+                  title="Edit hero card in Card Forge"
+                  aria-label={`Load ${cardById.get(heroId)?.name ?? heroId} into Card Forge`}
+                  onClick={() => onLoadCardIntoForge(heroId)}
+                  className="p-1.5 rounded border border-amber-500/45 bg-[#1c1612] text-amber-300 hover:border-amber-300 cursor-pointer shrink-0"
+                >
+                  <Hammer className="w-3.5 h-3.5" />
+                </button>
+              )}
               {slots.length > 1 && (
                 <button
                   type="button"
@@ -674,6 +717,18 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
                     </div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
+                    {onLoadCardIntoForge && (
+                      <button
+                        type="button"
+                        data-testid={`${field}-slot-${idx}-forge-btn`}
+                        title="Load into Card Forge"
+                        aria-label={`Load ${card?.name ?? cardId} into Card Forge`}
+                        onClick={() => onLoadCardIntoForge(cardId)}
+                        className="w-6 h-6 rounded border border-amber-500/45 bg-[#1c1612] flex items-center justify-center text-amber-300 hover:border-amber-300 cursor-pointer"
+                      >
+                        <Hammer className="w-3 h-3" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={idx === 0}
@@ -742,6 +797,17 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
                     </div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
+                    {onLoadCardIntoForge && (
+                      <button
+                        type="button"
+                        title="Load into Card Forge"
+                        aria-label={`Load ${card?.name ?? cardId} into Card Forge`}
+                        onClick={() => onLoadCardIntoForge(cardId)}
+                        className="p-1 rounded border border-amber-500/45 bg-[#1c1612] text-amber-300 hover:border-amber-300 cursor-pointer"
+                      >
+                        <Hammer className="w-3 h-3" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => adjustListCount(field, cardId, -1)}
@@ -802,6 +868,18 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {onLoadCardIntoForge && (
+            <button
+              type="button"
+              data-testid="stage-top-load-forge-btn"
+              disabled={!effectivePickerId}
+              onClick={() => onLoadCardIntoForge(effectivePickerId)}
+              className="btn-bronze-stone px-3 py-2 rounded-lg font-display text-xs font-bold tracking-wider text-amber-200 flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+            >
+              <Hammer className="w-3.5 h-3.5 text-amber-300" />
+              Load in Forge
+            </button>
+          )}
           <button
             type="button"
             onClick={handleReset}
@@ -1007,9 +1085,14 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
         </div>
         <select
           aria-label="Card to add to stage decks"
+          data-testid="stage-card-palette-select"
           value={effectivePickerId}
           onChange={(e) => setPickerCardId(e.target.value)}
-          className="flex-1 min-w-[220px] bg-[#0d0a08] border border-[#5b472f] rounded-md px-2.5 py-1.5 text-xs text-[#f3ead8]"
+          className={`flex-1 min-w-[220px] bg-[#0d0a08] border rounded-md px-2.5 py-1.5 text-xs text-[#f3ead8] transition-all ${
+            pickerHighlighted
+              ? 'border-amber-300 ring-2 ring-amber-400/60 shadow-[0_0_16px_rgba(251,191,36,0.35)]'
+              : 'border-[#5b472f]'
+          }`}
         >
           {filteredCards.map((c) => (
             <option key={`picker-${c.id}`} value={c.id}>
