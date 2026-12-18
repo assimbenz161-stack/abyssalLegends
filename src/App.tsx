@@ -1605,7 +1605,13 @@ export default function App() {
     (packId: string): CardData[] | null => {
       let revealed: CardData[] | null = null;
       setCampaignState((prev) => {
-        const outcome = openCampaignPack(prev, packId, cardsRef.current);
+        const outcome = openCampaignPack(
+          prev,
+          packId,
+          cardsRef.current,
+          undefined,
+          campaignStageOverrides
+        );
         if (!outcome) return prev;
         revealed = outcome.revealedCards;
         savePersistedCampaignState(outcome.nextState);
@@ -1613,7 +1619,7 @@ export default function App() {
       });
       return revealed;
     },
-    []
+    [campaignStageOverrides]
   );
 
   const handleClaimCampaignRewardCard = useCallback(

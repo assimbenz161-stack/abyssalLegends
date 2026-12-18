@@ -924,6 +924,17 @@ export function getAllowedStageAndRewardCardIds(
 
   for (const id of state.claimedRewardCardIds ?? []) addIfValid(id);
 
+  // When advancing to later stages (e.g. Stage 2 inherit), preserve reward cards
+  // earned from already-defeated earlier stages so they stay usable in the pool.
+  if (stageNumber && stageNumber > 1 && state.defeatedStages.length > 0) {
+    for (const defeatedNum of state.defeatedStages) {
+      if (defeatedNum < stageNumber) {
+        const defeatedStage = getStageDefinition(defeatedNum, stageOverrides);
+        for (const id of defeatedStage.rewardCardIds ?? []) addIfValid(id);
+      }
+    }
+  }
+
   return Array.from(ids);
 }
 
@@ -956,8 +967,7 @@ export function syncCampaignStateWithStageEditor(
     Boolean(cfg) &&
     (cfgMode === 'custom' ||
       (cfgMode === 'delta' && (cfg.addedAllyCardIds?.length ?? 0) > 0) ||
-      cfgHeroIds.length > 0 ||
-      (cfg.allyCardIds?.length ?? 0) > 0);
+      (savedStageNumber === 1 && cfgHeroIds.length > 0));
 
   // If the user saved a later stage in 'inherit' mode with no ally changes
   // (e.g., only editing enemy deck or title), preserve the existing pool/deck
@@ -1125,52 +1135,81 @@ export function openCampaignPack(
   state: CampaignState,
   packId: string,
   allCards: CardData[],
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  stageOverrides?: CampaignStageOverrideStore
 ): OpenPackOutcome | null {
   const pack = state.unopenedPacks.find((p) => p.id === packId);
   if (!pack) return null;
 
-  const firstTen = getCampaignFirstTenCards(allCards);
-  const pool = firstTen.length > 0 ? firstTen : allCards;
-  if (pool.length === 0) return null;
-
-  const byRarity = (tiers: RarityTier[]) =>
-    pool.filter((c) => tiers.includes(c.rarity));
-
-  const commonPool = byRarity(['COMMON', 'UNCOMMON']);
-  const rarePlusPool = byRarity(['RARE', 'EPIC', 'LEGENDARY']);
-  const epicLegendPool = byRarity(['EPIC', 'LEGENDARY']);
-
-  const pickFrom = (candidates: CardData[]): CardData => {
-    const source = candidates.length > 0 ? candidates : pool;
-    const idx = Math.min(source.length - 1, Math.max(0, Math.floor(rng() * source.length)));
-    return source[idx];
-  };
-
-  // Slot 1: Common/Uncommon leaning, Slot 2: High-tier showcase (center), Slot 3: Rare/Epic leaning
-  const slot1 = pickFrom(commonPool);
-  const slot2 = pickFrom(epicLegendPool.length > 0 ? epicLegendPool : rarePlusPool);
-  const slot3 = pickFrom(rarePlusPool.length > 0 ? rarePlusPool : pool);
-
-  const byRarityDesc = [slot1, slot2, slot3].sort(
-    (a, b) => RARITY_ORDER[b.rarity] - RARITY_ORDER[a.rarity]
+  const cardById = new Map(allCards.map((c) => [c.id, c]));
+  const sourceStage = getStageDefinition(pack.sourceStage, stageOverrides);
+  const configuredRewardIds = (sourceStage.rewardCardIds ?? []).filter((id) =>
+    cardById.has(id)
   );
-  // Center pedestal (SLOT 2) showcases the highest-rarity card
-  const revealedCards = [byRarityDesc[1], byRarityDesc[0], byRarityDesc[2]];
 
-  const newUnlocked = Array.from(
-    new Set([...state.unlockedCardIds, ...revealedCards.map((c) => c.id)])
+  let revealedCards: CardData[];
+  if (configuredRewardIds.length > 0) {
+    // Award the stage's configured reward cards across all 3 pack slots
+    // (e.g. Stage 1 reward ['card-medusara-lvl1'] reveals 3 Medusa cards).
+    const rewardCards = configuredRewardIds
+      .map((id) => cardById.get(id))
+      .filter((c): c is CardData => Boolean(c));
+    revealedCards = Array.from(
+      { length: CAMPAIGN_PACK_CARD_COUNT },
+      (_, idx) => rewardCards[idx % rewardCards.length]
+    );
+  } else {
+    const firstTen = getCampaignFirstTenCards(allCards);
+    const pool = firstTen.length > 0 ? firstTen : allCards;
+    if (pool.length === 0) return null;
+
+    const byRarity = (tiers: RarityTier[]) =>
+      pool.filter((c) => tiers.includes(c.rarity));
+
+    const commonPool = byRarity(['COMMON', 'UNCOMMON']);
+    const rarePlusPool = byRarity(['RARE', 'EPIC', 'LEGENDARY']);
+    const epicLegendPool = byRarity(['EPIC', 'LEGENDARY']);
+
+    const pickFrom = (candidates: CardData[]): CardData => {
+      const source = candidates.length > 0 ? candidates : pool;
+      const idx = Math.min(source.length - 1, Math.max(0, Math.floor(rng() * source.length)));
+      return source[idx];
+    };
+
+    // Slot 1: Common/Uncommon leaning, Slot 2: High-tier showcase (center), Slot 3: Rare/Epic leaning
+    const slot1 = pickFrom(commonPool);
+    const slot2 = pickFrom(epicLegendPool.length > 0 ? epicLegendPool : rarePlusPool);
+    const slot3 = pickFrom(rarePlusPool.length > 0 ? rarePlusPool : pool);
+
+    const byRarityDesc = [slot1, slot2, slot3].sort(
+      (a, b) => RARITY_ORDER[b.rarity] - RARITY_ORDER[a.rarity]
+    );
+    // Center pedestal (SLOT 2) showcases the highest-rarity card
+    revealedCards = [byRarityDesc[1], byRarityDesc[0], byRarityDesc[2]];
+  }
+
+  const revealedIds = revealedCards.map((c) => c.id);
+  const revealedIdSet = new Set(revealedIds);
+  const newUnlocked = Array.from(new Set([...state.unlockedCardIds, ...revealedIds]));
+  const newClaimedRewards = Array.from(
+    new Set([...(state.claimedRewardCardIds ?? []), ...revealedIds])
+  );
+  // Clear matching pending reward entries already delivered by this pack
+  const nextPendingRewards = (state.pendingRewardCardIds ?? []).filter(
+    (id) => !revealedIdSet.has(id)
   );
 
   const nextState: CampaignState = {
     ...state,
     unopenedPacks: state.unopenedPacks.filter((p) => p.id !== pack.id),
     unlockedCardIds: newUnlocked,
+    claimedRewardCardIds: newClaimedRewards,
+    pendingRewardCardIds: nextPendingRewards,
     openedHistory: [
       {
         packId: pack.id,
         openedAt: Date.now(),
-        cardIds: revealedCards.map((c) => c.id),
+        cardIds: revealedIds,
       },
       ...state.openedHistory,
     ].slice(0, 60),

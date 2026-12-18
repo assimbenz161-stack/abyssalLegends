@@ -798,3 +798,65 @@ test('Stage Editor Save wipes pool & deck and loads strictly that saved stage ca
     pruned
   );
 });
+
+test('Stage 1 Victory Pack reveals 3 Medusa cards, adds to pool, and Stage 2 inherit keeps old cards plus Medusa', () => {
+  const stageOverrides = upsertCampaignStageOverride({}, {
+    stageNumber: 1,
+    allyMode: 'custom',
+    allyHeroId: 'card-terrabane-lvl1',
+    allyHeroIds: ['card-terrabane-lvl1'],
+    allyCardIds: ['card-ironclad-lvl1', 'card-dawnblade-lvl1'],
+    rewardCardIds: ['card-medusara-lvl1'],
+  });
+
+  // Start Stage 1 fresh from Stage Editor save
+  let state = syncCampaignStateWithStageEditor(
+    createInitialCampaignState(),
+    1,
+    stageOverrides,
+    SEED_CARDS
+  );
+
+  // Beat Stage 1 -> awards Stage 1 Victory Pack
+  const clear1 = completeCampaignStage(state, 1, 9000, stageOverrides);
+  assert.equal(clear1.packsAwarded.length, 1);
+  state = clear1.nextState;
+
+  // Open Stage 1 pack -> reveals 3 Medusa cards and adds Medusa straight to pool & claimed rewards
+  const packOutcome = openCampaignPack(
+    state,
+    state.unopenedPacks[0].id,
+    SEED_CARDS,
+    () => 0.4,
+    stageOverrides
+  );
+  assert.ok(packOutcome);
+  assert.deepEqual(
+    packOutcome.revealedCards.map((c) => c.id),
+    ['card-medusara-lvl1', 'card-medusara-lvl1', 'card-medusara-lvl1']
+  );
+  state = packOutcome.nextState;
+  assert.equal(state.unlockedCardIds.includes('card-medusara-lvl1'), true);
+  assert.equal(state.claimedRewardCardIds?.includes('card-medusara-lvl1'), true);
+  assert.deepEqual(state.pendingRewardCardIds, []);
+
+  // Stage 2 (inherit) keeps old Stage 1 cards PLUS Medusa inside the visible Campaign Pool
+  const stage2Overrides = upsertCampaignStageOverride(stageOverrides, {
+    stageNumber: 2,
+    allyMode: 'inherit',
+  });
+  const stage2Pool = getCampaignDeckPoolCardIds(state, 2, stage2Overrides, SEED_CARDS).sort();
+  assert.deepEqual(stage2Pool, [
+    'card-dawnblade-lvl1',
+    'card-ironclad-lvl1',
+    'card-medusara-lvl1',
+    'card-terrabane-lvl1',
+  ]);
+
+  // Saving Stage 2 in inherit mode does NOT wipe Stage 1 cards or Medusa
+  const afterSave2 = syncCampaignStateWithStageEditor(state, 2, stage2Overrides, SEED_CARDS);
+  assert.deepEqual(afterSave2.campaignDeck.cardIds, ['card-ironclad-lvl1', 'card-dawnblade-lvl1']);
+  assert.equal(afterSave2.unlockedCardIds.includes('card-medusara-lvl1'), true);
+  assert.equal(afterSave2.claimedRewardCardIds?.includes('card-medusara-lvl1'), true);
+});
+

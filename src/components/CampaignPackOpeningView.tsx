@@ -294,7 +294,7 @@ export const CampaignPackOpeningView: React.FC<CampaignPackOpeningViewProps> = (
                   : 'RUNE SUMMONING ALTAR'}
               </div>
               <p className="text-xs text-[#b8aa93] mt-1">
-                Every pack unseals 3 cards into your Campaign Pool (usable under the 10-Card Deck Limit).
+                Every pack adds its 3 reward cards straight into your Campaign Pool so you can add them to your deck in Deck Edit.
               </p>
             </div>
 
