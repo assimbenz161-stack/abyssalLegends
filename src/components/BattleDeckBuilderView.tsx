@@ -65,8 +65,15 @@ export interface CampaignDeckBuilderMode {
   maxDeckSize: number;
   minDeckSize?: number;
   unlockedCardIds?: string[];
+  pendingRewardCardIds?: string[];
   stageNumber?: number;
   stageTitle?: string;
+  stageConfiguredHeroId?: string | null;
+  stageConfiguredCards?: string[];
+  onClaimRewardCard?: (cardId: string, addToDeck: boolean) => void;
+  onClaimAllRewards?: (addToDeck: boolean) => void;
+  onRemoveCardFromPool?: (cardId: string) => void;
+  onResetPoolFresh?: () => void;
   onEnterCampaignMission?: (state: BattleDecksState) => void;
 }
 
@@ -433,9 +440,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
   const [deckGestureMode, setDeckGestureMode] = useState<DeckGestureMode>('slide');
   const [cardDensity, setCardDensity] = useState<CardDensity>('M');
   const [inDeckOnly, setInDeckOnly] = useState(false);
-  const [heroesOnly, setHeroesOnly] = useState(
-    Boolean(campaignMode && !(initialDraft?.leadHeroId))
-  );
+  const [heroesOnly, setHeroesOnly] = useState(false);
   const [levelPreview, setLevelPreview] = useState<{ title: string; cards: CardData[] } | null>(null);
 
   const [deckTrayMode, setDeckTrayMode] = useState<'order' | 'stacks'>('order');
@@ -621,6 +626,17 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
         ? new Set(campaignMode.unlockedCardIds)
         : null,
     [campaignMode?.unlockedCardIds]
+  );
+
+  // Any card explicitly inside the Campaign/Stage pool (including LVL 2–6 cards
+  // authored in the Stage Editor) is unlocked and freely editable in Deck Edit.
+  const isCardEvoLocked = useCallback(
+    (card: CardData) => {
+      if (testMode) return false;
+      if (unlockedCardSet && unlockedCardSet.has(card.id)) return false;
+      return isEvolutionLockedTier(card);
+    },
+    [testMode, unlockedCardSet]
   );
 
   const isCardVisibleInPool = useCallback(
@@ -1137,7 +1153,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     }
     const basePool = filteredCards.length > 0 ? filteredCards : cards;
     const candidatePool = basePool.filter(
-      (c) => (testMode || !isEvolutionLockedTier(c)) && c.id !== leadHeroId
+      (c) => !isCardEvoLocked(c) && c.id !== leadHeroId
     );
     if (candidatePool.length === 0) {
       setNotice(
@@ -1180,7 +1196,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
       setNotice(`${card.name} is already set as your Campaign Lead Hero.`);
       return;
     }
-    if (!testMode && !forceAllow && isEvolutionLockedTier(card)) {
+    if (!forceAllow && isCardEvoLocked(card)) {
       soundEngine.playClick();
       setNotice(
         `${card.name} is an Evolution Tier (LVL 2–6). Add its LVL 1 card, or click ENABLE TEST to test any level directly!`
@@ -1207,7 +1223,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
       );
     }
     setDeckIds((prev) => (prev.length >= effectiveMaxDeckSize ? prev : [...prev, card.id]));
-  }, [campaignMode, effectiveMaxDeckSize, leadHeroId, testMode]);
+  }, [campaignMode, effectiveMaxDeckSize, isCardEvoLocked, leadHeroId, testMode]);
 
   const addMaxCopies = useCallback((card: CardData) => {
     if (campaignMode && card.id === leadHeroId) {
@@ -1215,7 +1231,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
       setNotice(`${card.name} is already set as your Campaign Lead Hero.`);
       return;
     }
-    if (!testMode && isEvolutionLockedTier(card)) {
+    if (isCardEvoLocked(card)) {
       soundEngine.playClick();
       setNotice(
         `${card.name} is LVL 2–6. Click ENABLE TEST to add higher levels directly!`
@@ -1238,7 +1254,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     soundEngine.playClick();
     setDeckIds((prev) => [...prev, ...Array.from({ length: toAdd }, () => card.id)]);
     setNotice(`Added ${toAdd}× ${card.name} (now ${current + toAdd}× in deck).`);
-  }, [campaignMode, effectiveMaxDeckSize, leadHeroId, testMode]);
+  }, [campaignMode, effectiveMaxDeckSize, isCardEvoLocked, leadHeroId]);
 
   const removeCopy = useCallback((cardId: string) => {
     if (!deckIdsRef.current.includes(cardId)) return;
@@ -1461,7 +1477,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     }
     const isExplicitHeroCard =
       Array.isArray(heroConfig?.heroCardIds) && heroConfig.heroCardIds.includes(card.id);
-    if (!testMode && !forceAllow && !isExplicitHeroCard && isEvolutionLockedTier(card)) {
+    if (!forceAllow && !isExplicitHeroCard && isCardEvoLocked(card)) {
       soundEngine.playClick();
       setNotice(
         `${card.name} is LVL 2–6 — choose an assigned Hero level in Libraries → Heroes, or click ENABLE TEST to test any level as Lead!`
@@ -1477,7 +1493,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
     setNotice(
       `${card.name} set as ${activeSide === 'enemy' ? 'Enemy ' : ''}Lead Hero (Deck Cover & Slot 5)${testMode && isEvolutionLockedTier(card) ? ' [TEST MODE]' : ''}.`
     );
-  }, [activeSide, campaignMode, heroConfig, testMode]);
+  }, [activeSide, campaignMode, heroConfig, isCardEvoLocked, testMode]);
 
   const sortDeckCards = () => {
     if (deckIds.length <= 1) return;
@@ -1822,6 +1838,123 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
         </div>
       </header>
 
+      {/* Campaign Unclaimed Stage Reward Cards Tray (e.g. Medusa earned from Stage 1) */}
+      {campaignMode && (campaignMode.pendingRewardCardIds?.length ?? 0) > 0 && (
+        <section
+          data-testid="campaign-pending-rewards-banner"
+          className="border-b-2 border-amber-500/70 bg-gradient-to-r from-[#24180b] via-[#2e1e0d] to-[#24180b] px-4 sm:px-6 py-3"
+        >
+          <div className="max-w-[1440px] mx-auto space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
+                <span className="font-display text-xs sm:text-sm font-extrabold tracking-wider text-amber-200">
+                  STAGE REWARDS READY TO CLAIM ({campaignMode.pendingRewardCardIds!.length})
+                </span>
+                <span className="text-[11px] text-[#e0cca8] hidden sm:inline">
+                  Claim to add reward cards to your pool &amp; upgrade your deck for the next stage.
+                </span>
+              </div>
+              {campaignMode.pendingRewardCardIds!.length > 1 && campaignMode.onClaimAllRewards && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      campaignMode.onClaimAllRewards?.(false);
+                      setNotice('Claimed all stage reward cards into your Campaign Pool.');
+                    }}
+                    className="px-2.5 py-1 rounded border border-amber-400/60 bg-[#1a130b] hover:border-amber-300 text-[10px] font-display font-bold tracking-wider text-amber-200 cursor-pointer"
+                  >
+                    Claim All to Pool
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const ids = campaignMode.pendingRewardCardIds ?? [];
+                      soundEngine.playClick();
+                      campaignMode.onClaimAllRewards?.(true);
+                      setDeckIds((prev) => {
+                        const room = Math.max(0, effectiveMaxDeckSize - prev.length);
+                        const addable = ids.filter((id) => id !== leadHeroId).slice(0, room);
+                        return [...prev, ...addable];
+                      });
+                      setNotice('Claimed all reward cards and added them to your active deck.');
+                    }}
+                    className="btn-bronze-gold px-2.5 py-1 rounded text-[10px] font-display font-bold tracking-wider cursor-pointer"
+                  >
+                    Claim All &amp; Add to Deck
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-2.5">
+              {campaignMode.pendingRewardCardIds!.map((cardId, idx) => {
+                const rewardCard = cardById.get(cardId);
+                if (!rewardCard) return null;
+                const canAddToDeck =
+                  cardId !== leadHeroId && deckIds.length < effectiveMaxDeckSize;
+                return (
+                  <div
+                    key={`pending-reward-${cardId}-${idx}`}
+                    data-testid={`pending-reward-card-${cardId}`}
+                    className="flex items-center gap-3 rounded-lg border border-amber-400/75 bg-[#120d08]/95 px-3 py-2 shadow-[0_0_18px_rgba(245,158,11,0.25)]"
+                  >
+                    <div className="w-10 h-12 rounded overflow-hidden border border-amber-400/70 bg-[#0b0d12] shrink-0">
+                      <FantasyArt
+                        artKey={rewardCard.artKey}
+                        customArtUrl={rewardCard.customArtUrl}
+                        cachedArtMap={cachedArtMap}
+                        alt={rewardCard.name}
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-display text-xs font-extrabold text-amber-100 truncate">
+                        {rewardCard.name}
+                      </div>
+                      <div className="text-[10px] font-mono-nums text-[#cbbba0]">
+                        PWR {rewardCard.power} · ATK {rewardCard.attack} · HP {rewardCard.health}
+                      </div>
+                      <div className="flex items-center gap-1.5 mt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playClick();
+                            campaignMode.onClaimRewardCard?.(cardId, false);
+                            setNotice(`Claimed ${rewardCard.name} into your Campaign Pool!`);
+                          }}
+                          className="px-2 py-0.5 rounded border border-amber-400/60 bg-[#23190f] hover:border-amber-300 text-[9.5px] font-display font-bold tracking-wider text-amber-200 cursor-pointer"
+                        >
+                          Claim
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!canAddToDeck}
+                          onClick={() => {
+                            soundEngine.playClick();
+                            campaignMode.onClaimRewardCard?.(cardId, true);
+                            if (canAddToDeck) {
+                              setDeckIds((prev) =>
+                                prev.length < effectiveMaxDeckSize ? [...prev, cardId] : prev
+                              );
+                            }
+                            setNotice(`Claimed ${rewardCard.name} and added it to your active deck!`);
+                          }}
+                          className="px-2 py-0.5 rounded border border-emerald-400/75 bg-emerald-900/70 hover:bg-emerald-800/80 text-[9.5px] font-display font-bold tracking-wider text-emerald-100 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          + Claim &amp; Add
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Toolbar: deck identity + saved decks + filters + level controls */}
       <section className="border-b border-[#403222] bg-[#141110] px-4 sm:px-6 py-3 space-y-2.5">
         <div className="max-w-[1440px] mx-auto space-y-2.5">
@@ -1857,6 +1990,58 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                 <Sparkles className="w-3 h-3" />
                 AUTO-FILL
               </button>
+              {campaignMode &&
+                (campaignMode.stageConfiguredHeroId ||
+                  (campaignMode.stageConfiguredCards &&
+                    campaignMode.stageConfiguredCards.length > 0)) && (
+                  <button
+                    type="button"
+                    data-testid="campaign-sync-stage-deck-btn"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      const nextHero = campaignMode.stageConfiguredHeroId ?? '';
+                      const nextCards = (campaignMode.stageConfiguredCards ?? []).filter(
+                        (id) => id !== nextHero
+                      );
+                      setLeadHeroId(nextHero);
+                      setDeckIds(nextCards.slice(0, effectiveMaxDeckSize));
+                      setNotice(
+                        `Synced deck from Stage ${campaignMode.stageNumber ?? ''} Editor (${nextCards.length} cards). Save to keep.`
+                      );
+                    }}
+                    title="Load the exact Lead Hero & card list configured in the Campaign Stage Editor"
+                    className="px-2.5 py-1.5 rounded border border-sky-400/60 bg-sky-950/45 hover:bg-sky-900/55 font-display text-[10px] font-bold tracking-wider text-sky-200 flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Layers className="w-3 h-3" />
+                    SYNC STAGE {campaignMode.stageNumber ?? ''}
+                  </button>
+                )}
+              {campaignMode?.onResetPoolFresh && (
+                <button
+                  type="button"
+                  data-testid="campaign-fresh-reset-btn"
+                  onClick={() => {
+                    soundEngine.playClick();
+                    campaignMode.onResetPoolFresh?.();
+                    const freshHero = campaignMode.stageConfiguredHeroId ?? '';
+                    const freshCards = (campaignMode.stageConfiguredCards ?? []).filter(
+                      (id) => id !== freshHero
+                    );
+                    setLeadHeroId(freshHero);
+                    setDeckIds(freshCards.slice(0, effectiveMaxDeckSize));
+                    setNotice(
+                      freshCards.length > 0 || freshHero
+                        ? `Campaign pool reset fresh to Stage ${campaignMode.stageNumber ?? ''} Editor (${freshCards.length} cards).`
+                        : 'Campaign pool & deck reset completely fresh (0 cards). Add rewards or configure Stage Editor.'
+                    );
+                  }}
+                  title="Remove extra/unwanted cards from your campaign pool and reset fresh to the Stage Editor configuration (or empty)"
+                  className="px-2.5 py-1.5 rounded border border-rose-500/55 bg-rose-950/40 hover:bg-rose-900/50 font-display text-[10px] font-bold tracking-wider text-rose-200 flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  FRESH RESET
+                </button>
+              )}
               {leadCard && (
                 <button
                   type="button"
@@ -2334,7 +2519,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
             const heroEligible = isCardHero(card, heroConfig);
             const lvl = getCardLevelNumber(card);
             const rawEvoLocked = isEvolutionLockedTier(card);
-            const evoLocked = rawEvoLocked && !testMode;
+            const evoLocked = isCardEvoLocked(card);
             const evoPack = getEvolutionPackCards(card, cards);
             const canAdd = !evoLocked && count < MAX_BATTLE_DECK_COPIES && !isDeckFull;
 
@@ -2548,7 +2733,7 @@ export const BattleDeckBuilderView: React.FC<BattleDeckBuilderViewProps> = ({
                   const pwrDelta = prevCard ? tierCard.power - prevCard.power : 0;
                   const count = deckCounts.get(tierCard.id) ?? 0;
                   const isLead = leadHeroId === tierCard.id;
-                  const locked = isEvolutionLockedTier(tierCard) && !testMode;
+                  const locked = isCardEvoLocked(tierCard);
                   const slots = getCardWheelSlots(tierCard).filter((s) => s.enabled && s.effectId);
 
                   return (

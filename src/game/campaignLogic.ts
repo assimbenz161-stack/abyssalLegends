@@ -66,6 +66,7 @@ interface StageOverride {
   rewardNote?: string;
   rewardGold?: number;
   rewardPacks?: number;
+  rewardCardIds?: string[];
   enemyLevel?: number;
   enemyHeroId?: string | null;
   enemyCardIds?: string[];
@@ -96,7 +97,8 @@ const STAGE_OVERRIDES: Record<number, StageOverride> = {
     enemyAssigned: true,
     rewardGold: 10,
     rewardPacks: 1,
-    rewardNote: '+10 Gold · 1x Starter Ally Pack · Unlock Stage 2',
+    rewardCardIds: ['card-medusara-lvl1'],
+    rewardNote: '+10 Gold · Medusa Reward · 1x Starter Ally Pack · Unlock Stage 2',
   },
   2: {
     title: 'THE OUTCAST HUNTER',
@@ -319,6 +321,12 @@ export function getStageDefinition(
         ? `Hero Slot + ${rewardPacks} Packs`
         : `${rewardPacks}x Card Pack · Unlock Stage ${Math.min(CAMPAIGN_TOTAL_STAGES, clamped + 1)}`),
     rewardHeroUnlockId: null,
+    rewardCardIds:
+      userOverride && userOverride.rewardCardIds !== undefined
+        ? [...userOverride.rewardCardIds]
+        : override?.rewardCardIds
+          ? [...override.rewardCardIds]
+          : [],
     unlockedEffectStyle: userOverride?.unlockedEffectStyle ?? 'auto',
     allyHeroIds: resolvedAllyHeroIds,
   };
@@ -349,6 +357,8 @@ export function createInitialCampaignState(): CampaignState {
     totalPacksEarned: 0,
     openedHistory: [],
     unlockedCardIds: [...CAMPAIGN_STARTER_UNLOCKED_IDS],
+    pendingRewardCardIds: [],
+    claimedRewardCardIds: [],
     campaignDeck: {
       leadHeroId: CAMPAIGN_STARTER_LEAD_HERO_ID,
       cardIds: starterDeckIds,
@@ -540,17 +550,26 @@ export function sanitizeCampaignState(
         }
   );
 
-  // Ensure any cards already equipped in starter/campaign decks remain unlocked in the pool
+  // Respect the player's actual unlocked pool — never forcibly re-inject removed starter cards.
   const filteredUnlockedIds = earnedAlarionViaPack
     ? unlockedCardIds
     : unlockedCardIds.filter((id) => id !== LEGACY_REMOVED_STARTER_ID);
 
-  const mergedUnlockedIds = Array.from(
-    new Set([
-      ...filteredUnlockedIds,
-      ...CAMPAIGN_STARTER_UNLOCKED_IDS.filter((id) => validIds.has(id)),
-    ])
-  );
+  const pendingRewardCardIds = Array.isArray(parsed.pendingRewardCardIds)
+    ? parsed.pendingRewardCardIds
+        .filter((id): id is string => typeof id === 'string' && validIds.has(id))
+        .slice(0, CAMPAIGN_MAX_DECK_SIZE)
+    : [];
+
+  const claimedRewardCardIds = Array.isArray(parsed.claimedRewardCardIds)
+    ? Array.from(
+        new Set(
+          parsed.claimedRewardCardIds.filter(
+            (id): id is string => typeof id === 'string' && validIds.has(id)
+          )
+        )
+      )
+    : [];
 
   return {
     highestUnlockedStage,
@@ -560,7 +579,9 @@ export function sanitizeCampaignState(
     unopenedPacks,
     totalPacksEarned,
     openedHistory,
-    unlockedCardIds: mergedUnlockedIds,
+    unlockedCardIds: filteredUnlockedIds,
+    pendingRewardCardIds,
+    claimedRewardCardIds,
     campaignDeck: sanitizedCampaignDeck,
     ...(sanitizedCampaignDecks
       ? { campaignDecks: sanitizedCampaignDecks, campaignEquippedDeckIndex }
@@ -625,6 +646,7 @@ export interface CampaignStageClearResult {
   nextState: CampaignState;
   firstTimeClear: boolean;
   packsAwarded: CampaignPack[];
+  rewardCardsAwarded: string[];
   goldAwarded: number;
   unlockedNextStage: number | null;
 }
@@ -632,9 +654,10 @@ export interface CampaignStageClearResult {
 export function completeCampaignStage(
   state: CampaignState,
   stageNumber: number,
-  now = Date.now()
+  now = Date.now(),
+  customOverrides?: CampaignStageOverrideStore
 ): CampaignStageClearResult {
-  const stage = getStageDefinition(stageNumber);
+  const stage = getStageDefinition(stageNumber, customOverrides);
   const alreadyDefeated = state.defeatedStages.includes(stage.stageNumber);
 
   // Sequential rule: must defeat current unlocked stage to advance, or replay a cleared stage.
@@ -643,6 +666,7 @@ export function completeCampaignStage(
       nextState: state,
       firstTimeClear: false,
       packsAwarded: [],
+      rewardCardsAwarded: [],
       goldAwarded: 0,
       unlockedNextStage: null,
     };
@@ -662,6 +686,16 @@ export function completeCampaignStage(
     cardCount: CAMPAIGN_PACK_CARD_COUNT,
     earnedAt: now + idx,
   }));
+
+  const rewardCardsAwarded = alreadyDefeated
+    ? []
+    : [...(stage.rewardCardIds ?? [])];
+
+  const existingPending = state.pendingRewardCardIds ?? [];
+  const nextPendingRewards =
+    rewardCardsAwarded.length > 0
+      ? [...existingPending, ...rewardCardsAwarded].slice(0, CAMPAIGN_MAX_DECK_SIZE)
+      : existingPending;
 
   const defeatedStages = alreadyDefeated
     ? state.defeatedStages
@@ -686,15 +720,381 @@ export function completeCampaignStage(
     gold: state.gold + goldAwarded,
     unopenedPacks: [...state.unopenedPacks, ...packsAwarded],
     totalPacksEarned: state.totalPacksEarned + packsAwarded.length,
+    pendingRewardCardIds: nextPendingRewards,
   };
 
   return {
     nextState,
     firstTimeClear: !alreadyDefeated,
     packsAwarded,
+    rewardCardsAwarded,
     goldAwarded,
     unlockedNextStage,
   };
+}
+
+/**
+ * Claims one pending stage reward card (e.g. Medusa from Stage 1), unlocking it
+ * in the Campaign Pool and optionally adding it directly to the equipped deck.
+ */
+export function claimCampaignRewardCard(
+  state: CampaignState,
+  cardId: string,
+  options?: { addToDeck?: boolean }
+): CampaignState {
+  const pending = [...(state.pendingRewardCardIds ?? [])];
+  const idx = pending.indexOf(cardId);
+  if (idx === -1) return state;
+  pending.splice(idx, 1);
+
+  const nextUnlocked = Array.from(new Set([...state.unlockedCardIds, cardId]));
+  const nextClaimed = Array.from(new Set([...(state.claimedRewardCardIds ?? []), cardId]));
+  let nextDeck = state.campaignDeck;
+  let nextDecks = state.campaignDecks;
+  const equippedIdx = state.campaignEquippedDeckIndex ?? 0;
+
+  if (
+    options?.addToDeck &&
+    cardId !== state.campaignDeck.leadHeroId &&
+    state.campaignDeck.cardIds.length < CAMPAIGN_MAX_DECK_SIZE
+  ) {
+    nextDeck = {
+      ...state.campaignDeck,
+      cardIds: [...state.campaignDeck.cardIds, cardId],
+    };
+    if (state.campaignDecks && state.campaignDecks.length > 0) {
+      nextDecks = state.campaignDecks.map((d, i) =>
+        i === equippedIdx && d.leadHeroId !== cardId && d.cardIds.length < CAMPAIGN_MAX_DECK_SIZE
+          ? { ...d, cardIds: [...d.cardIds, cardId] }
+          : d
+      );
+    }
+  }
+
+  return {
+    ...state,
+    unlockedCardIds: nextUnlocked,
+    pendingRewardCardIds: pending,
+    claimedRewardCardIds: nextClaimed,
+    campaignDeck: nextDeck,
+    ...(nextDecks ? { campaignDecks: nextDecks } : {}),
+  };
+}
+
+/**
+ * Claims all pending stage reward cards into the Campaign Pool, optionally adding
+ * each one directly into the equipped Campaign Deck up to CAMPAIGN_MAX_DECK_SIZE.
+ */
+export function claimAllCampaignRewardCards(
+  state: CampaignState,
+  options?: { addToDeck?: boolean }
+): CampaignState {
+  let current = state;
+  const toClaim = [...(state.pendingRewardCardIds ?? [])];
+  for (const cardId of toClaim) {
+    current = claimCampaignRewardCard(current, cardId, options);
+  }
+  return current;
+}
+
+/**
+ * Removes a single unwanted card ID from the player's unlocked Campaign Pool
+ * without deleting their other unlocked cards or pending rewards.
+ */
+export function removeCardFromCampaignPool(
+  state: CampaignState,
+  cardId: string
+): CampaignState {
+  const nextUnlocked = state.unlockedCardIds.filter((id) => id !== cardId);
+  return {
+    ...state,
+    unlockedCardIds: nextUnlocked,
+  };
+}
+
+/**
+ * Resets the Campaign Pool & active deck to strictly fresh:
+ * uses the given stage's Stage Editor ally configuration if set to 'custom',
+ * or leaves both pool and deck completely empty (0 cards) if no custom squad is configured.
+ * Earned pending rewards remain claimable.
+ */
+export function resetCampaignPoolFresh(
+  state: CampaignState,
+  stageNumber?: number,
+  stageOverrides?: CampaignStageOverrideStore,
+  allCards?: CardData[]
+): CampaignState {
+  const validIds = allCards ? new Set(allCards.map((c) => c.id)) : null;
+  const cfg = stageNumber ? stageOverrides?.[stageNumber] : undefined;
+  const useCustomStage = cfg?.allyMode === 'custom';
+
+  const freshHeroId = useCustomStage
+    ? ((cfg.allyHeroIds?.[0] ?? cfg.allyHeroId ?? null) || null)
+    : null;
+  const validFreshHeroId =
+    freshHeroId && (!validIds || validIds.has(freshHeroId)) ? freshHeroId : null;
+
+  const freshCardIds = useCustomStage
+    ? (cfg.allyCardIds ?? [])
+        .filter((id) => (!validIds || validIds.has(id)) && id !== validFreshHeroId)
+        .slice(0, CAMPAIGN_MAX_DECK_SIZE)
+    : [];
+
+  const freshPool = Array.from(
+    new Set([
+      ...(validFreshHeroId ? [validFreshHeroId] : []),
+      ...(useCustomStage ? (cfg.allyHeroIds ?? []).filter((id) => !validIds || validIds.has(id)) : []),
+      ...freshCardIds,
+    ])
+  );
+
+  const equippedIdx = state.campaignEquippedDeckIndex ?? 0;
+  const baseDecks = getCampaignDecksForEditor(state).decks;
+  const nextDecks = baseDecks.map((d, i) =>
+    i === equippedIdx
+      ? {
+          ...d,
+          leadHeroId: validFreshHeroId ?? '',
+          cardIds: [...freshCardIds],
+        }
+      : d
+  );
+
+  return {
+    ...state,
+    unlockedCardIds: freshPool,
+    campaignDeck: {
+      leadHeroId: validFreshHeroId,
+      cardIds: [...freshCardIds],
+    },
+    campaignDecks: nextDecks,
+    campaignEquippedDeckIndex: Math.max(0, Math.min(nextDecks.length - 1, equippedIdx)),
+  };
+}
+
+/**
+ * Returns true if any stage override explicitly configures an ally deck
+ * (custom squad, ally cards, ally heroes, or delta ally additions).
+ */
+export function hasStageEditorAllyConfig(
+  stageOverrides?: CampaignStageOverrideStore
+): boolean {
+  if (!stageOverrides) return false;
+  return Object.values(stageOverrides).some(
+    (cfg) =>
+      cfg.allyMode === 'custom' ||
+      (cfg.allyCardIds?.length ?? 0) > 0 ||
+      (cfg.allyHeroIds?.length ?? 0) > 0 ||
+      Boolean(cfg.allyHeroId) ||
+      (cfg.addedAllyCardIds?.length ?? 0) > 0
+  );
+}
+
+/**
+ * Returns ONLY the exact card IDs authored inside the Campaign Stage Editor
+ * (up through the active stage, or all stages if none specified) PLUS claimed
+ * reward cards (e.g. Medusa). Unwanted/extra starter cards are excluded.
+ */
+export function getAllowedStageAndRewardCardIds(
+  state: CampaignState,
+  stageNumber?: number,
+  stageOverrides?: CampaignStageOverrideStore,
+  allCards?: CardData[]
+): string[] {
+  const validIds = allCards ? new Set(allCards.map((c) => c.id)) : null;
+  const ids = new Set<string>();
+  const addIfValid = (id: string | null | undefined) => {
+    if (!id) return;
+    if (!validIds || validIds.has(id)) ids.add(id);
+  };
+
+  if (stageOverrides) {
+    const entries = Object.values(stageOverrides);
+    const scopedEntries =
+      stageNumber && entries.some((e) => e.stageNumber <= stageNumber)
+        ? entries.filter((e) => e.stageNumber <= stageNumber)
+        : entries;
+    for (const cfg of scopedEntries) {
+      for (const id of cfg.allyHeroIds ?? []) addIfValid(id);
+      addIfValid(cfg.allyHeroId);
+      for (const id of cfg.allyCardIds ?? []) addIfValid(id);
+      for (const id of cfg.addedAllyCardIds ?? []) addIfValid(id);
+    }
+  }
+
+  for (const id of state.claimedRewardCardIds ?? []) addIfValid(id);
+
+  return Array.from(ids);
+}
+
+/**
+ * Restores and strictly syncs Campaign Deck & Pool immediately when the user saves
+ * a stage in the Campaign Stage Editor tab:
+ * - Removes EVERY extra card not configured in the Stage tab or claimed rewards.
+ * - If the saved stage uses `allyMode: 'custom'`, restores the equipped Campaign Deck
+ *   to that stage's exact Hero & card list so the user can open Deck Edit to see,
+ *   sort, edit, or clear them freely.
+ */
+export function syncCampaignStateWithStageEditor(
+  state: CampaignState,
+  savedStageNumber: number,
+  stageOverrides: CampaignStageOverrideStore,
+  allCards?: CardData[]
+): CampaignState {
+  const validIds = allCards ? new Set(allCards.map((c) => c.id)) : null;
+  const isValid = (id: string | null | undefined): id is string =>
+    Boolean(id && (!validIds || validIds.has(id)));
+
+  const cfg = stageOverrides[savedStageNumber];
+  const cfgMode: CampaignAllyDeckMode = cfg?.allyMode ?? 'inherit';
+  const cfgHeroIds = Array.from(
+    new Set(
+      [...(cfg?.allyHeroIds ?? []), cfg?.allyHeroId ?? ''].filter((id): id is string => isValid(id))
+    )
+  ).slice(0, 5);
+  const hasExplicitAllyEdit =
+    Boolean(cfg) &&
+    (cfgMode === 'custom' ||
+      (cfgMode === 'delta' && (cfg.addedAllyCardIds?.length ?? 0) > 0) ||
+      cfgHeroIds.length > 0 ||
+      (cfg.allyCardIds?.length ?? 0) > 0);
+
+  // If the user saved a later stage in 'inherit' mode with no ally changes
+  // (e.g., only editing enemy deck or title), preserve the existing pool/deck
+  // and just prune any disallowed cards if Stage Editor manages allies.
+  if (!hasExplicitAllyEdit) {
+    if (!hasStageEditorAllyConfig(stageOverrides)) return state;
+    return pruneCampaignStateToStageAndRewards(state, stageOverrides, allCards, savedStageNumber);
+  }
+
+  // Delete ALL cards in the pool & ALL deck content, then add ONLY the cards
+  // from this saved stage edit into both the pool AND the deck content.
+  const stageLeadHeroId: string | null = cfgHeroIds[0] ?? null;
+  const rawStageDeckCards =
+    cfgMode === 'custom'
+      ? (cfg?.allyCardIds ?? [])
+      : cfgMode === 'delta'
+        ? (cfg?.addedAllyCardIds ?? [])
+        : (cfg?.allyCardIds ?? []);
+
+  const nextCardIds = rawStageDeckCards
+    .filter((id) => isValid(id) && id !== stageLeadHeroId)
+    .slice(0, CAMPAIGN_MAX_DECK_SIZE);
+
+  // Pool contains strictly every hero + deck card authored in this saved stage edit.
+  const nextUnlockedIds = Array.from(new Set([...cfgHeroIds, ...nextCardIds]));
+
+  const currentEquipped = getCampaignDecksForEditor(state).decks[state.campaignEquippedDeckIndex ?? 0];
+  const deckName =
+    currentEquipped?.name?.trim().toUpperCase().slice(0, 24) ||
+    `STAGE ${savedStageNumber} DECK`;
+
+  const nextDecks: BattleDeckEntry[] = [
+    {
+      name: deckName,
+      leadHeroId: stageLeadHeroId ?? '',
+      cardIds: [...nextCardIds],
+    },
+  ];
+
+  return {
+    ...state,
+    unlockedCardIds: nextUnlockedIds,
+    claimedRewardCardIds: [],
+    campaignDeck: {
+      leadHeroId: stageLeadHeroId,
+      cardIds: [...nextCardIds],
+    },
+    campaignDecks: nextDecks,
+    campaignEquippedDeckIndex: 0,
+  };
+}
+
+/**
+ * Strips ONLY disallowed extra cards (anything not authored in the Campaign Stage
+ * Editor tab, claimed rewards, or pack pulls) from unlockedCardIds, campaignDeck,
+ * and campaignDecks WITHOUT resetting the user's custom deck order or removals.
+ * Returns the exact same state reference if nothing needed to be removed.
+ */
+export function pruneCampaignStateToStageAndRewards(
+  state: CampaignState,
+  stageOverrides?: CampaignStageOverrideStore,
+  allCards?: CardData[],
+  stageNumber?: number
+): CampaignState {
+  if (!hasStageEditorAllyConfig(stageOverrides)) return state;
+  const allowedList = getAllowedStageAndRewardCardIds(
+    state,
+    stageNumber,
+    stageOverrides,
+    allCards
+  );
+  const allowedSet = new Set(allowedList);
+
+  const nextUnlocked = state.unlockedCardIds.filter((id) => allowedSet.has(id));
+  const nextLeadHeroId =
+    state.campaignDeck.leadHeroId && allowedSet.has(state.campaignDeck.leadHeroId)
+      ? state.campaignDeck.leadHeroId
+      : null;
+  const nextCardIds = state.campaignDeck.cardIds.filter(
+    (id) => allowedSet.has(id) && id !== nextLeadHeroId
+  );
+
+  let changed =
+    nextUnlocked.length !== state.unlockedCardIds.length ||
+    nextLeadHeroId !== state.campaignDeck.leadHeroId ||
+    nextCardIds.length !== state.campaignDeck.cardIds.length;
+
+  const nextDecks = state.campaignDecks?.map((d) => {
+    const cleanHero = d.leadHeroId && allowedSet.has(d.leadHeroId) ? d.leadHeroId : '';
+    const cleanCards = d.cardIds.filter((id) => allowedSet.has(id) && id !== cleanHero);
+    if (cleanHero !== d.leadHeroId || cleanCards.length !== d.cardIds.length) {
+      changed = true;
+    }
+    return {
+      ...d,
+      leadHeroId: cleanHero,
+      cardIds: cleanCards,
+    };
+  });
+
+  if (!changed) return state;
+
+  return {
+    ...state,
+    unlockedCardIds: nextUnlocked,
+    campaignDeck: {
+      leadHeroId: nextLeadHeroId,
+      cardIds: nextCardIds,
+    },
+    ...(nextDecks ? { campaignDecks: nextDecks } : {}),
+  };
+}
+
+/**
+ * Returns the exact card IDs visible in the Campaign Deck Builder pool.
+ * Once the user configures any stage's ally deck in the Stage Editor tab,
+ * strictly returns ONLY Stage Editor cards + claimed rewards + pack pulls
+ * (removing all unrequested extra/starter cards).
+ */
+export function getCampaignDeckPoolCardIds(
+  state: CampaignState,
+  stageNumber?: number,
+  stageOverrides?: CampaignStageOverrideStore,
+  allCards?: CardData[]
+): string[] {
+  if (hasStageEditorAllyConfig(stageOverrides)) {
+    return getAllowedStageAndRewardCardIds(state, stageNumber, stageOverrides, allCards);
+  }
+  const validIds = allCards ? new Set(allCards.map((c) => c.id)) : null;
+  const ids = new Set<string>();
+  for (const id of state.unlockedCardIds) {
+    if (!validIds || validIds.has(id)) ids.add(id);
+  }
+  for (const id of state.claimedRewardCardIds ?? []) {
+    if (!validIds || validIds.has(id)) ids.add(id);
+  }
+  return Array.from(ids);
 }
 
 /**
@@ -1088,6 +1488,10 @@ export function sanitizeCampaignStageOverrideConfig(
   }
   if (parsed.unlockedEffectStyle && VALID_UNLOCK_EFFECTS.has(parsed.unlockedEffectStyle)) {
     out.unlockedEffectStyle = parsed.unlockedEffectStyle;
+  }
+  const rewardCardIds = filterCardIds(parsed.rewardCardIds);
+  if (rewardCardIds !== undefined) {
+    out.rewardCardIds = rewardCardIds;
   }
 
   return out;

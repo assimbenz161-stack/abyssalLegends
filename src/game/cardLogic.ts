@@ -2279,6 +2279,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   explainTextHoverEnabled: true,
   showCardHoverNameplates: false,
   allCardsCostOnePower: false,
+  powerPerTurnGrowth: 2,
   heroesNeverDie: false,
   heroesNeverDieScope: 'player',
   disableSubtitleInHand: false,
@@ -2499,6 +2500,7 @@ export function sanitizeSettings(input: unknown): GameSettings {
         typeof parsed.allCardsCostOnePower === 'boolean'
           ? parsed.allCardsCostOnePower
           : false,
+      powerPerTurnGrowth: clampNumber(parsed.powerPerTurnGrowth ?? 2, 1, 20),
       heroesNeverDie:
         typeof parsed.heroesNeverDie === 'boolean'
           ? parsed.heroesNeverDie

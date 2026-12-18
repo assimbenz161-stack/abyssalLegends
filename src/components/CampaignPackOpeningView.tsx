@@ -8,9 +8,12 @@ import { getCardStyleSpec } from '../game/cardForgeStyles';
 interface CampaignPackOpeningViewProps {
   unopenedPacks: CampaignPack[];
   unlockedCardIds: string[];
+  pendingRewardCardIds?: string[];
   allCards: CardData[];
   cachedArtMap: Record<string, string>;
   onOpenPack: (packId: string) => CardData[] | null;
+  onClaimRewardCard?: (cardId: string, addToDeck: boolean) => void;
+  onOpenDeckEdit?: () => void;
   onReturnToCampaign: () => void;
 }
 
@@ -53,9 +56,12 @@ const RARITY_GLOW: Record<
 export const CampaignPackOpeningView: React.FC<CampaignPackOpeningViewProps> = ({
   unopenedPacks,
   unlockedCardIds,
+  pendingRewardCardIds = [],
   allCards,
   cachedArtMap,
   onOpenPack,
+  onClaimRewardCard,
+  onOpenDeckEdit,
   onReturnToCampaign,
 }) => {
   const [revealedCards, setRevealedCards] = useState<CardData[] | null>(null);
@@ -114,6 +120,68 @@ export const CampaignPackOpeningView: React.FC<CampaignPackOpeningViewProps> = (
             RETURN TO CAMPAIGN
           </button>
         </div>
+
+        {/* Unclaimed Stage Victory Reward Cards (e.g. Medusa from Stage 1) */}
+        {pendingRewardCardIds.length > 0 && (
+          <div className="rounded-xl border-2 border-amber-400/75 bg-gradient-to-r from-[#26190c] via-[#32200e] to-[#26190c] p-4 space-y-3 shadow-[0_0_24px_rgba(245,158,11,0.22)]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-amber-300" />
+                <span className="font-display text-xs sm:text-sm font-extrabold tracking-wider text-amber-200">
+                  STAGE REWARD CARDS READY TO CLAIM ({pendingRewardCardIds.length})
+                </span>
+              </div>
+              {onOpenDeckEdit && (
+                <button
+                  type="button"
+                  onClick={onOpenDeckEdit}
+                  className="btn-bronze-gold px-3 py-1.5 rounded-lg font-display text-[10.5px] font-bold tracking-wider cursor-pointer"
+                >
+                  Open Campaign Deck Edit
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-3">
+              {pendingRewardCardIds.map((cardId, idx) => {
+                const card = allCards.find((c) => c.id === cardId);
+                if (!card) return null;
+                return (
+                  <div
+                    key={`rewards-tab-pending-${cardId}-${idx}`}
+                    className="flex items-center gap-3 rounded-lg border border-amber-400/70 bg-[#120d08]/95 px-3 py-2"
+                  >
+                    <div className="text-left">
+                      <div className="font-display text-xs font-extrabold text-amber-100">
+                        {card.name}
+                      </div>
+                      <div className="text-[10px] font-mono-nums text-[#cbbba0]">
+                        PWR {card.power} · ATK {card.attack} · HP {card.health}
+                      </div>
+                    </div>
+                    {onClaimRewardCard && (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onClaimRewardCard(cardId, false)}
+                          className="px-2.5 py-1 rounded border border-amber-400/60 bg-[#21180f] hover:border-amber-300 text-[10px] font-display font-bold text-amber-200 cursor-pointer"
+                        >
+                          Claim
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onClaimRewardCard(cardId, true)}
+                          className="px-2.5 py-1 rounded border border-emerald-400/75 bg-emerald-900/70 hover:bg-emerald-800/80 text-[10px] font-display font-bold text-emerald-100 cursor-pointer"
+                        >
+                          + Add to Deck
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
           {/* Left Column: Reserve Packs Shelf + Talking Skull Pedestal */}

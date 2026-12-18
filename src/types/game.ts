@@ -3056,6 +3056,8 @@ export interface GameSettings {
   showCardHoverNameplates: boolean;
   /** When true, every card costs 1 Power to summon in battle (for testing). Default false. */
   allCardsCostOnePower: boolean;
+  /** How much max Power increases/grows each turn in battle (Default 2, range 1 to 20). Turn 1 = powerPerTurnGrowth, Turn N = N * powerPerTurnGrowth. */
+  powerPerTurnGrowth?: number;
   /** When true, heroes never drop below 1 HP and cannot be KO'd in battle (for testing). Default false. */
   heroesNeverDie?: boolean;
   /** Scope for heroesNeverDie: 'player' (player hero only) or 'both' (both player and enemy heroes). Default 'player'. */
@@ -3373,6 +3375,8 @@ export interface CampaignStageOverrideConfig {
   applyDeltaToProgression?: boolean;
   /** Fantasy unlock / defeated monster effect shown on the Campaign Map node button. */
   unlockedEffectStyle?: CampaignUnlockedEffectStyle;
+  /** Explicit reward card IDs earned for clearing this stage (claimable via Campaign Deck screen). */
+  rewardCardIds?: string[];
 }
 
 export type CampaignStageOverrideStore = Record<number, CampaignStageOverrideConfig>;
@@ -3395,6 +3399,8 @@ export interface CampaignStageDefinition {
   rewardGold: number;
   rewardNote: string;
   rewardHeroUnlockId?: string | null;
+  /** Explicit reward card IDs granted when clearing this stage (claimable via Campaign Deck screen). */
+  rewardCardIds?: string[];
   unlockedEffectStyle?: CampaignUnlockedEffectStyle;
   allyHeroIds?: string[];
 }
@@ -3430,6 +3436,10 @@ export interface CampaignState {
   openedHistory: CampaignOpenedPackRecord[];
   /** Card IDs unlocked through campaign starter squad, packs, or mission rewards. */
   unlockedCardIds: string[];
+  /** Reward card IDs earned from cleared stages waiting to be claimed via Campaign Deck screen. */
+  pendingRewardCardIds?: string[];
+  /** Reward card IDs explicitly claimed by the player (always preserved alongside Stage Editor cards). */
+  claimedRewardCardIds?: string[];
   campaignDeck: CampaignDeck;
   /** Saved Campaign decks created in the Campaign Deck Editor (up to 50 cards max each). */
   campaignDecks?: BattleDeckEntry[];

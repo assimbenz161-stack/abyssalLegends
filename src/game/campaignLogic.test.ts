@@ -16,18 +16,26 @@ import {
   addCardToCampaignDeck,
   applyStageDeltaToProgression,
   buildSmartBalancedStageDeck,
+  claimAllCampaignRewardCards,
+  claimCampaignRewardCard,
   completeCampaignStage,
   createInitialCampaignState,
   deduplicateStageCardIds,
+  getAllowedStageAndRewardCardIds,
+  getCampaignDeckPoolCardIds,
   getCampaignDecksForEditor,
   getCampaignFirstTenCards,
   getCampaignReadyDecks,
   getDuplicateCardStats,
   getStageDefinition,
+  hasStageEditorAllyConfig,
   loadPersistedCampaignStageOverrides,
   loadPersistedCampaignState,
   openCampaignPack,
+  pruneCampaignStateToStageAndRewards,
   removeCardFromCampaignDeck,
+  removeCardFromCampaignPool,
+  resetCampaignPoolFresh,
   resetCampaignStageOverride,
   resolveCampaignAllyDeckForStage,
   resolveCampaignEnemyDeckInput,
@@ -38,6 +46,7 @@ import {
   setCampaignLeadHero,
   sortStageCardIds,
   syncCampaignDecksIntoState,
+  syncCampaignStateWithStageEditor,
   upsertCampaignStageOverride,
 } from './campaignLogic.ts';
 
@@ -570,4 +579,222 @@ test('stage deck deduplication, sorting, interleaving, and smart AI deck builder
   assert.equal(builtStats.overCapIds.length, 0);
 });
 
+test('Stage 1 awards Medusa as a claimable reward card and claiming adds her for Stage 2 progression', () => {
+  const initial = createInitialCampaignState();
+  const stage1 = getStageDefinition(1);
+  assert.deepEqual(stage1.rewardCardIds, ['card-medusara-lvl1']);
 
+  const clear1 = completeCampaignStage(initial, 1, 5000);
+  assert.equal(clear1.firstTimeClear, true);
+  assert.deepEqual(clear1.rewardCardsAwarded, ['card-medusara-lvl1']);
+  assert.deepEqual(clear1.nextState.pendingRewardCardIds, ['card-medusara-lvl1']);
+  // Not forced into unlocked pool or deck until the user claims it
+  assert.equal(clear1.nextState.unlockedCardIds.includes('card-medusara-lvl1'), false);
+
+  // Claim Medusa and add straight to deck for Stage 2
+  const claimed = claimCampaignRewardCard(clear1.nextState, 'card-medusara-lvl1', { addToDeck: true });
+  assert.deepEqual(claimed.pendingRewardCardIds, []);
+  assert.equal(claimed.unlockedCardIds.includes('card-medusara-lvl1'), true);
+  assert.equal(claimed.campaignDeck.cardIds.includes('card-medusara-lvl1'), true);
+  assert.equal(claimed.campaignDecks?.[0].cardIds.includes('card-medusara-lvl1'), true);
+
+  // Stage 2 inherits upgraded deck including Medusa
+  const stage2Deck = resolveCampaignAllyDeckForStage(claimed, 2, {}, SEED_CARDS);
+  assert.equal(stage2Deck.cardIds.includes('card-medusara-lvl1'), true);
+
+  // Custom Stage Editor rewardCardIds override Stage 2 reward
+  const overrides = upsertCampaignStageOverride({}, {
+    stageNumber: 2,
+    rewardCardIds: ['card-frostveil-lvl1', 'card-emberfang-lvl1'],
+  });
+  const clear2 = completeCampaignStage(claimed, 2, 6000, overrides);
+  assert.deepEqual(clear2.rewardCardsAwarded, ['card-frostveil-lvl1', 'card-emberfang-lvl1']);
+  const claimedAll = claimAllCampaignRewardCards(clear2.nextState, { addToDeck: false });
+  assert.deepEqual(claimedAll.pendingRewardCardIds, []);
+  assert.equal(claimedAll.unlockedCardIds.includes('card-frostveil-lvl1'), true);
+  assert.equal(claimedAll.unlockedCardIds.includes('card-emberfang-lvl1'), true);
+});
+
+test('fresh pool reset removes unwanted extra cards, sanitize never re-injects starters, and empty deck stays empty', () => {
+  const dirty = createInitialCampaignState();
+  // User deletes unwanted card from pool -> sanitize must NOT put it back
+  const pruned = removeCardFromCampaignPool(dirty, 'card-ironclad-lvl1');
+  assert.equal(pruned.unlockedCardIds.includes('card-ironclad-lvl1'), false);
+  const reloaded = sanitizeCampaignState(pruned, SEED_CARDS);
+  assert.equal(reloaded.unlockedCardIds.includes('card-ironclad-lvl1'), false);
+
+  // Fresh reset with no custom stage override clears pool and deck to completely empty (0 cards)
+  const freshEmpty = resetCampaignPoolFresh(
+    { ...dirty, pendingRewardCardIds: ['card-medusara-lvl1'] },
+    1,
+    {},
+    SEED_CARDS
+  );
+  assert.deepEqual(freshEmpty.unlockedCardIds, []);
+  assert.equal(freshEmpty.campaignDeck.leadHeroId, null);
+  assert.deepEqual(freshEmpty.campaignDeck.cardIds, []);
+  // Pending earned rewards remain safely claimable
+  assert.deepEqual(freshEmpty.pendingRewardCardIds, ['card-medusara-lvl1']);
+
+  // Empty campaign deck (0 cards) stays completely empty in battle under exactDeckOnly
+  const emptyGrid = createInitialBattleGridState(
+    SEED_CARDS,
+    [],
+    {
+      leadHeroId: 'card-terrabane-lvl1',
+      cardIds: [],
+      exactDeckOnly: true,
+    },
+    {
+      leadHeroId: 'card-blightfang-lvl1',
+      cardIds: [],
+      exactDeckOnly: true,
+    }
+  );
+  assert.equal(emptyGrid.playerHand.length, 0);
+  assert.equal(emptyGrid.playerDeck.length, 0);
+
+  // Fresh reset with Stage Editor 'custom' ally squad loads only those exact cards into pool & deck
+  const customStageOverrides = upsertCampaignStageOverride({}, {
+    stageNumber: 1,
+    allyMode: 'custom',
+    allyHeroId: 'card-terrabane-lvl1',
+    allyHeroIds: ['card-terrabane-lvl1'],
+    allyCardIds: ['card-dawnblade-lvl1'],
+  });
+  const freshFromStage = resetCampaignPoolFresh(dirty, 1, customStageOverrides, SEED_CARDS);
+  assert.equal(freshFromStage.campaignDeck.leadHeroId, 'card-terrabane-lvl1');
+  assert.deepEqual(freshFromStage.campaignDeck.cardIds, ['card-dawnblade-lvl1']);
+  assert.deepEqual(
+    getCampaignDeckPoolCardIds(freshFromStage, 1, customStageOverrides, SEED_CARDS).sort(),
+    ['card-dawnblade-lvl1', 'card-terrabane-lvl1']
+  );
+});
+
+test('Stage Editor Save wipes pool & deck and loads strictly that saved stage cards (including LVL 2/4), then rewards carry into Stage 2', () => {
+  assert.equal(hasStageEditorAllyConfig({}), false);
+
+  const stage1Overrides = upsertCampaignStageOverride({}, {
+    stageNumber: 1,
+    allyMode: 'custom',
+    allyHeroId: 'card-frostveil-lvl1',
+    allyHeroIds: ['card-frostveil-lvl1'],
+    allyCardIds: ['card-ironclad-lvl1', 'card-ironclad-lvl2', 'card-ironclad-lvl4'],
+    rewardCardIds: ['card-medusara-lvl1'],
+  });
+  assert.equal(hasStageEditorAllyConfig(stage1Overrides), true);
+
+  // Dirty state full of unwanted starter cards, pack history, extra deck slots & old rewards
+  const dirty = {
+    ...createInitialCampaignState(),
+    unlockedCardIds: [
+      'card-terrabane-lvl1',
+      'card-dawnblade-lvl1',
+      'card-ironclad-lvl1',
+      'card-medusara-lvl1',
+    ],
+    claimedRewardCardIds: ['card-medusara-lvl1'],
+    openedHistory: [
+      {
+        packId: 'old-pack',
+        stageNumber: 1,
+        openedAt: 1000,
+        cardIds: ['card-dawnblade-lvl1', 'card-alarion-lvl1'],
+      },
+    ],
+    campaignDeck: {
+      leadHeroId: 'card-terrabane-lvl1',
+      cardIds: ['card-ironclad-lvl1', 'card-dawnblade-lvl1', 'card-medusara-lvl1'],
+    },
+    campaignDecks: [
+      {
+        name: 'OLD STARTER',
+        leadHeroId: 'card-terrabane-lvl1',
+        cardIds: ['card-ironclad-lvl1', 'card-dawnblade-lvl1'],
+      },
+      {
+        name: 'EXTRA TRASH DECK',
+        leadHeroId: 'card-dawnblade-lvl1',
+        cardIds: ['card-alarion-lvl1'],
+      },
+    ],
+  };
+
+  // Saving Stage 1 wipes ALL old pool & deck cards and loads ONLY Stage 1's exact cards
+  const synced = syncCampaignStateWithStageEditor(dirty, 1, stage1Overrides, SEED_CARDS);
+  assert.equal(synced.campaignDeck.leadHeroId, 'card-frostveil-lvl1');
+  assert.deepEqual(synced.campaignDeck.cardIds, [
+    'card-ironclad-lvl1',
+    'card-ironclad-lvl2',
+    'card-ironclad-lvl4',
+  ]);
+  assert.equal(synced.campaignDecks?.length, 1);
+  assert.equal(synced.campaignDecks?.[0].leadHeroId, 'card-frostveil-lvl1');
+  assert.deepEqual(synced.campaignDecks?.[0].cardIds, [
+    'card-ironclad-lvl1',
+    'card-ironclad-lvl2',
+    'card-ironclad-lvl4',
+  ]);
+  assert.deepEqual(
+    [...synced.unlockedCardIds].sort(),
+    [
+      'card-frostveil-lvl1',
+      'card-ironclad-lvl1',
+      'card-ironclad-lvl2',
+      'card-ironclad-lvl4',
+    ].sort()
+  );
+  assert.equal(synced.unlockedCardIds.includes('card-terrabane-lvl1'), false);
+  assert.equal(synced.unlockedCardIds.includes('card-dawnblade-lvl1'), false);
+  assert.equal(synced.unlockedCardIds.includes('card-alarion-lvl1'), false);
+  assert.equal(synced.unlockedCardIds.includes('card-medusara-lvl1'), false);
+
+  // After clearing Stage 1 and claiming Medusa, Stage 2 pool includes Stage 1 cards + Medusa only
+  const afterClaim = claimCampaignRewardCard(
+    { ...synced, pendingRewardCardIds: ['card-medusara-lvl1'] },
+    'card-medusara-lvl1',
+    { addToDeck: true }
+  );
+  const allowedStage2 = getAllowedStageAndRewardCardIds(afterClaim, 2, stage1Overrides, SEED_CARDS).sort();
+  assert.deepEqual(allowedStage2, [
+    'card-frostveil-lvl1',
+    'card-ironclad-lvl1',
+    'card-ironclad-lvl2',
+    'card-ironclad-lvl4',
+    'card-medusara-lvl1',
+  ]);
+  assert.deepEqual(
+    getCampaignDeckPoolCardIds(afterClaim, 2, stage1Overrides, SEED_CARDS).sort(),
+    allowedStage2
+  );
+
+  // Load-time prune removes unwanted cards while preserving user's custom deck order & edits
+  const editedWithTrash = {
+    ...afterClaim,
+    unlockedCardIds: [...afterClaim.unlockedCardIds, 'card-dawnblade-lvl1'],
+    campaignDeck: {
+      leadHeroId: 'card-frostveil-lvl1',
+      cardIds: ['card-medusara-lvl1', 'card-dawnblade-lvl1', 'card-ironclad-lvl1'],
+    },
+    campaignDecks: [
+      {
+        name: 'MY EDITED DECK',
+        leadHeroId: 'card-frostveil-lvl1',
+        cardIds: ['card-medusara-lvl1', 'card-dawnblade-lvl1', 'card-ironclad-lvl1'],
+      },
+    ],
+  };
+  const pruned = pruneCampaignStateToStageAndRewards(
+    editedWithTrash,
+    stage1Overrides,
+    SEED_CARDS,
+    2
+  );
+  assert.deepEqual(pruned.campaignDeck.cardIds, ['card-medusara-lvl1', 'card-ironclad-lvl1']);
+  assert.deepEqual(pruned.campaignDecks?.[0].cardIds, ['card-medusara-lvl1', 'card-ironclad-lvl1']);
+  assert.equal(pruned.unlockedCardIds.includes('card-dawnblade-lvl1'), false);
+  assert.equal(
+    pruneCampaignStateToStageAndRewards(pruned, stage1Overrides, SEED_CARDS, 2),
+    pruned
+  );
+});

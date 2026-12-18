@@ -119,7 +119,7 @@ interface CardsLibraryViewProps {
   onUpdateCampaignDialogues?: (next: CampaignDialogueStore) => void;
   /** Persisted per-stage Enemy/Ally deck, mode, and map unlock overrides edited inside Campaign Editor. */
   campaignStageOverrides?: CampaignStageOverrideStore;
-  onUpdateCampaignStageOverrides?: (next: CampaignStageOverrideStore) => void;
+  onUpdateCampaignStageOverrides?: (next: CampaignStageOverrideStore, savedStageNumber?: number) => void;
 }
 
 export type MainCategory = 'art-forge' | 'general';

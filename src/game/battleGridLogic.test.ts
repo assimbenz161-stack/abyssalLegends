@@ -423,6 +423,35 @@ test('Power scales by +2 each turn (Turn 1 = 2 Power, Turn 10 = 20 Power) and ga
   assert.equal(pickEnemySummonHandIndex(enemyWithOneCheap, false), 1);
 });
 
+test('Power scales using custom powerPerTurnGrowth step when configured', () => {
+  assert.equal(getTurnMaxPower(1, 5), 5);
+  assert.equal(getTurnMaxPower(4, 5), 20);
+  assert.equal(getTurnMaxPower(3, 1), 3);
+
+  const customState = createInitialBattleGridState(
+    SEED_CARDS,
+    ['card-terrabane-lvl1'],
+    null,
+    null,
+    { powerPerTurnGrowth: 5 }
+  );
+  assert.equal(customState.playerPower, 5);
+  assert.equal(customState.playerMaxPower, 5);
+  assert.equal(customState.enemyMaxPower, 5);
+  assert.equal(customState.powerPerTurnGrowth, 5);
+
+  const turn2 = beginNextPlayerTurn(customState);
+  assert.equal(turn2.turnNumber, 2);
+  assert.equal(turn2.playerMaxPower, 10);
+  assert.equal(turn2.enemyMaxPower, 10);
+  assert.equal(turn2.powerPerTurnGrowth, 5);
+
+  const turn3Override = beginNextPlayerTurn(turn2, 3);
+  assert.equal(turn3Override.turnNumber, 3);
+  assert.equal(turn3Override.playerMaxPower, 9);
+  assert.equal(turn3Override.powerPerTurnGrowth, 3);
+});
+
 test('summoning is no longer capped at 2 per turn when Power and empty board slots allow', () => {
   let state = createInitialBattleGridState(SEED_CARDS, ['card-terrabane-lvl1']);
   const cheapCards = [0, 1, 2].map((i) => ({

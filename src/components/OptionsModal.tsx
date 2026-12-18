@@ -129,7 +129,7 @@ export const OPTIONS_SECTION_INDEX: { id: string; title: string; category: strin
   { id: 'ai-control-speed', title: 'AI CONTROL SPEED', category: 'cat-speed', keywords: 'ai control speed delay summon attack turn enemy' },
   { id: 'battle-start-intro', title: 'BATTLE START INTRO', category: 'cat-speed', keywords: 'battle start intro hero alert speed portrait dialogue text typewriter slow normal fast instant backdrop transparency opacity darkness' },
   { id: 'summon-grow', title: 'SUMMON GROW ANIMATION', category: 'cat-speed', keywords: 'summon grow enlarge animation delay pop' },
-  { id: 'testing', title: 'TESTING', category: 'cat-data', keywords: 'testing heroes never die cost one power all cards cheap' },
+  { id: 'testing', title: 'TESTING', category: 'cat-data', keywords: 'testing heroes never die cost one power all cards cheap power grow increase per turn growth rate ramp mana' },
   { id: 'admin', title: 'ADMIN', category: 'cat-data', keywords: 'admin credentials password activation' },
 ];
 
@@ -1139,6 +1139,25 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                     }`}
                   >
                     HEROES NEVER DIE: {settings.heroesNeverDie ? 'ON' : 'OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const current = settings.powerPerTurnGrowth ?? 2;
+                      const steps = [1, 2, 3, 5, 10];
+                      const nextIdx = (steps.indexOf(current) + 1) % steps.length;
+                      const nextVal = steps[nextIdx];
+                      soundEngine.playClick();
+                      onUpdateSettings({ ...settings, powerPerTurnGrowth: nextVal });
+                    }}
+                    title="Click to cycle Power growth per turn (+1 / +2 / +3 / +5 / +10)"
+                    className={`px-2.5 py-1.5 rounded border text-[10px] font-display font-bold tracking-wider cursor-pointer transition-colors ${
+                      (settings.powerPerTurnGrowth ?? 2) !== 2
+                        ? 'border-amber-400 bg-amber-950/60 text-amber-200'
+                        : 'border-[#5a442e] bg-[#1b1510] text-[#a99a82] hover:border-amber-400/60'
+                    }`}
+                  >
+                    POWER / TURN: +{settings.powerPerTurnGrowth ?? 2}
                   </button>
                 </div>
               </div>
@@ -3357,8 +3376,8 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                     ALL CARDS COST 1 POWER (TESTING)
                   </div>
                   <p className="text-[10px] leading-relaxed text-[#a99a82] mt-0.5">
-                    Normally cards cost their Power rating and max Power increases by +2 each turn
-                    (Turn 1 = 2, Turn 10 = 20). Turn this ON to make every card cost 1 Power for testing.
+                    Normally cards cost their Power rating and max Power increases by +{settings.powerPerTurnGrowth ?? 2} each turn
+                    (Turn 1 = {settings.powerPerTurnGrowth ?? 2}, Turn 10 = {(settings.powerPerTurnGrowth ?? 2) * 10}). Turn this ON to make every card cost 1 Power for testing.
                   </p>
                 </div>
                 <button
@@ -3388,6 +3407,76 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                     }`}
                   />
                 </button>
+              </div>
+
+              {/* POWER INCREASE PER TURN (GROWTH) */}
+              <div className="pt-3 border-t border-[#4b3a26]/70 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] font-semibold tracking-wide text-[#f3ead8]">
+                      POWER INCREASE PER TURN (GROWTH)
+                    </div>
+                    <p className="text-[10px] leading-relaxed text-[#a99a82] mt-0.5">
+                      Choose how much max Power grows each turn in battle.
+                      Turn 1 = {settings.powerPerTurnGrowth ?? 2} · Turn 5 = {(settings.powerPerTurnGrowth ?? 2) * 5} · Turn 10 = {(settings.powerPerTurnGrowth ?? 2) * 10}.
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-[11px] font-mono-nums font-bold px-2 py-0.5 rounded bg-[#0f172a] border border-sky-500/60 text-sky-200">
+                    +{settings.powerPerTurnGrowth ?? 2} / Turn
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={1}
+                  max={20}
+                  step={1}
+                  aria-label="Power Increase Per Turn"
+                  value={settings.powerPerTurnGrowth ?? 2}
+                  onChange={(e) =>
+                    onUpdateSettings({
+                      ...settings,
+                      powerPerTurnGrowth: Math.max(1, Math.min(20, Math.round(Number(e.target.value)))),
+                    })
+                  }
+                  className="w-full accent-sky-400 cursor-pointer"
+                />
+                <div className="flex items-center justify-between text-[9px] font-mono-nums text-[#8a7a64]">
+                  <span>+1 (Slow)</span>
+                  <span>+2 (Default)</span>
+                  <span>+10</span>
+                  <span>+20 (Max)</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  {[
+                    { value: 1, label: '+1 (Tactical)' },
+                    { value: 2, label: '+2 (Default)' },
+                    { value: 3, label: '+3 (Fast)' },
+                    { value: 5, label: '+5 (Hyper)' },
+                    { value: 10, label: '+10 (Blitz)' },
+                  ].map((preset) => {
+                    const active = (settings.powerPerTurnGrowth ?? 2) === preset.value;
+                    return (
+                      <button
+                        key={preset.value}
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playClick();
+                          onUpdateSettings({
+                            ...settings,
+                            powerPerTurnGrowth: preset.value,
+                          });
+                        }}
+                        className={`px-2 py-1 rounded text-[10px] font-display font-bold tracking-wide border cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-sky-700/80 border-sky-300 text-sky-100 shadow-[0_0_8px_rgba(56,189,248,0.4)]'
+                            : 'bg-[#1e1915] border-[#59432d] text-[#b8aa93] hover:border-sky-400/60 hover:text-sky-200'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* HEROES NEVER DIE (TESTING) */}

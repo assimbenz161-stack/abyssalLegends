@@ -3950,6 +3950,15 @@ test('sanitizeSettings clamps dialogueBackdropOpacity cleanly between 0 and 0.95
   assert.equal(sanitizeSettings({ ...DEFAULT_SETTINGS, dialogueBackdropOpacity: 1.4 }).dialogueBackdropOpacity, 0.95);
 });
 
+test('sanitizeSettings defaults powerPerTurnGrowth to 2 and clamps between 1 and 20', () => {
+  assert.equal(DEFAULT_SETTINGS.powerPerTurnGrowth, 2);
+  assert.equal(sanitizeSettings({}).powerPerTurnGrowth, 2);
+  assert.equal(sanitizeSettings({ powerPerTurnGrowth: 5 }).powerPerTurnGrowth, 5);
+  assert.equal(sanitizeSettings({ powerPerTurnGrowth: 0 }).powerPerTurnGrowth, 1);
+  assert.equal(sanitizeSettings({ powerPerTurnGrowth: -10 }).powerPerTurnGrowth, 1);
+  assert.equal(sanitizeSettings({ powerPerTurnGrowth: 50 }).powerPerTurnGrowth, 20);
+});
+
 test('mergeForgedCardWithOriginal preserves original card identity and non-forge animations while clearing reset fields', () => {
   const originalSeed = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl1')!;
   const originalWithExtras: CardData = {

@@ -34,6 +34,8 @@ import {
   CAMPAIGN_SUBTIER_SIZE,
   CAMPAIGN_TOTAL_STAGES,
   getActForStage,
+  getCampaignDeckPoolCardIds,
+  pruneCampaignStateToStageAndRewards,
   getCampaignDecksForEditor,
   getCampaignReadyDecks,
   getStageDefinition,
@@ -69,7 +71,11 @@ interface CampaignViewProps {
   onSelectStage: (stageNumber: number) => void;
   onUpdateCampaignDecks: (decks: BattleDeckEntry[], equippedIndex: number) => void;
   onSelectCampaignDeckIndex: (deckIndex: number) => void;
-  onUpdateStageOverrides?: (next: CampaignStageOverrideStore) => void;
+  onUpdateStageOverrides?: (next: CampaignStageOverrideStore, savedStageNumber?: number) => void;
+  onClaimRewardCard?: (cardId: string, addToDeck: boolean) => void;
+  onClaimAllRewards?: (addToDeck: boolean) => void;
+  onRemoveCardFromPool?: (cardId: string) => void;
+  onResetPoolFresh?: (stageNumber: number) => void;
   onOpenPack: (packId: string) => CardData[] | null;
   onStartStageBattle: (stage: CampaignStageDefinition, chosenDeckIndex?: number) => void;
   onReturnToMenu: () => void;
@@ -106,6 +112,10 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
   onUpdateCampaignDecks,
   onSelectCampaignDeckIndex,
   onUpdateStageOverrides,
+  onClaimRewardCard,
+  onClaimAllRewards,
+  onRemoveCardFromPool,
+  onResetPoolFresh,
   onOpenPack,
   onStartStageBattle,
   onReturnToMenu,
@@ -252,9 +262,24 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
 
   // Campaign Deck Edit renders full-screen Global BattleDeckBuilderView (without Campaign sidebar buttons)
   if (activeTab === 'deck-edit') {
-    const editorDecks = getCampaignDecksForEditor(campaignState);
+    const prunedCampaignState = pruneCampaignStateToStageAndRewards(
+      campaignState,
+      stageOverrides,
+      allCards,
+      selectedStageDef.stageNumber
+    );
+    const editorDecks = getCampaignDecksForEditor(prunedCampaignState);
+    const stageOverrideCfg = stageOverrides?.[selectedStageDef.stageNumber];
+    const stageHasCustomAlly = stageOverrideCfg?.allyMode === 'custom';
+    const visiblePoolCardIds = getCampaignDeckPoolCardIds(
+      prunedCampaignState,
+      selectedStageDef.stageNumber,
+      stageOverrides,
+      allCards
+    );
     return (
       <BattleDeckBuilderView
+        key={`campaign-deck-s${selectedStageDef.stageNumber}-e${editorDecks.equippedIndex}`}
         cards={allCards}
         cachedArtMap={cachedArtMap}
         battleDecks={{
@@ -265,9 +290,20 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
         campaignMode={{
           maxDeckSize: CAMPAIGN_MAX_DECK_SIZE,
           minDeckSize: 0,
-          unlockedCardIds: campaignState.unlockedCardIds,
+          unlockedCardIds: visiblePoolCardIds,
+          pendingRewardCardIds: campaignState.pendingRewardCardIds ?? [],
           stageNumber: selectedStageDef.stageNumber,
           stageTitle: selectedStageDef.title,
+          stageConfiguredHeroId: stageHasCustomAlly
+            ? (stageOverrideCfg?.allyHeroIds?.[0] ?? stageOverrideCfg?.allyHeroId ?? null)
+            : null,
+          stageConfiguredCards: stageHasCustomAlly ? stageOverrideCfg?.allyCardIds ?? [] : undefined,
+          onClaimRewardCard,
+          onClaimAllRewards,
+          onRemoveCardFromPool,
+          onResetPoolFresh: onResetPoolFresh
+            ? () => onResetPoolFresh(selectedStageDef.stageNumber)
+            : undefined,
           onEnterCampaignMission: (nextState) => {
             onUpdateCampaignDecks(nextState.decks, nextState.equippedIndex);
             setActiveTab('map');
@@ -528,8 +564,15 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
               <Layers className="w-4 h-4 text-amber-300 shrink-0" />
               DECK EDIT
             </span>
-            <span className="font-mono-nums text-[11px] text-amber-300">
-              {campaignState.campaignDeck.cardIds.length}/{CAMPAIGN_MAX_DECK_SIZE}
+            <span className="flex items-center gap-1.5">
+              {(campaignState.pendingRewardCardIds?.length ?? 0) > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-amber-400 text-[#221606] text-[9px] font-display font-black tracking-wider animate-pulse">
+                  +{campaignState.pendingRewardCardIds!.length} NEW
+                </span>
+              )}
+              <span className="font-mono-nums text-[11px] text-amber-300">
+                {campaignState.campaignDeck.cardIds.length}/{CAMPAIGN_MAX_DECK_SIZE}
+              </span>
             </span>
           </button>
 
@@ -1163,9 +1206,12 @@ export const CampaignView: React.FC<CampaignViewProps> = ({
             <CampaignPackOpeningView
               unopenedPacks={campaignState.unopenedPacks}
               unlockedCardIds={campaignState.unlockedCardIds}
+              pendingRewardCardIds={campaignState.pendingRewardCardIds ?? []}
               allCards={allCards}
               cachedArtMap={cachedArtMap}
               onOpenPack={onOpenPack}
+              onClaimRewardCard={onClaimRewardCard}
+              onOpenDeckEdit={() => setActiveTab('deck-edit')}
               onReturnToCampaign={() => setActiveTab('map')}
             />
           )}

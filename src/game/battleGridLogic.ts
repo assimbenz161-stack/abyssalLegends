@@ -47,8 +47,8 @@ export const MAX_HAND_SIZE = 10;
 export const INITIAL_TURN_POWER = 2;
 export const POWER_PER_TURN_STEP = 2;
 
-export function getTurnMaxPower(turnNumber: number): number {
-  return Math.max(1, Math.floor(turnNumber)) * POWER_PER_TURN_STEP;
+export function getTurnMaxPower(turnNumber: number, step = POWER_PER_TURN_STEP): number {
+  return Math.max(1, Math.floor(turnNumber)) * Math.max(1, Math.floor(step));
 }
 
 export function getCardSummonPowerCost(
@@ -76,6 +76,8 @@ export interface BattleGridState {
   totalDamageDealt: number;
   unitsSummoned: number;
   enemiesDefeated: number;
+  /** Power growth per turn step. Default POWER_PER_TURN_STEP (2). */
+  powerPerTurnGrowth?: number;
 }
 
 export interface CombatRuleOptions {
@@ -266,7 +268,12 @@ export function createInitialBattleGridState(
   chosenHeroIds: string[],
   battleDeck?: BattleDeckInput | null,
   enemyBattleDeck?: BattleDeckInput | null,
-  options?: { heroNoAttack?: boolean; heroConfig?: HeroFieldConfig; emptyFieldIntro?: boolean }
+  options?: {
+    heroNoAttack?: boolean;
+    heroConfig?: HeroFieldConfig;
+    emptyFieldIntro?: boolean;
+    powerPerTurnGrowth?: number;
+  }
 ): BattleGridState {
   const fallbackCard = allCards[0];
   const heroCards = chosenHeroIds
@@ -448,7 +455,8 @@ export function createInitialBattleGridState(
   const enemyHand = options?.emptyFieldIntro ? [] : fullEnemyPool.slice(0, 5);
   const enemyDeck = options?.emptyFieldIntro ? fullEnemyPool : fullEnemyPool.slice(5);
 
-  const startingPower = getTurnMaxPower(1);
+  const powerGrowth = Math.max(1, Math.floor(options?.powerPerTurnGrowth ?? POWER_PER_TURN_STEP));
+  const startingPower = getTurnMaxPower(1, powerGrowth);
 
   return {
     turnNumber: 1,
@@ -467,6 +475,7 @@ export function createInitialBattleGridState(
     totalDamageDealt: 0,
     unitsSummoned: 0,
     enemiesDefeated: 0,
+    powerPerTurnGrowth: powerGrowth,
   };
 }
 
@@ -2290,10 +2299,17 @@ export function drawCardForSide(state: BattleGridState, side: 'player' | 'enemy'
   };
 }
 
-export function beginNextPlayerTurn(state: BattleGridState): BattleGridState {
+export function beginNextPlayerTurn(
+  state: BattleGridState,
+  powerGrowthOverride?: number
+): BattleGridState {
+  const growth = Math.max(
+    1,
+    Math.floor(powerGrowthOverride ?? state.powerPerTurnGrowth ?? POWER_PER_TURN_STEP)
+  );
   const drawn = drawCardForSide(state, 'player');
   const nextTurnNumber = state.turnNumber + 1;
-  const nextMaxPower = getTurnMaxPower(nextTurnNumber);
+  const nextMaxPower = getTurnMaxPower(nextTurnNumber, growth);
   return {
     ...drawn,
     turnNumber: nextTurnNumber,
@@ -2301,6 +2317,7 @@ export function beginNextPlayerTurn(state: BattleGridState): BattleGridState {
     playerMaxPower: nextMaxPower,
     enemyPower: nextMaxPower,
     enemyMaxPower: nextMaxPower,
+    powerPerTurnGrowth: growth,
     playerBoard: drawn.playerBoard.map((u) =>
       u
         ? {

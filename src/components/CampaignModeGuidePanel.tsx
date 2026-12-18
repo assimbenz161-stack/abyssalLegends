@@ -59,7 +59,7 @@ interface CampaignModeGuidePanelProps {
   dialogueStore?: CampaignDialogueStore;
   onUpdateDialogueStore?: (next: CampaignDialogueStore) => void;
   stageOverrides?: CampaignStageOverrideStore;
-  onUpdateStageOverrides?: (next: CampaignStageOverrideStore) => void;
+  onUpdateStageOverrides?: (next: CampaignStageOverrideStore, savedStageNumber?: number) => void;
   settings?: GameSettings;
   onUpdateSettings?: (next: GameSettings) => void;
   onOpenCampaign?: () => void;
@@ -88,10 +88,10 @@ export const CampaignModeGuidePanel: React.FC<CampaignModeGuidePanelProps> = ({
   const effectiveStore = dialogueStore ?? localStore;
   const effectiveOverrides = stageOverrides ?? localOverrides;
 
-  const commitOverrides = (next: CampaignStageOverrideStore) => {
+  const commitOverrides = (next: CampaignStageOverrideStore, savedStageNumber?: number) => {
     setLocalOverrides(next);
     if (onUpdateStageOverrides) {
-      onUpdateStageOverrides(next);
+      onUpdateStageOverrides(next, savedStageNumber);
     } else {
       savePersistedCampaignStageOverrides(next);
     }

@@ -728,6 +728,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         heroNoAttack: Boolean(settings.heroConfig?.heroNoAttack),
         heroConfig: settings.heroConfig,
         emptyFieldIntro: usesEmptyFieldIntro,
+        powerPerTurnGrowth: settings.powerPerTurnGrowth,
       }
     )
   );
@@ -2672,6 +2673,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
         heroNoAttack: Boolean(settings.heroConfig?.heroNoAttack),
         heroConfig: settings.heroConfig,
         emptyFieldIntro: usesEmptyFieldIntro,
+        powerPerTurnGrowth: settings.powerPerTurnGrowth,
       }
     );
     gridRef.current = nextGrid;
@@ -4010,7 +4012,10 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       if (finishIfEnded(enemyEndTick.nextState)) return;
 
       const prevPlayerBoard = enemyEndTick.nextState.playerBoard;
-      const nextTurnBase = beginNextPlayerTurn(enemyEndTick.nextState);
+      const nextTurnBase = beginNextPlayerTurn(
+        enemyEndTick.nextState,
+        settings.powerPerTurnGrowth
+      );
       const playerStartTick = processBoardTargetImpactTicks(
         nextTurnBase,
         'player',
@@ -5542,7 +5547,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             <span
               data-testid="player-power-mobile"
               className="px-2 py-0.5 rounded bg-[#0f172a]/90 border border-sky-400/75 text-[10px] font-mono-nums font-bold text-sky-200 whitespace-nowrap flex items-center gap-1"
-              title={`Power (${formatStatDisplay(grid.playerPower)}/${grid.playerMaxPower}) — +2 Max Power each turn`}
+              title={`Power (${formatStatDisplay(grid.playerPower)}/${grid.playerMaxPower}) — +${settings.powerPerTurnGrowth ?? 2} Max Power each turn`}
             >
               <Zap className="w-2.5 h-2.5 text-sky-300" />
               {formatStatDisplay(grid.playerPower)}/{grid.playerMaxPower}
@@ -5749,7 +5754,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             <span
               data-testid="player-power"
               className="px-2.5 py-0.5 rounded bg-[#0f172a]/90 border border-sky-400/75 text-[10px] font-mono-nums font-bold text-sky-200 whitespace-nowrap flex items-center gap-1 shadow-[0_0_10px_rgba(56,189,248,0.22)]"
-              title={`Power: ${formatStatDisplay(grid.playerPower)}/${grid.playerMaxPower} (+2 Max Power every turn)`}
+              title={`Power: ${formatStatDisplay(grid.playerPower)}/${grid.playerMaxPower} (+${settings.powerPerTurnGrowth ?? 2} Max Power every turn)`}
             >
               <Zap className="w-3 h-3 text-sky-300" />
               Power: {formatStatDisplay(grid.playerPower)}/{grid.playerMaxPower}

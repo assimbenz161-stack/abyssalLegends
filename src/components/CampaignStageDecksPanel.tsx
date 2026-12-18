@@ -48,7 +48,7 @@ interface CampaignStageDecksPanelProps {
   cards: CardData[];
   cachedArtMap: Record<string, string>;
   stageOverrides: CampaignStageOverrideStore;
-  onUpdateStageOverrides: (next: CampaignStageOverrideStore) => void;
+  onUpdateStageOverrides: (next: CampaignStageOverrideStore, savedStageNumber?: number) => void;
   initialStage?: number;
   initialPickerCardId?: string | null;
   initialPickerCardKey?: number;
@@ -127,6 +127,10 @@ function buildDraftFromStage(
     lostAllyCardIds: existing?.lostAllyCardIds ? [...existing.lostAllyCardIds] : [],
     applyDeltaToProgression: Boolean(existing?.applyDeltaToProgression),
     unlockedEffectStyle: existing?.unlockedEffectStyle ?? 'auto',
+    rewardCardIds:
+      existing?.rewardCardIds !== undefined
+        ? [...existing.rewardCardIds]
+        : [...(resolved.rewardCardIds ?? [])],
   };
 }
 
@@ -166,6 +170,7 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
     allyCardIds: 'variety-interleave',
     addedAllyCardIds: 'power-desc',
     lostAllyCardIds: 'power-desc',
+    rewardCardIds: 'power-desc',
   });
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
@@ -220,7 +225,7 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
   };
 
   const adjustListCount = (
-    field: 'enemyCardIds' | 'allyCardIds' | 'addedAllyCardIds' | 'lostAllyCardIds',
+    field: 'enemyCardIds' | 'allyCardIds' | 'addedAllyCardIds' | 'lostAllyCardIds' | 'rewardCardIds',
     cardId: string,
     delta: 1 | -1
   ) => {
@@ -246,7 +251,7 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
   };
 
   const removeAllOfCard = (
-    field: 'enemyCardIds' | 'allyCardIds' | 'addedAllyCardIds' | 'lostAllyCardIds',
+    field: 'enemyCardIds' | 'allyCardIds' | 'addedAllyCardIds' | 'lostAllyCardIds' | 'rewardCardIds',
     cardId: string
   ) => {
     setDraft((prev) => {
@@ -260,7 +265,7 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
   };
 
   const moveCardSlot = (
-    field: 'enemyCardIds' | 'allyCardIds' | 'addedAllyCardIds' | 'lostAllyCardIds',
+    field: 'enemyCardIds' | 'allyCardIds' | 'addedAllyCardIds' | 'lostAllyCardIds' | 'rewardCardIds',
     fromIndex: number,
     toIndex: number
   ) => {
@@ -282,7 +287,7 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
   };
 
   const removeCardAtIndex = (
-    field: 'enemyCardIds' | 'allyCardIds' | 'addedAllyCardIds' | 'lostAllyCardIds',
+    field: 'enemyCardIds' | 'allyCardIds' | 'addedAllyCardIds' | 'lostAllyCardIds' | 'rewardCardIds',
     index: number
   ) => {
     setDraft((prev) => {
@@ -298,7 +303,7 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
   };
 
   const handleSortFieldList = (
-    field: 'enemyCardIds' | 'allyCardIds' | 'addedAllyCardIds' | 'lostAllyCardIds',
+    field: 'enemyCardIds' | 'allyCardIds' | 'addedAllyCardIds' | 'lostAllyCardIds' | 'rewardCardIds',
     sortKey: StageDeckSortKey
   ) => {
     setSortMethodByField((prev) => ({ ...prev, [field]: sortKey }));
@@ -321,7 +326,7 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
   };
 
   const handleDeduplicateFieldList = (
-    field: 'enemyCardIds' | 'allyCardIds' | 'addedAllyCardIds' | 'lostAllyCardIds',
+    field: 'enemyCardIds' | 'allyCardIds' | 'addedAllyCardIds' | 'lostAllyCardIds' | 'rewardCardIds',
     maxCopies = 2
   ) => {
     setDraft((prev) => {
@@ -419,10 +424,13 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
       allyHeroId,
       allyHeroIds,
       enemyAssigned,
+      rewardCardIds: (draft.rewardCardIds ?? []).filter((id) => validIds.has(id)),
     };
     const nextStore = upsertCampaignStageOverride(stageOverrides, nextConfig);
-    onUpdateStageOverrides(nextStore);
-    setStatusMsg(`Saved Stage ${selectedStage} Enemy, Ally Deck & Mode settings.`);
+    onUpdateStageOverrides(nextStore, selectedStage);
+    setStatusMsg(
+      `Saved Stage ${selectedStage} & restored Campaign Deck + Pool (extra cards removed — only Stage cards & claimed rewards kept).`
+    );
   };
 
   const handleReset = () => {
@@ -543,7 +551,7 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
   };
 
   const renderCardListEditor = (
-    field: 'enemyCardIds' | 'allyCardIds' | 'addedAllyCardIds' | 'lostAllyCardIds',
+    field: 'enemyCardIds' | 'allyCardIds' | 'addedAllyCardIds' | 'lostAllyCardIds' | 'rewardCardIds',
     emptyLabel: string,
     accentClass: string
   ) => {
@@ -1194,6 +1202,7 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
               </div>
               <p>
                 Stage {selectedStage} carries the player&apos;s equipped Campaign Deck &amp; earned friends forward unchanged. Switch to{' '}
+                <strong>Custom Squad</strong> to set the exact deck loaded into the Campaign Pool &amp; Deck on Save, or{' '}
                 <strong>Friends + / Lost -</strong> for story events like Stage 87&apos;s volcano where friends are lost or temporary allies join.
               </p>
             </div>
@@ -1265,11 +1274,32 @@ export const CampaignStageDecksPanel: React.FC<CampaignStageDecksPanelProps> = (
 
               {renderCardListEditor(
                 'allyCardIds',
-                'No custom ally cards assigned yet.',
+                'Empty deck (0 cards) — player can fight solo with just their Hero, or add cards above.',
                 'border-emerald-400/60 bg-emerald-950/45 text-emerald-100 hover:border-emerald-300'
               )}
             </div>
           )}
+
+          {/* Stage Clear Reward Cards (Claimable via Campaign Deck screen) */}
+          <div className="pt-3 border-t border-[#4c3923] space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[10.5px] font-display font-bold tracking-wider text-amber-300">
+                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                <span>STAGE {selectedStage} VICTORY REWARD CARDS</span>
+              </div>
+              <span className="text-[10px] font-mono-nums text-[#b8aa93]">
+                {(draft.rewardCardIds ?? []).length} card{(draft.rewardCardIds ?? []).length === 1 ? '' : 's'}
+              </span>
+            </div>
+            <p className="text-[10.5px] text-[#b8aa93] leading-snug">
+              Awarded on first victory over Stage {selectedStage}. Claimed and added to the player&apos;s deck inside the Campaign Deck screen before Stage {Math.min(CAMPAIGN_TOTAL_STAGES, selectedStage + 1)}.
+            </p>
+            {renderCardListEditor(
+              'rewardCardIds',
+              'No specific card reward assigned for this stage yet. Pick a card above (e.g. Medusa) and click Add Selected Card.',
+              'border-amber-400/60 bg-amber-950/40 text-amber-100 hover:border-amber-300'
+            )}
+          </div>
         </div>
       </div>
 

@@ -109,12 +109,18 @@ import { TacticalBattleView } from './components/TacticalBattleView';
 import { CampaignView, type CampaignSidebarTab } from './components/CampaignView';
 import {
   applyStageDeltaToProgression,
+  claimAllCampaignRewardCards,
+  claimCampaignRewardCard,
   completeCampaignStage,
   getCampaignDecksForEditor,
   getStageDefinition,
+  hasStageEditorAllyConfig,
   loadPersistedCampaignStageOverrides,
   loadPersistedCampaignState,
   openCampaignPack,
+  pruneCampaignStateToStageAndRewards,
+  removeCardFromCampaignPool,
+  resetCampaignPoolFresh,
   resolveCampaignAllyDeckForStage,
   resolveCampaignEnemyDeckInput,
   sanitizeCampaignStageOverrides,
@@ -122,6 +128,7 @@ import {
   savePersistedCampaignStageOverrides,
   savePersistedCampaignState,
   syncCampaignDecksIntoState,
+  syncCampaignStateWithStageEditor,
 } from './game/campaignLogic';
 import {
   getStageDialogueKit,
@@ -634,6 +641,28 @@ export default function App() {
   useEffect(() => {
     savePersistedSettings(settings);
   }, [settings]);
+
+  // Once startup hydration finishes, purge any leftover extra/starter cards that
+  // are not authored in the Campaign Stage Editor tab or claimed rewards/pack pulls
+  // (without overwriting the user's custom deck order or deletions).
+  const initialStagePruneDoneRef = useRef(false);
+  useEffect(() => {
+    if (!artCacheReady || initialStagePruneDoneRef.current) return;
+    initialStagePruneDoneRef.current = true;
+    if (!hasStageEditorAllyConfig(campaignStageOverrides)) return;
+    setCampaignState((prev) => {
+      const pruned = pruneCampaignStateToStageAndRewards(
+        prev,
+        campaignStageOverrides,
+        cardsRef.current,
+        prev.selectedStage
+      );
+      if (pruned !== prev) {
+        savePersistedCampaignState(pruned);
+      }
+      return pruned;
+    });
+  }, [artCacheReady, campaignStageOverrides]);
 
   // Expose the POWER badge tuning as CSS variables, so every big card follows it.
   useEffect(() => {
@@ -1587,13 +1616,86 @@ export default function App() {
     []
   );
 
+  const handleClaimCampaignRewardCard = useCallback(
+    (cardId: string, addToDeck: boolean) => {
+      setCampaignState((prev) => {
+        const next = claimCampaignRewardCard(prev, cardId, { addToDeck });
+        savePersistedCampaignState(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleClaimAllCampaignRewardCards = useCallback((addToDeck: boolean) => {
+    setCampaignState((prev) => {
+      const next = claimAllCampaignRewardCards(prev, { addToDeck });
+      savePersistedCampaignState(next);
+      return next;
+    });
+  }, []);
+
+  const handleRemoveCardFromCampaignPool = useCallback((cardId: string) => {
+    setCampaignState((prev) => {
+      const next = removeCardFromCampaignPool(prev, cardId);
+      savePersistedCampaignState(next);
+      return next;
+    });
+  }, []);
+
+  const handleResetCampaignPoolFresh = useCallback(
+    (stageNumber: number) => {
+      setCampaignState((prev) => {
+        const next = resetCampaignPoolFresh(
+          prev,
+          stageNumber,
+          campaignStageOverrides,
+          cardsRef.current
+        );
+        savePersistedCampaignState(next);
+        return next;
+      });
+    },
+    [campaignStageOverrides]
+  );
+
+  // Shared by BOTH Campaign Map -> Stage Editor AND Libraries -> Campaign -> Stage Editor.
+  // Clicking Save Stage wipes the pool & deck content and loads strictly that stage's cards.
+  const handleUpdateCampaignStageOverrides = useCallback(
+    (next: CampaignStageOverrideStore, savedStageNumber?: number) => {
+      setCampaignStageOverrides(next);
+      savePersistedCampaignStageOverrides(next);
+      setCampaignState((prev) => {
+        const updated =
+          typeof savedStageNumber === 'number'
+            ? syncCampaignStateWithStageEditor(
+                prev,
+                savedStageNumber,
+                next,
+                cardsRef.current
+              )
+            : pruneCampaignStateToStageAndRewards(
+                prev,
+                next,
+                cardsRef.current,
+                prev.selectedStage
+              );
+        if (updated !== prev) {
+          savePersistedCampaignState(updated);
+        }
+        return updated;
+      });
+    },
+    []
+  );
+
   const equippedBattleDeck = battleDecks.decks[battleDecks.equippedIndex];
   const equippedEnemyDeck =
     battleDecks.enemyDecks?.[battleDecks.enemyEquippedIndex ?? 0];
   const resolvedActiveCampaignStage = activeCampaignStage
     ? getStageDefinition(activeCampaignStage.stageNumber, campaignStageOverrides)
     : null;
-  const campaignAllyDeckInput = resolvedActiveCampaignStage
+  const rawCampaignAllyDeckInput = resolvedActiveCampaignStage
     ? resolveCampaignAllyDeckForStage(
         campaignState,
         resolvedActiveCampaignStage.stageNumber,
@@ -1601,6 +1703,25 @@ export default function App() {
         cards
       )
     : null;
+  // Save Stage loads the stage's custom squad directly into campaignState.campaignDeck,
+  // so playing a stage uses the player's actual edited deck (e.g. deleted LVL 2/4 or added rewards).
+  const campaignAllyDeckInput =
+    rawCampaignAllyDeckInput && rawCampaignAllyDeckInput.mode === 'custom'
+      ? {
+          ...rawCampaignAllyDeckInput,
+          leadHeroId: campaignState.campaignDeck.leadHeroId,
+          heroIds: campaignState.campaignDeck.leadHeroId
+            ? [
+                campaignState.campaignDeck.leadHeroId,
+                ...rawCampaignAllyDeckInput.heroIds.filter(
+                  (id) => id !== campaignState.campaignDeck.leadHeroId
+                ),
+              ].slice(0, 5)
+            : [],
+          cardIds: [...campaignState.campaignDeck.cardIds],
+          exactDeckOnly: true,
+        }
+      : rawCampaignAllyDeckInput;
   const campaignEnemyDeckInput = resolvedActiveCampaignStage
     ? resolveCampaignEnemyDeckInput(
         resolvedActiveCampaignStage,
@@ -1691,10 +1812,11 @@ export default function App() {
           onSelectStage={handleSelectCampaignStage}
           onUpdateCampaignDecks={handleUpdateCampaignDecks}
           onSelectCampaignDeckIndex={handleSelectCampaignDeckIndex}
-          onUpdateStageOverrides={(next) => {
-            setCampaignStageOverrides(next);
-            savePersistedCampaignStageOverrides(next);
-          }}
+          onUpdateStageOverrides={handleUpdateCampaignStageOverrides}
+          onClaimRewardCard={handleClaimCampaignRewardCard}
+          onClaimAllRewards={handleClaimAllCampaignRewardCards}
+          onRemoveCardFromPool={handleRemoveCardFromCampaignPool}
+          onResetPoolFresh={handleResetCampaignPoolFresh}
           onOpenPack={handleOpenCampaignPack}
           onStartStageBattle={(stage, chosenDeckIndex) => {
             if (typeof chosenDeckIndex === 'number') {
@@ -1781,10 +1903,7 @@ export default function App() {
             savePersistedCampaignDialogues(next);
           }}
           campaignStageOverrides={campaignStageOverrides}
-          onUpdateCampaignStageOverrides={(next) => {
-            setCampaignStageOverrides(next);
-            savePersistedCampaignStageOverrides(next);
-          }}
+          onUpdateCampaignStageOverrides={handleUpdateCampaignStageOverrides}
         />
       )}
 
@@ -1876,7 +1995,9 @@ export default function App() {
             if (!resolvedActiveCampaignStage || !snap.victory) return;
             const outcome = completeCampaignStage(
               campaignState,
-              resolvedActiveCampaignStage.stageNumber
+              resolvedActiveCampaignStage.stageNumber,
+              Date.now(),
+              campaignStageOverrides
             );
             const progressedState = applyStageDeltaToProgression(
               outcome.nextState,
@@ -1889,10 +2010,15 @@ export default function App() {
             if (outcome.unlockedNextStage) {
               setRecentlyUnlockedStage(outcome.unlockedNextStage);
             }
+            const rewardCardNames = outcome.rewardCardsAwarded
+              .map((id) => cards.find((c) => c.id === id)?.name ?? id)
+              .join(', ');
             setCampaignVictorySummary(
               `+${outcome.packsAwarded.length} Card Pack${
                 outcome.packsAwarded.length > 1 ? 's' : ''
               } · +${outcome.goldAwarded} Gold${
+                rewardCardNames ? ` · Reward: ${rewardCardNames} (Claim in Deck Edit)` : ''
+              }${
                 outcome.unlockedNextStage
                   ? ` · Stage ${outcome.unlockedNextStage} Unlocked`
                   : ''
