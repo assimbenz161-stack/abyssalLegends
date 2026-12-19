@@ -663,7 +663,7 @@ export function buildExtractAutoProfile(
                 `6-stage ${strikeArchetypeStyle.label} sprite sheet of ${cleanName} on solid #000000 pure black background.`,
                 ...strikeArchetypeStyle.promptStages.map((s, idx) => `Frame ${idx + 1}: ${s}`),
                 `Archetype Style: ${strikeArchetypeStyle.animationStyleSummary}`,
-                `Solid #000000 background, zero border collision, zero grid divider lines, perfect edge-flood alpha cutout. RULE #7: For ranged beams, spells, or dragon breath, leave generous empty black margin past the tip — never clip a spell/flame flat against the cell border.`,
+                `Solid #000000 background, zero border collision, zero grid divider lines, perfect edge-flood alpha cutout. RULE #7 & RULE #10 (ZERO SQUARE CUTS): Leave >= 12px empty black margin inside ALL 4 sides of every cell around swords, armor, flames, and starbursts — never crop waist-up or slice an impact burst flat against a cell wall. Automated pixel QA fails any strip with flat cuts or edge collisions.`,
               ].join(' ');
 
   const z2LocationScenePrompt = isCampaignScene
@@ -933,6 +933,13 @@ export const EXTRACT_AUTO_MANDATORY_RULES: readonly ExtractAutoMandatoryRule[] =
     tag: 'RULE #9 · CRITICAL',
     title: 'ALWAYS EXTRACT PORTRAIT LOCATION (EXTRACT Z2) & START DEFAULT ON',
     rule: 'NEVER skip the Location step! Whenever running Extract Auto on ANY card, always extract a clean character-removed empty background scene directly from that card’s own portrait (<family>_lvl<N>_extract_z2_location.webp), wire it into resolveBreakoutLocationBgUrl, and start Card Location toggled ON by default (attackBreakoutShowLocation !== false) across ALL cards.',
+    severity: 'critical',
+  },
+  {
+    id: 'rule-10-zero-square-edge-cuts',
+    tag: 'RULE #10 · CRITICAL',
+    title: 'ZERO SQUARE / FLAT EDGE CUTS (AUTOMATED PIXEL QA GATE)',
+    rule: 'NEVER ship a sprite frame whose character waist, cloak, weapon, or starburst slams flat against a square cell wall! Every 400×400 frame MUST keep >= 12px clean transparent perimeter on all 4 sides, feather any portrait waist crop softly (36–46px cosine mist), extend clipped starburst/spell rays organically instead of flat slicing, AND pass scripts/fix_and_qa_lvl1_edges.mjs + attackSequences.test.ts pixel border QA before shipping.',
     severity: 'critical',
   },
 ] as const;

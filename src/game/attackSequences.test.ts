@@ -81,8 +81,10 @@ import {
 } from './attackSequences';
 import { EXTRACT_AUTO_LVL3_STRIKES } from './extractAutoLvl3Registry';
 import { EXTRACT_Z3_HERO_URL, SUPER_POWER_SHEET_URL } from './extractZ3SuperSheet';
+import { EXTRACT_AUTO_MANDATORY_RULES } from './extractAutoPipeline';
 import { getCardWheelSlots } from './effectVisuals';
 import { SEED_CARDS } from '../data/seedCards';
+import { auditSpriteStripEdges } from '../../scripts/fix_and_qa_lvl1_edges.mjs';
 
 test('Terrabane attack WebP loop, RGBA strip, and 6-frame sheet assets exist in public assets', () => {
   assert.equal(TERRABANE_ATTACK_GIF_URL, '/assets/aistudio/terrabane_field_attack_clean.webp');
@@ -936,4 +938,32 @@ test('Spell Scroll cards default to 6-frame spell-scroll-unroll playback without
   assert.equal(customSpellPlayback.centerTopPct, '52%');
 });
 
+test('Rule #10 automated pixel QA: all 16 Level 1 RGBA strips have clean perimeter margins and zero flat edge cuts', () => {
+  const assetsDir = path.join(process.cwd(), 'public', 'assets', 'aistudio');
+  const lvl1Strips = fs
+    .readdirSync(assetsDir)
+    .filter((f) => f.endsWith('_lvl1_extract_z1_rgba_sheet.webp'))
+    .sort();
+  assert.ok(lvl1Strips.length >= 16, `Expected at least 16 LVL1 RGBA strips, found ${lvl1Strips.length}`);
 
+  for (const file of lvl1Strips) {
+    const issues = auditSpriteStripEdges(path.join(assetsDir, file));
+    assert.deepEqual(
+      issues,
+      [],
+      `Square-cut or border-clipping pixel QA failure in ${file}: ${JSON.stringify(issues)}`
+    );
+  }
+});
+
+test('EXTRACT_AUTO_MANDATORY_RULES permanently encodes Rule #9 (Location) and Rule #10 (Zero Square Edge Cuts)', () => {
+  const ruleIds = new Set(EXTRACT_AUTO_MANDATORY_RULES.map((r) => r.id));
+  assert.ok(ruleIds.has('rule-0-exact-portrait-lock'));
+  assert.ok(ruleIds.has('rule-7-no-clipped-projectiles'));
+  assert.ok(ruleIds.has('rule-8-unique-projectile-shapes'));
+  assert.ok(ruleIds.has('rule-9-always-extract-location-default-on'));
+  assert.ok(ruleIds.has('rule-10-zero-square-edge-cuts'));
+  const rule10 = EXTRACT_AUTO_MANDATORY_RULES.find((r) => r.id === 'rule-10-zero-square-edge-cuts')!;
+  assert.equal(rule10.severity, 'critical');
+  assert.ok(rule10.rule.includes('12px'));
+});

@@ -1615,12 +1615,19 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                       <div className="flex items-center gap-2">
                         <ShieldCheck className="w-5 h-5 text-rose-300 shrink-0" />
                         <span className="font-display text-xs sm:text-sm font-extrabold tracking-wider text-rose-200 uppercase">
-                          EXTRACT AUTO · PERMANENT RULES CHECKLIST (DO NOT FORGET)
+                          EXTRACT AUTO · PERMANENT RULES CHECKLIST (ENFORCED BY CODE & PIXEL QA)
                         </span>
                       </div>
-                      <span className="text-[10px] font-mono text-rose-200/85">
-                        {EXTRACT_AUTO_MANDATORY_RULES.length} MANDATORY RULES
+                      <span className="text-[10px] font-mono text-rose-200/90 px-2 py-0.5 rounded bg-rose-950/80 border border-rose-400/45">
+                        {EXTRACT_AUTO_MANDATORY_RULES.length} MANDATORY RULES · QA LOCKED
                       </span>
+                    </div>
+                    <div className="rounded-lg border border-emerald-400/40 bg-emerald-950/35 px-3 py-2 text-[11px] text-emerald-100 leading-relaxed">
+                      <span className="font-bold text-emerald-300">PERMANENT ANTI-SQUARE-CUT &amp; LOCATION LOCK:</span>{' '}
+                      Rules #0–#10 live directly inside <span className="font-mono text-emerald-200">extractAutoPipeline.ts</span>,{' '}
+                      <span className="font-mono text-emerald-200">build_extract_sheet.py</span>,{' '}
+                      <span className="font-mono text-emerald-200">scripts/fix_and_qa_lvl1_edges.mjs</span>, and the{' '}
+                      <span className="font-mono text-emerald-200">attackSequences.test.ts</span> test suite — any flat square cut, missing &ge;12px safe perimeter margin, or skipped location automatically fails tests.
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                       {EXTRACT_AUTO_MANDATORY_RULES.map((item) => (
