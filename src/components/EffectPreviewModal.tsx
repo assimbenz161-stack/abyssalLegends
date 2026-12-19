@@ -927,6 +927,13 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
             heroCenterXPct={z3Hero?.centerXPct ?? null}
             heroHandXPct={z3Hero?.handXPct ?? null}
             heroHandYPct={z3Hero?.handYPct ?? null}
+            introStripUrl={z3Hero?.introStripUrl ?? null}
+            introFrameCount={z3Hero?.introFrameCount}
+            introHoldFrameIndex={z3Hero?.introHoldFrameIndex}
+            rocksStripUrl={z3Hero?.rocksStripUrl ?? null}
+            rocksFrameCount={z3Hero?.rocksFrameCount}
+            themeVariant={z3Hero?.themeVariant}
+            chargeStyle={z3Hero?.chargeStyle}
           />
         );
       })()}

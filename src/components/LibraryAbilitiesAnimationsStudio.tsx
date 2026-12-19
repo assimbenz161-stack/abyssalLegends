@@ -264,6 +264,8 @@ const FILTER_INPUT_CLASS =
   'bg-[#13100e] border border-[#5b472f] rounded-md px-2.5 py-1.5 text-[11px] text-[#f3ead8] placeholder:text-[#7a6c58] focus:outline-none focus:border-amber-400/80';
 
 const LATEST_MODIFIED_CARD_IDS = [
+  'card-blightfang-lvl6',
+  'card-malakor-lvl6',
   'card-ursarion-lvl1',
   'card-ravenna-lvl1',
   'card-luminara-lvl1',
@@ -271,7 +273,7 @@ const LATEST_MODIFIED_CARD_IDS = [
   'card-vesperion-lvl1',
   'card-kairozen-lvl1',
 ] as const;
-const CHECKED_RECENT_CARDS_STORAGE_KEY = 'abyssal_checked_recent_cards_batch_9';
+const CHECKED_RECENT_CARDS_STORAGE_KEY = 'abyssal_checked_recent_cards_batch_11';
 
 function loadCheckedRecentCardIds(): string[] {
   try {
@@ -5409,6 +5411,13 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
             heroCenterXPct={z3Hero?.centerXPct ?? null}
             heroHandXPct={z3Hero?.handXPct ?? null}
             heroHandYPct={z3Hero?.handYPct ?? null}
+            introStripUrl={z3Hero?.introStripUrl ?? null}
+            introFrameCount={z3Hero?.introFrameCount}
+            introHoldFrameIndex={z3Hero?.introHoldFrameIndex}
+            rocksStripUrl={z3Hero?.rocksStripUrl ?? null}
+            rocksFrameCount={z3Hero?.rocksFrameCount}
+            themeVariant={z3Hero?.themeVariant}
+            chargeStyle={z3Hero?.chargeStyle}
           />
         );
       })()}

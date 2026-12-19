@@ -911,7 +911,8 @@ export const SEED_CARDS: CardData[] = [
     health: 250,
     rarity: 'LEGENDARY',
     subtitle: 'Level 6: Hydra Sovereign',
-    effectText: '',
+    effectText:
+      'Poison : +55 Poison DMG\nSuper Power : 90 Base DMG (Hold up to 6s)\nUpgrade Super Power : +2s Hold Cap (Max 6s)',
     artKey: 'blightfang-lvl6',
     cardFrame: 'blight-l6-hydra-apex',
     cardStyle: 'blightfang-venom',
@@ -923,6 +924,15 @@ export const SEED_CARDS: CardData[] = [
     healthIcon: 'gem',
     healthIconColor: '#22c55e',
     sockets: ['poison', 'crit', 'haste', 'curse', 'blood'],
+    effectSlots: [
+      { slotNumber: 1, effectId: 'strike', enabled: true, durationMs: 1500 },
+      { slotNumber: 2, effectId: 'poison', enabled: true, durationMs: 1500, value: 55 },
+      { slotNumber: 3, effectId: 'super-power', enabled: true, durationMs: 6000, value: 90 },
+      { slotNumber: 4, effectId: 'upgrade-super-power', enabled: true, durationMs: 1600, value: 2 },
+      { slotNumber: 5, effectId: null, enabled: false, durationMs: 1500 },
+    ],
+    attackSequence: 'blightfang_lvl6_strike',
+    attackBreakoutShowLocation: true,
   },
   // Dawnblade Evolution Line (Lv 1–6) — Balanced Light Guardian (starts Power 6)
   {
@@ -3138,7 +3148,8 @@ export const SEED_CARDS: CardData[] = [
     health: 450,
     rarity: 'LEGENDARY',
     subtitle: 'Level 6: Abyssal Overlord',
-    effectText: '',
+    effectText:
+      'Field Drag : 2 Drags / Turn\nSuper Power : 95 Base DMG (Hold up to 6s)\nUpgrade Super Power : +2s Hold Cap (Max 6s)',
     artKey: 'malakor-lvl6',
     cardFrame: 'mala-l6-apex',
     cardStyle: 'malakor-caldera',
@@ -3150,6 +3161,16 @@ export const SEED_CARDS: CardData[] = [
     healthIcon: 'gem',
     healthIconColor: '#f87171',
     sockets: ['fire', 'burn', 'fury', 'armor', 'blood'],
+    effectSlots: [
+      { slotNumber: 1, effectId: 'strike', enabled: true, durationMs: 1500 },
+      { slotNumber: 2, effectId: 'drag', enabled: true, durationMs: 1500, value: 2 },
+      { slotNumber: 3, effectId: 'super-power', enabled: true, durationMs: 6000, value: 95 },
+      { slotNumber: 4, effectId: 'upgrade-super-power', enabled: true, durationMs: 1600, value: 2 },
+      { slotNumber: 5, effectId: null, enabled: false, durationMs: 1500 },
+    ],
+    attackSequence: 'malakor_lvl6_strike',
+    attackBreakoutShowLocation: true,
+    summonSequence: 'malakor-summon-erupt',
   },
 
   // ==========================================

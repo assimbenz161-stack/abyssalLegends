@@ -13,6 +13,18 @@ import {
   MALAKOR_ATTACK_RGBA_SHEET_URL,
   MALAKOR_ATTACK_SHEET_URL,
   MALAKOR_ATTACK_STAGES,
+  MALAKOR_LVL6_GIF_URL,
+  MALAKOR_LVL6_LOCATION_BG_URL,
+  MALAKOR_LVL6_SHEET_URL,
+  MALAKOR_LVL6_STRIKE_ID,
+  MALAKOR_LVL6_STRIP_URL,
+  MALAKOR_LVL6_Z3_HERO_URL,
+  BLIGHTFANG_LVL6_GIF_URL,
+  BLIGHTFANG_LVL6_LOCATION_BG_URL,
+  BLIGHTFANG_LVL6_SHEET_URL,
+  BLIGHTFANG_LVL6_STRIKE_ID,
+  BLIGHTFANG_LVL6_STRIP_URL,
+  BLIGHTFANG_LVL6_Z3_HERO_URL,
   MALAKOR_SUMMON_GIF_URL,
   MALAKOR_SUMMON_RGBA_SHEET_URL,
   MALAKOR_SUMMON_SHEET_URL,
@@ -1017,3 +1029,134 @@ test('EXTRACT_AUTO_MANDATORY_RULES permanently encodes Rule #9 (Location) and Ru
   assert.equal(rule10.severity, 'critical');
   assert.ok(rule10.rule.includes('12px'));
 });
+
+test('Malakor LVL 6 ships Extract Auto Z1/Z2 + upgraded held-last-frame Z3 Super Power with clean edges', () => {
+  const malakorLvl6 = SEED_CARDS.find((c) => c.id === 'card-malakor-lvl6');
+  assert.ok(malakorLvl6, 'SEED_CARDS should include card-malakor-lvl6');
+  assert.equal(malakorLvl6!.name, 'MALAKOR LVL 6');
+  assert.equal(malakorLvl6!.attackSequence, MALAKOR_LVL6_STRIKE_ID);
+  assert.equal(malakorLvl6!.attackBreakoutShowLocation, true);
+  assert.equal(defaultAttackSequenceForCard(malakorLvl6!), MALAKOR_LVL6_STRIKE_ID);
+  assert.equal(resolveCardAttackSequenceId(malakorLvl6!), MALAKOR_LVL6_STRIKE_ID);
+
+  // Wheel slots: Strike + Drag 2 + Super Power (95 dmg, 6000ms) + Upgrade Super Power (+2s)
+  const slots = getCardWheelSlots(malakorLvl6!);
+  assert.equal(slots[0].effectId, 'strike');
+  assert.equal(slots[1].effectId, 'drag');
+  assert.equal(slots[1].value, 2);
+  assert.equal(slots[2].effectId, 'super-power');
+  assert.equal(slots[2].value, 95);
+  assert.equal(slots[2].durationMs, 6000);
+  assert.equal(slots[3].effectId, 'upgrade-super-power');
+  assert.equal(slots[3].value, 2);
+
+  // Extract Auto Z1 + Z2 Location playback
+  const playback = resolveCardAttackPlayback(malakorLvl6!);
+  assert.equal(playback.sequenceId, MALAKOR_LVL6_STRIKE_ID);
+  assert.equal(playback.keepCardStatic, true);
+  assert.equal(playback.hideArtworkOnBreakout, true);
+  assert.equal(playback.showBreakoutLocation, true);
+  assert.equal(playback.locationBgUrl, MALAKOR_LVL6_LOCATION_BG_URL);
+  assert.equal(playback.frameCount, 6);
+  assert.equal(playback.stripUrl, MALAKOR_LVL6_STRIP_URL);
+
+  // Upgraded Extract Z3 held-last-frame Super Power override (palm-vortex-circle, no rock spheres!)
+  const z3Hero = resolveExtractAutoLvl3Z3HeroForCard(malakorLvl6!);
+  assert.ok(z3Hero, 'Malakor LVL 6 must resolve an Extract Z3 hero override');
+  assert.equal(z3Hero!.url, MALAKOR_LVL6_Z3_HERO_URL);
+  assert.equal(z3Hero!.introStripUrl, MALAKOR_LVL6_STRIP_URL);
+  assert.equal(z3Hero!.introFrameCount, 6);
+  assert.equal(z3Hero!.introHoldFrameIndex, 3);
+  assert.equal(z3Hero!.rocksStripUrl ?? null, null);
+  assert.equal(z3Hero!.themeVariant, 'hellfire');
+  assert.equal(z3Hero!.chargeStyle, 'palm-vortex-circle');
+  assert.ok(z3Hero!.handXPct > 0.5 && z3Hero!.handXPct < 0.9);
+  assert.ok(z3Hero!.handYPct > 0.2 && z3Hero!.handYPct < 0.6);
+
+  // All Malakor LVL 6 Extract WebP assets exist on disk & Z1 strip passes zero-square-cut QA
+  for (const assetUrl of [
+    MALAKOR_LVL6_SHEET_URL,
+    MALAKOR_LVL6_STRIP_URL,
+    MALAKOR_LVL6_GIF_URL,
+    MALAKOR_LVL6_LOCATION_BG_URL,
+    MALAKOR_LVL6_Z3_HERO_URL,
+  ]) {
+    const disk = path.join(process.cwd(), 'public', assetUrl);
+    assert.ok(fs.existsSync(disk), `Missing Malakor LVL 6 asset at ${disk}`);
+    assert.ok(fs.statSync(disk).size > 5000, `Asset ${assetUrl} unexpectedly small`);
+  }
+
+  const stripIssues = auditSpriteStripEdges(
+    path.join(process.cwd(), 'public', MALAKOR_LVL6_STRIP_URL)
+  );
+  assert.deepEqual(
+    stripIssues,
+    [],
+    `Malakor LVL 6 Z1 RGBA strip failed edge QA: ${JSON.stringify(stripIssues)}`
+  );
+});
+
+test('Blightfang LVL 6 ships Extract Auto Z1/Z2 + unique Tri-Hydra Venom Z3 Super Power with clean edges', () => {
+  const blightfangLvl6 = SEED_CARDS.find((c) => c.id === 'card-blightfang-lvl6');
+  assert.ok(blightfangLvl6, 'SEED_CARDS should include card-blightfang-lvl6');
+  assert.equal(blightfangLvl6!.name, 'BLIGHTFANG LVL 6');
+  assert.equal(blightfangLvl6!.attackSequence, BLIGHTFANG_LVL6_STRIKE_ID);
+  assert.equal(blightfangLvl6!.attackBreakoutShowLocation, true);
+  assert.equal(defaultAttackSequenceForCard(blightfangLvl6!), BLIGHTFANG_LVL6_STRIKE_ID);
+  assert.equal(resolveCardAttackSequenceId(blightfangLvl6!), BLIGHTFANG_LVL6_STRIKE_ID);
+
+  // Wheel slots: Strike + Poison 55 + Super Power (90 dmg, 6000ms) + Upgrade Super Power (+2s)
+  const slots = getCardWheelSlots(blightfangLvl6!);
+  assert.equal(slots[0].effectId, 'strike');
+  assert.equal(slots[1].effectId, 'poison');
+  assert.equal(slots[1].value, 55);
+  assert.equal(slots[2].effectId, 'super-power');
+  assert.equal(slots[2].value, 90);
+  assert.equal(slots[2].durationMs, 6000);
+  assert.equal(slots[3].effectId, 'upgrade-super-power');
+  assert.equal(slots[3].value, 2);
+
+  // Extract Auto Z1 + Z2 Location playback
+  const playback = resolveCardAttackPlayback(blightfangLvl6!);
+  assert.equal(playback.sequenceId, BLIGHTFANG_LVL6_STRIKE_ID);
+  assert.equal(playback.keepCardStatic, true);
+  assert.equal(playback.hideArtworkOnBreakout, true);
+  assert.equal(playback.showBreakoutLocation, true);
+  assert.equal(playback.locationBgUrl, BLIGHTFANG_LVL6_LOCATION_BG_URL);
+  assert.equal(playback.frameCount, 6);
+  assert.equal(playback.stripUrl, BLIGHTFANG_LVL6_STRIP_URL);
+
+  // Unique Extract Z3 Hydra Venom Super Power override
+  const z3Hero = resolveExtractAutoLvl3Z3HeroForCard(blightfangLvl6!);
+  assert.ok(z3Hero, 'Blightfang LVL 6 must resolve an Extract Z3 hero override');
+  assert.equal(z3Hero!.url, BLIGHTFANG_LVL6_Z3_HERO_URL);
+  assert.equal(z3Hero!.introStripUrl, BLIGHTFANG_LVL6_STRIP_URL);
+  assert.equal(z3Hero!.introFrameCount, 6);
+  assert.equal(z3Hero!.introHoldFrameIndex, 3);
+  assert.equal(z3Hero!.themeVariant, 'venom');
+  assert.equal(z3Hero!.chargeStyle, 'hydra-venom');
+  assert.ok(z3Hero!.handXPct > 0.7 && z3Hero!.handXPct < 0.9);
+  assert.ok(z3Hero!.handYPct > 0.25 && z3Hero!.handYPct < 0.55);
+
+  for (const assetUrl of [
+    BLIGHTFANG_LVL6_SHEET_URL,
+    BLIGHTFANG_LVL6_STRIP_URL,
+    BLIGHTFANG_LVL6_GIF_URL,
+    BLIGHTFANG_LVL6_LOCATION_BG_URL,
+    BLIGHTFANG_LVL6_Z3_HERO_URL,
+  ]) {
+    const disk = path.join(process.cwd(), 'public', assetUrl);
+    assert.ok(fs.existsSync(disk), `Missing Blightfang LVL 6 asset at ${disk}`);
+    assert.ok(fs.statSync(disk).size > 5000, `Asset ${assetUrl} unexpectedly small`);
+  }
+
+  const stripIssues = auditSpriteStripEdges(
+    path.join(process.cwd(), 'public', BLIGHTFANG_LVL6_STRIP_URL)
+  );
+  assert.deepEqual(
+    stripIssues,
+    [],
+    `Blightfang LVL 6 Z1 RGBA strip failed edge QA: ${JSON.stringify(stripIssues)}`
+  );
+});
+

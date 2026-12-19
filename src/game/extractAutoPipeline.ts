@@ -45,6 +45,10 @@ import {
   VALORIS_LVL1_STRIKE_ID,
   VOLTREAVER_LVL1_STRIKE_ID,
   ZEPHYRA_LVL1_STRIKE_ID,
+  MALAKOR_LVL6_STRIKE_ID,
+  MALAKOR_LVL6_Z3_HERO_URL,
+  BLIGHTFANG_LVL6_STRIKE_ID,
+  BLIGHTFANG_LVL6_Z3_HERO_URL,
   resolveBreakoutLocationBgUrl,
 } from './attackSequences';
 import type { CardAttackSequenceId } from '../types/game';
@@ -538,6 +542,12 @@ export function buildExtractAutoProfile(
   const isLuminaraLvl1 =
     (card?.id === 'card-luminara-lvl1' || (/luminara/i.test(cleanName) && parsedTier === 1)) &&
     !isSpellScroll;
+  const isMalakorLvl6 =
+    (card?.id === 'card-malakor-lvl6' || (/malakor/i.test(cleanName) && parsedTier === 6)) &&
+    !isSpellScroll;
+  const isBlightfangLvl6 =
+    (card?.id === 'card-blightfang-lvl6' || (/blightfang/i.test(cleanName) && parsedTier === 6)) &&
+    !isSpellScroll;
   const isLvl1PilotCard =
     isIroncladLvl1 ||
     isDrakosLvl1 ||
@@ -669,10 +679,22 @@ export function buildExtractAutoProfile(
                                                                                   : null;
   const z1SequenceId =
     lvl1SequenceId ??
-    (isTerrabane ? TERRABANE_EXTRACT_Z1_ID : 'terrabane-extract-z1-strike');
+    (isMalakorLvl6
+      ? MALAKOR_LVL6_STRIKE_ID
+      : isBlightfangLvl6
+        ? BLIGHTFANG_LVL6_STRIKE_ID
+        : isTerrabane
+          ? TERRABANE_EXTRACT_Z1_ID
+          : 'terrabane-extract-z1-strike');
   const z2SequenceId =
     lvl1SequenceId ??
-    (isTerrabane ? TERRABANE_EXTRACT_Z2_ID : 'terrabane-extract-z2-strike');
+    (isMalakorLvl6
+      ? MALAKOR_LVL6_STRIKE_ID
+      : isBlightfangLvl6
+        ? BLIGHTFANG_LVL6_STRIKE_ID
+        : isTerrabane
+          ? TERRABANE_EXTRACT_Z2_ID
+          : 'terrabane-extract-z2-strike');
 
   const locationBgUrl = isCampaignBanner
     ? BUNDLED_ART_URLS.campaignTopBanner
@@ -729,23 +751,55 @@ export function buildExtractAutoProfile(
                 : BUNDLED_ART_URLS.campaignMapVerdant
               : isStage1Portrait
                 ? BUNDLED_ART_URLS.campaignStage1Portrait
-                : isTerrabane
-                  ? EXTRACT_Z3_HERO_URL
-                  : card?.customArtUrl || `/assets/aistudio/terrabane_lvl4_location_bg.jpg`;
+                : isMalakorLvl6
+                  ? MALAKOR_LVL6_Z3_HERO_URL
+                  : isBlightfangLvl6
+                    ? BLIGHTFANG_LVL6_Z3_HERO_URL
+                    : isTerrabane
+                      ? EXTRACT_Z3_HERO_URL
+                      : card?.customArtUrl || `/assets/aistudio/terrabane_lvl4_location_bg.jpg`;
 
-  // Palm at 827, 396 on 1024x1024 canvas (80.7%, 38.6%)
-  const palmCoords = {
-    x: 827,
-    y: 396,
-    pctX: 80.7,
-    pctY: 38.6,
-  };
-  const chestCoords = {
-    x: 518,
-    y: 413,
-    pctX: 50.6,
-    pctY: 40.3,
-  };
+  // Palm coordinates on each Z3 hero canvas
+  const palmCoords = isMalakorLvl6
+    ? {
+        x: 609,
+        y: 289,
+        pctX: 72.45,
+        pctY: 34.46,
+      }
+    : isBlightfangLvl6
+      ? {
+          x: 689,
+          y: 344,
+          pctX: 82.07,
+          pctY: 40.92,
+        }
+      : {
+          x: 827,
+          y: 396,
+          pctX: 80.7,
+          pctY: 38.6,
+        };
+  const chestCoords = isMalakorLvl6
+    ? {
+        x: 358,
+        y: 437,
+        pctX: 42.64,
+        pctY: 52.0,
+      }
+    : isBlightfangLvl6
+      ? {
+          x: 405,
+          y: 437,
+          pctX: 48.16,
+          pctY: 52.0,
+        }
+      : {
+          x: 518,
+          y: 413,
+          pctX: 50.6,
+          pctY: 40.3,
+        };
 
   const baseAtk = isUnarmedHero
     ? 0
@@ -1113,8 +1167,8 @@ export const EXTRACT_AUTO_MANDATORY_RULES: readonly ExtractAutoMandatoryRule[] =
 ] as const;
 
 export const POPULAR_EXTRACT_AUTO_COMMANDS = [
-  'extract:auto:lvl1 --cards ironclad,drakos,duskweaver,blightfang,dawnblade,frostveil,voltreaver,crimsonhorn,pyresoul,tidemir,emberfang,zephyra,gravehowl,ironvow,valoris,umbris,sylphora,vorgrim,astralon,nyxaris,thornguard,kryovex,terrabane,aurelius,voltcaliber,veilwing,cindermaw,basaltion,solarion,plagueborn,riftwarden,glaciermaw,morgatha,kenjira,thalassor,vesperion,kairozen,ursarion,ravenna,luminara',
-  'extract:auto:archetype --all',
+  'extract auto "blightfang lvl 6"',
+  'extract auto "malakor lvl 6"',
   'extract auto "ironclad lvl 1"',
   'extract auto "drakos lvl 1"',
   'extract auto "duskweaver lvl 1"',

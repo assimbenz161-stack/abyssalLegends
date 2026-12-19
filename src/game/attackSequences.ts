@@ -88,6 +88,8 @@ export const KAIROZEN_LVL1_STRIKE_ID = 'kairozen_lvl1_strike' as const;
 export const URSARION_LVL1_STRIKE_ID = 'ursarion_lvl1_strike' as const;
 export const RAVENNA_LVL1_STRIKE_ID = 'ravenna_lvl1_strike' as const;
 export const LUMINARA_LVL1_STRIKE_ID = 'luminara_lvl1_strike' as const;
+export const MALAKOR_LVL6_STRIKE_ID = 'malakor_lvl6_strike' as const;
+export const BLIGHTFANG_LVL6_STRIKE_ID = 'blightfang_lvl6_strike' as const;
 export const EXTRACT_AUTO_LVL1_PILOT_FAMILIES = new Set<string>([
   'ironclad',
   'drakos',
@@ -290,6 +292,19 @@ export const RAVENNA_LVL1_SHEET_URL = '/assets/aistudio/ravenna_lvl1_extract_z1_
 export const LUMINARA_LVL1_STRIP_URL = '/assets/aistudio/luminara_lvl1_extract_z1_rgba_sheet.webp';
 export const LUMINARA_LVL1_GIF_URL = '/assets/aistudio/luminara_lvl1_extract_z1_clean.webp';
 export const LUMINARA_LVL1_SHEET_URL = '/assets/aistudio/luminara_lvl1_extract_z1_sheet.webp';
+
+export const MALAKOR_LVL6_STRIP_URL = '/assets/aistudio/malakor_lvl6_extract_z1_rgba_sheet.webp';
+export const MALAKOR_LVL6_GIF_URL = '/assets/aistudio/malakor_lvl6_extract_z1_clean.webp';
+export const MALAKOR_LVL6_SHEET_URL = '/assets/aistudio/malakor_lvl6_extract_z1_sheet.webp';
+export const MALAKOR_LVL6_LOCATION_BG_URL = '/assets/aistudio/malakor_lvl6_extract_z2_location.webp';
+export const MALAKOR_LVL6_Z3_HERO_URL = '/assets/aistudio/malakor_lvl6_extract_z3_hero.webp';
+export const MALAKOR_LVL6_Z3_ROCKS_URL = '/assets/aistudio/malakor_lvl6_extract_z3_rocks.webp';
+
+export const BLIGHTFANG_LVL6_STRIP_URL = '/assets/aistudio/blightfang_lvl6_extract_z1_rgba_sheet.webp';
+export const BLIGHTFANG_LVL6_GIF_URL = '/assets/aistudio/blightfang_lvl6_extract_z1_clean.webp';
+export const BLIGHTFANG_LVL6_SHEET_URL = '/assets/aistudio/blightfang_lvl6_extract_z1_sheet.webp';
+export const BLIGHTFANG_LVL6_LOCATION_BG_URL = '/assets/aistudio/blightfang_lvl6_extract_z2_location.webp';
+export const BLIGHTFANG_LVL6_Z3_HERO_URL = '/assets/aistudio/blightfang_lvl6_extract_z3_hero.webp';
 
 /** Extract Z2 empty character-removed Location scenes extracted directly from each card portrait. */
 export const EMBERFANG_LVL1_LOCATION_BG_URL = '/assets/aistudio/emberfang_lvl1_extract_z2_location.webp';
@@ -2000,6 +2015,48 @@ export const CARD_ATTACK_SEQUENCE_OPTIONS: CardAttackSequenceMeta[] = [
     ],
   },
   {
+    id: MALAKOR_LVL6_STRIKE_ID,
+    label: 'MALAKOR LVL 6 · EXTRACT AUTO INFERNO',
+    subtitle: 'Exact LVL 6 portrait — obsidian overlord rising into held hellfire cast & meteor barrage',
+    gifUrl: MALAKOR_LVL6_GIF_URL,
+    rgbaStripUrl: MALAKOR_LVL6_STRIP_URL,
+    sheetUrl: MALAKOR_LVL6_SHEET_URL,
+    durationMs: 960,
+    boxWidthPct: 234,
+    boxHeightPct: 174,
+    centerLeftPct: '50%',
+    centerTopPct: '42%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'OVERLORD GUARD', description: 'Malakor LVL 6 stands clad in lava-veined obsidian plate beneath his blazing crown flames.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'MAGMA GATHER', description: 'Coils backward pulling swirling hellfire and jagged lava fragments between his gauntlets.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'INFERNAL DRIVE', description: 'Drives forward thrusting an explosive arc of magma flame rightward outside the frame.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'HELD METEOR CAST', description: 'Locks upright with right claw outstretched channeling a focused hellfire vortex (held Z3 pose).', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'ABYSSAL SURGE', description: 'Golden-red inferno shockwave swirls high around his horned silhouette.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'THRONE RETURN', description: 'Settles back cleanly into commanding obsidian overlord stance with glowing embers.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: BLIGHTFANG_LVL6_STRIKE_ID,
+    label: 'BLIGHTFANG LVL 6 · EXTRACT AUTO HYDRA VENOM',
+    subtitle: 'Exact LVL 6 portrait — 3-headed Hydra Sovereign rising into held venom & storm cast',
+    gifUrl: BLIGHTFANG_LVL6_GIF_URL,
+    rgbaStripUrl: BLIGHTFANG_LVL6_STRIP_URL,
+    sheetUrl: BLIGHTFANG_LVL6_SHEET_URL,
+    durationMs: 960,
+    boxWidthPct: 242,
+    boxHeightPct: 176,
+    centerLeftPct: '50%',
+    centerTopPct: '42%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'HYDRA GUARD', description: 'Blightfang LVL 6 hovers poised in emerald carapace flanked by flanking hydra heads.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'VENOM COIL', description: 'Three hydra heads hiss and rear back as emerald venom and violet static gather.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'SERPENT LUNGE', description: 'Lunges forward unleashing a searing ribbon of emerald venom outside the border.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'TRI-HYDRA FOCUS', description: 'Hovers upright channeling an emerald venom singularity orb and violet lightning (held Z3 pose).', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'ABYSSAL BLIGHT BURST', description: 'Hydra heads roar as toxic emerald shockwaves and violet sparks flare upward.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'SOVEREIGN RETURN', description: 'Settles smoothly back into her crisp Level 6 Hydra Sovereign guard stance.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
     id: 'custom-movie-gif',
     label: 'CUSTOM EXTRACT Y WEBP',
     subtitle: 'Custom sheet-to-WebP 60fps animation built in Movie Studio',
@@ -2143,16 +2200,72 @@ export interface ExtractAutoLvl3Z3HeroOverride {
   centerXPct: number;
   handXPct: number;
   handYPct: number;
+  /** Optional 6-frame Extract Auto strike strip that animates wind-up frames then holds the climax casting pose. */
+  introStripUrl?: string | null;
+  introFrameCount?: number;
+  introHoldFrameIndex?: number;
+  /** Optional pre-cut horizontal transparent projectile strip replacing smoky panel crops. */
+  rocksStripUrl?: string | null;
+  rocksFrameCount?: number;
+  themeVariant?: 'caldera' | 'hellfire' | 'venom';
+  chargeStyle?: 'rock-barrage' | 'palm-vortex-circle' | 'hydra-venom';
+}
+
+export function isMalakorLvl6Card(
+  card: ExtractAutoCardIdentity | null | undefined
+): boolean {
+  if (!card) return false;
+  return Boolean(
+    card.id === 'card-malakor-lvl6' ||
+      card.artKey === 'malakor-lvl6' ||
+      card.name?.trim().toUpperCase() === 'MALAKOR LVL 6'
+  );
+}
+
+export function isBlightfangLvl6Card(
+  card: ExtractAutoCardIdentity | null | undefined
+): boolean {
+  if (!card) return false;
+  return Boolean(
+    card.id === 'card-blightfang-lvl6' ||
+      card.artKey === 'blightfang-lvl6' ||
+      card.name?.trim().toUpperCase() === 'BLIGHTFANG LVL 6'
+  );
 }
 
 /**
- * Per-family Extract Z3 full-body hero sprite for this LVL 3 card, if generated.
- * Returns null for cards outside the Extract Auto LVL3 registry (Terrabane falls back to
- * the global official hero sprite in extractZ3SuperSheet).
+ * Per-family Extract Z3 full-body hero sprite for this card (LVL 6 Malakor, LVL 6 Blightfang, or LVL 3 Extract Auto cards).
+ * Returns null for Terrabane LVL 6 so Terrabane keeps its legacy global sprite.
  */
 export function resolveExtractAutoLvl3Z3HeroForCard(
   card: ExtractAutoCardIdentity | null | undefined
 ): ExtractAutoLvl3Z3HeroOverride | null {
+  if (isMalakorLvl6Card(card)) {
+    return {
+      url: MALAKOR_LVL6_Z3_HERO_URL,
+      centerXPct: 0.4264,
+      handXPct: 0.7245,
+      handYPct: 0.3446,
+      introStripUrl: MALAKOR_LVL6_STRIP_URL,
+      introFrameCount: 6,
+      introHoldFrameIndex: 3,
+      themeVariant: 'hellfire',
+      chargeStyle: 'palm-vortex-circle',
+    };
+  }
+  if (isBlightfangLvl6Card(card)) {
+    return {
+      url: BLIGHTFANG_LVL6_Z3_HERO_URL,
+      centerXPct: 0.4816,
+      handXPct: 0.8207,
+      handYPct: 0.4092,
+      introStripUrl: BLIGHTFANG_LVL6_STRIP_URL,
+      introFrameCount: 6,
+      introHoldFrameIndex: 3,
+      themeVariant: 'venom',
+      chargeStyle: 'hydra-venom',
+    };
+  }
   const asset = resolveExtractAutoLvl3StrikeForCard(card);
   if (!asset?.z3HeroUrl) return null;
   const centerXPct = asset.z3HeroCenterXPct;
@@ -2197,6 +2310,12 @@ export function defaultAttackSequenceForCard(
       return TERRABANE_EXTRACT_Z2_ID;
     }
     return 'terrabane-hammer-strike';
+  }
+  if (isMalakorLvl6Card(card)) {
+    return MALAKOR_LVL6_STRIKE_ID;
+  }
+  if (isBlightfangLvl6Card(card)) {
+    return BLIGHTFANG_LVL6_STRIKE_ID;
   }
   if (
     card.id === 'card-malakor-lvl1' ||
@@ -2243,6 +2362,8 @@ export function resolveCardAttackSequenceId(
     card.attackSequence === TERRABANE_EXTRACT_Z2_ID ||
     card.attackSequence === TERRABANE_XXV_BREAKOUT_ID ||
     card.attackSequence === 'malakor-caldera-strike' ||
+    card.attackSequence === MALAKOR_LVL6_STRIKE_ID ||
+    card.attackSequence === BLIGHTFANG_LVL6_STRIKE_ID ||
     card.attackSequence === IRONCLAD_LVL1_STRIKE_ID ||
     card.attackSequence === DRAKOS_LVL1_STRIKE_ID ||
     card.attackSequence === DUSKWEAVER_LVL1_STRIKE_ID ||
@@ -2347,6 +2468,12 @@ export function attackSequenceIdsForCard(card: SequenceCardLike): CardAttackSequ
   if (sequenceCardIs(card, 'malakor') && sequenceCardLevel(card) <= 1) {
     ids.push('malakor-caldera-strike');
   }
+  if (isMalakorLvl6Card(card)) {
+    ids.push(MALAKOR_LVL6_STRIKE_ID);
+  }
+  if (isBlightfangLvl6Card(card)) {
+    ids.push(BLIGHTFANG_LVL6_STRIKE_ID);
+  }
   if (
     resolveExtractAutoLvl3StrikeForCard(card) &&
     !ids.includes(TERRABANE_EXTRACT_Z1_ID)
@@ -2378,7 +2505,7 @@ export function summonSequenceIdsForCard(card: SequenceCardLike): CardSummonSequ
   if (!card) return ['none'];
   const ids: CardSummonSequenceId[] = ['none'];
   if (sequenceCardIs(card, 'terrabane') && sequenceCardLevel(card) > 1) ids.push('terrabane-summon-rise');
-  if (sequenceCardIs(card, 'malakor') && sequenceCardLevel(card) <= 1) ids.push('malakor-summon-erupt');
+  if (sequenceCardIs(card, 'malakor') && (sequenceCardLevel(card) <= 1 || isMalakorLvl6Card(card))) ids.push('malakor-summon-erupt');
   if (
     (card.customSummonGifUrl || card.customSummonStripUrl || card.summonSequence === 'custom-movie-summon') &&
     !ids.includes('custom-movie-summon')
@@ -2492,9 +2619,17 @@ export function resolveBreakoutLocationBgUrl(
   const isExtendedStatic =
     sequenceId === TERRABANE_EXTRACT_Z1_ID ||
     sequenceId === TERRABANE_EXTRACT_Z2_ID ||
+    sequenceId === MALAKOR_LVL6_STRIKE_ID ||
+    sequenceId === BLIGHTFANG_LVL6_STRIKE_ID ||
     sequenceId.endsWith('_lvl1_strike');
   if (!isExtendedStatic && card?.attackBreakoutShowLocation === false) {
     return null;
+  }
+  if (isMalakorLvl6Card(card) || sequenceId === MALAKOR_LVL6_STRIKE_ID) {
+    return MALAKOR_LVL6_LOCATION_BG_URL;
+  }
+  if (isBlightfangLvl6Card(card) || sequenceId === BLIGHTFANG_LVL6_STRIKE_ID) {
+    return BLIGHTFANG_LVL6_LOCATION_BG_URL;
   }
   if (
     card?.artKey === 'terrabane-lvl4' ||
@@ -2627,7 +2762,9 @@ export function resolveCardAttackPlayback(
     sequenceId === KAIROZEN_LVL1_STRIKE_ID ||
     sequenceId === URSARION_LVL1_STRIKE_ID ||
     sequenceId === RAVENNA_LVL1_STRIKE_ID ||
-    sequenceId === LUMINARA_LVL1_STRIKE_ID
+    sequenceId === LUMINARA_LVL1_STRIKE_ID ||
+    sequenceId === MALAKOR_LVL6_STRIKE_ID ||
+    sequenceId === BLIGHTFANG_LVL6_STRIKE_ID
   ) {
     const seqSpec = cardAttackSequenceSpec(sequenceId);
     const durationMs = Math.max(420, Math.round(seqSpec.durationMs / speed));
@@ -2671,7 +2808,9 @@ export function resolveCardAttackPlayback(
       sequenceId === KAIROZEN_LVL1_STRIKE_ID ||
       sequenceId === URSARION_LVL1_STRIKE_ID ||
       sequenceId === RAVENNA_LVL1_STRIKE_ID ||
-      sequenceId === LUMINARA_LVL1_STRIKE_ID;
+      sequenceId === LUMINARA_LVL1_STRIKE_ID ||
+      sequenceId === MALAKOR_LVL6_STRIKE_ID ||
+      sequenceId === BLIGHTFANG_LVL6_STRIKE_ID;
     const autoLvl3Asset =
       sequenceId === TERRABANE_EXTRACT_Z1_ID
         ? resolveExtractAutoLvl3StrikeForCard(card)

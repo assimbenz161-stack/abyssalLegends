@@ -6119,6 +6119,13 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
             heroCenterXPct={superPowerHold.z3HeroOverride?.centerXPct ?? null}
             heroHandXPct={superPowerHold.z3HeroOverride?.handXPct ?? null}
             heroHandYPct={superPowerHold.z3HeroOverride?.handYPct ?? null}
+            introStripUrl={superPowerHold.z3HeroOverride?.introStripUrl ?? null}
+            introFrameCount={superPowerHold.z3HeroOverride?.introFrameCount}
+            introHoldFrameIndex={superPowerHold.z3HeroOverride?.introHoldFrameIndex}
+            rocksStripUrl={superPowerHold.z3HeroOverride?.rocksStripUrl ?? null}
+            rocksFrameCount={superPowerHold.z3HeroOverride?.rocksFrameCount}
+            themeVariant={superPowerHold.z3HeroOverride?.themeVariant}
+            chargeStyle={superPowerHold.z3HeroOverride?.chargeStyle}
           />
         );
       })()}

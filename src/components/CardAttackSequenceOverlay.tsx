@@ -108,6 +108,17 @@ import {
   URSARION_LVL1_STRIKE_ID,
   RAVENNA_LVL1_STRIKE_ID,
   LUMINARA_LVL1_STRIKE_ID,
+  MALAKOR_LVL6_STRIKE_ID,
+  MALAKOR_LVL6_GIF_URL,
+  MALAKOR_LVL6_STRIP_URL,
+  MALAKOR_LVL6_LOCATION_BG_URL,
+  MALAKOR_LVL6_Z3_HERO_URL,
+  MALAKOR_LVL6_Z3_ROCKS_URL,
+  BLIGHTFANG_LVL6_STRIKE_ID,
+  BLIGHTFANG_LVL6_GIF_URL,
+  BLIGHTFANG_LVL6_STRIP_URL,
+  BLIGHTFANG_LVL6_LOCATION_BG_URL,
+  BLIGHTFANG_LVL6_Z3_HERO_URL,
   EMBERFANG_LVL1_LOCATION_BG_URL,
   ZEPHYRA_LVL1_LOCATION_BG_URL,
   GRAVEHOWL_LVL1_LOCATION_BG_URL,
@@ -178,6 +189,15 @@ if (typeof window !== 'undefined') {
     IRONVOW_LVL1_GIF_URL,
     IRONVOW_LVL1_STRIP_URL,
     VALORIS_LVL1_GIF_URL,
+    MALAKOR_LVL6_GIF_URL,
+    MALAKOR_LVL6_STRIP_URL,
+    MALAKOR_LVL6_LOCATION_BG_URL,
+    MALAKOR_LVL6_Z3_HERO_URL,
+    MALAKOR_LVL6_Z3_ROCKS_URL,
+    BLIGHTFANG_LVL6_GIF_URL,
+    BLIGHTFANG_LVL6_STRIP_URL,
+    BLIGHTFANG_LVL6_LOCATION_BG_URL,
+    BLIGHTFANG_LVL6_Z3_HERO_URL,
     VALORIS_LVL1_STRIP_URL,
     UMBRIS_LVL1_GIF_URL,
     UMBRIS_LVL1_STRIP_URL,
@@ -302,9 +322,12 @@ function isBuiltInAttackId(
   | 'thalassor_lvl1_strike'
   | 'vesperion_lvl1_strike'
   | 'kairozen_lvl1_strike'
+  | 'Ursarion_lvl1_strike'
   | 'ursarion_lvl1_strike'
   | 'ravenna_lvl1_strike'
-  | 'luminara_lvl1_strike' {
+  | 'luminara_lvl1_strike'
+  | 'malakor_lvl6_strike'
+  | 'blightfang_lvl6_strike' {
   return (
     id === 'terrabane-hammer-strike' ||
     id === 'terrabane-extract-z1-strike' ||
@@ -353,7 +376,9 @@ function isBuiltInAttackId(
     id === KAIROZEN_LVL1_STRIKE_ID ||
     id === URSARION_LVL1_STRIKE_ID ||
     id === RAVENNA_LVL1_STRIKE_ID ||
-    id === LUMINARA_LVL1_STRIKE_ID
+    id === LUMINARA_LVL1_STRIKE_ID ||
+    id === MALAKOR_LVL6_STRIKE_ID ||
+    id === BLIGHTFANG_LVL6_STRIKE_ID
   );
 }
 
@@ -527,7 +552,9 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
       sequenceId === KAIROZEN_LVL1_STRIKE_ID ||
       sequenceId === URSARION_LVL1_STRIKE_ID ||
       sequenceId === RAVENNA_LVL1_STRIKE_ID ||
-      sequenceId === LUMINARA_LVL1_STRIKE_ID) &&
+      sequenceId === LUMINARA_LVL1_STRIKE_ID ||
+      sequenceId === MALAKOR_LVL6_STRIKE_ID ||
+      sequenceId === BLIGHTFANG_LVL6_STRIKE_ID) &&
     !isSummonMode &&
     !isAbilityMode;
 
@@ -548,7 +575,8 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
           sequenceId === VESPERION_LVL1_STRIKE_ID
         ? 'void-vortex'
         : sequenceId === DRAKOS_LVL1_STRIKE_ID ||
-            sequenceId === CINDERMAW_LVL1_STRIKE_ID
+            sequenceId === CINDERMAW_LVL1_STRIKE_ID ||
+            sequenceId === MALAKOR_LVL6_STRIKE_ID
           ? 'fireball-barrage'
           : sequenceId === FROSTVEIL_LVL1_STRIKE_ID ||
               sequenceId === SYLPHORA_LVL1_STRIKE_ID ||
@@ -559,7 +587,8 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
                 sequenceId === ASTRALON_LVL1_STRIKE_ID ||
                 sequenceId === VOLTCALIBER_LVL1_STRIKE_ID ||
                 sequenceId === KENJIRA_LVL1_STRIKE_ID ||
-                sequenceId === RAVENNA_LVL1_STRIKE_ID
+                sequenceId === RAVENNA_LVL1_STRIKE_ID ||
+                sequenceId === BLIGHTFANG_LVL6_STRIKE_ID
               ? 'lightning-arc'
               : sequenceId === PYRESOUL_LVL1_STRIKE_ID ||
                   sequenceId === SOLARION_LVL1_STRIKE_ID ||
