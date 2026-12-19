@@ -152,7 +152,7 @@ test('resolveCardAttackSequenceId enables Terrabane Lv1-Lv6 and Malakor v1 by de
     assert.ok(terrabane, `SEED_CARDS should include card-terrabane-lvl${lvl}`);
     const expectedSeq =
       lvl === 1
-        ? TERRABANE_XXV_BREAKOUT_ID
+        ? 'terrabane_lvl1_strike'
         : lvl === 3
           ? TERRABANE_EXTRACT_Z1_ID
           : lvl === 4 || lvl === 6
@@ -173,8 +173,8 @@ test('resolveCardAttackSequenceId enables Terrabane Lv1-Lv6 and Malakor v1 by de
   assert.equal(resolveCardAttackSequenceId({ id: 'custom-m', artKey: 'malakor-lvl1' }), 'malakor-caldera-strike');
   assert.equal(resolveCardAttackSequenceId({ id: 'card-malakor-lvl2' }), 'none');
 
-  // Legacy saved Terrabane without attackSequence defaults to XXV (LVL 1), Extract Z1 (LVL 3), Extract Z2 (LVL 4 & LVL 6), or Extract Z (LVL 2/5)
-  assert.equal(resolveCardAttackSequenceId({ id: 'card-terrabane-lvl1' }), TERRABANE_XXV_BREAKOUT_ID);
+  // Legacy saved Terrabane without attackSequence defaults to Extract Auto (LVL 1), Extract Z1 (LVL 3), Extract Z2 (LVL 4 & LVL 6), or Extract Z (LVL 2/5)
+  assert.equal(resolveCardAttackSequenceId({ id: 'card-terrabane-lvl1' }), 'terrabane_lvl1_strike');
   assert.equal(resolveCardAttackSequenceId({ id: 'card-terrabane-lvl3' }), TERRABANE_EXTRACT_Z1_ID);
   assert.equal(resolveCardAttackSequenceId({ id: 'card-terrabane-lvl4' }), TERRABANE_EXTRACT_Z2_ID);
   assert.equal(resolveCardAttackSequenceId({ id: 'card-terrabane-lvl6' }), TERRABANE_EXTRACT_Z2_ID);
@@ -191,10 +191,10 @@ test('resolveCardAttackSequenceId enables Terrabane Lv1-Lv6 and Malakor v1 by de
   );
 
   // Other cards default to 'none' unless assigned
-  assert.equal(resolveCardAttackSequenceId({ id: 'card-sylphora-lvl1' }), 'none');
+  assert.equal(resolveCardAttackSequenceId({ id: 'card-solarion-lvl1' }), 'none');
   assert.equal(
     resolveCardAttackSequenceId({
-      id: 'card-sylphora-lvl1',
+      id: 'card-solarion-lvl1',
       attackSequence: TERRABANE_XXV_BREAKOUT_ID,
     }),
     TERRABANE_XXV_BREAKOUT_ID
@@ -213,14 +213,8 @@ test('per-character sequence option helpers scope strike arts to the chosen char
   const terrabane2 = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl2')!;
   const malakor1 = SEED_CARDS.find((c) => c.id === 'card-malakor-lvl1')!;
 
-  // Terrabane LVL 1 and LVL 2 expose Extract Z Hammer + Extract Z1 + Extract Z2 + Sheet XXV Breakout.
-  assert.deepEqual(attackSequenceIdsForCard(terrabane1), [
-    'none',
-    'terrabane-hammer-strike',
-    TERRABANE_EXTRACT_Z1_ID,
-    TERRABANE_EXTRACT_Z2_ID,
-    TERRABANE_XXV_BREAKOUT_ID,
-  ]);
+  // Terrabane LVL 1 uses pure Extract Auto only; LVL 2 keeps legacy Extract Z options.
+  assert.deepEqual(attackSequenceIdsForCard(terrabane1), ['none', 'terrabane_lvl1_strike']);
   assert.deepEqual(attackSequenceIdsForCard(terrabane2), [
     'none',
     'terrabane-hammer-strike',
@@ -233,16 +227,18 @@ test('per-character sequence option helpers scope strike arts to the chosen char
   assert.ok(!attackSequenceOptionsForCard(malakor1).some((o) => o.id === 'terrabane-hammer-strike'));
 
   // Generic cards get none/custom only; an already-equipped cross sequence stays visible.
-  assert.deepEqual(attackSequenceIdsForCard({ id: 'card-sylphora-lvl1' }), ['none']);
+  assert.deepEqual(attackSequenceIdsForCard({ id: 'card-solarion-lvl1' }), ['none']);
   assert.deepEqual(
-    attackSequenceIdsForCard({ id: 'card-sylphora-lvl1', attackSequence: 'terrabane-hammer-strike' }),
+    attackSequenceIdsForCard({ id: 'card-solarion-lvl1', attackSequence: 'terrabane-hammer-strike' }),
     ['none', 'terrabane-hammer-strike']
   );
 
-  // Summon/ability channels are likewise character-scoped.
-  assert.deepEqual(summonSequenceIdsForCard(terrabane1), ['none', 'terrabane-summon-rise']);
+  // Summon/ability channels are likewise character-scoped (Terrabane LVL 1 old kit removed).
+  assert.deepEqual(summonSequenceIdsForCard(terrabane1), ['none']);
+  assert.deepEqual(summonSequenceIdsForCard(terrabane2), ['none', 'terrabane-summon-rise']);
   assert.deepEqual(summonSequenceIdsForCard(malakor1), ['none', 'malakor-summon-erupt']);
-  assert.deepEqual(summonSequenceIdsForCard({ id: 'card-sylphora-lvl1' }), ['none']);
+  assert.deepEqual(summonSequenceIdsForCard({ id: 'card-solarion-lvl1' }), ['none']);
+  assert.deepEqual(abilitySequenceIdsForCard(terrabane1), ['none']);
   assert.deepEqual(abilitySequenceIdsForCard(terrabane2), ['none', 'terrabane-ability-draw']);
   assert.deepEqual(abilitySequenceIdsForCard(malakor1), ['none']);
 });
@@ -263,15 +259,15 @@ test('Terrabane LVL 1 Sheet XXV breakout strike is default with frame-preserved 
   }
 
   const lvl1 = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl1')!;
-  // Default is Sheet XXV Breakout, keeping the static card frame intact while artwork animates.
-  assert.equal(lvl1.attackSequence, TERRABANE_XXV_BREAKOUT_ID);
-  assert.equal(resolveCardAttackSequenceId(lvl1), TERRABANE_XXV_BREAKOUT_ID);
+  // Terrabane LVL 1 now defaults to pure Extract Auto strike (old XXV kit removed from LVL 1).
+  assert.equal(lvl1.attackSequence, 'terrabane_lvl1_strike');
+  assert.equal(resolveCardAttackSequenceId(lvl1), 'terrabane_lvl1_strike');
   const playback = resolveCardAttackPlayback(lvl1);
-  assert.equal(playback.sequenceId, TERRABANE_XXV_BREAKOUT_ID);
+  assert.equal(playback.sequenceId, 'terrabane_lvl1_strike');
   assert.equal(playback.replacesStaticCard, false);
   assert.equal(playback.frameCount, 6);
-  assert.equal(playback.stripUrl, TERRABANE_XXV_BREAKOUT_RGBA_SHEET_URL);
-  assert.equal(playback.gifUrl, TERRABANE_XXV_BREAKOUT_GIF_URL);
+  assert.equal(playback.showBreakoutLocation, true);
+  assert.equal(playback.locationBgUrl, '/assets/aistudio/terrabane_lvl1_extract_z2_location.webp');
 });
 
 test('clampAttackSpeed and clampAttackSmoothness clamp values within safe bounds', () => {
@@ -289,8 +285,8 @@ test('clampAttackSpeed and clampAttackSmoothness clamp values within safe bounds
 test('resolveCardAttackPlayback computes durations, Extract Y replacement, and custom framing for sequences and lunge', () => {
   const terrabane = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl1')!;
   const standardPlayback = resolveCardAttackPlayback(terrabane);
-  assert.equal(standardPlayback.sequenceId, TERRABANE_XXV_BREAKOUT_ID);
-  assert.equal(standardPlayback.durationMs, 1560);
+  assert.equal(standardPlayback.sequenceId, 'terrabane_lvl1_strike');
+  assert.equal(standardPlayback.durationMs, 920);
   assert.equal(standardPlayback.replacesStaticCard, false);
 
   const malakor1 = SEED_CARDS.find((c) => c.id === 'card-malakor-lvl1')!;
@@ -303,13 +299,13 @@ test('resolveCardAttackPlayback computes durations, Extract Y replacement, and c
   assert.equal(malakorPlayback.gifUrl, MALAKOR_ATTACK_GIF_URL);
   assert.equal(malakorPlayback.stripUrl, MALAKOR_ATTACK_RGBA_SHEET_URL);
 
-  // Scaled speed at 2.0x -> half duration (780ms)
+  // Scaled speed at 2.0x -> half duration (460ms)
   const fastPlayback = resolveCardAttackPlayback({
     ...terrabane,
     attackSpeed: 2.0,
     attackSmoothness: 80,
   });
-  assert.equal(fastPlayback.durationMs, 780);
+  assert.equal(fastPlayback.durationMs, 460);
   assert.equal(fastPlayback.smoothness, 80);
 
   // Standard lunge card without sequence
@@ -550,12 +546,15 @@ test('Terrabane and Malakor HD Extract Y summon assets exist on disk and expose 
 });
 
 test('resolveCardSummonSequenceId and resolveCardSummonPlayback support Terrabane, Malakor v1, and custom Movie summons', () => {
-  for (let lvl = 1; lvl <= 6; lvl++) {
+  for (let lvl = 2; lvl <= 6; lvl++) {
     const terrabane = SEED_CARDS.find((c) => c.id === `card-terrabane-lvl${lvl}`)!;
     assert.equal(terrabane.summonSequence, 'terrabane-summon-rise');
     assert.equal(defaultSummonSequenceForCard(terrabane), 'terrabane-summon-rise');
     assert.equal(resolveCardSummonSequenceId(terrabane), 'terrabane-summon-rise');
   }
+  const terrabane1Summon = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl1')!;
+  assert.equal(defaultSummonSequenceForCard(terrabane1Summon), 'none');
+  assert.equal(resolveCardSummonSequenceId(terrabane1Summon), 'none');
 
   const malakor1 = SEED_CARDS.find((c) => c.id === 'card-malakor-lvl1')!;
   assert.equal(malakor1.summonSequence, 'malakor-summon-erupt');
@@ -574,7 +573,7 @@ test('resolveCardSummonSequenceId and resolveCardSummonPlayback support Terraban
   assert.equal(malakorSummonPlayback.stripUrl, MALAKOR_SUMMON_RGBA_SHEET_URL);
 
   const fastTerrabane = resolveCardSummonPlayback({
-    id: 'card-terrabane-lvl1',
+    id: 'card-terrabane-lvl2',
     summonSpeed: 2.0,
     summonSmoothness: 95,
   });
@@ -627,11 +626,12 @@ test('buildMalakorDefaultExtractYCard and buildTerrabaneDefaultExtractYCard rest
   const resetTerrabane = buildTerrabaneDefaultExtractYCard({
     ...terrabane1,
     attackSequence: 'none',
-    summonSequence: 'none',
+    summonSequence: 'terrabane-summon-rise',
     summonSpeed: 2.5,
   });
-  assert.equal(resetTerrabane.attackSequence, TERRABANE_XXV_BREAKOUT_ID);
-  assert.equal(resetTerrabane.summonSequence, 'terrabane-summon-rise');
+  assert.equal(resetTerrabane.attackSequence, 'terrabane_lvl1_strike');
+  assert.equal(resetTerrabane.summonSequence, 'none');
+  assert.equal(resetTerrabane.abilitySequence, 'none');
   assert.equal(resetTerrabane.summonSpeed, 1.0);
   assert.equal(resetTerrabane.summonSmoothness, DEFAULT_CARD_SUMMON_SMOOTHNESS);
 });
@@ -694,13 +694,15 @@ test('Terrabane Extract Y Draw 1 Card ability WebP assets, stages, and playback 
   assert.ok(fs.existsSync(gifPath), `Missing Terrabane ability WebP at ${gifPath}`);
   assert.ok(fs.existsSync(rgbaPath), `Missing Terrabane ability RGBA WebP strip at ${rgbaPath}`);
 
-  // Terrabane Lv1-Lv6 default to terrabane-ability-draw
-  for (let lvl = 1; lvl <= 6; lvl++) {
+  // Terrabane Lv2-Lv6 default to terrabane-ability-draw (LVL 1 cleared for pure Extract Auto)
+  for (let lvl = 2; lvl <= 6; lvl++) {
     const terrabane = SEED_CARDS.find((c) => c.id === `card-terrabane-lvl${lvl}`)!;
     assert.ok(terrabane);
     assert.equal(defaultAbilitySequenceForCard(terrabane), 'terrabane-ability-draw');
     assert.equal(resolveCardAbilitySequenceId(terrabane), 'terrabane-ability-draw');
   }
+  const terrabane1Ability = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl1')!;
+  assert.equal(defaultAbilitySequenceForCard(terrabane1Ability), 'none');
 
   // Non-Terrabane cards default to none
   assert.equal(resolveCardAbilitySequenceId({ id: 'card-malakor-lvl1' }), 'none');
@@ -785,7 +787,7 @@ test('Extract Auto LVL3 strike registry auto-wires generated strikes for non-Ter
     }
   }
 
-  // Level 1 pilot families (16 exact-portrait cards) resolve their own strikes.
+  // Level 1 pilot families (22 exact-portrait cards) resolve their own strikes.
   const lvl1Expected: Array<[string, string, string]> = [
     ['card-ironclad-lvl1', 'ironclad_lvl1_strike', 'ironclad'],
     ['card-drakos-lvl1', 'drakos_lvl1_strike', 'drakos'],
@@ -803,6 +805,18 @@ test('Extract Auto LVL3 strike registry auto-wires generated strikes for non-Ter
     ['card-ironvow-lvl1', 'ironvow_lvl1_strike', 'ironvow'],
     ['card-valoris-lvl1', 'valoris_lvl1_strike', 'valoris'],
     ['card-umbris-lvl1', 'umbris_lvl1_strike', 'umbris'],
+    ['card-sylphora-lvl1', 'sylphora_lvl1_strike', 'sylphora'],
+    ['card-vorgrim-lvl1', 'vorgrim_lvl1_strike', 'vorgrim'],
+    ['card-astralon-lvl1', 'astralon_lvl1_strike', 'astralon'],
+    ['card-nyxaris-lvl1', 'nyxaris_lvl1_strike', 'nyxaris'],
+    ['card-thornguard-lvl1', 'thornguard_lvl1_strike', 'thornguard'],
+    ['card-kryovex-lvl1', 'kryovex_lvl1_strike', 'kryovex'],
+    ['card-terrabane-lvl1', 'terrabane_lvl1_strike', 'terrabane'],
+    ['card-aurelius-lvl1', 'aurelius_lvl1_strike', 'aurelius'],
+    ['card-voltcaliber-lvl1', 'voltcaliber_lvl1_strike', 'voltcaliber'],
+    ['card-veilwing-lvl1', 'veilwing_lvl1_strike', 'veilwing'],
+    ['card-cindermaw-lvl1', 'cindermaw_lvl1_strike', 'cindermaw'],
+    ['card-basaltion-lvl1', 'basaltion_lvl1_strike', 'basaltion'],
   ];
   const lvl1LocationFamilies = new Set([
     'emberfang',
@@ -811,6 +825,18 @@ test('Extract Auto LVL3 strike registry auto-wires generated strikes for non-Ter
     'ironvow',
     'valoris',
     'umbris',
+    'sylphora',
+    'vorgrim',
+    'astralon',
+    'nyxaris',
+    'thornguard',
+    'kryovex',
+    'terrabane',
+    'aurelius',
+    'voltcaliber',
+    'veilwing',
+    'cindermaw',
+    'basaltion',
   ]);
   for (const [cardId, seqId, family] of lvl1Expected) {
     const c = SEED_CARDS.find((card) => card.id === cardId)!;
@@ -836,10 +862,10 @@ test('Extract Auto LVL3 strike registry auto-wires generated strikes for non-Ter
       assert.ok(fs.statSync(disk).size > 1000);
     }
   }
-  // Un-piloted LVL 1 family cards stay without a strike, and Terrabane keeps its built-in Z1 asset.
-  const sylphoraLvl1 = SEED_CARDS.find((c) => c.id === 'card-sylphora-lvl1')!;
-  assert.equal(defaultAttackSequenceForCard(sylphoraLvl1), 'none');
-  assert.equal(resolveCardAttackSequenceId(sylphoraLvl1), 'none');
+  // Un-piloted LVL 1 family cards stay without a strike, and Terrabane LVL 3 keeps its built-in Z1 asset.
+  const solarionLvl1 = SEED_CARDS.find((c) => c.id === 'card-solarion-lvl1')!;
+  assert.equal(defaultAttackSequenceForCard(solarionLvl1), 'none');
+  assert.equal(resolveCardAttackSequenceId(solarionLvl1), 'none');
   const terrabaneLvl3 = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl3')!;
   assert.equal(resolveExtractAutoLvl3StrikeForCard(terrabaneLvl3), null);
   assert.equal(
@@ -938,13 +964,13 @@ test('Spell Scroll cards default to 6-frame spell-scroll-unroll playback without
   assert.equal(customSpellPlayback.centerTopPct, '52%');
 });
 
-test('Rule #10 automated pixel QA: all 16 Level 1 RGBA strips have clean perimeter margins and zero flat edge cuts', () => {
+test('Rule #10 automated pixel QA: all 28 Level 1 RGBA strips have clean perimeter margins and zero flat edge cuts', () => {
   const assetsDir = path.join(process.cwd(), 'public', 'assets', 'aistudio');
   const lvl1Strips = fs
     .readdirSync(assetsDir)
     .filter((f) => f.endsWith('_lvl1_extract_z1_rgba_sheet.webp'))
     .sort();
-  assert.ok(lvl1Strips.length >= 16, `Expected at least 16 LVL1 RGBA strips, found ${lvl1Strips.length}`);
+  assert.ok(lvl1Strips.length >= 28, `Expected at least 28 LVL1 RGBA strips, found ${lvl1Strips.length}`);
 
   for (const file of lvl1Strips) {
     const issues = auditSpriteStripEdges(path.join(assetsDir, file));

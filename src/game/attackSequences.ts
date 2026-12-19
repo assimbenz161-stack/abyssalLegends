@@ -64,6 +64,18 @@ export const GRAVEHOWL_LVL1_STRIKE_ID = 'gravehowl_lvl1_strike' as const;
 export const IRONVOW_LVL1_STRIKE_ID = 'ironvow_lvl1_strike' as const;
 export const VALORIS_LVL1_STRIKE_ID = 'valoris_lvl1_strike' as const;
 export const UMBRIS_LVL1_STRIKE_ID = 'umbris_lvl1_strike' as const;
+export const SYLPHORA_LVL1_STRIKE_ID = 'sylphora_lvl1_strike' as const;
+export const VORGRIM_LVL1_STRIKE_ID = 'vorgrim_lvl1_strike' as const;
+export const ASTRALON_LVL1_STRIKE_ID = 'astralon_lvl1_strike' as const;
+export const NYXARIS_LVL1_STRIKE_ID = 'nyxaris_lvl1_strike' as const;
+export const THORNGUARD_LVL1_STRIKE_ID = 'thornguard_lvl1_strike' as const;
+export const KRYOVEX_LVL1_STRIKE_ID = 'kryovex_lvl1_strike' as const;
+export const TERRABANE_LVL1_STRIKE_ID = 'terrabane_lvl1_strike' as const;
+export const AURELIUS_LVL1_STRIKE_ID = 'aurelius_lvl1_strike' as const;
+export const VOLTCALIBER_LVL1_STRIKE_ID = 'voltcaliber_lvl1_strike' as const;
+export const VEILWING_LVL1_STRIKE_ID = 'veilwing_lvl1_strike' as const;
+export const CINDERMAW_LVL1_STRIKE_ID = 'cindermaw_lvl1_strike' as const;
+export const BASALTION_LVL1_STRIKE_ID = 'basaltion_lvl1_strike' as const;
 export const EXTRACT_AUTO_LVL1_PILOT_FAMILIES = new Set<string>([
   'ironclad',
   'drakos',
@@ -81,6 +93,18 @@ export const EXTRACT_AUTO_LVL1_PILOT_FAMILIES = new Set<string>([
   'ironvow',
   'valoris',
   'umbris',
+  'sylphora',
+  'vorgrim',
+  'astralon',
+  'nyxaris',
+  'thornguard',
+  'kryovex',
+  'terrabane',
+  'aurelius',
+  'voltcaliber',
+  'veilwing',
+  'cindermaw',
+  'basaltion',
 ]);
 
 export const IRONCLAD_LVL1_STRIP_URL = '/assets/aistudio/ironclad_lvl1_extract_z1_rgba_sheet.webp';
@@ -147,6 +171,54 @@ export const UMBRIS_LVL1_STRIP_URL = '/assets/aistudio/umbris_lvl1_extract_z1_rg
 export const UMBRIS_LVL1_GIF_URL = '/assets/aistudio/umbris_lvl1_extract_z1_clean.webp';
 export const UMBRIS_LVL1_SHEET_URL = '/assets/aistudio/umbris_lvl1_extract_z1_sheet.webp';
 
+export const SYLPHORA_LVL1_STRIP_URL = '/assets/aistudio/sylphora_lvl1_extract_z1_rgba_sheet.webp';
+export const SYLPHORA_LVL1_GIF_URL = '/assets/aistudio/sylphora_lvl1_extract_z1_clean.webp';
+export const SYLPHORA_LVL1_SHEET_URL = '/assets/aistudio/sylphora_lvl1_extract_z1_sheet.webp';
+
+export const VORGRIM_LVL1_STRIP_URL = '/assets/aistudio/vorgrim_lvl1_extract_z1_rgba_sheet.webp';
+export const VORGRIM_LVL1_GIF_URL = '/assets/aistudio/vorgrim_lvl1_extract_z1_clean.webp';
+export const VORGRIM_LVL1_SHEET_URL = '/assets/aistudio/vorgrim_lvl1_extract_z1_sheet.webp';
+
+export const ASTRALON_LVL1_STRIP_URL = '/assets/aistudio/astralon_lvl1_extract_z1_rgba_sheet.webp';
+export const ASTRALON_LVL1_GIF_URL = '/assets/aistudio/astralon_lvl1_extract_z1_clean.webp';
+export const ASTRALON_LVL1_SHEET_URL = '/assets/aistudio/astralon_lvl1_extract_z1_sheet.webp';
+
+export const NYXARIS_LVL1_STRIP_URL = '/assets/aistudio/nyxaris_lvl1_extract_z1_rgba_sheet.webp';
+export const NYXARIS_LVL1_GIF_URL = '/assets/aistudio/nyxaris_lvl1_extract_z1_clean.webp';
+export const NYXARIS_LVL1_SHEET_URL = '/assets/aistudio/nyxaris_lvl1_extract_z1_sheet.webp';
+
+export const THORNGUARD_LVL1_STRIP_URL = '/assets/aistudio/thornguard_lvl1_extract_z1_rgba_sheet.webp';
+export const THORNGUARD_LVL1_GIF_URL = '/assets/aistudio/thornguard_lvl1_extract_z1_clean.webp';
+export const THORNGUARD_LVL1_SHEET_URL = '/assets/aistudio/thornguard_lvl1_extract_z1_sheet.webp';
+
+export const KRYOVEX_LVL1_STRIP_URL = '/assets/aistudio/kryovex_lvl1_extract_z1_rgba_sheet.webp';
+export const KRYOVEX_LVL1_GIF_URL = '/assets/aistudio/kryovex_lvl1_extract_z1_clean.webp';
+export const KRYOVEX_LVL1_SHEET_URL = '/assets/aistudio/kryovex_lvl1_extract_z1_sheet.webp';
+
+export const TERRABANE_LVL1_STRIP_URL = '/assets/aistudio/terrabane_lvl1_extract_z1_rgba_sheet.webp';
+export const TERRABANE_LVL1_GIF_URL = '/assets/aistudio/terrabane_lvl1_extract_z1_clean.webp';
+export const TERRABANE_LVL1_SHEET_URL = '/assets/aistudio/terrabane_lvl1_extract_z1_sheet.webp';
+
+export const AURELIUS_LVL1_STRIP_URL = '/assets/aistudio/aurelius_lvl1_extract_z1_rgba_sheet.webp';
+export const AURELIUS_LVL1_GIF_URL = '/assets/aistudio/aurelius_lvl1_extract_z1_clean.webp';
+export const AURELIUS_LVL1_SHEET_URL = '/assets/aistudio/aurelius_lvl1_extract_z1_sheet.webp';
+
+export const VOLTCALIBER_LVL1_STRIP_URL = '/assets/aistudio/voltcaliber_lvl1_extract_z1_rgba_sheet.webp';
+export const VOLTCALIBER_LVL1_GIF_URL = '/assets/aistudio/voltcaliber_lvl1_extract_z1_clean.webp';
+export const VOLTCALIBER_LVL1_SHEET_URL = '/assets/aistudio/voltcaliber_lvl1_extract_z1_sheet.webp';
+
+export const VEILWING_LVL1_STRIP_URL = '/assets/aistudio/veilwing_lvl1_extract_z1_rgba_sheet.webp';
+export const VEILWING_LVL1_GIF_URL = '/assets/aistudio/veilwing_lvl1_extract_z1_clean.webp';
+export const VEILWING_LVL1_SHEET_URL = '/assets/aistudio/veilwing_lvl1_extract_z1_sheet.webp';
+
+export const CINDERMAW_LVL1_STRIP_URL = '/assets/aistudio/cindermaw_lvl1_extract_z1_rgba_sheet.webp';
+export const CINDERMAW_LVL1_GIF_URL = '/assets/aistudio/cindermaw_lvl1_extract_z1_clean.webp';
+export const CINDERMAW_LVL1_SHEET_URL = '/assets/aistudio/cindermaw_lvl1_extract_z1_sheet.webp';
+
+export const BASALTION_LVL1_STRIP_URL = '/assets/aistudio/basaltion_lvl1_extract_z1_rgba_sheet.webp';
+export const BASALTION_LVL1_GIF_URL = '/assets/aistudio/basaltion_lvl1_extract_z1_clean.webp';
+export const BASALTION_LVL1_SHEET_URL = '/assets/aistudio/basaltion_lvl1_extract_z1_sheet.webp';
+
 /** Extract Z2 empty character-removed Location scenes extracted directly from each card portrait. */
 export const EMBERFANG_LVL1_LOCATION_BG_URL = '/assets/aistudio/emberfang_lvl1_extract_z2_location.webp';
 export const ZEPHYRA_LVL1_LOCATION_BG_URL = '/assets/aistudio/zephyra_lvl1_extract_z2_location.webp';
@@ -154,6 +226,18 @@ export const GRAVEHOWL_LVL1_LOCATION_BG_URL = '/assets/aistudio/gravehowl_lvl1_e
 export const IRONVOW_LVL1_LOCATION_BG_URL = '/assets/aistudio/ironvow_lvl1_extract_z2_location.webp';
 export const VALORIS_LVL1_LOCATION_BG_URL = '/assets/aistudio/valoris_lvl1_extract_z2_location.webp';
 export const UMBRIS_LVL1_LOCATION_BG_URL = '/assets/aistudio/umbris_lvl1_extract_z2_location.webp';
+export const SYLPHORA_LVL1_LOCATION_BG_URL = '/assets/aistudio/sylphora_lvl1_extract_z2_location.webp';
+export const VORGRIM_LVL1_LOCATION_BG_URL = '/assets/aistudio/vorgrim_lvl1_extract_z2_location.webp';
+export const ASTRALON_LVL1_LOCATION_BG_URL = '/assets/aistudio/astralon_lvl1_extract_z2_location.webp';
+export const NYXARIS_LVL1_LOCATION_BG_URL = '/assets/aistudio/nyxaris_lvl1_extract_z2_location.webp';
+export const THORNGUARD_LVL1_LOCATION_BG_URL = '/assets/aistudio/thornguard_lvl1_extract_z2_location.webp';
+export const KRYOVEX_LVL1_LOCATION_BG_URL = '/assets/aistudio/kryovex_lvl1_extract_z2_location.webp';
+export const TERRABANE_LVL1_LOCATION_BG_URL = '/assets/aistudio/terrabane_lvl1_extract_z2_location.webp';
+export const AURELIUS_LVL1_LOCATION_BG_URL = '/assets/aistudio/aurelius_lvl1_extract_z2_location.webp';
+export const VOLTCALIBER_LVL1_LOCATION_BG_URL = '/assets/aistudio/voltcaliber_lvl1_extract_z2_location.webp';
+export const VEILWING_LVL1_LOCATION_BG_URL = '/assets/aistudio/veilwing_lvl1_extract_z2_location.webp';
+export const CINDERMAW_LVL1_LOCATION_BG_URL = '/assets/aistudio/cindermaw_lvl1_extract_z2_location.webp';
+export const BASALTION_LVL1_LOCATION_BG_URL = '/assets/aistudio/basaltion_lvl1_extract_z2_location.webp';
 
 export const EXTRACT_AUTO_LVL1_LOCATION_URLS: Record<string, string> = {
   emberfang: EMBERFANG_LVL1_LOCATION_BG_URL,
@@ -162,6 +246,18 @@ export const EXTRACT_AUTO_LVL1_LOCATION_URLS: Record<string, string> = {
   ironvow: IRONVOW_LVL1_LOCATION_BG_URL,
   valoris: VALORIS_LVL1_LOCATION_BG_URL,
   umbris: UMBRIS_LVL1_LOCATION_BG_URL,
+  sylphora: SYLPHORA_LVL1_LOCATION_BG_URL,
+  vorgrim: VORGRIM_LVL1_LOCATION_BG_URL,
+  astralon: ASTRALON_LVL1_LOCATION_BG_URL,
+  nyxaris: NYXARIS_LVL1_LOCATION_BG_URL,
+  thornguard: THORNGUARD_LVL1_LOCATION_BG_URL,
+  kryovex: KRYOVEX_LVL1_LOCATION_BG_URL,
+  terrabane: TERRABANE_LVL1_LOCATION_BG_URL,
+  aurelius: AURELIUS_LVL1_LOCATION_BG_URL,
+  voltcaliber: VOLTCALIBER_LVL1_LOCATION_BG_URL,
+  veilwing: VEILWING_LVL1_LOCATION_BG_URL,
+  cindermaw: CINDERMAW_LVL1_LOCATION_BG_URL,
+  basaltion: BASALTION_LVL1_LOCATION_BG_URL,
   ironclad: '/assets/aistudio/ironclad_lvl3_extract_z2_location.webp',
 };
 
@@ -1304,6 +1400,258 @@ export const CARD_ATTACK_SEQUENCE_OPTIONS: CardAttackSequenceMeta[] = [
     ],
   },
   {
+    id: SYLPHORA_LVL1_STRIKE_ID,
+    label: 'SYLPHORA LVL 1 · FROST CRYSTAL BLOOM',
+    subtitle: 'Exact LVL 1 portrait — elf dew sprite unleashing a radiant frost snowflake burst',
+    gifUrl: SYLPHORA_LVL1_GIF_URL,
+    rgbaStripUrl: SYLPHORA_LVL1_STRIP_URL,
+    sheetUrl: SYLPHORA_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'GLADE STANCE', description: 'Exact LVL 1 elf sprite cradles her glowing frost crystal orb.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'FROST GATHER', description: 'Raises both hands as icy crystal motes orbit the frost orb.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'CRYSTAL GLYPH', description: 'Thrusts palms forward summoning a glowing six-point frost star.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'SNOWFLAKE BURST', description: 'Unleashes a blooming jagged snowflake shockwave cleanly in frame.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'MOONLIT MIST', description: 'Silky pale blue frost fog sparkles and fades around her.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'DEW RESET', description: 'Lowers back into her calm woodland stance holding the orb.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: VORGRIM_LVL1_STRIKE_ID,
+    label: 'VORGRIM LVL 1 · DREAD CLEAVER',
+    subtitle: 'Exact LVL 1 portrait — hooded skeleton executioner cleaving with notched iron blade',
+    gifUrl: VORGRIM_LVL1_GIF_URL,
+    rgbaStripUrl: VORGRIM_LVL1_STRIP_URL,
+    sheetUrl: VORGRIM_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'CRYPT STALK', description: 'Exact LVL 1 hooded skeleton executioner grips his notched iron cleaver.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'BLIGHT WINDUP', description: 'Hoists the heavy cleaver aloft veiled in pale bone-green mist.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'IRON CLEAVE', description: 'Lunges forward chopping sharply down in a silver-crimson arc.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'GRAVE REND', description: 'Impact erupts into jagged crimson and spectral-green slash ribbons.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'ASH RECOIL', description: 'Draws the blade low as dark crypt wisps curl around his cloak.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'TOMB GUARD', description: 'Returns to his hunched stalking stance with blade ready.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: ASTRALON_LVL1_STRIKE_ID,
+    label: 'ASTRALON LVL 1 · STARLIGHT ASTROLABE',
+    subtitle: 'Exact LVL 1 portrait — astral initiate channeling lightning through golden armillary',
+    gifUrl: ASTRALON_LVL1_GIF_URL,
+    rgbaStripUrl: ASTRALON_LVL1_STRIP_URL,
+    sheetUrl: ASTRALON_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'STAR GUARD', description: 'Exact LVL 1 Astralon holds his golden brass astrolabe poised at chest.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'ORBIT ALIGN', description: 'Spins the armillary rings as bright cyan-gold starlight gathers.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'VOLT CONDUIT', description: 'Braces one palm behind the ring while sapphire arcs snap around it.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'NOVA PULSE', description: 'Fires a focused cyan-and-gold lightning star burst straight forward.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'STAR MOTES', description: 'Lowers the astrolabe as lingering golden star sparkles fade.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'ASTRAL RESET', description: 'Returns calmly to standing guard holding the brass armillary.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: NYXARIS_LVL1_STRIKE_ID,
+    label: 'NYXARIS LVL 1 · NIGHTSHADE VENOM SLASH',
+    subtitle: 'Exact LVL 1 portrait — hooded nightshade rogue striking with emerald venom dagger',
+    gifUrl: NYXARIS_LVL1_GIF_URL,
+    rgbaStripUrl: NYXARIS_LVL1_STRIP_URL,
+    sheetUrl: NYXARIS_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'SHADOW CROUCH', description: 'Exact LVL 1 Nyxaris crouches low drawing her emerald venom dagger.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'VENOM COIL', description: 'Coils back as glowing toxic jade ribbons curl off the blade.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'NIGHTSHADE DASH', description: 'Lunges forward piercing cleanly with an emerald streak.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'VIPER ARC', description: 'Rips twin sweeping neon-green venom crescent slashes outward.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'TOXIN FADE', description: 'Vaults backward as emerald venom droplets mist around her cloak.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'ALLEY GUARD', description: 'Settles back into her silent crouched rogue stance.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: THORNGUARD_LVL1_STRIKE_ID,
+    label: 'THORNGUARD LVL 1 · BRAMBLE VINE LASH',
+    subtitle: 'Exact LVL 1 portrait — sapling sentinel unleashing glowing green thorn vines',
+    gifUrl: THORNGUARD_LVL1_GIF_URL,
+    rgbaStripUrl: THORNGUARD_LVL1_STRIP_URL,
+    sheetUrl: THORNGUARD_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'SAPLING STANCE', description: 'Exact LVL 1 Thornguard stands poised with amber eyes glowing.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'VINE COIL', description: 'Raises both wooden arms as glowing green thorn vines spiral outward.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'LEAF FLURRY', description: 'Leaps forward slashing emerald leaf-energy arcs from both claws.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'THORN WHIP', description: 'Lashes looping emerald bramble vines straight toward the target.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'GROVE SPORES', description: 'Lands lightly as glowing golden-green forest spores drift free.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'ROOT GUARD', description: 'Roots back into a calm attentive sapling posture.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: KRYOVEX_LVL1_STRIKE_ID,
+    label: 'KRYOVEX LVL 1 · RIME SPEAR BURST',
+    subtitle: 'Exact LVL 1 portrait — frost squire driving a crystalline ice spear thrust',
+    gifUrl: KRYOVEX_LVL1_GIF_URL,
+    rgbaStripUrl: KRYOVEX_LVL1_STRIP_URL,
+    sheetUrl: KRYOVEX_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'FROST GUARD', description: 'Exact LVL 1 Kryovex braces his chainmail stance with ice-tipped spear.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'RIME CHAMBER', description: 'Draws the spear shoulder-high as pale frost wisps gather along the blade.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'GLACIER THRUST', description: 'Lunges sharply forward driving a glowing crystalline spearhead.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'SHARD STARBURST', description: 'Impacts in a sharp radial cyan ice crystal starburst across the tip.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'BLIZZARD RECOIL', description: 'Pulls back into guard as sparkling snow mist trails his cloak.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'CITADEL RESET', description: 'Resets cleanly with spear upright and pale blue cloak settled.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: TERRABANE_LVL1_STRIKE_ID,
+    label: 'TERRABANE LVL 1 · BASALT HAMMER SLAM',
+    subtitle: 'Exact LVL 1 portrait — mossy stone warden smashing heavy basalt warhammer',
+    gifUrl: TERRABANE_LVL1_GIF_URL,
+    rgbaStripUrl: TERRABANE_LVL1_STRIP_URL,
+    sheetUrl: TERRABANE_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'BASALT GUARD', description: 'Exact LVL 1 Terrabane braces in mossy slate armor with stone warhammer.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'MONOLITH HOIST', description: 'Hoists the heavy basalt hammer overhead gathering amber-green earth energy.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'SLATE CLEAVE', description: 'Lunges downward sweeping a blazing golden-amber kinetic arc.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'CRATER IMPACT', description: 'Drives the hammerhead down in an explosive stone-shatter shockwave.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'DUST RECOIL', description: 'Pulls the hammer back as glowing dust motes and pebbles scatter.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'CORRIDOR RESET', description: 'Settles firmly into guard with warhammer diagonally across hips.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: AURELIUS_LVL1_STRIKE_ID,
+    label: 'AURELIUS LVL 1 · LIONHEART CLEAVE',
+    subtitle: 'Exact LVL 1 portrait — gilded lion-crest knight unleashing golden crescent wave',
+    gifUrl: AURELIUS_LVL1_GIF_URL,
+    rgbaStripUrl: AURELIUS_LVL1_STRIP_URL,
+    sheetUrl: AURELIUS_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'LIONHEART GUARD', description: 'Exact LVL 1 Aurelius rests his golden broadsword across his shoulder.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'SUNCREST IGNITE', description: 'Raises the broadsword ablaze with warm radiant golden sun-flames.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'GILDED LUNGE', description: 'Lunges cleanly sweeping a glowing white-gold crescent ribbon.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'SANCTUM CRESCENT', description: 'Impacts forward releasing a sharp golden crescent wave and sparkles.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'EMBER LOWER', description: 'Lowers the gleaming sword as warm golden embers drift away.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'CITADEL STANCE', description: 'Returns cleanly with golden broadsword poised on his shoulder.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: VOLTCALIBER_LVL1_STRIKE_ID,
+    label: 'VOLTCALIBER LVL 1 · ARC-PLASMA SHOT',
+    subtitle: 'Exact LVL 1 portrait — goggled artillerist firing cyan arc-plasma lightning bolt',
+    gifUrl: VOLTCALIBER_LVL1_GIF_URL,
+    rgbaStripUrl: VOLTCALIBER_LVL1_STRIP_URL,
+    sheetUrl: VOLTCALIBER_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'SPARK READY', description: 'Exact LVL 1 Voltcaliber holds his glowing cyan plasma pistol at ready.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'COIL CHARGE', description: 'Aims down sights as electric-blue arcs crackle across the chamber.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'PLASMA FIRE', description: 'Fires a focused cyan muzzle flare and lightning bolt stream rightward.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'ARC STARBURST', description: 'Discharges a brilliant cyan-white starburst and forked plasma bolts.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'VENT RECOIL', description: 'Lowers the smoking barrel as tiny blue electric sparks dissipate.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'STORM RESET', description: 'Resets calmly in royal-blue coat with pistol braced across his chest.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: VEILWING_LVL1_STRIKE_ID,
+    label: 'VEILWING LVL 1 · DUSK SHRIEK WAVE',
+    subtitle: 'Exact LVL 1 portrait — hooded dusk shrieker casting hollow violet-cyan sonic rings',
+    gifUrl: VEILWING_LVL1_GIF_URL,
+    rgbaStripUrl: VEILWING_LVL1_STRIP_URL,
+    sheetUrl: VEILWING_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'CLOAK POISE', description: 'Exact LVL 1 Veilwing stands shrouded in midnight-indigo robes.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'MIST GATHER', description: 'Draws hands upward as dark cyan-violet spectral wisps coil nearby.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'CRESCENT CAST', description: 'Thrusts both hands forward hurling twin curved violet-cyan shriek arcs.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'SONIC SHRIEK', description: 'Unleashes hollow swirling cyan-violet sonic rings ripping rightward.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'WISP RECOIL', description: 'Cloak billows backward as fading spectral smoke drifts off fingertips.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'SILENT VEIL', description: 'Settles cleanly back into shadowed upright mystic stance.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: CINDERMAW_LVL1_STRIKE_ID,
+    label: 'CINDERMAW LVL 1 · EMBER POUNCE BREATH',
+    subtitle: 'Exact LVL 1 portrait — ash pup lunging with blazing orange flame stream & starburst',
+    gifUrl: CINDERMAW_LVL1_GIF_URL,
+    rgbaStripUrl: CINDERMAW_LVL1_STRIP_URL,
+    sheetUrl: CINDERMAW_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'ASH STANCE', description: 'Exact LVL 1 Cindermaw crouches alertly with glowing orange magma cracks.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'EMBER SNARL', description: 'Coils low with ears back as hot sparks snap around its jaws.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'FLAME POUNCE', description: 'Leaps rightward breathing a tapering golden-orange stream of fire.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'CINDER BURST', description: 'Snaps wide unleashing a jagged fiery ember ring starburst rightward.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'SOOT SKID', description: 'Braces down in swirling dust embers with warm smoke trailing from muzzle.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'PACK RESET', description: 'Returns squarely to glowing four-legged guard stance.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: BASALTION_LVL1_STRIKE_ID,
+    label: 'BASALTION LVL 1 · SEISMIC QUARRY FIST',
+    subtitle: 'Exact LVL 1 portrait — cracked basalt golem unleashing amber rock-shatter punch',
+    gifUrl: BASALTION_LVL1_GIF_URL,
+    rgbaStripUrl: BASALTION_LVL1_STRIP_URL,
+    sheetUrl: BASALTION_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'STONE GUARD', description: 'Exact LVL 1 Basaltion stands planted with glowing amber eyes.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'MAGMA WINDUP', description: 'Twists heavy torso back charging molten-orange chest seams.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'ROCK HAYMAKER', description: 'Drives its colossal right basalt fist forward flinging pebble chips.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'QUARRY SHATTER', description: 'Detonates a jagged amber shockwave and flying stone fragments.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'DUST RECOIL', description: 'Follows through heavily as rock dust and dying sparks scatter.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'MONOLITH REST', description: 'Straightens back into stoic carved-basalt sentry posture.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
     id: 'custom-movie-gif',
     label: 'CUSTOM EXTRACT Y WEBP',
     subtitle: 'Custom sheet-to-WebP 60fps animation built in Movie Studio',
@@ -1377,6 +1725,18 @@ export function resolveExtractAutoLvl1PilotSequenceId(
   if (match.family === 'ironvow') return IRONVOW_LVL1_STRIKE_ID;
   if (match.family === 'valoris') return VALORIS_LVL1_STRIKE_ID;
   if (match.family === 'umbris') return UMBRIS_LVL1_STRIKE_ID;
+  if (match.family === 'sylphora') return SYLPHORA_LVL1_STRIKE_ID;
+  if (match.family === 'vorgrim') return VORGRIM_LVL1_STRIKE_ID;
+  if (match.family === 'astralon') return ASTRALON_LVL1_STRIKE_ID;
+  if (match.family === 'nyxaris') return NYXARIS_LVL1_STRIKE_ID;
+  if (match.family === 'thornguard') return THORNGUARD_LVL1_STRIKE_ID;
+  if (match.family === 'kryovex') return KRYOVEX_LVL1_STRIKE_ID;
+  if (match.family === 'terrabane') return TERRABANE_LVL1_STRIKE_ID;
+  if (match.family === 'aurelius') return AURELIUS_LVL1_STRIKE_ID;
+  if (match.family === 'voltcaliber') return VOLTCALIBER_LVL1_STRIKE_ID;
+  if (match.family === 'veilwing') return VEILWING_LVL1_STRIKE_ID;
+  if (match.family === 'cindermaw') return CINDERMAW_LVL1_STRIKE_ID;
+  if (match.family === 'basaltion') return BASALTION_LVL1_STRIKE_ID;
   return null;
 }
 
@@ -1457,7 +1817,7 @@ export function defaultAttackSequenceForCard(
     card.name?.toUpperCase().startsWith('TERRABANE')
   ) {
     if (card.id === 'card-terrabane-lvl1' || card.artKey === 'terrabane-lvl1') {
-      return TERRABANE_XXV_BREAKOUT_ID;
+      return TERRABANE_LVL1_STRIKE_ID;
     }
     if (
       card.id === 'card-terrabane-lvl3' ||
@@ -1538,7 +1898,19 @@ export function resolveCardAttackSequenceId(
     card.attackSequence === GRAVEHOWL_LVL1_STRIKE_ID ||
     card.attackSequence === IRONVOW_LVL1_STRIKE_ID ||
     card.attackSequence === VALORIS_LVL1_STRIKE_ID ||
-    card.attackSequence === UMBRIS_LVL1_STRIKE_ID
+    card.attackSequence === UMBRIS_LVL1_STRIKE_ID ||
+    card.attackSequence === SYLPHORA_LVL1_STRIKE_ID ||
+    card.attackSequence === VORGRIM_LVL1_STRIKE_ID ||
+    card.attackSequence === ASTRALON_LVL1_STRIKE_ID ||
+    card.attackSequence === NYXARIS_LVL1_STRIKE_ID ||
+    card.attackSequence === THORNGUARD_LVL1_STRIKE_ID ||
+    card.attackSequence === KRYOVEX_LVL1_STRIKE_ID ||
+    card.attackSequence === TERRABANE_LVL1_STRIKE_ID ||
+    card.attackSequence === AURELIUS_LVL1_STRIKE_ID ||
+    card.attackSequence === VOLTCALIBER_LVL1_STRIKE_ID ||
+    card.attackSequence === VEILWING_LVL1_STRIKE_ID ||
+    card.attackSequence === CINDERMAW_LVL1_STRIKE_ID ||
+    card.attackSequence === BASALTION_LVL1_STRIKE_ID
   ) {
     return card.attackSequence;
   }
@@ -1592,7 +1964,7 @@ function sequenceCardIs(card: NonNullable<SequenceCardLike>, base: string): bool
 export function attackSequenceIdsForCard(card: SequenceCardLike): CardAttackSequenceId[] {
   if (!card) return ['none'];
   const ids: CardAttackSequenceId[] = ['none'];
-  if (sequenceCardIs(card, 'terrabane')) {
+  if (sequenceCardIs(card, 'terrabane') && sequenceCardLevel(card) > 1) {
     ids.push(
       'terrabane-hammer-strike',
       TERRABANE_EXTRACT_Z1_ID,
@@ -1633,7 +2005,7 @@ export function attackSequenceIdsForCard(card: SequenceCardLike): CardAttackSequ
 export function summonSequenceIdsForCard(card: SequenceCardLike): CardSummonSequenceId[] {
   if (!card) return ['none'];
   const ids: CardSummonSequenceId[] = ['none'];
-  if (sequenceCardIs(card, 'terrabane')) ids.push('terrabane-summon-rise');
+  if (sequenceCardIs(card, 'terrabane') && sequenceCardLevel(card) > 1) ids.push('terrabane-summon-rise');
   if (sequenceCardIs(card, 'malakor') && sequenceCardLevel(card) <= 1) ids.push('malakor-summon-erupt');
   if (
     (card.customSummonGifUrl || card.customSummonStripUrl || card.summonSequence === 'custom-movie-summon') &&
@@ -1662,7 +2034,7 @@ export function abilitySequenceIdsForCard(card: SequenceCardLike): CardAbilitySe
     return spellIds;
   }
   const ids: CardAbilitySequenceId[] = ['none'];
-  if (sequenceCardIs(card, 'terrabane')) ids.push('terrabane-ability-draw');
+  if (sequenceCardIs(card, 'terrabane') && sequenceCardLevel(card) > 1) ids.push('terrabane-ability-draw');
   if (
     (card.customAbilityGifUrl || card.customAbilityStripUrl || card.abilitySequence === 'custom-movie-ability') &&
     !ids.includes('custom-movie-ability')
@@ -1766,16 +2138,8 @@ export function resolveBreakoutLocationBgUrl(
   ) {
     return TERRABANE_LVL3_LOCATION_BG_URL;
   }
-  if (
-    card?.id?.startsWith('card-terrabane-') ||
-    card?.artKey?.startsWith('terrabane-') ||
-    card?.name?.toUpperCase().startsWith('TERRABANE')
-  ) {
-    return sequenceId === TERRABANE_EXTRACT_Z1_ID
-      ? TERRABANE_LVL3_LOCATION_BG_URL
-      : TERRABANE_LVL4_LOCATION_BG_URL;
-  }
   // Per-card Extract Z2 empty location scene extracted directly from each LVL 1 portrait.
+  // Check this before the legacy Terrabane catch-all so Terrabane LVL 1 uses its own Extract Auto location.
   const identityMatch = extractAutoFamilyForCard(card);
   if (
     identityMatch &&
@@ -1787,6 +2151,15 @@ export function resolveBreakoutLocationBgUrl(
   const lvl1SeqMatch = sequenceId.match(/^([a-z0-9]+)_lvl1_strike$/);
   if (lvl1SeqMatch && EXTRACT_AUTO_LVL1_LOCATION_URLS[lvl1SeqMatch[1]]) {
     return EXTRACT_AUTO_LVL1_LOCATION_URLS[lvl1SeqMatch[1]];
+  }
+  if (
+    card?.id?.startsWith('card-terrabane-') ||
+    card?.artKey?.startsWith('terrabane-') ||
+    card?.name?.toUpperCase().startsWith('TERRABANE')
+  ) {
+    return sequenceId === TERRABANE_EXTRACT_Z1_ID
+      ? TERRABANE_LVL3_LOCATION_BG_URL
+      : TERRABANE_LVL4_LOCATION_BG_URL;
   }
   // Per-family Extract Z2 empty location scene generated for this LVL 3 character.
   const autoLvl3Location = resolveExtractAutoLvl3StrikeForCard(card)?.locationBgUrl;
@@ -1858,7 +2231,19 @@ export function resolveCardAttackPlayback(
     sequenceId === GRAVEHOWL_LVL1_STRIKE_ID ||
     sequenceId === IRONVOW_LVL1_STRIKE_ID ||
     sequenceId === VALORIS_LVL1_STRIKE_ID ||
-    sequenceId === UMBRIS_LVL1_STRIKE_ID
+    sequenceId === UMBRIS_LVL1_STRIKE_ID ||
+    sequenceId === SYLPHORA_LVL1_STRIKE_ID ||
+    sequenceId === VORGRIM_LVL1_STRIKE_ID ||
+    sequenceId === ASTRALON_LVL1_STRIKE_ID ||
+    sequenceId === NYXARIS_LVL1_STRIKE_ID ||
+    sequenceId === THORNGUARD_LVL1_STRIKE_ID ||
+    sequenceId === KRYOVEX_LVL1_STRIKE_ID ||
+    sequenceId === TERRABANE_LVL1_STRIKE_ID ||
+    sequenceId === AURELIUS_LVL1_STRIKE_ID ||
+    sequenceId === VOLTCALIBER_LVL1_STRIKE_ID ||
+    sequenceId === VEILWING_LVL1_STRIKE_ID ||
+    sequenceId === CINDERMAW_LVL1_STRIKE_ID ||
+    sequenceId === BASALTION_LVL1_STRIKE_ID
   ) {
     const seqSpec = cardAttackSequenceSpec(sequenceId);
     const durationMs = Math.max(420, Math.round(seqSpec.durationMs / speed));
@@ -1878,7 +2263,19 @@ export function resolveCardAttackPlayback(
       sequenceId === GRAVEHOWL_LVL1_STRIKE_ID ||
       sequenceId === IRONVOW_LVL1_STRIKE_ID ||
       sequenceId === VALORIS_LVL1_STRIKE_ID ||
-      sequenceId === UMBRIS_LVL1_STRIKE_ID;
+      sequenceId === UMBRIS_LVL1_STRIKE_ID ||
+      sequenceId === SYLPHORA_LVL1_STRIKE_ID ||
+      sequenceId === VORGRIM_LVL1_STRIKE_ID ||
+      sequenceId === ASTRALON_LVL1_STRIKE_ID ||
+      sequenceId === NYXARIS_LVL1_STRIKE_ID ||
+      sequenceId === THORNGUARD_LVL1_STRIKE_ID ||
+      sequenceId === KRYOVEX_LVL1_STRIKE_ID ||
+      sequenceId === TERRABANE_LVL1_STRIKE_ID ||
+      sequenceId === AURELIUS_LVL1_STRIKE_ID ||
+      sequenceId === VOLTCALIBER_LVL1_STRIKE_ID ||
+      sequenceId === VEILWING_LVL1_STRIKE_ID ||
+      sequenceId === CINDERMAW_LVL1_STRIKE_ID ||
+      sequenceId === BASALTION_LVL1_STRIKE_ID;
     const autoLvl3Asset =
       sequenceId === TERRABANE_EXTRACT_Z1_ID
         ? resolveExtractAutoLvl3StrikeForCard(card)
@@ -2284,6 +2681,9 @@ export function defaultSummonSequenceForCard(
     card.artKey?.startsWith('terrabane-') ||
     card.name?.toUpperCase().startsWith('TERRABANE')
   ) {
+    if (card.id === 'card-terrabane-lvl1' || card.artKey === 'terrabane-lvl1' || card.name?.toUpperCase() === 'TERRABANE LVL 1') {
+      return 'none';
+    }
     return 'terrabane-summon-rise';
   }
   if (
@@ -2700,6 +3100,9 @@ export function defaultAbilitySequenceForCard(
     card.artKey?.startsWith('terrabane-') ||
     card.name?.toUpperCase().startsWith('TERRABANE')
   ) {
+    if (card.id === 'card-terrabane-lvl1' || card.artKey === 'terrabane-lvl1' || card.name?.toUpperCase() === 'TERRABANE LVL 1') {
+      return 'none';
+    }
     return 'terrabane-ability-draw';
   }
   return 'none';
@@ -2935,9 +3338,9 @@ export function buildTerrabaneDefaultExtractYCard(card: CardData): CardData {
       { slotNumber: 4, effectId: null, enabled: false, durationMs: 1500 },
       { slotNumber: 5, effectId: null, enabled: false, durationMs: 1500 },
     ],
-    // LVL 1 defaults to Sheet XXV Breakout; LVL 3 defaults to Extract Z1 Breakout; LVL 4 defaults to Extract Z2 Breakout; LVL 2/5-6 default to Extract Z Stone Hammer Slam.
+    // LVL 1 defaults to pure Extract Auto strike; LVL 3 defaults to Extract Z1 Breakout; LVL 4 defaults to Extract Z2 Breakout; LVL 2/5-6 default to Extract Z Stone Hammer Slam.
     attackSequence: isLvl1
-      ? TERRABANE_XXV_BREAKOUT_ID
+      ? TERRABANE_LVL1_STRIKE_ID
       : isLvl3
         ? TERRABANE_EXTRACT_Z1_ID
         : isLvl4
@@ -2954,7 +3357,7 @@ export function buildTerrabaneDefaultExtractYCard(card: CardData): CardData {
     customAttackBoxHeightPct: undefined,
     customAttackCenterLeftPct: undefined,
     customAttackCenterTopPct: undefined,
-    summonSequence: 'terrabane-summon-rise',
+    summonSequence: isLvl1 ? 'none' : 'terrabane-summon-rise',
     summonSpeed: 1.0,
     summonSmoothness: DEFAULT_CARD_SUMMON_SMOOTHNESS,
     customSummonGifUrl: undefined,
@@ -2965,7 +3368,7 @@ export function buildTerrabaneDefaultExtractYCard(card: CardData): CardData {
     customSummonBoxHeightPct: undefined,
     customSummonCenterLeftPct: undefined,
     customSummonCenterTopPct: undefined,
-    abilitySequence: 'terrabane-ability-draw',
+    abilitySequence: isLvl1 ? 'none' : 'terrabane-ability-draw',
     abilitySpeed: 1.0,
     abilitySmoothness: DEFAULT_CARD_ABILITY_SMOOTHNESS,
     customAbilityGifUrl: undefined,
@@ -3002,20 +3405,20 @@ export const BUILTIN_EXTRACT_Y_PRESETS: ExtractYPreset[] = [
   },
   {
     id: 'builtin-terrabane-default',
-    name: 'Terrabane LVL 1 (Default Extract Y)',
+    name: 'Terrabane LVL 1 (Extract Auto)',
     characterKey: 'terrabane',
-    mode: 'summon',
-    vfxCategory: 'summoning-effect',
+    mode: 'attack',
+    vfxCategory: 'attack-impact-effect',
     vfxIntensity: 1.0,
     vfxSpeed: 1.0,
     vfxColorPreset: 'magma',
-    attackSequence: TERRABANE_XXV_BREAKOUT_ID,
+    attackSequence: TERRABANE_LVL1_STRIKE_ID,
     attackSpeed: 1.0,
     attackSmoothness: 75,
-    summonSequence: 'terrabane-summon-rise',
+    summonSequence: 'none',
     summonSpeed: 1.0,
     summonSmoothness: DEFAULT_CARD_SUMMON_SMOOTHNESS,
-    abilitySequence: 'terrabane-ability-draw',
+    abilitySequence: 'none',
     abilitySpeed: 1.0,
     abilitySmoothness: DEFAULT_CARD_ABILITY_SMOOTHNESS,
     updatedAt: 0,

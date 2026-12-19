@@ -84,6 +84,18 @@ import {
   UMBRIS_LVL1_GIF_URL,
   UMBRIS_LVL1_STRIKE_ID,
   UMBRIS_LVL1_STRIP_URL,
+  SYLPHORA_LVL1_STRIKE_ID,
+  VORGRIM_LVL1_STRIKE_ID,
+  ASTRALON_LVL1_STRIKE_ID,
+  NYXARIS_LVL1_STRIKE_ID,
+  THORNGUARD_LVL1_STRIKE_ID,
+  KRYOVEX_LVL1_STRIKE_ID,
+  TERRABANE_LVL1_STRIKE_ID,
+  AURELIUS_LVL1_STRIKE_ID,
+  VOLTCALIBER_LVL1_STRIKE_ID,
+  VEILWING_LVL1_STRIKE_ID,
+  CINDERMAW_LVL1_STRIKE_ID,
+  BASALTION_LVL1_STRIKE_ID,
   EMBERFANG_LVL1_LOCATION_BG_URL,
   ZEPHYRA_LVL1_LOCATION_BG_URL,
   GRAVEHOWL_LVL1_LOCATION_BG_URL,
@@ -256,7 +268,19 @@ function isBuiltInAttackId(
   | 'gravehowl_lvl1_strike'
   | 'ironvow_lvl1_strike'
   | 'valoris_lvl1_strike'
-  | 'umbris_lvl1_strike' {
+  | 'umbris_lvl1_strike'
+  | 'sylphora_lvl1_strike'
+  | 'vorgrim_lvl1_strike'
+  | 'astralon_lvl1_strike'
+  | 'nyxaris_lvl1_strike'
+  | 'thornguard_lvl1_strike'
+  | 'kryovex_lvl1_strike'
+  | 'terrabane_lvl1_strike'
+  | 'aurelius_lvl1_strike'
+  | 'voltcaliber_lvl1_strike'
+  | 'veilwing_lvl1_strike'
+  | 'cindermaw_lvl1_strike'
+  | 'basaltion_lvl1_strike' {
   return (
     id === 'terrabane-hammer-strike' ||
     id === 'terrabane-extract-z1-strike' ||
@@ -281,7 +305,19 @@ function isBuiltInAttackId(
     id === GRAVEHOWL_LVL1_STRIKE_ID ||
     id === IRONVOW_LVL1_STRIKE_ID ||
     id === VALORIS_LVL1_STRIKE_ID ||
-    id === UMBRIS_LVL1_STRIKE_ID
+    id === UMBRIS_LVL1_STRIKE_ID ||
+    id === SYLPHORA_LVL1_STRIKE_ID ||
+    id === VORGRIM_LVL1_STRIKE_ID ||
+    id === ASTRALON_LVL1_STRIKE_ID ||
+    id === NYXARIS_LVL1_STRIKE_ID ||
+    id === THORNGUARD_LVL1_STRIKE_ID ||
+    id === KRYOVEX_LVL1_STRIKE_ID ||
+    id === TERRABANE_LVL1_STRIKE_ID ||
+    id === AURELIUS_LVL1_STRIKE_ID ||
+    id === VOLTCALIBER_LVL1_STRIKE_ID ||
+    id === VEILWING_LVL1_STRIKE_ID ||
+    id === CINDERMAW_LVL1_STRIKE_ID ||
+    id === BASALTION_LVL1_STRIKE_ID
   );
 }
 
@@ -431,7 +467,19 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
       sequenceId === GRAVEHOWL_LVL1_STRIKE_ID ||
       sequenceId === IRONVOW_LVL1_STRIKE_ID ||
       sequenceId === VALORIS_LVL1_STRIKE_ID ||
-      sequenceId === UMBRIS_LVL1_STRIKE_ID) &&
+      sequenceId === UMBRIS_LVL1_STRIKE_ID ||
+      sequenceId === SYLPHORA_LVL1_STRIKE_ID ||
+      sequenceId === VORGRIM_LVL1_STRIKE_ID ||
+      sequenceId === ASTRALON_LVL1_STRIKE_ID ||
+      sequenceId === NYXARIS_LVL1_STRIKE_ID ||
+      sequenceId === THORNGUARD_LVL1_STRIKE_ID ||
+      sequenceId === KRYOVEX_LVL1_STRIKE_ID ||
+      sequenceId === TERRABANE_LVL1_STRIKE_ID ||
+      sequenceId === AURELIUS_LVL1_STRIKE_ID ||
+      sequenceId === VOLTCALIBER_LVL1_STRIKE_ID ||
+      sequenceId === VEILWING_LVL1_STRIKE_ID ||
+      sequenceId === CINDERMAW_LVL1_STRIKE_ID ||
+      sequenceId === BASALTION_LVL1_STRIKE_ID) &&
     !isSummonMode &&
     !isAbilityMode;
 
@@ -448,11 +496,16 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
     !isSummonMode && !isAbilityMode
       ? sequenceId === DUSKWEAVER_LVL1_STRIKE_ID
         ? 'void-vortex'
-        : sequenceId === DRAKOS_LVL1_STRIKE_ID
+        : sequenceId === DRAKOS_LVL1_STRIKE_ID ||
+            sequenceId === CINDERMAW_LVL1_STRIKE_ID
           ? 'fireball-barrage'
-          : sequenceId === FROSTVEIL_LVL1_STRIKE_ID
+          : sequenceId === FROSTVEIL_LVL1_STRIKE_ID ||
+              sequenceId === SYLPHORA_LVL1_STRIKE_ID ||
+              sequenceId === KRYOVEX_LVL1_STRIKE_ID
             ? 'ice-shards'
-            : sequenceId === VOLTREAVER_LVL1_STRIKE_ID
+            : sequenceId === VOLTREAVER_LVL1_STRIKE_ID ||
+                sequenceId === ASTRALON_LVL1_STRIKE_ID ||
+                sequenceId === VOLTCALIBER_LVL1_STRIKE_ID
               ? 'lightning-arc'
               : sequenceId === PYRESOUL_LVL1_STRIKE_ID
                 ? 'solar-feathers'
@@ -460,7 +513,8 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
                   ? 'tidal-wave'
                   : sequenceId === ZEPHYRA_LVL1_STRIKE_ID
                     ? 'storm-arrow'
-                    : sequenceId === GRAVEHOWL_LVL1_STRIKE_ID
+                    : sequenceId === GRAVEHOWL_LVL1_STRIKE_ID ||
+                        sequenceId === VEILWING_LVL1_STRIKE_ID
                       ? 'sonic-howl'
                       : null
       : null;

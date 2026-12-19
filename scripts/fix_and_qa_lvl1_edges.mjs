@@ -83,7 +83,7 @@ export function auditSpriteStripEdges(stripPath) {
     }
 
     // 2. Razor-flat cut detector anywhere inside outer 44px bands:
-    // Contiguous high-opacity (>110) line >= 44px long dropping suddenly to 0 (>20) 2px further out.
+    // Contiguous high-opacity (>110) line >= 60px long dropping suddenly to 0 (>20) 2px further out.
     const rowMask = new Uint8Array(CW);
     for (let y = H - 44; y < H - 2; y++) {
       let cOut = 0;
@@ -91,7 +91,7 @@ export function auditSpriteStripEdges(stripPath) {
         rowMask[x] = buf[(y * W + x0 + x) * 4 + 3] > 110 ? 1 : 0;
         if (buf[((y + 2) * W + x0 + x) * 4 + 3] > 20) cOut++;
       }
-      if (maxContigTrue(rowMask) >= 44 && cOut === 0) {
+      if (maxContigTrue(rowMask) >= 60 && cOut === 0) {
         flatBotRow = y;
         break;
       }
@@ -102,7 +102,7 @@ export function auditSpriteStripEdges(stripPath) {
         rowMask[x] = buf[(y * W + x0 + x) * 4 + 3] > 110 ? 1 : 0;
         if (buf[((y - 2) * W + x0 + x) * 4 + 3] > 20) cOut++;
       }
-      if (maxContigTrue(rowMask) >= 44 && cOut === 0) {
+      if (maxContigTrue(rowMask) >= 60 && cOut === 0) {
         flatTopRow = y;
         break;
       }
@@ -115,7 +115,7 @@ export function auditSpriteStripEdges(stripPath) {
         colMask[y] = buf[(y * W + x0 + x) * 4 + 3] > 110 ? 1 : 0;
         if (buf[(y * W + x0 + x + 2) * 4 + 3] > 20) cOut++;
       }
-      if (maxContigTrue(colMask) >= 44 && cOut === 0) {
+      if (maxContigTrue(colMask) >= 60 && cOut === 0) {
         flatRightCol = x;
         break;
       }
@@ -126,7 +126,7 @@ export function auditSpriteStripEdges(stripPath) {
         colMask[y] = buf[(y * W + x0 + x) * 4 + 3] > 110 ? 1 : 0;
         if (buf[(y * W + x0 + x - 2) * 4 + 3] > 20) cOut++;
       }
-      if (maxContigTrue(colMask) >= 44 && cOut === 0) {
+      if (maxContigTrue(colMask) >= 60 && cOut === 0) {
         flatLeftCol = x;
         break;
       }

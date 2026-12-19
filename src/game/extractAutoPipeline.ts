@@ -18,6 +18,18 @@ import {
   TERRABANE_LVL4_LOCATION_BG_URL,
   TIDEMIR_LVL1_STRIKE_ID,
   UMBRIS_LVL1_STRIKE_ID,
+  SYLPHORA_LVL1_STRIKE_ID,
+  VORGRIM_LVL1_STRIKE_ID,
+  ASTRALON_LVL1_STRIKE_ID,
+  NYXARIS_LVL1_STRIKE_ID,
+  THORNGUARD_LVL1_STRIKE_ID,
+  KRYOVEX_LVL1_STRIKE_ID,
+  TERRABANE_LVL1_STRIKE_ID,
+  AURELIUS_LVL1_STRIKE_ID,
+  VOLTCALIBER_LVL1_STRIKE_ID,
+  VEILWING_LVL1_STRIKE_ID,
+  CINDERMAW_LVL1_STRIKE_ID,
+  BASALTION_LVL1_STRIKE_ID,
   VALORIS_LVL1_STRIKE_ID,
   VOLTREAVER_LVL1_STRIKE_ID,
   ZEPHYRA_LVL1_STRIKE_ID,
@@ -442,6 +454,42 @@ export function buildExtractAutoProfile(
   const isUmbrisLvl1 =
     (card?.id === 'card-umbris-lvl1' || (/umbris/i.test(cleanName) && parsedTier === 1)) &&
     !isSpellScroll;
+  const isSylphoraLvl1 =
+    (card?.id === 'card-sylphora-lvl1' || (/sylphora/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isVorgrimLvl1 =
+    (card?.id === 'card-vorgrim-lvl1' || (/vorgrim/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isAstralonLvl1 =
+    (card?.id === 'card-astralon-lvl1' || (/astralon/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isNyxarisLvl1 =
+    (card?.id === 'card-nyxaris-lvl1' || (/nyxaris/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isThornguardLvl1 =
+    (card?.id === 'card-thornguard-lvl1' || (/thornguard/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isKryovexLvl1 =
+    (card?.id === 'card-kryovex-lvl1' || (/kryovex/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isTerrabaneLvl1 =
+    (card?.id === 'card-terrabane-lvl1' || (/terrabane/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isAureliusLvl1 =
+    (card?.id === 'card-aurelius-lvl1' || (/aurelius/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isVoltcaliberLvl1 =
+    (card?.id === 'card-voltcaliber-lvl1' || (/voltcaliber/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isVeilwingLvl1 =
+    (card?.id === 'card-veilwing-lvl1' || (/veilwing/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isCindermawLvl1 =
+    (card?.id === 'card-cindermaw-lvl1' || (/cindermaw/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isBasaltionLvl1 =
+    (card?.id === 'card-basaltion-lvl1' || (/basaltion/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
   const isLvl1PilotCard =
     isIroncladLvl1 ||
     isDrakosLvl1 ||
@@ -458,7 +506,19 @@ export function buildExtractAutoProfile(
     isGravehowlLvl1 ||
     isIronvowLvl1 ||
     isValorisLvl1 ||
-    isUmbrisLvl1;
+    isUmbrisLvl1 ||
+    isSylphoraLvl1 ||
+    isVorgrimLvl1 ||
+    isAstralonLvl1 ||
+    isNyxarisLvl1 ||
+    isThornguardLvl1 ||
+    isKryovexLvl1 ||
+    isTerrabaneLvl1 ||
+    isAureliusLvl1 ||
+    isVoltcaliberLvl1 ||
+    isVeilwingLvl1 ||
+    isCindermawLvl1 ||
+    isBasaltionLvl1;
 
   const strikeArchetype: CardStrikeArchetype = inferCardStrikeArchetype(
     card ?? { name: cleanName, element, classification: role }
@@ -498,7 +558,31 @@ export function buildExtractAutoProfile(
                                 ? VALORIS_LVL1_STRIKE_ID
                                 : isUmbrisLvl1
                                   ? UMBRIS_LVL1_STRIKE_ID
-                                  : null;
+                                  : isSylphoraLvl1
+                                    ? SYLPHORA_LVL1_STRIKE_ID
+                                    : isVorgrimLvl1
+                                      ? VORGRIM_LVL1_STRIKE_ID
+                                      : isAstralonLvl1
+                                        ? ASTRALON_LVL1_STRIKE_ID
+                                        : isNyxarisLvl1
+                                          ? NYXARIS_LVL1_STRIKE_ID
+                                          : isThornguardLvl1
+                                            ? THORNGUARD_LVL1_STRIKE_ID
+                                            : isKryovexLvl1
+                                              ? KRYOVEX_LVL1_STRIKE_ID
+                                              : isTerrabaneLvl1
+                                                ? TERRABANE_LVL1_STRIKE_ID
+                                                : isAureliusLvl1
+                                                  ? AURELIUS_LVL1_STRIKE_ID
+                                                  : isVoltcaliberLvl1
+                                                    ? VOLTCALIBER_LVL1_STRIKE_ID
+                                                    : isVeilwingLvl1
+                                                      ? VEILWING_LVL1_STRIKE_ID
+                                                      : isCindermawLvl1
+                                                        ? CINDERMAW_LVL1_STRIKE_ID
+                                                        : isBasaltionLvl1
+                                                          ? BASALTION_LVL1_STRIKE_ID
+                                                          : null;
   const z1SequenceId =
     lvl1SequenceId ??
     (isTerrabane ? TERRABANE_EXTRACT_Z1_ID : 'terrabane-extract-z1-strike');
@@ -945,7 +1029,7 @@ export const EXTRACT_AUTO_MANDATORY_RULES: readonly ExtractAutoMandatoryRule[] =
 ] as const;
 
 export const POPULAR_EXTRACT_AUTO_COMMANDS = [
-  'extract:auto:lvl1 --cards ironclad,drakos,duskweaver,blightfang,dawnblade,frostveil,voltreaver,crimsonhorn,pyresoul,tidemir,emberfang,zephyra,gravehowl,ironvow,valoris,umbris',
+  'extract:auto:lvl1 --cards ironclad,drakos,duskweaver,blightfang,dawnblade,frostveil,voltreaver,crimsonhorn,pyresoul,tidemir,emberfang,zephyra,gravehowl,ironvow,valoris,umbris,sylphora,vorgrim,astralon,nyxaris,thornguard,kryovex,terrabane,aurelius,voltcaliber,veilwing,cindermaw,basaltion',
   'extract:auto:archetype --all',
   'extract auto "ironclad lvl 1"',
   'extract auto "drakos lvl 1"',
@@ -963,6 +1047,18 @@ export const POPULAR_EXTRACT_AUTO_COMMANDS = [
   'extract auto "ironvow lvl 1"',
   'extract auto "valoris lvl 1"',
   'extract auto "umbris lvl 1"',
+  'extract auto "sylphora lvl 1"',
+  'extract auto "vorgrim lvl 1"',
+  'extract auto "astralon lvl 1"',
+  'extract auto "nyxaris lvl 1"',
+  'extract auto "thornguard lvl 1"',
+  'extract auto "kryovex lvl 1"',
+  'extract auto "terrabane lvl 1"',
+  'extract auto "aurelius lvl 1"',
+  'extract auto "voltcaliber lvl 1"',
+  'extract auto "veilwing lvl 1"',
+  'extract auto "cindermaw lvl 1"',
+  'extract auto "basaltion lvl 1"',
   'extract auto "acidic corrosion"',
   'extract auto "extract s"',
   'extract auto "soul reaping spell scroll"',

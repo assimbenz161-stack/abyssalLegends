@@ -264,14 +264,14 @@ const FILTER_INPUT_CLASS =
   'bg-[#13100e] border border-[#5b472f] rounded-md px-2.5 py-1.5 text-[11px] text-[#f3ead8] placeholder:text-[#7a6c58] focus:outline-none focus:border-amber-400/80';
 
 const LATEST_MODIFIED_CARD_IDS = [
-  'card-emberfang-lvl1',
-  'card-zephyra-lvl1',
-  'card-gravehowl-lvl1',
-  'card-ironvow-lvl1',
-  'card-valoris-lvl1',
-  'card-umbris-lvl1',
+  'card-veilwing-lvl1',
+  'card-cindermaw-lvl1',
+  'card-basaltion-lvl1',
+  'card-terrabane-lvl1',
+  'card-aurelius-lvl1',
+  'card-voltcaliber-lvl1',
 ] as const;
-const CHECKED_RECENT_CARDS_STORAGE_KEY = 'abyssal_checked_recent_cards_batch_2';
+const CHECKED_RECENT_CARDS_STORAGE_KEY = 'abyssal_checked_recent_cards_batch_5';
 
 function loadCheckedRecentCardIds(): string[] {
   try {

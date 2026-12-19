@@ -76,6 +76,18 @@ import {
   IRONVOW_LVL1_STRIKE_ID,
   VALORIS_LVL1_STRIKE_ID,
   UMBRIS_LVL1_STRIKE_ID,
+  SYLPHORA_LVL1_STRIKE_ID,
+  VORGRIM_LVL1_STRIKE_ID,
+  ASTRALON_LVL1_STRIKE_ID,
+  NYXARIS_LVL1_STRIKE_ID,
+  THORNGUARD_LVL1_STRIKE_ID,
+  KRYOVEX_LVL1_STRIKE_ID,
+  TERRABANE_LVL1_STRIKE_ID,
+  AURELIUS_LVL1_STRIKE_ID,
+  VOLTCALIBER_LVL1_STRIKE_ID,
+  VEILWING_LVL1_STRIKE_ID,
+  CINDERMAW_LVL1_STRIKE_ID,
+  BASALTION_LVL1_STRIKE_ID,
   MALAKOR_ATTACK_GIF_URL,
   MALAKOR_ATTACK_STAGES,
   MALAKOR_SUMMON_GIF_URL,
@@ -200,7 +212,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
   const [spellAutoFrameIndex, setSpellAutoFrameIndex] = useState<number>(0);
   const [spellAutoPlaying, setSpellAutoPlaying] = useState<boolean>(false);
 
-  // Interactive Level 1 Archetype Pilot Test state (16 exact-portrait LVL 1 cards)
+  // Interactive Level 1 Archetype Pilot Test state (28 exact-portrait LVL 1 cards)
   type Lvl1PilotKey =
     | 'ironclad'
     | 'drakos'
@@ -217,7 +229,19 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
     | 'gravehowl'
     | 'ironvow'
     | 'valoris'
-    | 'umbris';
+    | 'umbris'
+    | 'sylphora'
+    | 'vorgrim'
+    | 'astralon'
+    | 'nyxaris'
+    | 'thornguard'
+    | 'kryovex'
+    | 'terrabane'
+    | 'aurelius'
+    | 'voltcaliber'
+    | 'veilwing'
+    | 'cindermaw'
+    | 'basaltion';
   const [pilotPlayingMap, setPilotPlayingMap] = useState<Record<Lvl1PilotKey, boolean>>({
     ironclad: false,
     drakos: false,
@@ -235,6 +259,18 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
     ironvow: false,
     valoris: false,
     umbris: false,
+    sylphora: false,
+    vorgrim: false,
+    astralon: false,
+    nyxaris: false,
+    thornguard: false,
+    kryovex: false,
+    terrabane: false,
+    aurelius: false,
+    voltcaliber: false,
+    veilwing: false,
+    cindermaw: false,
+    basaltion: false,
   });
   const [pilotReplayMap, setPilotReplayMap] = useState<Record<Lvl1PilotKey, number>>({
     ironclad: 0,
@@ -253,6 +289,18 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
     ironvow: 0,
     valoris: 0,
     umbris: 0,
+    sylphora: 0,
+    vorgrim: 0,
+    astralon: 0,
+    nyxaris: 0,
+    thornguard: 0,
+    kryovex: 0,
+    terrabane: 0,
+    aurelius: 0,
+    voltcaliber: 0,
+    veilwing: 0,
+    cindermaw: 0,
+    basaltion: 0,
   });
   const [pilotLoop, setPilotLoop] = useState(true);
   const [pilotStatusNote, setPilotStatusNote] = useState<string | null>(null);
@@ -288,16 +336,36 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
               'ironvow',
               'valoris',
               'umbris',
+              'sylphora',
+              'vorgrim',
+              'astralon',
+              'nyxaris',
+              'thornguard',
+              'kryovex',
+              'terrabane',
+              'aurelius',
+              'voltcaliber',
+              'veilwing',
+              'cindermaw',
+              'basaltion',
             ]
           : [which];
       soundEngine.playAbility(
-        which === 'drakos' || which === 'pyresoul' || which === 'emberfang'
+        which === 'drakos' ||
+          which === 'pyresoul' ||
+          which === 'emberfang' ||
+          which === 'cindermaw'
           ? 'flame'
           : which === 'duskweaver' ||
               which === 'voltreaver' ||
               which === 'tidemir' ||
               which === 'zephyra' ||
-              which === 'gravehowl'
+              which === 'gravehowl' ||
+              which === 'sylphora' ||
+              which === 'astralon' ||
+              which === 'kryovex' ||
+              which === 'voltcaliber' ||
+              which === 'veilwing'
             ? 'beam'
             : 'slash'
       );
@@ -335,6 +403,30 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
           'Playing Valoris LVL 1 — EXACT LVL 1 portrait (brown-haired Dawn Squire): radiant golden crossguard longsword cleave.',
         umbris:
           'Playing Umbris LVL 1 — EXACT LVL 1 portrait (purple-hooded void rogue): shadow clone dash & twin violet dagger slashes.',
+        sylphora:
+          'Playing Sylphora LVL 1 — EXACT LVL 1 portrait (elf dew sprite): frost crystal orb & blooming snowflake shockwave.',
+        vorgrim:
+          'Playing Vorgrim LVL 1 — EXACT LVL 1 portrait (hooded skeleton executioner): heavy notched cleaver & crimson-bone slash.',
+        astralon:
+          'Playing Astralon LVL 1 — EXACT LVL 1 portrait (astral watch initiate): spinning golden astrolabe & cyan-gold lightning nova.',
+        nyxaris:
+          'Playing Nyxaris LVL 1 — EXACT LVL 1 portrait (hooded nightshade rogue): sweeping emerald venom dagger slashes.',
+        thornguard:
+          'Playing Thornguard LVL 1 — EXACT LVL 1 portrait (sapling sentinel): glowing green thorn vines & forest spore burst.',
+        kryovex:
+          'Playing Kryovex LVL 1 — EXACT LVL 1 portrait (frost squire): crystalline ice spear thrust & radial cyan starburst.',
+        terrabane:
+          'Playing Terrabane LVL 1 — EXACT LVL 1 portrait (mossy stone warden): heavy basalt warhammer slam & stone shatter.',
+        aurelius:
+          'Playing Aurelius LVL 1 — EXACT LVL 1 portrait (gilded lionheart aspirant): golden broadsword ignite & crescent wave.',
+        voltcaliber:
+          'Playing Voltcaliber LVL 1 — EXACT LVL 1 portrait (arc-plasma artillerist): electric cyan plasma bolt & starburst.',
+        veilwing:
+          'Playing Veilwing LVL 1 — EXACT LVL 1 portrait (dusk shrieker): hollow violet-cyan sonic shriek rings.',
+        cindermaw:
+          'Playing Cindermaw LVL 1 — EXACT LVL 1 portrait (ash pup ember hound): leaping flame breath & cinder starburst.',
+        basaltion:
+          'Playing Basaltion LVL 1 — EXACT LVL 1 portrait (quarry shard basalt golem): amber seismic punch & rock fragments.',
       };
       setPilotReplayMap((prev) => {
         const next = { ...prev };
@@ -356,7 +448,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
       }
       setPilotStatusNote(
         which === 'all'
-          ? 'Playing ALL 16 exact-portrait LVL 1 strikes across warriors, archers, wolves, dragons, mages, golems, rogues, phoenixes, and sirens.'
+          ? 'Playing ALL 28 exact-portrait LVL 1 strikes across warriors, archers, wolves, hounds, dragons, mages, golems, rogues, phoenixes, executioners, astromancers, treants, cryo lancers, artillerists, banshees, and sirens.'
           : notes[which]
       );
     },
@@ -384,6 +476,18 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
       ironvow: false,
       valoris: false,
       umbris: false,
+      sylphora: false,
+      vorgrim: false,
+      astralon: false,
+      nyxaris: false,
+      thornguard: false,
+      kryovex: false,
+      terrabane: false,
+      aurelius: false,
+      voltcaliber: false,
+      veilwing: false,
+      cindermaw: false,
+      basaltion: false,
     });
     setPilotStatusNote(null);
   }, []);
@@ -1087,6 +1191,186 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
         btnClass: 'border-fuchsia-400/70 bg-fuchsia-900/45 hover:bg-fuchsia-800/55 text-fuchsia-100',
         card: build('card-umbris-lvl1', UMBRIS_LVL1_STRIKE_ID),
       },
+      {
+        key: 'sylphora' as const,
+        title: 'SYLPHORA LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Elf Dew Sprite · Frost Crystal Orb & Blooming Snowflake Burst',
+        badge: 'FROST BLOOM',
+        buttonLabel: 'Test Sylphora LVL 1',
+        seqId: SYLPHORA_LVL1_STRIKE_ID,
+        borderClass: 'border-cyan-400/50 bg-[#0b151a]',
+        titleClass: 'text-cyan-100',
+        subtitleClass: 'text-[#b5d7df]',
+        badgeClass: 'border-cyan-400/55 bg-cyan-950/70 text-cyan-200',
+        stageBorderClass: 'border-cyan-500/35 bg-[#060d11]',
+        btnClass: 'border-cyan-400/70 bg-cyan-900/45 hover:bg-cyan-800/55 text-cyan-100',
+        card: build('card-sylphora-lvl1', SYLPHORA_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'vorgrim' as const,
+        title: 'VORGRIM LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Hooded Skeleton Executioner · Heavy Notched Cleaver & Grave Rend',
+        badge: 'DREAD CLEAVE',
+        buttonLabel: 'Test Vorgrim LVL 1',
+        seqId: VORGRIM_LVL1_STRIKE_ID,
+        borderClass: 'border-emerald-400/45 bg-[#101613]',
+        titleClass: 'text-emerald-100',
+        subtitleClass: 'text-[#c0cfc7]',
+        badgeClass: 'border-emerald-500/55 bg-emerald-950/70 text-emerald-200',
+        stageBorderClass: 'border-emerald-600/35 bg-[#070b09]',
+        btnClass: 'border-emerald-500/70 bg-emerald-900/45 hover:bg-emerald-800/55 text-emerald-100',
+        card: build('card-vorgrim-lvl1', VORGRIM_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'astralon' as const,
+        title: 'ASTRALON LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Astral Watch Initiate · Golden Astrolabe & Starlight Lightning Nova',
+        badge: 'NOVA PULSE',
+        buttonLabel: 'Test Astralon LVL 1',
+        seqId: ASTRALON_LVL1_STRIKE_ID,
+        borderClass: 'border-sky-400/50 bg-[#0d1220]',
+        titleClass: 'text-sky-100',
+        subtitleClass: 'text-[#b8c6e6]',
+        badgeClass: 'border-sky-400/55 bg-sky-950/70 text-sky-200',
+        stageBorderClass: 'border-sky-500/35 bg-[#060911]',
+        btnClass: 'border-sky-400/70 bg-sky-900/45 hover:bg-sky-800/55 text-sky-100',
+        card: build('card-astralon-lvl1', ASTRALON_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'nyxaris' as const,
+        title: 'NYXARIS LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Nightshade Initiate · Hooded Rogue & Emerald Venom Dagger Arcs',
+        badge: 'VIPER ARC',
+        buttonLabel: 'Test Nyxaris LVL 1',
+        seqId: NYXARIS_LVL1_STRIKE_ID,
+        borderClass: 'border-emerald-400/50 bg-[#0d1612]',
+        titleClass: 'text-emerald-100',
+        subtitleClass: 'text-[#b7d6c6]',
+        badgeClass: 'border-emerald-400/55 bg-emerald-950/70 text-emerald-200',
+        stageBorderClass: 'border-emerald-500/35 bg-[#060d0a]',
+        btnClass: 'border-emerald-400/70 bg-emerald-900/45 hover:bg-emerald-800/55 text-emerald-100',
+        card: build('card-nyxaris-lvl1', NYXARIS_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'thornguard' as const,
+        title: 'THORNGUARD LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Sapling Sentinel · Glowing Green Thorn Vines & Grove Spores',
+        badge: 'THORN WHIP',
+        buttonLabel: 'Test Thornguard LVL 1',
+        seqId: THORNGUARD_LVL1_STRIKE_ID,
+        borderClass: 'border-lime-400/50 bg-[#10180d]',
+        titleClass: 'text-lime-100',
+        subtitleClass: 'text-[#c2d8b4]',
+        badgeClass: 'border-lime-400/55 bg-lime-950/70 text-lime-200',
+        stageBorderClass: 'border-lime-500/35 bg-[#080d06]',
+        btnClass: 'border-lime-400/70 bg-lime-900/45 hover:bg-lime-800/55 text-lime-100',
+        card: build('card-thornguard-lvl1', THORNGUARD_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'kryovex' as const,
+        title: 'KRYOVEX LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Frost Squire · Ice-Tipped Spear Thrust & Cyan Shard Starburst',
+        badge: 'SHARD BURST',
+        buttonLabel: 'Test Kryovex LVL 1',
+        seqId: KRYOVEX_LVL1_STRIKE_ID,
+        borderClass: 'border-cyan-400/50 bg-[#0d1720]',
+        titleClass: 'text-cyan-100',
+        subtitleClass: 'text-[#b8d3e6]',
+        badgeClass: 'border-cyan-400/55 bg-cyan-950/70 text-cyan-200',
+        stageBorderClass: 'border-cyan-500/35 bg-[#060c12]',
+        btnClass: 'border-cyan-400/70 bg-cyan-900/45 hover:bg-cyan-800/55 text-cyan-100',
+        card: build('card-kryovex-lvl1', KRYOVEX_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'terrabane' as const,
+        title: 'TERRABANE LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Basalt Initiate · Replaced Old Kit w/ Pure Extract Auto Hammer Slam',
+        badge: 'CRATER SLAM',
+        buttonLabel: 'Test Terrabane LVL 1',
+        seqId: TERRABANE_LVL1_STRIKE_ID,
+        borderClass: 'border-stone-400/50 bg-[#141614]',
+        titleClass: 'text-stone-100',
+        subtitleClass: 'text-[#c9cdc5]',
+        badgeClass: 'border-amber-400/55 bg-amber-950/70 text-amber-200',
+        stageBorderClass: 'border-stone-500/35 bg-[#090b09]',
+        btnClass: 'border-amber-400/70 bg-amber-900/45 hover:bg-amber-800/55 text-amber-100',
+        card: build('card-terrabane-lvl1', TERRABANE_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'aurelius' as const,
+        title: 'AURELIUS LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Gilded Aspirant · Lionheart Broadsword & Radiant Golden Crescent',
+        badge: 'SUN CRESCENT',
+        buttonLabel: 'Test Aurelius LVL 1',
+        seqId: AURELIUS_LVL1_STRIKE_ID,
+        borderClass: 'border-amber-400/50 bg-[#19140c]',
+        titleClass: 'text-amber-100',
+        subtitleClass: 'text-[#dfd0b0]',
+        badgeClass: 'border-yellow-400/55 bg-yellow-950/70 text-yellow-200',
+        stageBorderClass: 'border-amber-500/35 bg-[#0d0a05]',
+        btnClass: 'border-yellow-400/70 bg-yellow-900/45 hover:bg-yellow-800/55 text-yellow-100',
+        card: build('card-aurelius-lvl1', AURELIUS_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'voltcaliber' as const,
+        title: 'VOLTCALIBER LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Spark Apprentice · Arc-Plasma Pistol & Cyan Starburst Bolts',
+        badge: 'ARC BLAST',
+        buttonLabel: 'Test Voltcaliber LVL 1',
+        seqId: VOLTCALIBER_LVL1_STRIKE_ID,
+        borderClass: 'border-blue-400/50 bg-[#0d1421]',
+        titleClass: 'text-blue-100',
+        subtitleClass: 'text-[#b7cceb]',
+        badgeClass: 'border-sky-400/55 bg-sky-950/70 text-sky-200',
+        stageBorderClass: 'border-blue-500/35 bg-[#060a12]',
+        btnClass: 'border-sky-400/70 bg-sky-900/45 hover:bg-sky-800/55 text-sky-100',
+        card: build('card-voltcaliber-lvl1', VOLTCALIBER_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'veilwing' as const,
+        title: 'VEILWING LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Dusk Shrieker · Hooded Mystic & Hollow Violet-Cyan Sonic Rings',
+        badge: 'SONIC SHRIEK',
+        buttonLabel: 'Test Veilwing LVL 1',
+        seqId: VEILWING_LVL1_STRIKE_ID,
+        borderClass: 'border-indigo-400/50 bg-[#0d1020]',
+        titleClass: 'text-indigo-100',
+        subtitleClass: 'text-[#bcc4ea]',
+        badgeClass: 'border-cyan-400/55 bg-indigo-950/70 text-cyan-200',
+        stageBorderClass: 'border-indigo-500/35 bg-[#060711]',
+        btnClass: 'border-cyan-400/70 bg-indigo-900/45 hover:bg-indigo-800/55 text-cyan-100',
+        card: build('card-veilwing-lvl1', VEILWING_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'cindermaw' as const,
+        title: 'CINDERMAW LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Ash Pup · Leaping Flame Breath & Explosive Ember Starburst',
+        badge: 'EMBER BREATH',
+        buttonLabel: 'Test Cindermaw LVL 1',
+        seqId: CINDERMAW_LVL1_STRIKE_ID,
+        borderClass: 'border-orange-500/50 bg-[#1a0f0a]',
+        titleClass: 'text-orange-100',
+        subtitleClass: 'text-[#e3c2ab]',
+        badgeClass: 'border-orange-400/55 bg-orange-950/70 text-orange-200',
+        stageBorderClass: 'border-orange-500/35 bg-[#0f0704]',
+        btnClass: 'border-orange-400/70 bg-orange-900/45 hover:bg-orange-800/55 text-orange-100',
+        card: build('card-cindermaw-lvl1', CINDERMAW_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'basaltion' as const,
+        title: 'BASALTION LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Quarry Shard · Cracked Basalt Fist & Amber Rock Shockwave',
+        badge: 'SEISMIC FIST',
+        buttonLabel: 'Test Basaltion LVL 1',
+        seqId: BASALTION_LVL1_STRIKE_ID,
+        borderClass: 'border-stone-400/50 bg-[#161513]',
+        titleClass: 'text-stone-100',
+        subtitleClass: 'text-[#ccc6bd]',
+        badgeClass: 'border-amber-400/55 bg-stone-900/80 text-amber-200',
+        stageBorderClass: 'border-stone-500/35 bg-[#0c0b0a]',
+        btnClass: 'border-amber-400/70 bg-stone-800/60 hover:bg-stone-700/70 text-amber-100',
+        card: build('card-basaltion-lvl1', BASALTION_LVL1_STRIKE_ID),
+      },
     ];
   }, [cards, tutorialShowLocation]);
   const z1PreviewCard = useMemo<CardData | null>(
@@ -1583,7 +1867,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                         Extract Auto classifies every card by anatomy and class so dragons launch fireballs, archers
                         loose storm arrows, wolves unleash sonar howl waves, warriors and golems swing exact weapons,
                         mages cast void orbs, rogues blitz twin daggers, sirens summon tidal waves, and phoenix chicks
-                        fling golden feathers. Test all 16 enabled Level 1 cards below — each generated strictly from its
+                        fling golden feathers. Test all 28 enabled Level 1 cards below — each generated strictly from its
                         own exact Level 1 portrait.
                       </p>
                     </div>
@@ -1592,12 +1876,12 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                         type="button"
                         onClick={() =>
                           handleRunExtractAuto(
-                            'extract:auto:lvl1 --cards ironclad,drakos,duskweaver,blightfang,dawnblade,frostveil,voltreaver,crimsonhorn,pyresoul,tidemir,emberfang,zephyra,gravehowl,ironvow,valoris,umbris'
+                            'extract:auto:lvl1 --cards ironclad,drakos,duskweaver,blightfang,dawnblade,frostveil,voltreaver,crimsonhorn,pyresoul,tidemir,emberfang,zephyra,gravehowl,ironvow,valoris,umbris,sylphora,vorgrim,astralon,nyxaris,thornguard,kryovex,terrabane,aurelius,voltcaliber,veilwing,cindermaw,basaltion'
                           )
                         }
                         className="px-2.5 py-1.5 rounded-md font-mono text-[10px] border border-amber-400/55 bg-[#291b0f] text-amber-200 hover:bg-[#3a2614] cursor-pointer"
                       >
-                        extract:auto:lvl1 --cards 16
+                        extract:auto:lvl1 --cards 28
                       </button>
                       <button
                         type="button"
