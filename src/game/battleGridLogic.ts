@@ -800,7 +800,8 @@ export interface CastSpellResult {
     | 'NOT_A_SPELL'
     | 'INSUFFICIENT_POWER'
     | 'INVALID_TARGET'
-    | 'TARGET_TOO_HIGH_HP';
+    | 'TARGET_TOO_HIGH_HP'
+    | 'TARGET_TOO_HIGH_POWER';
   events: GridCombatHitEvent[];
   drawn: number;
   intendedDraw: number;
@@ -973,7 +974,44 @@ export function castSpellCard(
       options
     );
 
-    if (effect.kind === 'slay-below-hp') {
+    if (effect.kind === 'slay-below-power') {
+      const thresholdPower = Math.max(0, Math.round(effect.thresholdPower ?? 10));
+      const targetPower = Math.max(0, roundStat(targetUnit.card.power));
+      if (targetPower > thresholdPower) {
+        return {
+          nextState: state,
+          cast: false,
+          reason: 'TARGET_TOO_HIGH_POWER',
+          events: [],
+          drawn: 0,
+          intendedDraw: 0,
+          bonusPowerAdded: 0,
+        };
+      }
+      const dmg = targetProtected
+        ? Math.max(0, roundStat(targetUnit.currentHealth - 1))
+        : Math.max(0, roundStat(targetUnit.currentHealth));
+      const ko = !targetProtected;
+      if (ko) {
+        targetBoard[targetSlot] = null;
+        targetGraveyard.push(targetUnit.card);
+        if (resolvedTargetSide !== side) killsAcc += 1;
+      } else {
+        targetBoard[targetSlot] = { ...targetUnit, currentHealth: 1 };
+      }
+      dmgAcc += dmg;
+      events.push({
+        side,
+        fromSlot: casterSlot,
+        toSlot: targetSlot,
+        damage: dmg,
+        mode: 'curse',
+        label: `${card.name}`,
+        color: beam.color,
+        secondary: beam.secondary,
+        ko,
+      });
+    } else if (effect.kind === 'slay-below-hp') {
       const thresholdHp = Math.max(1, effect.thresholdHp ?? 200);
       if (targetUnit.currentHealth >= thresholdHp) {
         return {
@@ -2661,8 +2699,9 @@ export function pickBestEnemyHandPlay(
     const effect = card.spellEffect ?? { kind: 'damage', value: 80 };
     const bonusPwr = Math.max(0, Math.round(effect.bonusPower ?? 0));
 
-    if (effect.kind === 'slay-below-hp' || effect.kind === 'damage') {
+    if (effect.kind === 'slay-below-hp' || effect.kind === 'slay-below-power' || effect.kind === 'damage') {
       const thresholdHp = Math.max(1, effect.thresholdHp ?? 200);
+      const thresholdPower = Math.max(0, Math.round(effect.thresholdPower ?? 10));
       const rawDmg = Math.max(1, Math.round(effect.value ?? 100));
       let bestTargetSlot = -1;
       let bestTargetScore = -Infinity;
@@ -2673,9 +2712,13 @@ export function pickBestEnemyHandPlay(
         if (!canSpellTargetUnit(card, 'player', pUnit, 'enemy')) continue;
         if (isTargetBlockedByMonsters(state.playerBoard, pUnit)) continue;
         if (effect.kind === 'slay-below-hp' && pUnit.currentHealth >= thresholdHp) continue;
+        if (effect.kind === 'slay-below-power' && roundStat(pUnit.card.power) > thresholdPower) continue;
 
         const isProtected = isUnitProtectedByHeroesNeverDie(pUnit, s, 'player', options);
-        const dmg = effect.kind === 'slay-below-hp' ? pUnit.currentHealth : rawDmg;
+        const dmg =
+          effect.kind === 'slay-below-hp' || effect.kind === 'slay-below-power'
+            ? pUnit.currentHealth
+            : rawDmg;
         const ko = !isProtected && pUnit.currentHealth <= dmg;
 
         let tScore = 0;

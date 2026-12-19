@@ -5875,13 +5875,14 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
                       const nextKind = e.target.value as SpellEffectKind;
                       setSpellEffect((prev) => ({ ...prev, kind: nextKind }));
                       if (nextKind === 'aoe-damage') setSpellTarget('all-enemies');
-                      else if (nextKind === 'slay-below-hp' || nextKind === 'damage' || nextKind === 'curse-burn' || nextKind === 'curse-poison') setSpellTarget('enemy-unit');
+                      else if (nextKind === 'slay-below-hp' || nextKind === 'slay-below-power' || nextKind === 'damage' || nextKind === 'curse-burn' || nextKind === 'curse-poison') setSpellTarget('enemy-unit');
                       else if (nextKind === 'heal' || nextKind === 'shield') setSpellTarget('ally-unit');
                       else if (nextKind === 'draw' || nextKind === 'gain-power') setSpellTarget('none');
                       setSavedCard(null);
                     }}
                     className="w-full rounded border border-emerald-500/35 bg-[#0a0f0e] px-2 py-1 text-[10.5px] text-emerald-100 focus:outline-none focus:border-emerald-400 cursor-pointer"
                   >
+                    <option value="slay-below-power">Destroy Below Power</option>
                     <option value="slay-below-hp">Slay Below HP</option>
                     <option value="damage">Direct Damage</option>
                     <option value="aoe-damage">AoE Enemy Damage</option>
@@ -5894,7 +5895,27 @@ export const LibraryCardForgePanel: React.FC<LibraryCardForgePanelProps> = ({
                   </select>
                 </div>
 
-                {spellEffect.kind === 'slay-below-hp' ? (
+                {spellEffect.kind === 'slay-below-power' ? (
+                  <div>
+                    <label className="block font-display text-[9px] font-bold tracking-wider text-[#b9a88e] mb-1">
+                      MAX POWER TO DESTROY
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={spellEffect.thresholdPower ?? 10}
+                      onChange={(e) => {
+                        setSpellEffect((prev) => ({
+                          ...prev,
+                          thresholdPower: Math.max(0, Number(e.target.value) || 0),
+                        }));
+                        setSavedCard(null);
+                      }}
+                      className="w-full rounded border border-emerald-500/35 bg-[#0a0f0e] px-2 py-1 text-[10.5px] font-mono-nums text-emerald-100 focus:outline-none focus:border-emerald-400"
+                    />
+                  </div>
+                ) : spellEffect.kind === 'slay-below-hp' ? (
                   <div>
                     <label className="block font-display text-[9px] font-bold tracking-wider text-[#b9a88e] mb-1">
                       MAX HP TO SLAY

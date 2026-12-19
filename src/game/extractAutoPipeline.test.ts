@@ -180,9 +180,17 @@ test('buildExtractAutoProfile detects spell-scroll extraction mode and matches S
   const spellProfile = buildExtractAutoProfile('extract auto "soul reaping spell scroll"', SEED_CARDS);
   assert.equal(spellProfile.extractionMode, 'spell-scroll');
   assert.equal(spellProfile.card?.id, 'card-spell-soul-reaping');
-  assert.ok(spellProfile.prompts.zActionSheetPrompt.includes('6-frame Chained Parchment Spell Scroll'));
+  assert.ok(spellProfile.prompts.zActionSheetPrompt.includes('3 glowing emerald-green spectral clawed hands'));
   assert.ok(spellProfile.prompts.zActionSheetPrompt.toUpperCase().includes('SOUL REAPING'));
   assert.equal(spellProfile.recommendedCardPatch.cardType, 'spell');
+  assert.equal(spellProfile.recommendedCardPatch.abilitySequence, 'soul-reaping-hands');
+  assert.equal(spellProfile.recommendedCardPatch.spellEffect?.kind, 'slay-below-power');
+  assert.equal(spellProfile.recommendedCardPatch.spellEffect?.thresholdPower, 10);
+
+  const cinderProfile = buildExtractAutoProfile('extract auto "cinder tempest spell scroll"', SEED_CARDS);
+  assert.equal(cinderProfile.extractionMode, 'spell-scroll');
+  assert.equal(cinderProfile.card?.id, 'card-spell-cinder-tempest');
+  assert.ok(cinderProfile.prompts.zActionSheetPrompt.includes('6-frame Chained Parchment Spell Scroll'));
 });
 
 test('buildExtractAutoProfile resolves Acidic Corrosion as a reusable card-border-layer', () => {

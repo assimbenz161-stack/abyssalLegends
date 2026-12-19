@@ -109,6 +109,7 @@ import { FantasyArt } from './FantasyArt';
 import { GameCard } from './GameCard';
 import { SpellScrollCard } from './SpellScrollCard';
 import { CardAttackSequenceOverlay } from './CardAttackSequenceOverlay';
+import { SOUL_REAPING_HANDS_ID } from '../game/attackSequences';
 import { BattleVfxCanvas, type BattleVfxHandle } from './BattleVfxCanvas';
 import { SuperPowerHoldOverlay } from './SuperPowerHoldOverlay';
 import { preloadExtractZ3SuperFrames } from '../game/extractZ3SuperSheet';
@@ -796,6 +797,19 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
   selectedHandIdxRef.current = selectedHandIdx;
   const [spellCastShowcase, setSpellCastShowcase] = useState<{ card: CardData; token: number } | null>(null);
   const spellCastShowcaseTokenRef = useRef(0);
+  const [spellReapTargets, setSpellReapTargets] = useState<
+    Record<
+      string,
+      {
+        unit: BattleBoardUnit;
+        token: number;
+        speed: number;
+        smoothness: number;
+        stripUrl: string | null;
+        gifUrl: string | null;
+      }
+    >
+  >({});
   const [dragSource, setDragSource] = useState<
     { type: 'hand'; index: number } | { type: 'board'; slot: number } | null
   >(null);
@@ -3012,6 +3026,14 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
           };
 
     const summonCost = getCardSummonPowerCost(card, Boolean(settings.allCardsCostOnePower));
+    const preCastTargetSide: 'player' | 'enemy' =
+      targetSide ?? (card.spellTarget === 'ally-unit' ? 'player' : 'enemy');
+    const preCastTargetUnit =
+      targetSlot !== undefined && targetSlot >= 0
+        ? preCastTargetSide === 'player'
+          ? syncedGrid.playerBoard[targetSlot]
+          : syncedGrid.enemyBoard[targetSlot]
+        : null;
     const res = castSpellCard(
       syncedGrid,
       'player',
@@ -3027,6 +3049,12 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       if (res.reason === 'INSUFFICIENT_POWER') {
         setCombatLog(
           `Not enough Power to cast ${card.name} — costs ${summonCost} Power (you have ${syncedGrid.playerPower}/${syncedGrid.playerMaxPower}).`
+        );
+      } else if (res.reason === 'TARGET_TOO_HIGH_POWER') {
+        const threshold = Math.max(0, Math.round(card.spellEffect?.thresholdPower ?? 10));
+        showBannerNotice(`TARGET MUST BE POWER ${threshold} OR LESS!`, 'damage');
+        setCombatLog(
+          `${card.name} requires a target with Power ${threshold} or less!`
         );
       } else if (res.reason === 'TARGET_TOO_HIGH_HP') {
         const threshold = card.spellEffect?.thresholdHp ?? 200;
@@ -3052,6 +3080,35 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     setGrid(res.nextState);
 
     const abilityPlayback = resolveCardAbilityPlayback(card);
+    if (
+      abilityPlayback.sequenceId === SOUL_REAPING_HANDS_ID &&
+      preCastTargetUnit &&
+      targetSlot !== undefined &&
+      targetSlot >= 0
+    ) {
+      const reapKey = slotAnimKey(preCastTargetSide, targetSlot);
+      const reapToken = ++animTokenRef.current;
+      setSpellReapTargets((cur) => ({
+        ...cur,
+        [reapKey]: {
+          unit: preCastTargetUnit,
+          token: reapToken,
+          speed: abilityPlayback.speed,
+          smoothness: abilityPlayback.smoothness,
+          stripUrl: abilityPlayback.stripUrl,
+          gifUrl: abilityPlayback.gifUrl,
+        },
+      }));
+      scheduleTimeout(() => {
+        setSpellReapTargets((cur) => {
+          if (cur[reapKey]?.token !== reapToken) return cur;
+          const next = { ...cur };
+          delete next[reapKey];
+          return next;
+        });
+      }, Math.max(1350, abilityPlayback.durationMs + 120));
+    }
+
     const castShowcaseMs = Math.max(
       1050,
       abilityPlayback.sequenceId !== 'none' ? abilityPlayback.durationMs + 140 : 1050
@@ -4352,6 +4409,13 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
       }
 
       // Enemy Spell Play
+      const enemyPreTargetSide = decision.targetSide ?? 'player';
+      const enemyPreTargetUnit =
+        decision.targetSlot !== undefined && decision.targetSlot >= 0
+          ? enemyPreTargetSide === 'player'
+            ? stateNow.playerBoard[decision.targetSlot]
+            : stateNow.enemyBoard[decision.targetSlot]
+          : null;
       const spellRes = castSpellCard(
         stateNow,
         'enemy',
@@ -4369,6 +4433,35 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
 
       let afterSpell = spellRes.nextState;
       setGrid(afterSpell);
+      const enemySpellPlayback = resolveCardAbilityPlayback(cardFromLibrary(decision.card));
+      if (
+        enemySpellPlayback.sequenceId === SOUL_REAPING_HANDS_ID &&
+        enemyPreTargetUnit &&
+        decision.targetSlot !== undefined &&
+        decision.targetSlot >= 0
+      ) {
+        const reapKey = slotAnimKey(enemyPreTargetSide, decision.targetSlot);
+        const reapToken = ++animTokenRef.current;
+        setSpellReapTargets((cur) => ({
+          ...cur,
+          [reapKey]: {
+            unit: enemyPreTargetUnit,
+            token: reapToken,
+            speed: enemySpellPlayback.speed,
+            smoothness: enemySpellPlayback.smoothness,
+            stripUrl: enemySpellPlayback.stripUrl,
+            gifUrl: enemySpellPlayback.gifUrl,
+          },
+        }));
+        scheduleTimeout(() => {
+          setSpellReapTargets((cur) => {
+            if (cur[reapKey]?.token !== reapToken) return cur;
+            const next = { ...cur };
+            delete next[reapKey];
+            return next;
+          });
+        }, Math.max(1350, enemySpellPlayback.durationMs + 120));
+      }
       soundEngine.playCardOverlay();
       const beam = getElementBeamColors(decision.card.element);
       if (spellRes.events.length > 0) {
@@ -5128,6 +5221,7 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
               ) : (
                 <div
                   key={`e-empty-${idx}`}
+                  className="relative"
                   ref={(el) => {
                     enemySlotRefs.current[idx] = el;
                   }}
@@ -5142,6 +5236,43 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     circleHeroShape={(settings.heroConfig ?? DEFAULT_HERO_CONFIG).circleShapeEnabled}
                     isDraggingActive={isDraggingActive}
                   />
+                  {spellReapTargets[eSlotKey] && (
+                    <div
+                      key={`e-reap-${spellReapTargets[eSlotKey].token}`}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center overflow-visible"
+                    >
+                      <div className="animate-soul-reap-pull">
+                        <BattleCardTile
+                          card={cardFromLibrary(spellReapTargets[eSlotKey].unit.card)}
+                          cachedArtMap={cachedArtMap}
+                          variant={spellReapTargets[eSlotKey].unit.isCommander ? 'hero' : 'board'}
+                          ownerSide="enemy"
+                          currentHealth={spellReapTargets[eSlotKey].unit.currentHealth}
+                          maxHealth={spellReapTargets[eSlotKey].unit.maxHealth}
+                          attackOverride={spellReapTargets[eSlotKey].unit.attack}
+                          cardScale={
+                            spellReapTargets[eSlotKey].unit.isCommander
+                              ? settings.heroSlotScale
+                              : settings.monsterSlotScale
+                          }
+                        />
+                      </div>
+                      <CardAttackSequenceOverlay
+                        sequenceId={SOUL_REAPING_HANDS_ID}
+                        mode="ability"
+                        replayKey={spellReapTargets[eSlotKey].token}
+                        speed={spellReapTargets[eSlotKey].speed}
+                        smoothness={spellReapTargets[eSlotKey].smoothness}
+                        customStripUrl={spellReapTargets[eSlotKey].stripUrl}
+                        customGifUrl={spellReapTargets[eSlotKey].gifUrl}
+                        boxWidthPct={155}
+                        boxHeightPct={155}
+                        centerLeftPct="50%"
+                        centerTopPct="52%"
+                      />
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -5417,11 +5548,11 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                   ref={(el) => {
                     playerSlotRefs.current[idx] = el;
                   }}
-                  className={
+                  className={`relative ${
                     handDrag?.hoverSlot === idx || (canMoveIntoEmptySlot && boardDrag?.hoverSlot === idx)
                       ? 'rounded-[10px] ring-2 ring-amber-300 shadow-[0_0_24px_rgba(251,191,36,0.85)]'
-                      : undefined
-                  }
+                      : ''
+                  }`}
                 >
                   <EmptyBoardSlot
                     slotNumber={idx + 1}
@@ -5440,6 +5571,43 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                     onClick={() => handleSummonToSlot(idx)}
                     onDropCard={(e) => handleDropOnPlayerSlot(idx, e)}
                   />
+                  {spellReapTargets[pSlotKey] && (
+                    <div
+                      key={`p-reap-${spellReapTargets[pSlotKey].token}`}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center overflow-visible"
+                    >
+                      <div className="animate-soul-reap-pull">
+                        <BattleCardTile
+                          card={cardFromLibrary(spellReapTargets[pSlotKey].unit.card)}
+                          cachedArtMap={cachedArtMap}
+                          variant={spellReapTargets[pSlotKey].unit.isCommander ? 'hero' : 'board'}
+                          ownerSide="player"
+                          currentHealth={spellReapTargets[pSlotKey].unit.currentHealth}
+                          maxHealth={spellReapTargets[pSlotKey].unit.maxHealth}
+                          attackOverride={spellReapTargets[pSlotKey].unit.attack}
+                          cardScale={
+                            spellReapTargets[pSlotKey].unit.isCommander
+                              ? settings.heroSlotScale
+                              : settings.monsterSlotScale
+                          }
+                        />
+                      </div>
+                      <CardAttackSequenceOverlay
+                        sequenceId={SOUL_REAPING_HANDS_ID}
+                        mode="ability"
+                        replayKey={spellReapTargets[pSlotKey].token}
+                        speed={spellReapTargets[pSlotKey].speed}
+                        smoothness={spellReapTargets[pSlotKey].smoothness}
+                        customStripUrl={spellReapTargets[pSlotKey].stripUrl}
+                        customGifUrl={spellReapTargets[pSlotKey].gifUrl}
+                        boxWidthPct={155}
+                        boxHeightPct={155}
+                        centerLeftPct="50%"
+                        centerTopPct="52%"
+                      />
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -5855,10 +6023,11 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
                 card={spellCastShowcase.card}
                 cachedArtMap={cachedArtMap}
                 sizeMode="card"
-                effectOpen
+                effectOpen={false}
                 disableClickToggle
               />
-              {castPlayback.sequenceId !== 'none' && (
+              {castPlayback.sequenceId !== 'none' &&
+                castPlayback.sequenceId !== SOUL_REAPING_HANDS_ID && (
                 <CardAttackSequenceOverlay
                   sequenceId={castPlayback.sequenceId}
                   mode="ability"

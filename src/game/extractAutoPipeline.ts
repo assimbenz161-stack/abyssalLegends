@@ -1052,17 +1052,34 @@ export function buildExtractAutoProfile(
                       `Lossless high-detail AAA game character sprite, 1024x1024, pure #000000 backdrop for edge-flood transparency.`,
                     ].join(' ');
 
-  const zActionSheetPrompt = isSpellScroll
+  const isSoulReapingQuery =
+    isSpellScroll &&
+    (/soul\s*reaping/i.test(cleanName) ||
+      card?.id === 'card-spell-soul-reaping' ||
+      card?.artKey === 'spell-soul-reaping');
+
+  const zActionSheetPrompt = isSoulReapingQuery
     ? [
-        `6-frame Chained Parchment Spell Scroll animation sheet of "${cleanName}" (SPELL: ${spellSchool}) on dark stone dungeon background:`,
-        `Frame 1: Scroll rolled tight at top showing full spell illustration, side iron chains & padlocks, top Power orb, and bottom bronze roller bar.`,
-        `Frame 2: Aged parchment unrolling 35% downward revealing Spell Name, Subtitle, and CARD EFFECT header.`,
-        `Frame 3: Parchment unrolling 65% downward revealing effect text line 1.`,
-        `Frame 4: Parchment 100% unrolled to the bottom roller revealing full card effect description.`,
-        `Frame 5: Parchment rolling back upward toward top scroll cylinder.`,
-        `Frame 6: Scroll cleanly rolled shut restoring full spell artwork.`,
+        `Extract Auto 6-frame Reaping VFX strip for "${cleanName}" (SPELL: ${spellSchool}) on pure #000000 black:`,
+        `STRICT PORTRAIT LOCK: Match the exact 3 glowing emerald-green spectral clawed hands from spell_soul_reaping_art_hd.png.`,
+        `Frame 1: 3 green clawed hands rising out of swirling emerald mist.`,
+        `Frame 2: All 3 green hands surging high and spreading claws wide toward the doomed enemy card.`,
+        `Frame 3: 3 green hands arcing inward around the targeted card.`,
+        `Frame 4: Peak clutch — all 3 emerald claws gripping and crushing the target card.`,
+        `Frame 5: Reaping yank — 3 clenched fists dragging the card downward into a swirling soul vortex.`,
+        `Frame 6: Swirling emerald vortex dissolve cleanly inside >= 12px pure #000000 perimeter margins.`,
       ].join(' ')
-    : isAcidicCorrosion
+    : isSpellScroll
+      ? [
+          `6-frame Chained Parchment Spell Scroll animation sheet of "${cleanName}" (SPELL: ${spellSchool}) on dark stone dungeon background:`,
+          `Frame 1: Scroll rolled tight at top showing full spell illustration, side iron chains & padlocks, top Power orb, and bottom bronze roller bar.`,
+          `Frame 2: Aged parchment unrolling 35% downward revealing Spell Name, Subtitle, and CARD EFFECT header.`,
+          `Frame 3: Parchment unrolling 65% downward revealing effect text line 1.`,
+          `Frame 4: Parchment 100% unrolled to the bottom roller revealing full card effect description.`,
+          `Frame 5: Parchment rolling back upward toward top scroll cylinder.`,
+          `Frame 6: Scroll cleanly rolled shut restoring full spell artwork.`,
+        ].join(' ')
+      : isAcidicCorrosion
       ? `General Card-Border Extract Auto Rule (extractCardBorderLayerFromImageUrl): auto-detect chromatic card perimeter, strip exterior slate + central portrait + corner metal plaques, preserve glowing toxic-lime/emerald acid tendrils, and mirror top-right badge gaps cleanly.`
       : isHeroCircleFrame
         ? HERO_FRAME_SOLID_BACKDROP_PROMPT
@@ -1097,6 +1114,16 @@ export function buildExtractAutoProfile(
         cardType: 'spell',
         spellSchool,
         artKey: card?.artKey ?? 'spell-soul-reaping',
+        ...(isSoulReapingQuery
+          ? {
+              abilitySequence: 'soul-reaping-hands' as const,
+              spellEffect: {
+                kind: 'slay-below-power' as const,
+                thresholdPower: 10,
+                bonusPower: 2,
+              },
+            }
+          : {}),
       }
     : isLvl1PilotCard
       ? {

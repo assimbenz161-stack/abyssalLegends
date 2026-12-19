@@ -424,6 +424,15 @@ export const TERRABANE_ABILITY_DRAW_RGBA_SHEET_URL =
 export const TERRABANE_ABILITY_DRAW_SHEET_URL =
   '/assets/aistudio/terrabane_ability_draw_sheet.jpg';
 
+/** Soul Reaping 3-Green-Hands Extract Auto spell cast sequence (6-frame RGBA strip + animated WebP). */
+export const SOUL_REAPING_HANDS_ID = 'soul-reaping-hands' as const;
+export const SOUL_REAPING_HANDS_STRIP_URL =
+  '/assets/aistudio/soul_reaping_hands_extract_z1_rgba_sheet.webp';
+export const SOUL_REAPING_HANDS_GIF_URL =
+  '/assets/aistudio/soul_reaping_hands_extract_z1_clean.webp';
+export const SOUL_REAPING_HANDS_SHEET_URL =
+  '/assets/aistudio/soul_reaping_hands_extract_z1_sheet.webp';
+
 /** Legacy LVL 2 composite attack IDs (kept as deprecated constants; all resolve to Extract Z). */
 export const TERRABANE_LVL2_MONOLITH_QUAKE_ID = 'terrabane-lvl2-monolith-quake' as const;
 export const TERRABANE_LVL2_BASALT_CLEAVE_ID = 'terrabane-lvl2-basalt-cleave' as const;
@@ -2614,7 +2623,7 @@ export function summonSequenceIdsForCard(card: SequenceCardLike): CardSummonSequ
 export function abilitySequenceIdsForCard(card: SequenceCardLike): CardAbilitySequenceId[] {
   if (!card) return ['none'];
   if ((card as Partial<CardData>).cardType === 'spell') {
-    const spellIds: CardAbilitySequenceId[] = ['spell-scroll-unroll', 'none'];
+    const spellIds: CardAbilitySequenceId[] = ['soul-reaping-hands', 'spell-scroll-unroll', 'none'];
     if (
       card.customAbilityGifUrl ||
       card.customAbilityStripUrl ||
@@ -3619,6 +3628,63 @@ export const SPELL_SCROLL_UNROLL_STAGES: CardAttackStageMeta[] = [
   },
 ];
 
+export const SOUL_REAPING_HANDS_STAGES: CardAttackStageMeta[] = [
+  {
+    stageNumber: 1,
+    frameLabel: 'STAGE 1',
+    stageTitle: 'EMERGING CLAWS',
+    description: 'Three spectral emerald-green hands rise out of swirling necrotic mist.',
+    bgSize: '200% 300%',
+    bgPosition: '0% 0%',
+    rgbaStripPosition: '0% 0%',
+  },
+  {
+    stageNumber: 2,
+    frameLabel: 'STAGE 2',
+    stageTitle: 'SPREADING REACH',
+    description: 'All 3 green ghostly hands spread wide open, claws reaching toward the target card.',
+    bgSize: '200% 300%',
+    bgPosition: '100% 0%',
+    rgbaStripPosition: '20% 0%',
+  },
+  {
+    stageNumber: 3,
+    frameLabel: 'STAGE 3',
+    stageTitle: 'SURROUND GRASP',
+    description: 'Left, center, and right spectral hands arch inward to envelop the prey.',
+    bgSize: '200% 300%',
+    bgPosition: '0% 50%',
+    rgbaStripPosition: '40% 0%',
+  },
+  {
+    stageNumber: 4,
+    frameLabel: 'STAGE 4',
+    stageTitle: 'SOUL CLUTCH',
+    description: 'All 3 emerald claws lock shut around the doomed unit with radiant soul flares.',
+    bgSize: '200% 300%',
+    bgPosition: '100% 50%',
+    rgbaStripPosition: '60% 0%',
+  },
+  {
+    stageNumber: 5,
+    frameLabel: 'STAGE 5',
+    stageTitle: 'REAPING YANK',
+    description: 'The three clenched hands yank the destroyed card straight into the abyssal swirl.',
+    bgSize: '200% 300%',
+    bgPosition: '0% 100%',
+    rgbaStripPosition: '80% 0%',
+  },
+  {
+    stageNumber: 6,
+    frameLabel: 'STAGE 6',
+    stageTitle: 'VORTEX DISSOLVE',
+    description: 'Spectral emerald vortex consumes the card and fades cleanly into the void.',
+    bgSize: '200% 300%',
+    bgPosition: '100% 100%',
+    rgbaStripPosition: '100% 0%',
+  },
+];
+
 export const CARD_ABILITY_SEQUENCE_OPTIONS: CardAbilitySequenceMeta[] = [
   {
     id: 'none',
@@ -3633,6 +3699,20 @@ export const CARD_ABILITY_SEQUENCE_OPTIONS: CardAbilitySequenceMeta[] = [
     centerLeftPct: '50%',
     centerTopPct: '50%',
     stages: [],
+  },
+  {
+    id: 'soul-reaping-hands',
+    label: 'EXTRACT AUTO · 3 GREEN HANDS REAP (6-FRAME)',
+    subtitle: '3 spectral emerald hands emerge, seize, and drag away the destroyed target card (60fps RGBA Strip)',
+    gifUrl: SOUL_REAPING_HANDS_GIF_URL,
+    rgbaStripUrl: SOUL_REAPING_HANDS_STRIP_URL,
+    sheetUrl: SOUL_REAPING_HANDS_SHEET_URL,
+    durationMs: 1450,
+    boxWidthPct: 128,
+    boxHeightPct: 128,
+    centerLeftPct: '50%',
+    centerTopPct: '50%',
+    stages: SOUL_REAPING_HANDS_STAGES,
   },
   {
     id: 'spell-scroll-unroll',
@@ -3731,6 +3811,13 @@ export function defaultAbilitySequenceForCard(
 ): CardAbilitySequenceId {
   if (!card) return 'none';
   if (card.cardType === 'spell') {
+    if (
+      card.id === 'card-spell-soul-reaping' ||
+      card.artKey === 'spell-soul-reaping' ||
+      card.name?.toUpperCase().includes('SOUL REAPING')
+    ) {
+      return 'soul-reaping-hands';
+    }
     return 'spell-scroll-unroll';
   }
   if (
@@ -3765,7 +3852,8 @@ export function resolveCardAbilitySequenceId(
   if (
     card.abilitySequence === 'none' ||
     card.abilitySequence === 'terrabane-ability-draw' ||
-    card.abilitySequence === 'spell-scroll-unroll'
+    card.abilitySequence === 'spell-scroll-unroll' ||
+    card.abilitySequence === 'soul-reaping-hands'
   ) {
     return card.abilitySequence;
   }
@@ -3830,7 +3918,11 @@ export function resolveCardAbilityPlayback(
     card?.abilitySmoothness ?? DEFAULT_CARD_ABILITY_SMOOTHNESS
   );
 
-  if (sequenceId === 'terrabane-ability-draw' || sequenceId === 'spell-scroll-unroll') {
+  if (
+    sequenceId === 'terrabane-ability-draw' ||
+    sequenceId === 'spell-scroll-unroll' ||
+    sequenceId === 'soul-reaping-hands'
+  ) {
     const seqSpec = cardAbilitySequenceSpec(sequenceId);
     const durationMs = Math.max(460, Math.round(seqSpec.durationMs / speed));
     return {

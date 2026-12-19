@@ -3851,12 +3851,26 @@ test('stripEffectsFromCard preserves spell effectText and deduplicateAndSanitize
 
   const afterReset = resetAllCharactersAndApplyCrimsonhornExample(SEED_CARDS);
   const resetSpell = afterReset.find((c) => c.id === 'card-spell-soul-reaping');
-  assert.equal(resetSpell?.effectText, 'Slay an enemy unit below 200 Health. Add +2 Power to your pool.');
+  assert.equal(resetSpell?.effectText, 'Destroy an enemy card with Power 10 or less. Add +2 Power to your pool.');
+  assert.equal(resetSpell?.spellEffect?.kind, 'slay-below-power');
+  assert.equal(resetSpell?.spellEffect?.thresholdPower, 10);
+  assert.equal(resetSpell?.spellEffect?.bonusPower, 2);
 
   assert.equal(isLegacySoulReaperCard({ id: 'custom-1', name: 'SOUL REAPER' }), true);
   assert.equal(isLegacySoulReaperCard(soulReapingSeed), false);
 
   const wipedSoulReaping = { ...soulReapingSeed, effectText: '' };
+  const legacySavedSoulReaping = {
+    ...soulReapingSeed,
+    effectText: 'Slay an enemy unit below 200 Health. Add +2 Power to your pool.',
+    abilitySequence: 'spell-scroll-unroll' as const,
+    spellEffect: {
+      kind: 'slay-below-hp' as const,
+      targetScope: 'enemy-unit' as const,
+      thresholdHp: 200,
+      bonusPower: 2,
+    },
+  };
   const dupSoulReaping = { ...soulReapingSeed, id: 'custom-dup-soul-reaping', isCustom: true };
   const oldSoulReaper = { ...soulReapingSeed, id: 'custom-soul-reaper', name: 'SOUL REAPER', isCustom: true };
   const terrabaneSeed = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl1')!;
@@ -3875,6 +3889,11 @@ test('stripEffectsFromCard preserves spell effectText and deduplicateAndSanitize
   assert.equal(cleaned.find((c) => c.id === 'card-spell-soul-reaping')?.effectText, soulReapingSeed.effectText);
   assert.equal(cleaned.filter((c) => c.name === 'TERRABANE LVL 1').length, 1);
   assert.equal(cleaned.find((c) => c.name === 'TERRABANE LVL 1')?.id, 'card-terrabane-lvl1');
+
+  const migratedLegacy = deduplicateAndSanitizeCards([legacySavedSoulReaping]);
+  assert.equal(migratedLegacy[0]?.spellEffect?.kind, 'slay-below-power');
+  assert.equal(migratedLegacy[0]?.spellEffect?.thresholdPower, 10);
+  assert.equal(migratedLegacy[0]?.abilitySequence, 'soul-reaping-hands');
 
   const presets: ForgePreset[] = [
     {

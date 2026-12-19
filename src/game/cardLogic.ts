@@ -111,14 +111,32 @@ export function deduplicateAndSanitizeCards(cards: CardData[]): CardData[] {
     const seed = seedById.get(card.id);
     if (seed && seed.cardType === 'spell' && card.cardType === 'spell') {
       const hasEffect = Boolean(card.effectText && card.effectText.trim().length > 0);
+      const isLegacySoulReaping =
+        card.id === 'card-spell-soul-reaping' &&
+        card.spellEffect?.kind === 'slay-below-hp' &&
+        (card.spellEffect.thresholdHp === undefined || card.spellEffect.thresholdHp === 200);
       card = {
         ...card,
-        effectText: hasEffect ? card.effectText : seed.effectText,
+        effectText: isLegacySoulReaping
+          ? seed.effectText
+          : hasEffect
+            ? card.effectText
+            : seed.effectText,
         subtitle: card.subtitle?.trim() ? card.subtitle : seed.subtitle,
         classification: card.classification?.trim() ? card.classification : seed.classification,
         spellSchool: card.spellSchool ?? seed.spellSchool,
         spellTarget: card.spellTarget ?? seed.spellTarget,
-        spellEffect: card.spellEffect ?? seed.spellEffect,
+        spellEffect: isLegacySoulReaping
+          ? {
+              kind: 'slay-below-power',
+              thresholdPower: 10,
+              bonusPower: card.spellEffect?.bonusPower ?? 2,
+            }
+          : card.spellEffect ?? seed.spellEffect,
+        abilitySequence:
+          isLegacySoulReaping || !card.abilitySequence
+            ? seed.abilitySequence ?? card.abilitySequence
+            : card.abilitySequence,
         artKey: card.artKey || seed.artKey,
       };
     } else if (seed && seed.cardType !== 'spell') {

@@ -468,10 +468,10 @@ export const SpellScrollCard: React.FC<SpellScrollCardProps> = ({
             <div
               className={`relative z-10 w-full h-full flex flex-col items-center justify-start text-center ${
                 isHand
-                  ? 'px-1.5 pt-[13.5%] pb-3'
+                  ? 'px-1.5 pt-[19.5%] pb-2'
                   : compact
-                    ? 'px-3 pt-[14.5%] pb-5'
-                    : 'px-4 pt-[14.5%] pb-7'
+                    ? 'px-3 pt-[20.5%] pb-4'
+                    : 'px-4 pt-[21%] pb-5'
               }`}
               style={{
                 transform: `translate(${cfg.textOffsetX}%, ${cfg.textOffsetY}%) scale(${cfg.textScale / 100})`,
@@ -500,7 +500,7 @@ export const SpellScrollCard: React.FC<SpellScrollCardProps> = ({
                 )}
               </div>
 
-              <div className="my-1.5 sm:my-2 w-[82%] h-[1px] bg-[#6e4f28]/40 shrink-0" />
+              <div className="my-1 sm:my-1.5 w-[82%] h-[1px] bg-[#6e4f28]/40 shrink-0" />
 
               <div
                 className="font-display font-extrabold tracking-[0.08em] uppercase mb-1"

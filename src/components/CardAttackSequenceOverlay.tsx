@@ -21,6 +21,9 @@ import {
   MALAKOR_SUMMON_RGBA_SHEET_URL,
   TERRABANE_ABILITY_DRAW_GIF_URL,
   TERRABANE_ABILITY_DRAW_RGBA_SHEET_URL,
+  SOUL_REAPING_HANDS_ID,
+  SOUL_REAPING_HANDS_GIF_URL,
+  SOUL_REAPING_HANDS_STRIP_URL,
   TERRABANE_ATTACK_GIF_URL,
   TERRABANE_ATTACK_RGBA_SHEET_URL,
   TERRABANE_EXTRACT_Z1_GIF_URL,
@@ -226,6 +229,8 @@ if (typeof window !== 'undefined') {
     VALORIS_LVL1_LOCATION_BG_URL,
     UMBRIS_LVL1_LOCATION_BG_URL,
     BUNDLED_ART_URLS.spellScrollUnrollStrip,
+    SOUL_REAPING_HANDS_GIF_URL,
+    SOUL_REAPING_HANDS_STRIP_URL,
   ].forEach((url) => {
     preloadSequenceImage(url);
   });
@@ -288,8 +293,12 @@ function isBuiltInSummonId(
 
 function isBuiltInAbilityId(
   id: ExtractYSequenceId
-): id is 'terrabane-ability-draw' | 'spell-scroll-unroll' {
-  return id === 'terrabane-ability-draw' || id === 'spell-scroll-unroll';
+): id is 'terrabane-ability-draw' | 'spell-scroll-unroll' | 'soul-reaping-hands' {
+  return (
+    id === 'terrabane-ability-draw' ||
+    id === 'spell-scroll-unroll' ||
+    id === SOUL_REAPING_HANDS_ID
+  );
 }
 
 function isBuiltInAttackId(

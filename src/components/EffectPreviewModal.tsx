@@ -11,6 +11,8 @@ import type {
   WheelEffectId,
 } from '../types/game';
 import { BattleCardTile } from './BattleCardTile';
+import { SpellScrollCard } from './SpellScrollCard';
+import { CardAttackSequenceOverlay } from './CardAttackSequenceOverlay';
 import { BattleVfxCanvas, type BattleVfxHandle } from './BattleVfxCanvas';
 import { CardScrollWheel } from './CardScrollWheel';
 import { SuperPowerHoldOverlay } from './SuperPowerHoldOverlay';
@@ -40,6 +42,7 @@ import {
   wheelEffectToTargetImpactId,
 } from '../game/targetImpactVisuals';
 import {
+  SOUL_REAPING_HANDS_ID,
   resolveCardAbilityPlayback,
   resolveExtractAutoLvl3Z3HeroForCard,
 } from '../game/attackSequences';
@@ -151,23 +154,37 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
       ? activeSlotObj.effectId
       : fallbackEffectId;
 
+  const isSpell = card.cardType === 'spell';
+  const abilityPlayback = useMemo(() => resolveCardAbilityPlayback(card), [card]);
+  const isSoulReapingHands =
+    isSpell && abilityPlayback.sequenceId === SOUL_REAPING_HANDS_ID;
+
   const defaultEnemy = useMemo(() => {
+    if (isSpell && card.spellEffect?.kind === 'slay-below-power') {
+      const thr = Math.max(0, Math.round(card.spellEffect.thresholdPower ?? 10));
+      return (
+        enemyCards.find((c) => c.cardType !== 'spell' && c.id === 'card-frostveil-lvl1' && c.power <= thr) ??
+        enemyCards.find((c) => c.cardType !== 'spell' && c.power <= thr) ??
+        enemyCards.find((c) => c.cardType !== 'spell' && c.id !== card.id) ??
+        card
+      );
+    }
     if (resolvedEffectId === 'acidic-corrosion') {
       return (
         enemyCards.find((c) => c.id === 'card-terrabane-lvl1' && c.id !== card.id) ??
         enemyCards.find((c) => c.id === 'card-terrabane-lvl2' && c.id !== card.id) ??
         enemyCards.find((c) => c.id === 'card-malakor-lvl1' && c.id !== card.id) ??
-        enemyCards.find((c) => c.id !== card.id) ??
+        enemyCards.find((c) => c.cardType !== 'spell' && c.id !== card.id) ??
         card
       );
     }
     return (
       enemyCards.find((c) => c.id === 'card-malakor-lvl1' && c.id !== card.id) ??
       enemyCards.find((c) => c.id === 'card-crimsonhorn-lvl1' && c.id !== card.id) ??
-      enemyCards.find((c) => c.id !== card.id) ??
+      enemyCards.find((c) => c.cardType !== 'spell' && c.id !== card.id) ??
       card
     );
-  }, [enemyCards, card, resolvedEffectId]);
+  }, [enemyCards, card, resolvedEffectId, isSpell]);
 
   const [enemyHp, setEnemyHp] = useState(defaultEnemy.health);
   const [enemyHit, setEnemyHit] = useState(false);
@@ -215,11 +232,45 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
       ? attackArtSpec(attackArtId, card.element)
       : null;
 
-  const abilityPlayback = useMemo(() => resolveCardAbilityPlayback(card), [card]);
-  const stageGlowColor = attackSpec ? attackSpec.beamColor : effectMeta.color;
+  const spellSummaryLabel = useMemo(() => {
+    if (!isSpell) return detailLabel;
+    const eff = card.spellEffect;
+    if (!eff) return `${card.power} Power`;
+    if (eff.kind === 'slay-below-power') {
+      const thr = Math.max(0, Math.round(eff.thresholdPower ?? 10));
+      const bonus = Math.max(0, Math.round(eff.bonusPower ?? 0));
+      return `Destroy Power <= ${thr}${bonus > 0 ? ` · +${bonus} Power` : ''}`;
+    }
+    if (eff.kind === 'slay-below-hp') {
+      const thr = Math.max(0, Math.round(eff.thresholdHp ?? 200));
+      const bonus = Math.max(0, Math.round(eff.bonusPower ?? 0));
+      return `Slay < ${thr} HP${bonus > 0 ? ` · +${bonus} Power` : ''}`;
+    }
+    if (eff.kind === 'damage-all-enemies') return `-${eff.value ?? 75} DMG (All Enemies)`;
+    if (eff.kind === 'damage-target') return `-${eff.value ?? 100} DMG`;
+    if (eff.kind === 'shield-ally') return `+${eff.value ?? 140} Armor`;
+    if (eff.kind === 'heal-ally') return `+${eff.value ?? 120} Heal`;
+    if (eff.kind === 'draw') return `Draw ${eff.value ?? 2}`;
+    if (eff.kind === 'gain-power') return `+${eff.value ?? 3} Power`;
+    if (eff.kind === 'debuff-attack') return `-${eff.value ?? 15} ATK (${eff.durationTurns ?? 2}T)`;
+    return `${card.power} Power`;
+  }, [isSpell, card.spellEffect, card.power, detailLabel]);
 
-  const footerVisualLabel =
-    resolvedEffectId === 'super-power'
+  const stageGlowColor = isSpell
+    ? isSoulReapingHands
+      ? '#34d399'
+      : '#38bdf8'
+    : attackSpec
+      ? attackSpec.beamColor
+      : effectMeta.color;
+
+  const footerVisualLabel = isSpell
+    ? isSoulReapingHands
+      ? '3 Green Reaping Hands (60fps)'
+      : abilityPlayback.sequenceId !== 'none'
+        ? 'Spell Cast Sequence (60fps)'
+        : 'Spell Cast VFX'
+    : resolvedEffectId === 'super-power'
       ? 'Extract Z3 Super Power'
       : resolvedEffectId === 'transform'
         ? 'WebGL2 Evolution Morph'
@@ -364,6 +415,82 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
         const id = window.setTimeout(fn, ms);
         timersRef.current.push(id);
       };
+
+      if (isSpell) {
+        setTransformedCard(null);
+        setAnimTriggerToken((t) => t + 1);
+        setArenaShake(false);
+        setEnemyHit(false);
+        setEnemyHp(defaultEnemy.health);
+        setEnemyImpacts([]);
+        setStageNotice(null);
+        soundEngine.playCardOverlay();
+
+        schedule(() => {
+          const stageEl = stageRef.current;
+          const slotEl = cardAnchorRef.current ?? slotRef.current;
+          if (!stageEl || !slotEl || !vfxRef.current) return;
+
+          const stageRect = stageEl.getBoundingClientRect();
+          const slotRect = slotEl.getBoundingClientRect();
+          const cx = slotRect.left - stageRect.left + slotRect.width * 0.5;
+          const cy = slotRect.top - stageRect.top + slotRect.height * 0.45;
+          const enemyEl = enemyAnchorRef.current;
+          const enemyRect = enemyEl?.getBoundingClientRect();
+          const ex = enemyRect ? enemyRect.left - stageRect.left + enemyRect.width * 0.5 : cx;
+          const ey = enemyRect ? enemyRect.top - stageRect.top + enemyRect.height * 0.5 : cy - 120;
+
+          if (isSoulReapingHands || card.spellEffect?.kind === 'slay-below-power') {
+            vfxRef.current.spawnShockwave(cx, cy, '#34d399');
+            schedule(() => {
+              soundEngine.playAbility('void', true);
+              vfxRef.current?.spawnShockwave(ex, ey, '#10b981');
+              setEnemyHit(true);
+              setArenaShake(true);
+              setEnemyHp(0);
+              const thr = Math.max(0, Math.round(card.spellEffect?.thresholdPower ?? 10));
+              const bonus = Math.max(0, Math.round(card.spellEffect?.bonusPower ?? 2));
+              setStageNotice(
+                `REAPED ${defaultEnemy.name} (Power ${defaultEnemy.power} <= ${thr}) · +${bonus} Power to pool!`
+              );
+              schedule(() => setEnemyHit(false), 320);
+              schedule(() => setArenaShake(false), 260);
+            }, 460);
+          } else if (enemyEl) {
+            const effKind = card.spellEffect?.kind;
+            const beamColor =
+              card.element === 'FIRE' || effKind === 'damage-all-enemies'
+                ? '#f97316'
+                : card.element === 'POISON / DARK'
+                  ? '#84cc16'
+                  : '#38bdf8';
+            soundEngine.playAbility(effKind === 'damage-all-enemies' ? 'flame' : 'lightning', true);
+            vfxRef.current.spawnShockwave(cx, cy, beamColor);
+            vfxRef.current.triggerBeam({
+              fromX: cx,
+              fromY: cy,
+              toX: ex,
+              toY: ey,
+              beamColor,
+              beamSecondary: '#fde68a',
+              vfxType: effKind === 'damage-all-enemies' ? 'flame' : 'lightning',
+              isCrit: true,
+            });
+            const dmg = Math.max(20, card.spellEffect?.value ?? 75);
+            schedule(() => {
+              setEnemyHit(true);
+              setArenaShake(true);
+              setEnemyHp(effKind === 'slay-below-hp' ? 0 : Math.max(0, defaultEnemy.health - dmg));
+              schedule(() => setEnemyHit(false), 300);
+              schedule(() => setArenaShake(false), 260);
+            }, 220);
+          } else {
+            soundEngine.playAbility('shield', false);
+            vfxRef.current.spawnShockwave(cx, cy, '#38bdf8');
+          }
+        }, 120);
+        return;
+      }
 
       if (effId === 'transform') {
         if (!isWheelSlotUnlocked(targetSlot, simTurns)) {
@@ -537,8 +664,11 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
       card,
       defaultEnemy.health,
       defaultEnemy.name,
+      defaultEnemy.power,
       attackSpec,
       activeImpactConfig,
+      isSpell,
+      isSoulReapingHands,
     ]
   );
 
@@ -556,7 +686,7 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
   }, [enemyImpacts, slotValue, defaultEnemy.name]);
 
   useEffect(() => {
-    if (resolvedEffectId === 'super-power' || resolvedEffectId === 'transform') {
+    if (!isSpell && (resolvedEffectId === 'super-power' || resolvedEffectId === 'transform')) {
       setAnimTriggerToken((t) => t + 1);
       return () => {
         clearTimers();
@@ -564,8 +694,12 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
       };
     }
     playEffectAnimation();
-    const repeatEvery =
-      resolvedEffectId === 'acidic-corrosion'
+    const repeatEvery = isSpell
+      ? Math.max(
+          2400,
+          (abilityPlayback.sequenceId !== 'none' ? abilityPlayback.durationMs : 1200) + 1200
+        )
+      : resolvedEffectId === 'acidic-corrosion'
         ? Math.max(3600, (effectiveDurationMs ?? 1500) + 2100)
         : Math.max(2400, (effectiveDurationMs ?? 1500) + 1200);
     const interval = window.setInterval(() => {
@@ -576,7 +710,16 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
       clearTimers();
       stopSuperHold();
     };
-  }, [playEffectAnimation, clearTimers, stopSuperHold, effectiveDurationMs, resolvedEffectId]);
+  }, [
+    playEffectAnimation,
+    clearTimers,
+    stopSuperHold,
+    effectiveDurationMs,
+    resolvedEffectId,
+    isSpell,
+    abilityPlayback.sequenceId,
+    abilityPlayback.durationMs,
+  ]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -587,7 +730,17 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
   }, [onClose]);
 
   const arenaBg = cachedArtMap['bg-arena'] || BUNDLED_ART_URLS.arenaBg;
-  const showEnemyTarget = OFFENSIVE_EFFECTS.has(resolvedEffectId);
+  const showEnemyTarget = isSpell
+    ? isSoulReapingHands ||
+      card.spellTarget === 'enemy-unit' ||
+      card.spellTarget === 'all-enemies' ||
+      card.spellTarget === 'any-unit' ||
+      card.spellEffect?.kind === 'slay-below-power' ||
+      card.spellEffect?.kind === 'slay-below-hp' ||
+      card.spellEffect?.kind === 'damage-target' ||
+      card.spellEffect?.kind === 'damage-all-enemies' ||
+      card.spellEffect?.kind === 'debuff-attack'
+    : OFFENSIVE_EFFECTS.has(resolvedEffectId);
   const superSlot = resolvedSlots.find((s) => s.enabled && s.effectId === 'super-power');
 
   return (
@@ -607,16 +760,17 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
             <div className="flex items-center gap-2 flex-wrap">
               <Sparkles className="w-4 h-4 text-amber-400" />
               <h3 className="font-display text-sm sm:text-base font-bold tracking-wider text-[#f5cf87]">
-                FULL STAGE PREVIEW · {effectMeta.modeTitle}
+                FULL STAGE PREVIEW · {isSpell ? `SPELL CAST (${card.spellSchool ?? 'ARCANE'})` : effectMeta.modeTitle}
               </h3>
             </div>
             <p className="text-[11px] text-[#cbb89a] mt-0.5">
               <strong className="text-amber-200">{card.name}</strong> ·{' '}
               <strong className="text-amber-300">
-                {effectMeta.label} ({detailLabel})
+                {isSpell ? spellSummaryLabel : `${effectMeta.label} (${detailLabel})`}
               </strong>{' '}
-              · {durationLabel}
-              {activeImpactConfig &&
+              {!isSpell && `· ${durationLabel}`}
+              {!isSpell &&
+              activeImpactConfig &&
               (resolvedEffectId === 'acidic-corrosion' ||
                 resolvedEffectId === 'burn' ||
                 resolvedEffectId === 'poison' ||
@@ -636,7 +790,7 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
         </div>
 
         {/* Context Controls: Transform Turn Simulator & Extract Z3 Super Power Cap */}
-        {resolvedSlots.some((s) => s.enabled && s.effectId === 'transform') && (
+        {!isSpell && resolvedSlots.some((s) => s.enabled && s.effectId === 'transform') && (
           <div className="mb-2.5 rounded-lg border border-sky-500/40 bg-[#0d1420] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
             <span className="font-display text-[10px] font-bold tracking-wider text-sky-200">
               TRANSFORM TURN
@@ -672,7 +826,7 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
           </div>
         )}
 
-        {resolvedEffectId === 'super-power' && superSlot && (
+        {!isSpell && resolvedEffectId === 'super-power' && superSlot && (
           <div className="mb-2.5 rounded-lg border border-orange-500/45 bg-[#1b0f08] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <span className="font-display text-[10px] font-bold tracking-wider text-orange-200">
@@ -711,7 +865,7 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
           </div>
         )}
 
-        {resolvedEffectId === 'acidic-corrosion' && (
+        {!isSpell && resolvedEffectId === 'acidic-corrosion' && (
           <div className="mb-2.5 rounded-lg border border-lime-500/45 bg-[#0f1a10] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <div className="relative w-7 h-9 rounded-[4px] border border-[#5b6659]/80 bg-[#14201b] shrink-0">
@@ -748,11 +902,12 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
           </div>
         )}
 
-        {/* Cavern Preview Stage */}
+          {/* Cavern Preview Stage */}
         <div
           ref={stageRef}
           data-testid="effect-preview-stage"
           onWheel={(e) => {
+            if (isSpell) return;
             if (Math.abs(e.deltaY) < 1 && Math.abs(e.deltaX) < 1) return;
             e.preventDefault();
             const next = stepNonEmptyWheelSlot(
@@ -767,7 +922,9 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
               playEffectAnimation(next);
             }
           }}
-          className={`relative w-full h-[400px] sm:h-[430px] rounded-xl overflow-hidden border border-[#6a5233] bg-[#0b090d] shadow-inner select-none flex flex-col justify-between py-4 px-5 ${
+          className={`relative w-full ${
+            isSpell ? 'h-[430px] sm:h-[460px]' : 'h-[400px] sm:h-[430px]'
+          } rounded-xl overflow-hidden border border-[#6a5233] bg-[#0b090d] shadow-inner select-none flex flex-col justify-between py-4 px-5 ${
             arenaShake ? 'animate-arena-shake' : ''
           }`}
         >
@@ -782,29 +939,54 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
             className="absolute inset-0 bg-gradient-to-b from-black/55 via-[#0d0a12]/25 to-black/75"
           />
 
-          {/* Enemy Target Row when testing offensive effects or Super Power */}
+          {/* Enemy Target Row when testing offensive effects, Super Power, or enemy-targeting spells */}
           <div className="relative z-10 flex items-center justify-center min-h-[118px]">
             {showEnemyTarget ? (
               <div ref={enemyAnchorRef} className="relative flex flex-col items-center">
-                <BattleCardTile
-                  card={defaultEnemy}
-                  cachedArtMap={cachedArtMap}
-                  variant="board"
-                  ownerSide="enemy"
-                  cardScale={resolvedEffectId === 'acidic-corrosion' ? 0.88 : 0.8}
-                  currentHealth={enemyHp}
-                  maxHealth={defaultEnemy.health}
-                  activeImpacts={enemyImpacts}
-                  impactVariant="preview"
-                  animState={enemyHit ? 'hit' : 'idle'}
-                  isValidTarget
-                  targetColor="red"
-                  ariaLabel={`Target enemy ${defaultEnemy.name}`}
-                />
+                <div
+                  key={`modal-reap-wrap-${animTriggerToken}`}
+                  className={
+                    isSoulReapingHands && animTriggerToken > 0
+                      ? 'animate-soul-reap-pull'
+                      : undefined
+                  }
+                >
+                  <BattleCardTile
+                    card={defaultEnemy}
+                    cachedArtMap={cachedArtMap}
+                    variant="board"
+                    ownerSide="enemy"
+                    cardScale={!isSpell && resolvedEffectId === 'acidic-corrosion' ? 0.88 : 0.78}
+                    currentHealth={enemyHp}
+                    maxHealth={defaultEnemy.health}
+                    activeImpacts={enemyImpacts}
+                    impactVariant="preview"
+                    animState={enemyHit ? 'hit' : 'idle'}
+                    isValidTarget
+                    targetColor="red"
+                    ariaLabel={`Target enemy ${defaultEnemy.name}`}
+                  />
+                </div>
+                {isSoulReapingHands && animTriggerToken > 0 && (
+                  <CardAttackSequenceOverlay
+                    sequenceId={SOUL_REAPING_HANDS_ID}
+                    mode="ability"
+                    replayKey={animTriggerToken}
+                    speed={abilityPlayback.speed}
+                    smoothness={abilityPlayback.smoothness}
+                    customStripUrl={abilityPlayback.stripUrl}
+                    customFrameCount={abilityPlayback.frameCount}
+                    customGifUrl={abilityPlayback.gifUrl}
+                    boxWidthPct={160}
+                    boxHeightPct={160}
+                    centerLeftPct="50%"
+                    centerTopPct="52%"
+                  />
+                )}
               </div>
             ) : (
               <div className="text-[10px] font-display tracking-widest text-[#bba98e]/70 uppercase">
-                Scroll wheel or click any slot to test
+                {isSpell ? 'Click Replay below to cast spell' : 'Scroll wheel or click any slot to test'}
               </div>
             )}
           </div>
@@ -812,61 +994,97 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
           {/* Centered Card + Attached Scroll Wheel + Extract Y / Z3 Overlays */}
           <div ref={slotRef} className="relative z-10 flex items-center justify-center">
             <div className="relative inline-flex items-center">
-              <div
-                ref={cardAnchorRef}
-                className="relative rounded-t-[26px] rounded-b-[12px] p-[2px]"
-                style={{
-                  boxShadow: `0 0 18px ${stageGlowColor}66`,
-                }}
-                onMouseDown={(e) => {
-                  if (e.button !== 0 || resolvedEffectId !== 'super-power' || !activeSlotObj) return;
-                  e.preventDefault();
-                  startModalSuperPowerHold(activeSlotObj);
-                }}
-              >
-                <BattleCardTile
-                  card={transformedCard ?? card}
-                  cachedArtMap={cachedArtMap}
-                  variant="board"
-                  cardScale={1.08}
-                  currentHealth={(transformedCard ?? card).health}
-                  maxHealth={(transformedCard ?? card).health}
-                  turnsSurvived={simTurns}
-                  animState={transformedCard ? 'transform' : 'idle'}
-                  attackSequenceActive={resolvedEffectId === 'strike' && animTriggerToken > 0}
-                  attackSequenceReplayKey={animTriggerToken}
-                  superPowerBreakoutActive={Boolean(modalSuperHold)}
-                  abilitySequenceActive={
-                    resolvedEffectId !== 'strike' &&
-                    resolvedEffectId !== 'super-power' &&
-                    animTriggerToken > 0
-                  }
-                  abilitySequenceReplayKey={animTriggerToken}
-                  ariaLabel={`Preview card ${(transformedCard ?? card).name}`}
-                />
-              </div>
+              {isSpell ? (
+                <div
+                  ref={cardAnchorRef}
+                  className="relative scale-[0.82] sm:scale-[0.86] origin-bottom"
+                  style={{
+                    filter: `drop-shadow(0 0 18px ${stageGlowColor}77)`,
+                  }}
+                >
+                  <SpellScrollCard
+                    card={card}
+                    cachedArtMap={cachedArtMap}
+                    sizeMode="compact"
+                    effectOpen={false}
+                    disableClickToggle
+                  />
+                  {abilityPlayback.sequenceId !== 'none' && !isSoulReapingHands && animTriggerToken > 0 && (
+                    <CardAttackSequenceOverlay
+                      sequenceId={abilityPlayback.sequenceId}
+                      mode="ability"
+                      replayKey={animTriggerToken}
+                      speed={abilityPlayback.speed}
+                      smoothness={abilityPlayback.smoothness}
+                      customStripUrl={abilityPlayback.stripUrl}
+                      customFrameCount={abilityPlayback.frameCount}
+                      customGifUrl={abilityPlayback.gifUrl}
+                      boxWidthPct={abilityPlayback.boxWidthPct}
+                      boxHeightPct={abilityPlayback.boxHeightPct}
+                      centerLeftPct={abilityPlayback.centerLeftPct}
+                      centerTopPct={abilityPlayback.centerTopPct}
+                    />
+                  )}
+                </div>
+              ) : (
+                <>
+                  <div
+                    ref={cardAnchorRef}
+                    className="relative rounded-t-[26px] rounded-b-[12px] p-[2px]"
+                    style={{
+                      boxShadow: `0 0 18px ${stageGlowColor}66`,
+                    }}
+                    onMouseDown={(e) => {
+                      if (e.button !== 0 || resolvedEffectId !== 'super-power' || !activeSlotObj) return;
+                      e.preventDefault();
+                      startModalSuperPowerHold(activeSlotObj);
+                    }}
+                  >
+                    <BattleCardTile
+                      card={transformedCard ?? card}
+                      cachedArtMap={cachedArtMap}
+                      variant="board"
+                      cardScale={1.08}
+                      currentHealth={(transformedCard ?? card).health}
+                      maxHealth={(transformedCard ?? card).health}
+                      turnsSurvived={simTurns}
+                      animState={transformedCard ? 'transform' : 'idle'}
+                      attackSequenceActive={resolvedEffectId === 'strike' && animTriggerToken > 0}
+                      attackSequenceReplayKey={animTriggerToken}
+                      superPowerBreakoutActive={Boolean(modalSuperHold)}
+                      abilitySequenceActive={
+                        resolvedEffectId !== 'strike' &&
+                        resolvedEffectId !== 'super-power' &&
+                        animTriggerToken > 0
+                      }
+                      abilitySequenceReplayKey={animTriggerToken}
+                      ariaLabel={`Preview card ${(transformedCard ?? card).name}`}
+                    />
+                  </div>
 
-              {/* 5-Slot Scroll Wheel attached directly to the right edge of the card */}
-              <CardScrollWheel
-                selectedIndex={resolvedWheelIndex}
-                slots={resolvedSlots}
-                shape={card.wheelShape ?? 'octagon'}
-                showRuneHalo={false}
-                haloColor={effectMeta.glow}
-                inline
-                compact
-                interactive
-                turnsSurvived={simTurns}
-                onSelectSlot={(idx) => {
-                  soundEngine.playClick();
-                  setPreviewSlotIdx(idx);
-                  playEffectAnimation(idx);
-                }}
-                onHoldStartSlot={(idx) => {
-                  setPreviewSlotIdx(idx);
-                  startModalSuperPowerHold(resolvedSlots[idx]);
-                }}
-              />
+                  {/* 5-Slot Scroll Wheel attached directly to the right edge of the card */}
+                  <CardScrollWheel
+                    selectedIndex={resolvedWheelIndex}
+                    slots={resolvedSlots}
+                    shape={card.wheelShape ?? 'octagon'}
+                    showRuneHalo={false}
+                    haloColor={effectMeta.glow}
+                    inline
+                    compact
+                    interactive
+                    turnsSurvived={simTurns}
+                    onSelectSlot={(idx) => {
+                      soundEngine.playClick();
+                      setPreviewSlotIdx(idx);
+                      playEffectAnimation(idx);
+                    }}
+                    onHoldStartSlot={(idx) => {
+                      setPreviewSlotIdx(idx);
+                      startModalSuperPowerHold(resolvedSlots[idx]);
+                    }}
+                  />
+                </>
+              )}
             </div>
           </div>
 
@@ -876,8 +1094,13 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
         {/* Footer */}
         <div className="flex items-center justify-between gap-3 mt-3.5">
           <span className="text-[11px] text-[#b5a58d]">
-            Mode: <strong className="text-amber-200">{footerVisualLabel}</strong> ·{' '}
-            <span className="text-amber-300/90 tabular-nums">{durationLabel}</span>
+            Mode: <strong className="text-amber-200">{footerVisualLabel}</strong>
+            {!isSpell && (
+              <>
+                {' '}
+                · <span className="text-amber-300/90 tabular-nums">{durationLabel}</span>
+              </>
+            )}
           </span>
           <div className="flex items-center gap-2">
             <button

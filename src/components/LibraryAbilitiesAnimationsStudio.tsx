@@ -97,6 +97,8 @@ import {
   DEFAULT_CARD_SUMMON_SMOOTHNESS,
   TERRABANE_EXTRACT_Z1_ID,
   TERRABANE_EXTRACT_Z2_ID,
+  SOUL_REAPING_HANDS_ID,
+  defaultAbilitySequenceForCard,
   abilitySequenceIdsForCard,
   abilitySequenceOptionsForCard,
   attackSequenceIdsForCard,
@@ -265,6 +267,7 @@ const FILTER_INPUT_CLASS =
   'bg-[#13100e] border border-[#5b472f] rounded-md px-2.5 py-1.5 text-[11px] text-[#f3ead8] placeholder:text-[#7a6c58] focus:outline-none focus:border-amber-400/80';
 
 const LATEST_MODIFIED_CARD_IDS = [
+  'card-spell-soul-reaping',
   'card-glaciermaw-lvl6',
   'card-kitsara-lvl1',
   'card-blightfang-lvl6',
@@ -279,7 +282,7 @@ const LATEST_MODIFIED_CARD_IDS = [
 
 // Auto-version storage key from the list itself + manual bump so newly updated cards
 // always surface immediately even if an earlier batch was dismissed.
-const CHECKED_RECENT_CARDS_STORAGE_KEY = `abyssal_checked_recent_cards_v3_${LATEST_MODIFIED_CARD_IDS.length}_${LATEST_MODIFIED_CARD_IDS.slice(0, 2).join('_')}`;
+const CHECKED_RECENT_CARDS_STORAGE_KEY = `abyssal_checked_recent_cards_v4_${LATEST_MODIFIED_CARD_IDS.length}_${LATEST_MODIFIED_CARD_IDS.slice(0, 2).join('_')}`;
 
 function loadCheckedRecentCardIds(): string[] {
   try {
@@ -296,6 +299,7 @@ const SLOT_DURATION_TICKS_SEC = [0.5, 1.0, 1.5, 2.0, 3.0];
 const SUPER_POWER_DURATION_TICKS_SEC = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
 
 const SPELL_EFFECT_KIND_OPTIONS: { value: SpellEffectKind; label: string }[] = [
+  { value: 'slay-below-power', label: 'Destroy Card (Power <= X)' },
   { value: 'slay-below-hp', label: 'Slay Below HP' },
   { value: 'damage', label: 'Direct Damage' },
   { value: 'aoe-damage', label: 'AoE Enemy Damage' },
@@ -1536,9 +1540,10 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     if (!selectedCard) return;
 
     if (selectedCard.cardType === 'spell') {
+      const defaultSeq = defaultAbilitySequenceForCard(selectedCard);
       const nextSpell: CardData = {
         ...selectedCard,
-        abilitySequence: 'spell-scroll-unroll',
+        abilitySequence: defaultSeq,
         abilitySpeed: 1,
         abilitySmoothness: DEFAULT_CARD_ABILITY_SMOOTHNESS,
         customAbilityStripUrl: undefined,
@@ -1552,7 +1557,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
       delete draftCacheRef.current[selectedCard.id];
       savePersistedAbilityDrafts(draftCacheRef.current);
       onUpdateCard?.(nextSpell);
-      setAbilitySequenceId('spell-scroll-unroll');
+      setAbilitySequenceId(defaultSeq);
       setAbilitySpeed(1);
       setAbilitySmoothness(DEFAULT_CARD_ABILITY_SMOOTHNESS);
       setCustomAbilityStripUrl('');
@@ -2720,12 +2725,28 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                   <select
                     id="spell-effect-kind-select"
                     value={spellEffect.kind}
-                    onChange={(e) =>
-                      setSpellEffect((prev) => ({
-                        ...prev,
-                        kind: e.target.value as SpellEffectKind,
-                      }))
-                    }
+                    onChange={(e) => {
+                      const nextKind = e.target.value as SpellEffectKind;
+                      setSpellEffect((prev) => {
+                        const next = {
+                          ...prev,
+                          kind: nextKind,
+                          ...(nextKind === 'slay-below-power' && prev.thresholdPower == null
+                            ? { thresholdPower: 10 }
+                            : {}),
+                        };
+                        if (nextKind === 'slay-below-power') {
+                          const thr = Math.max(0, Math.round(next.thresholdPower ?? 10));
+                          const bonus = Math.max(0, Math.round(next.bonusPower ?? 0));
+                          setSpellEffectText(
+                            `Destroy an enemy card with Power ${thr} or less.${
+                              bonus > 0 ? ` Add +${bonus} Power to your pool.` : ''
+                            }`
+                          );
+                        }
+                        return next;
+                      });
+                    }}
                     className={`${FILTER_INPUT_CLASS} w-full cursor-pointer`}
                   >
                     {SPELL_EFFECT_KIND_OPTIONS.map((opt) => (
@@ -2736,7 +2757,69 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                   </select>
                 </div>
 
-                {spellEffect.kind === 'slay-below-hp' ? (
+                {spellEffect.kind === 'slay-below-power' ? (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[10px] text-[#cbb89a]">
+                      <span>Destroy Card Power (&lt;= X)</span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          value={spellEffect.thresholdPower ?? 10}
+                          onChange={(e) => {
+                            const nextThreshold = Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0)));
+                            setSpellEffect((prev) => {
+                              const bonus = Math.max(0, Math.round(prev.bonusPower ?? 0));
+                              if (
+                                !spellEffectText.trim() ||
+                                /destroy an enemy card with power\s+\d+\s+or less/i.test(spellEffectText) ||
+                                /slay an enemy unit below/i.test(spellEffectText)
+                              ) {
+                                setSpellEffectText(
+                                  `Destroy an enemy card with Power ${nextThreshold} or less.${
+                                    bonus > 0 ? ` Add +${bonus} Power to your pool.` : ''
+                                  }`
+                                );
+                              }
+                              return { ...prev, thresholdPower: nextThreshold };
+                            });
+                          }}
+                          aria-label="Destroy max Power number"
+                          className={`${FILTER_INPUT_CLASS} w-14 text-center font-mono-nums text-emerald-200 font-bold py-0.5`}
+                        />
+                        <span className="font-mono-nums text-emerald-300 font-bold">PWR</span>
+                      </div>
+                    </div>
+                    <input
+                      type="range"
+                      min={1}
+                      max={40}
+                      step={1}
+                      value={Math.min(40, spellEffect.thresholdPower ?? 10)}
+                      onChange={(e) => {
+                        const nextThreshold = Number(e.target.value);
+                        setSpellEffect((prev) => {
+                          const bonus = Math.max(0, Math.round(prev.bonusPower ?? 0));
+                          if (
+                            !spellEffectText.trim() ||
+                            /destroy an enemy card with power\s+\d+\s+or less/i.test(spellEffectText) ||
+                            /slay an enemy unit below/i.test(spellEffectText)
+                          ) {
+                            setSpellEffectText(
+                              `Destroy an enemy card with Power ${nextThreshold} or less.${
+                                bonus > 0 ? ` Add +${bonus} Power to your pool.` : ''
+                              }`
+                            );
+                          }
+                          return { ...prev, thresholdPower: nextThreshold };
+                        });
+                      }}
+                      aria-label="Spell destroy Power threshold"
+                      className="w-full fantasy-slider"
+                    />
+                  </div>
+                ) : spellEffect.kind === 'slay-below-hp' ? (
                   <div>
                     <div className="flex justify-between text-[10px] text-[#cbb89a] mb-1">
                       <span>Slay Threshold HP</span>
@@ -2795,20 +2878,37 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label htmlFor="spell-bonus-power" className={FILTER_LABEL_CLASS}>
-                      BONUS POWER ON CAST
+                      ADD POWER TO POOL
                     </label>
                     <input
                       id="spell-bonus-power"
                       type="number"
                       min={0}
-                      max={8}
+                      max={15}
                       value={spellEffect.bonusPower ?? 0}
-                      onChange={(e) =>
-                        setSpellEffect((prev) => ({
-                          ...prev,
-                          bonusPower: Math.max(0, Math.min(8, Number(e.target.value) || 0)),
-                        }))
-                      }
+                      onChange={(e) => {
+                        const nextBonus = Math.max(0, Math.min(15, Math.round(Number(e.target.value) || 0)));
+                        setSpellEffect((prev) => {
+                          if (prev.kind === 'slay-below-power') {
+                            const thr = Math.max(0, Math.round(prev.thresholdPower ?? 10));
+                            if (
+                              !spellEffectText.trim() ||
+                              /destroy an enemy card with power\s+\d+\s+or less/i.test(spellEffectText) ||
+                              /slay an enemy unit below/i.test(spellEffectText)
+                            ) {
+                              setSpellEffectText(
+                                `Destroy an enemy card with Power ${thr} or less.${
+                                  nextBonus > 0 ? ` Add +${nextBonus} Power to your pool.` : ''
+                                }`
+                              );
+                            }
+                          }
+                          return {
+                            ...prev,
+                            bonusPower: nextBonus,
+                          };
+                        });
+                      }}
                       className={`${FILTER_INPUT_CLASS} w-full`}
                     />
                   </div>
@@ -2831,19 +2931,6 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                       className={`${FILTER_INPUT_CLASS} w-full`}
                     />
                   </div>
-                </div>
-
-                <div>
-                  <label htmlFor="spell-effect-text-edit" className={FILTER_LABEL_CLASS}>
-                    SCROLL EFFECT TEXT
-                  </label>
-                  <textarea
-                    id="spell-effect-text-edit"
-                    rows={3}
-                    value={spellEffectText}
-                    onChange={(e) => setSpellEffectText(e.target.value)}
-                    className={`${FILTER_INPUT_CLASS} w-full text-[10.5px] leading-snug resize-y`}
-                  />
                 </div>
               </div>
             </div>
@@ -3266,7 +3353,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                         onClick={() => {
                           soundEngine.playClick();
                           setCustomAbilityStripUrl('');
-                          setAbilitySequenceId('spell-scroll-unroll');
+                          setAbilitySequenceId(defaultAbilitySequenceForCard(selectedCard));
                         }}
                         className="px-2 py-0.5 rounded border border-[#5a4733] bg-[#1a1410] hover:border-rose-400 font-display text-[9px] font-bold text-[#cbb89a] hover:text-rose-200 cursor-pointer"
                       >
@@ -5215,15 +5302,97 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
             />
             {/* Battlefield field: enemy row (top), midfield line, your slot podium (bottom) */}
             <div aria-hidden="true" className="absolute inset-0 rounded-xl overflow-hidden pointer-events-none">
-              <span className="absolute top-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-black/60 border border-rose-400/40 font-display text-[8px] font-bold tracking-widest text-rose-200">
+              <span className="absolute top-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-black/60 border border-rose-400/40 font-display text-[8px] font-bold tracking-widest text-rose-200 z-20">
                 ENEMY FIELD
               </span>
-              <span
-                ref={studioEnemyTargetRef}
-                className="absolute top-10 left-1/2 -translate-x-1/2 w-16 h-20 rounded-lg border border-dashed border-rose-300/30 bg-black/30 flex items-center justify-center opacity-60"
-              >
-                <Skull className="w-5 h-5 text-rose-200/60" />
-              </span>
+              {(() => {
+                const showReapingTarget =
+                  isSpellCard && abilitySequenceId === SOUL_REAPING_HANDS_ID;
+                const sampleReapVictim = showReapingTarget
+                  ? (cards.find(
+                      (c) =>
+                        c.cardType !== 'spell' &&
+                        c.power <= (spellEffect.thresholdPower ?? 10)
+                    ) ??
+                    cards.find((c) => c.cardType !== 'spell') ??
+                    null)
+                  : null;
+                const reapingActive =
+                  showReapingTarget &&
+                  (stageMode === 'ability' || selectedExtractStage !== null);
+                return (
+                  <span
+                    ref={studioEnemyTargetRef}
+                    className={`absolute top-8 left-1/2 -translate-x-1/2 flex items-center justify-center ${
+                      sampleReapVictim
+                        ? 'z-30 w-24 h-28'
+                        : 'w-16 h-20 rounded-lg border border-dashed border-rose-300/30 bg-black/30 opacity-60'
+                    }`}
+                  >
+                    {sampleReapVictim ? (
+                      <div className="relative flex items-center justify-center">
+                        <div
+                          key={`studio-reap-victim-${stageReplayToken}-${selectedExtractStage ?? 'live'}-${stagePaused}`}
+                          className={
+                            reapingActive && !stagePaused && selectedExtractStage === null
+                              ? 'animate-soul-reap-pull'
+                              : undefined
+                          }
+                          style={
+                            selectedExtractStage !== null
+                              ? {
+                                  transform:
+                                    selectedExtractStage >= 5
+                                      ? 'translateY(14px) scale(0.65) rotate(-4deg)'
+                                      : selectedExtractStage >= 4
+                                        ? 'scale(0.9) rotate(2deg)'
+                                        : 'scale(1)',
+                                  opacity:
+                                    selectedExtractStage === 6
+                                      ? 0.25
+                                      : selectedExtractStage === 5
+                                        ? 0.72
+                                        : 1,
+                                }
+                              : undefined
+                          }
+                        >
+                          <BattleCardTile
+                            card={sampleReapVictim}
+                            cachedArtMap={cachedArtMap}
+                            variant="board"
+                            ownerSide="enemy"
+                            cardScale={0.62}
+                            currentHealth={sampleReapVictim.health}
+                            maxHealth={sampleReapVictim.health}
+                          />
+                        </div>
+                        {reapingActive && (
+                          <CardAttackSequenceOverlay
+                            sequenceId={SOUL_REAPING_HANDS_ID}
+                            mode="ability"
+                            stageNumber={selectedExtractStage}
+                            paused={stagePaused}
+                            replayKey={`target-${stageReplayToken}`}
+                            loop={stageLoop}
+                            speed={abilitySpeed}
+                            smoothness={abilitySmoothness}
+                            customStripUrl={customAbilityStripUrl || null}
+                            customFrameCount={customAbilityFrameCount}
+                            boxWidthPct={160}
+                            boxHeightPct={160}
+                            centerLeftPct="50%"
+                            centerTopPct="52%"
+                            showStageBadge
+                          />
+                        )}
+                      </div>
+                    ) : (
+                      <Skull className="w-5 h-5 text-rose-200/60" />
+                    )}
+                  </span>
+                );
+              })()}
               <span className="absolute left-0 right-0 top-1/2 h-px bg-amber-200/25" />
               <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-24 h-6 rounded-full border border-amber-200/20" />
               <span className="absolute bottom-5 left-1/2 -translate-x-1/2 w-44 h-8 rounded-[50%] bg-amber-400/15 border border-amber-300/40 shadow-[0_0_18px_rgba(251,191,36,0.25)]" />
@@ -5236,7 +5405,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
               isSpellCard ? (
                 <div
                   key={`studio-spell-stage-${stageMode}-${stageReplayToken}-${stageLoop}`}
-                  className="relative z-10 inline-flex items-center justify-center transition-transform duration-150 ease-out"
+                  className="relative z-10 inline-flex items-center justify-center transition-transform duration-150 ease-out mt-14"
                   style={{
                     transform: stage3dEnabled
                       ? `rotateX(${stage3dTilt.rx}deg) rotateY(${stage3dTilt.ry}deg)`
@@ -5248,11 +5417,12 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                       card={previewCardWithDraft}
                       cachedArtMap={cachedArtMap}
                       sizeMode="card"
-                      effectOpen={spellStageScrollOpen || stageMode === 'ability'}
+                      effectOpen={spellStageScrollOpen}
                       onToggleEffect={() => setSpellStageScrollOpen((v) => !v)}
                     />
                     {(stageMode === 'ability' || selectedExtractStage !== null) &&
-                      abilitySequenceId !== 'none' && (
+                      abilitySequenceId !== 'none' &&
+                      abilitySequenceId !== SOUL_REAPING_HANDS_ID && (
                         <CardAttackSequenceOverlay
                           sequenceId={abilitySequenceId}
                           mode="ability"
@@ -5411,45 +5581,31 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
 
           {/* Modal Launcher & Play With Card */}
           <div className="grid grid-cols-2 gap-2">
-            {isSpellCard ? (
-              <button
-                type="button"
-                disabled={!selectedCard}
-                onClick={() => {
-                  soundEngine.playModalOpen();
-                  if (spellImpactEffect) setSelectedImpactEffectId(spellImpactEffect);
-                  setImpactPreviewOpen(true);
-                }}
-                className="btn-bronze-stone py-2 rounded-lg font-display text-[10.5px] font-bold tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-orange-300" />
-                PREVIEW TARGET IMPACT
-              </button>
-            ) : (
-              <button
-                type="button"
-                data-testid="abilities-full-stage-modal-btn"
-                disabled={!selectedCard}
-                onClick={() => {
-                  soundEngine.playModalOpen();
-                  if (centerTab === 'summon' || stageMode === 'summon') {
-                    setSummonPreviewOpen(true);
-                  } else if (
-                    selectedSlotIdx === 0 ||
-                    stageMode === 'attack' ||
-                    activeSlotEffectId === 'strike'
-                  ) {
-                    setAttackPreviewOpen(true);
-                  } else {
-                    setEffectPreviewOpen(true);
-                  }
-                }}
-                className="btn-bronze-stone py-2 rounded-lg font-display text-[10.5px] font-bold tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                <Play className="w-3.5 h-3.5 text-amber-300 fill-current" />
-                FULL STAGE MODAL
-              </button>
-            )}
+            <button
+              type="button"
+              data-testid="abilities-full-stage-modal-btn"
+              disabled={!selectedCard}
+              onClick={() => {
+                soundEngine.playModalOpen();
+                if (isSpellCard) {
+                  setEffectPreviewOpen(true);
+                } else if (centerTab === 'summon' || stageMode === 'summon') {
+                  setSummonPreviewOpen(true);
+                } else if (
+                  selectedSlotIdx === 0 ||
+                  stageMode === 'attack' ||
+                  activeSlotEffectId === 'strike'
+                ) {
+                  setAttackPreviewOpen(true);
+                } else {
+                  setEffectPreviewOpen(true);
+                }
+              }}
+              className="btn-bronze-stone py-2 rounded-lg font-display text-[10.5px] font-bold tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <Play className="w-3.5 h-3.5 text-amber-300 fill-current" />
+              FULL STAGE MODAL
+            </button>
             <button
               type="button"
               data-testid="abilities-play-with-card-btn"

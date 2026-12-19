@@ -95,6 +95,10 @@ import {
   TERRABANE_ABILITY_DRAW_RGBA_SHEET_URL,
   TERRABANE_ABILITY_DRAW_SHEET_URL,
   TERRABANE_ABILITY_DRAW_STAGES,
+  SOUL_REAPING_HANDS_ID,
+  SOUL_REAPING_HANDS_GIF_URL,
+  SOUL_REAPING_HANDS_SHEET_URL,
+  SOUL_REAPING_HANDS_STRIP_URL,
   cardAbilitySequenceSpec,
   defaultAbilitySequenceForCard,
   resolveCardAbilityPlayback,
@@ -976,12 +980,40 @@ test('Extract Auto LVL3 registry wires per-family Z2 location backdrop and Z3 he
   assert.equal(getCardWheelSlots(SEED_CARDS.find((c) => c.id === 'card-ironclad-lvl1')!)[1].effectId, null);
 });
 
-test('Spell Scroll cards default to 6-frame spell-scroll-unroll playback without slots and support custom strip box overrides', () => {
-  const spellCard = SEED_CARDS.find((c) => c.cardType === 'spell')!;
-  assert.ok(spellCard, 'SEED_CARDS should include spell cards');
+test('Spell Scroll cards default to spell playback (Soul Reaping 3 green hands, others spell-scroll-unroll) and support custom strip overrides', () => {
+  const soulReaping = SEED_CARDS.find((c) => c.id === 'card-spell-soul-reaping')!;
+  assert.ok(soulReaping, 'SEED_CARDS should include card-spell-soul-reaping');
+  assert.equal(defaultAbilitySequenceForCard(soulReaping), SOUL_REAPING_HANDS_ID);
+  assert.equal(resolveCardAbilitySequenceId(soulReaping), SOUL_REAPING_HANDS_ID);
+  assert.deepEqual(abilitySequenceIdsForCard(soulReaping), [
+    SOUL_REAPING_HANDS_ID,
+    'spell-scroll-unroll',
+    'none',
+  ]);
+
+  const soulPlayback = resolveCardAbilityPlayback(soulReaping);
+  assert.equal(soulPlayback.sequenceId, SOUL_REAPING_HANDS_ID);
+  assert.equal(soulPlayback.frameCount, 6);
+  assert.equal(soulPlayback.stripUrl, SOUL_REAPING_HANDS_STRIP_URL);
+  for (const rel of [SOUL_REAPING_HANDS_GIF_URL, SOUL_REAPING_HANDS_SHEET_URL, SOUL_REAPING_HANDS_STRIP_URL]) {
+    const abs = path.join(process.cwd(), 'public', rel);
+    assert.ok(fs.existsSync(abs), `Missing Soul Reaping asset at ${abs}`);
+    assert.ok(fs.statSync(abs).size > 5000);
+  }
+  assert.deepEqual(
+    auditSpriteStripEdges(path.join(process.cwd(), 'public', SOUL_REAPING_HANDS_STRIP_URL)),
+    []
+  );
+
+  const spellCard = SEED_CARDS.find((c) => c.id === 'card-spell-cinder-tempest')!;
+  assert.ok(spellCard, 'SEED_CARDS should include card-spell-cinder-tempest');
   assert.equal(defaultAbilitySequenceForCard(spellCard), 'spell-scroll-unroll');
   assert.equal(resolveCardAbilitySequenceId(spellCard), 'spell-scroll-unroll');
-  assert.deepEqual(abilitySequenceIdsForCard(spellCard), ['spell-scroll-unroll', 'none']);
+  assert.deepEqual(abilitySequenceIdsForCard(spellCard), [
+    'soul-reaping-hands',
+    'spell-scroll-unroll',
+    'none',
+  ]);
 
   const playback = resolveCardAbilityPlayback(spellCard);
   assert.equal(playback.sequenceId, 'spell-scroll-unroll');

@@ -1538,24 +1538,46 @@ test('Spell Scroll cards cannot be summoned to slots, are skipped by AI summon p
   assert.equal(canSpellTargetUnit(glacialWard, 'player', playerHero, 'player'), true);
   assert.equal(canSpellTargetUnit(glacialWard, 'enemy', enemyBoss, 'player'), false);
 
-  // Soul Reaping refuses targets with >= 200 HP
+  // Soul Reaping refuses targets with Power > 10
   state.enemyBoard[CENTER_SLOT_INDEX] = {
     ...enemyBoss,
+    card: { ...enemyBoss.card, power: 14 },
     currentHealth: 240,
     maxHealth: 240,
   };
   const reapFail = castSpellCard(state, 'player', 0, 'enemy', CENTER_SLOT_INDEX);
   assert.equal(reapFail.cast, false);
-  assert.equal(reapFail.reason, 'TARGET_TOO_HIGH_HP');
+  assert.equal(reapFail.reason, 'TARGET_TOO_HIGH_POWER');
 
-  // Place a wounded non-commander enemy in slot 1 (< 200 HP) and cast Soul Reaping -> slay + +2 Power
+  // Legacy slay-below-hp custom spells still enforce TARGET_TOO_HIGH_HP
+  const legacyHpReap = {
+    ...soulReaping,
+    id: 'custom-legacy-hp-reap',
+    spellEffect: {
+      kind: 'slay-below-hp' as const,
+      targetScope: 'enemy-unit' as const,
+      thresholdHp: 200,
+      bonusPower: 2,
+    },
+  };
+  const legacyFail = castSpellCard(
+    { ...state, playerHand: [legacyHpReap] },
+    'player',
+    0,
+    'enemy',
+    CENTER_SLOT_INDEX
+  );
+  assert.equal(legacyFail.cast, false);
+  assert.equal(legacyFail.reason, 'TARGET_TOO_HIGH_HP');
+
+  // Place a tanky non-commander enemy in slot 1 (Power 8 <= 10, even with high HP) and cast Soul Reaping -> destroy + +2 Power
   const gruntCard = SEED_CARDS.find((c) => c.id === 'card-frostveil-lvl1')!;
   state.enemyBoard[1] = {
     uid: 'enemy-grunt-1',
     card: gruntCard,
     attack: 20,
-    currentHealth: 150,
-    maxHealth: 150,
+    currentHealth: 260,
+    maxHealth: 260,
     isCommander: false,
     hasAttacked: false,
   };

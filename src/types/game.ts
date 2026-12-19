@@ -369,6 +369,7 @@ export type SpellTargetMode =
   | (string & {});
 
 export type SpellEffectKind =
+  | 'slay-below-power'
   | 'slay-below-hp'
   | 'damage'
   | 'aoe-damage'
@@ -391,6 +392,7 @@ export interface SpellEffectConfig {
   value?: number;
   secondaryValue?: number;
   thresholdHp?: number;
+  thresholdPower?: number;
   bonusPower?: number;
   durationTurns?: number;
   label?: string;

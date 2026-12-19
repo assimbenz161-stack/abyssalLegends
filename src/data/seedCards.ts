@@ -11269,8 +11269,8 @@ export const SEED_SPELL_CARDS: CardData[] = [
     spellSchool: 'NECROMANCY',
     spellTarget: 'enemy-unit',
     spellEffect: {
-      kind: 'slay-below-hp',
-      thresholdHp: 200,
+      kind: 'slay-below-power',
+      thresholdPower: 10,
       bonusPower: 2,
     },
     element: 'DARK',
@@ -11278,8 +11278,9 @@ export const SEED_SPELL_CARDS: CardData[] = [
     attack: 0,
     health: 0,
     rarity: 'EPIC',
-    effectText: 'Slay an enemy unit below 200 Health. Add +2 Power to your pool.',
+    effectText: 'Destroy an enemy card with Power 10 or less. Add +2 Power to your pool.',
     artKey: 'spell-soul-reaping',
+    abilitySequence: 'soul-reaping-hands',
     sockets: ['dark', 'drain'],
   },
   {
