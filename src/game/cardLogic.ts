@@ -121,6 +121,80 @@ export function deduplicateAndSanitizeCards(cards: CardData[]): CardData[] {
         spellEffect: card.spellEffect ?? seed.spellEffect,
         artKey: card.artKey || seed.artKey,
       };
+    } else if (seed && seed.cardType !== 'spell') {
+      // Ensure cards that have Super Power (or apex Super Power seeds) ALWAYS carry ALL Super Power slots
+      // ('super-power' + 'upgrade-super-power') even if hydrated from an older saved snapshot.
+      const seedHasSuperPower = Boolean(
+        seed.effectSlots?.some((s) => s.effectId === 'super-power' || s.effectId === 'upgrade-super-power')
+      );
+      const cardHasSuperPower = Boolean(
+        card.effectSlots?.some((s) => s.effectId === 'super-power' || s.effectId === 'upgrade-super-power')
+      );
+      if (seedHasSuperPower || cardHasSuperPower) {
+        const baseSlots: import('../types/game').CardWheelSlot[] = Array.isArray(card.effectSlots) && card.effectSlots.length > 0
+          ? card.effectSlots.map((s, idx) => ({ ...s, slotNumber: (idx + 1) as 1 | 2 | 3 | 4 | 5 }))
+          : (seed.effectSlots ?? []).map((s, idx) => ({ ...s, slotNumber: (idx + 1) as 1 | 2 | 3 | 4 | 5 }));
+        while (baseSlots.length < 5) {
+          baseSlots.push({
+            slotNumber: (baseSlots.length + 1) as 1 | 2 | 3 | 4 | 5,
+            effectId: null,
+            enabled: false,
+            durationMs: 1500,
+          });
+        }
+        let changedSlots = false;
+        const hasSp = baseSlots.some((s) => s.effectId === 'super-power');
+        const hasUpSp = baseSlots.some((s) => s.effectId === 'upgrade-super-power');
+        if (!hasSp) {
+          const seedSp = seed.effectSlots?.find((s) => s.effectId === 'super-power');
+          const emptyIdx = baseSlots.findIndex((s, i) => i > 0 && !s.effectId);
+          const targetIdx = emptyIdx >= 0 ? emptyIdx : 2;
+          baseSlots[targetIdx] = seedSp
+            ? { ...seedSp, slotNumber: (targetIdx + 1) as 1 | 2 | 3 | 4 | 5 }
+            : {
+                slotNumber: (targetIdx + 1) as 1 | 2 | 3 | 4 | 5,
+                effectId: 'super-power',
+                enabled: true,
+                durationMs: 6000,
+                value: Math.max(85, Math.min(120, seed.power || 85)),
+              };
+          changedSlots = true;
+        }
+        if (!hasUpSp) {
+          const seedUp = seed.effectSlots?.find((s) => s.effectId === 'upgrade-super-power');
+          const emptyIdx = baseSlots.findIndex((s, i) => i > 0 && !s.effectId);
+          const targetIdx = emptyIdx >= 0 ? emptyIdx : 3;
+          baseSlots[targetIdx] = seedUp
+            ? { ...seedUp, slotNumber: (targetIdx + 1) as 1 | 2 | 3 | 4 | 5 }
+            : {
+                slotNumber: (targetIdx + 1) as 1 | 2 | 3 | 4 | 5,
+                effectId: 'upgrade-super-power',
+                enabled: true,
+                durationMs: 1600,
+                value: 2,
+              };
+          changedSlots = true;
+        }
+        if (changedSlots) {
+          card = {
+            ...card,
+            effectSlots: baseSlots,
+            effectText: card.effectText?.trim() ? card.effectText : seed.effectText,
+          };
+        }
+      }
+      // Keep canonical attackSequence wired on Glaciermaw LVL 6 & Kitsara LVL 1 when old snapshots lack it
+      if (
+        (card.id === 'card-glaciermaw-lvl6' || card.id === 'card-kitsara-lvl1') &&
+        seed.attackSequence &&
+        (!card.attackSequence || card.attackSequence === 'basic')
+      ) {
+        card = {
+          ...card,
+          attackSequence: seed.attackSequence,
+          attackBreakoutShowLocation: seed.attackBreakoutShowLocation ?? true,
+        };
+      }
     }
 
     seenIds.add(card.id);

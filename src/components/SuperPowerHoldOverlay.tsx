@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Flame, Lock, Zap } from 'lucide-react';
+import { Flame, Lock, Snowflake, Zap } from 'lucide-react';
 import {
   ensureExtractZ3SuperAssets,
   getCachedExtractZ3SuperAssets,
@@ -36,8 +36,8 @@ export interface SuperPowerHoldOverlayProps {
   /** Optional pre-cut horizontal transparent projectile strip replacing Terrabane's smoky panel rock crops. */
   rocksStripUrl?: string | null;
   rocksFrameCount?: number;
-  themeVariant?: 'caldera' | 'hellfire' | 'venom';
-  chargeStyle?: 'rock-barrage' | 'palm-vortex-circle' | 'hydra-venom';
+  themeVariant?: 'caldera' | 'hellfire' | 'venom' | 'frost';
+  chargeStyle?: 'rock-barrage' | 'palm-vortex-circle' | 'hydra-venom' | 'mouth-cryo-beam';
 }
 
 const customHeroSpriteCache = new Map<string, ExtractZ3HeroSprite>();
@@ -292,12 +292,37 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
     };
   }, [introStripUrl, introFrameCount]);
 
+  const [customBeamFrames, setCustomBeamFrames] = useState<HTMLCanvasElement[] | null>(() =>
+    rocksStripUrl && chargeStyle === 'mouth-cryo-beam'
+      ? customIntroFramesCache.get(`${rocksStripUrl}#${rocksFrameCount}`) ?? null
+      : null
+  );
+  const customBeamFramesRef = useRef<HTMLCanvasElement[] | null>(customBeamFrames);
+  customBeamFramesRef.current = customBeamFrames;
+
   useEffect(() => {
     if (!rocksStripUrl) {
       setCustomRockSprites(null);
+      setCustomBeamFrames(null);
       return;
     }
     const key = `${rocksStripUrl}#${rocksFrameCount}`;
+    if (chargeStyle === 'mouth-cryo-beam') {
+      setCustomRockSprites(null);
+      const cachedFrames = customIntroFramesCache.get(key);
+      if (cachedFrames) {
+        setCustomBeamFrames(cachedFrames);
+        return;
+      }
+      let cancelled = false;
+      void loadCustomStripFrames(rocksStripUrl, rocksFrameCount).then((frames) => {
+        if (!cancelled && frames) setCustomBeamFrames(frames);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+    setCustomBeamFrames(null);
     const cached = customRocksCache.get(key);
     if (cached) {
       setCustomRockSprites(cached);
@@ -310,7 +335,7 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [rocksStripUrl, rocksFrameCount]);
+  }, [rocksStripUrl, rocksFrameCount, chargeStyle]);
 
   const latestPropsRef = useRef({
     active,
@@ -378,7 +403,9 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
           ? 'palm-vortex-circle'
           : activeTheme === 'venom'
             ? 'hydra-venom'
-            : 'rock-barrage');
+            : activeTheme === 'frost'
+              ? 'mouth-cryo-beam'
+              : 'rock-barrage');
 
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const vw = window.innerWidth;
@@ -397,6 +424,7 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
       const tierFade = isLaunching ? Math.max(0, 1 - lp * 0.92) : 1;
       const isHellfire = activeTheme === 'hellfire';
       const isVenom = activeTheme === 'venom';
+      const isFrost = activeTheme === 'frost';
 
       // 1. Subtle ambient elemental vignette (keeps battlefield clearly visible behind transparent sprites)
       const vignetteAlpha = (0.14 + tier * 0.06 + totalRatio * 0.12) * tierFade;
@@ -410,23 +438,31 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
       );
       bgGrad.addColorStop(
         0,
-        isVenom
-          ? `rgba(16, 185, 129, ${vignetteAlpha * 0.22})`
-          : isHellfire
-            ? `rgba(239, 68, 68, ${vignetteAlpha * 0.22})`
-            : `rgba(249, 115, 22, ${vignetteAlpha * 0.2})`
+        isFrost
+          ? `rgba(56, 189, 248, ${vignetteAlpha * 0.24})`
+          : isVenom
+            ? `rgba(16, 185, 129, ${vignetteAlpha * 0.22})`
+            : isHellfire
+              ? `rgba(239, 68, 68, ${vignetteAlpha * 0.22})`
+              : `rgba(249, 115, 22, ${vignetteAlpha * 0.2})`
       );
       bgGrad.addColorStop(
         0.65,
-        isVenom
-          ? `rgba(88, 28, 135, ${vignetteAlpha * 0.36})`
-          : isHellfire
-            ? `rgba(127, 29, 29, ${vignetteAlpha * 0.42})`
-            : `rgba(124, 45, 18, ${vignetteAlpha * 0.36})`
+        isFrost
+          ? `rgba(12, 74, 110, ${vignetteAlpha * 0.42})`
+          : isVenom
+            ? `rgba(88, 28, 135, ${vignetteAlpha * 0.36})`
+            : isHellfire
+              ? `rgba(127, 29, 29, ${vignetteAlpha * 0.42})`
+              : `rgba(124, 45, 18, ${vignetteAlpha * 0.36})`
       );
       bgGrad.addColorStop(
         1,
-        isVenom ? `rgba(4, 14, 10, ${vignetteAlpha * 0.78})` : `rgba(10, 3, 2, ${vignetteAlpha * 0.74})`
+        isFrost
+          ? `rgba(3, 12, 24, ${vignetteAlpha * 0.8})`
+          : isVenom
+            ? `rgba(4, 14, 10, ${vignetteAlpha * 0.78})`
+            : `rgba(10, 3, 2, ${vignetteAlpha * 0.74})`
       );
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, vw, vh);
@@ -508,19 +544,23 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
         );
         auraGrad.addColorStop(
           0,
-          isVenom
-            ? `rgba(52, 211, 153, ${(0.42 + tier * 0.14) * tierFade})`
-            : isHellfire
-              ? `rgba(251, 113, 36, ${(0.46 + tier * 0.14) * tierFade})`
-              : `rgba(251, 146, 60, ${(0.4 + tier * 0.14) * tierFade})`
+          isFrost
+            ? `rgba(125, 211, 252, ${(0.48 + tier * 0.14) * tierFade})`
+            : isVenom
+              ? `rgba(52, 211, 153, ${(0.42 + tier * 0.14) * tierFade})`
+              : isHellfire
+                ? `rgba(251, 113, 36, ${(0.46 + tier * 0.14) * tierFade})`
+                : `rgba(251, 146, 60, ${(0.4 + tier * 0.14) * tierFade})`
         );
         auraGrad.addColorStop(
           0.5,
-          isVenom
-            ? `rgba(124, 58, 237, ${(0.24 + tier * 0.09) * tierFade})`
-            : isHellfire
-              ? `rgba(220, 38, 38, ${(0.24 + tier * 0.1) * tierFade})`
-              : `rgba(234, 88, 12, ${(0.2 + tier * 0.08) * tierFade})`
+          isFrost
+            ? `rgba(14, 165, 233, ${(0.28 + tier * 0.1) * tierFade})`
+            : isVenom
+              ? `rgba(124, 58, 237, ${(0.24 + tier * 0.09) * tierFade})`
+              : isHellfire
+                ? `rgba(220, 38, 38, ${(0.24 + tier * 0.1) * tierFade})`
+                : `rgba(234, 88, 12, ${(0.2 + tier * 0.08) * tierFade})`
         );
         auraGrad.addColorStop(1, 'rgba(10, 10, 18, 0)');
         ctx.save();
@@ -661,6 +701,93 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
         }
 
         ctx.restore();
+      } else if (resolvedStyle === 'mouth-cryo-beam') {
+        // GLACIERMAW LVL 6: Real painted blue dragon fire jet streaming straight out of the roaring jaws!
+        const beamFrames = customBeamFramesRef.current;
+        const beamLen =
+          rayDist *
+          (isLaunching
+            ? 1.0 + lp * 0.14
+            : tier === 1
+              ? 0.44 + (curHold / 2000) * 0.2
+              : tier === 2
+                ? 0.72 + ((curHold - 2000) / 2000) * 0.18
+                : 0.96 + ((curHold - 4000) / 2000) * 0.1);
+
+        ctx.save();
+        ctx.translate(handX + sxShake * 0.24, handY + syShake * 0.24);
+        ctx.rotate(rayAngle);
+        // Keep flames curling naturally upright even when aimed leftward
+        if (Math.cos(rayAngle) < 0) {
+          ctx.scale(1, -1);
+        }
+        ctx.globalCompositeOperation = 'screen';
+
+        if (beamFrames && beamFrames.length >= 6) {
+          // Use strictly directional streaming plumes (0, 1, 2, 3, 5) — reserve Frame 4 for target blast!
+          const tierPool = isLaunching
+            ? [3, 2, 5]
+            : tier === 1
+              ? [0, 1]
+              : tier === 2
+                ? [1, 3, 2]
+                : [3, 2, 3, 1];
+          const fps = isLaunching ? 13 : 8 + tier * 2;
+          const phase = now * 0.001 * fps;
+          const idxA = tierPool[Math.floor(phase) % tierPool.length];
+          const idxB = tierPool[(Math.floor(phase) + 1) % tierPool.length];
+          const frac = phase - Math.floor(phase);
+
+          // Realistic focused jet thickness (never a stretched bloated 500px rectangle!)
+          const jetBaseH = (isLaunching
+            ? 110 + tier * 38
+            : 66 + tier * 34) * Math.min(1.18, Math.max(0.72, beamLen / 460));
+
+          const drawPlume = (
+            frame: HTMLCanvasElement,
+            lengthPx: number,
+            heightPx: number,
+            alpha: number,
+            yOffsetPx = 0
+          ) => {
+            ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+            // Anchor left nozzle tightly inside the roaring dragon mouth
+            ctx.drawImage(frame, -14, -heightPx * 0.5 + yOffsetPx, lengthPx + 14, heightPx);
+          };
+
+          const flutter = Math.sin(now * 0.019) * 5;
+          // Deep cobalt outer licking flame body
+          drawPlume(beamFrames[idxB], beamLen * 1.02, jetBaseH * 1.32, 0.48 * tierFade, -flutter * 0.4);
+          // Primary crossfaded roaring blue dragon fire stream
+          drawPlume(beamFrames[idxA], beamLen, jetBaseH, (1 - frac * 0.42) * 0.96 * tierFade, 0);
+          drawPlume(beamFrames[idxB], beamLen * 0.96, jetBaseH * 0.92, (0.36 + frac * 0.6) * tierFade, flutter * 0.35);
+          // Tight incandescent white-cyan throat jet at the dragon jaws
+          drawPlume(beamFrames[0], beamLen * 0.52, jetBaseH * 0.58, (isLaunching ? 0.96 : 0.78) * tierFade, 0);
+        } else {
+          // Soft white-blue throat flame fallback while sprites finish loading (zero geometric shapes)
+          const softGrad = ctx.createLinearGradient(0, 0, beamLen * 0.65, 0);
+          softGrad.addColorStop(0, `rgba(224, 242, 254, ${0.82 * tierFade})`);
+          softGrad.addColorStop(0.45, `rgba(56, 189, 248, ${0.42 * tierFade})`);
+          softGrad.addColorStop(1, 'rgba(3, 105, 161, 0)');
+          ctx.fillStyle = softGrad;
+          ctx.fillRect(0, -18, beamLen * 0.65, 36);
+        }
+        ctx.restore();
+
+        // Stamp localized billowing blue dragon-fire impact blast right ON the enemy target (tx, ty)
+        if (beamFrames && beamFrames.length >= 6 && (isLaunching || tier === 3)) {
+          ctx.save();
+          ctx.translate(tx + sxShake * 0.4, ty + syShake * 0.4);
+          ctx.globalCompositeOperation = 'screen';
+          const blastFrame = beamFrames[4];
+          const bScale = isLaunching
+            ? (195 + lp * 175) * (0.72 + tier * 0.14)
+            : 155 + Math.sin(now * 0.022) * 16;
+          const bH = bScale * (blastFrame.height / Math.max(1, blastFrame.width));
+          ctx.globalAlpha = (isLaunching ? Math.sin(Math.min(1, lp) * Math.PI * 0.85) : 0.62) * tierFade;
+          ctx.drawImage(blastFrame, -bScale * 0.58, -bH * 0.5, bScale, bH);
+          ctx.restore();
+        }
       } else if (assets && assets.frames.length >= 6) {
         const frames = assets.frames;
         let texA: HTMLCanvasElement = assets.tier1Stream;
@@ -953,6 +1080,43 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
           ctx.fill();
         }
         ctx.restore();
+      } else if (resolvedStyle === 'mouth-cryo-beam') {
+        // GLACIERMAW LVL 6: Pure glowing white-blue dragon-fire throat ignition (ZERO fake geometric hexagons!)
+        const mawR = (tier === 3 ? 52 : tier === 2 ? 38 : 26) * palmPulse;
+        ctx.save();
+        ctx.translate(handX, handY);
+        ctx.globalCompositeOperation = 'screen';
+
+        // Core incandescent white-cyan heat deep inside the open jaws
+        const throatGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, mawR * 1.9);
+        throatGrad.addColorStop(0, `rgba(255, 255, 255, ${0.98 * tierFade})`);
+        throatGrad.addColorStop(0.24, `rgba(125, 211, 252, ${0.9 * tierFade})`);
+        throatGrad.addColorStop(0.58, `rgba(29, 78, 216, ${0.46 * tierFade})`);
+        throatGrad.addColorStop(1, 'rgba(30, 58, 138, 0)');
+        ctx.fillStyle = throatGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, mawR * 1.9, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Subtle flying blue-fire ember sparks whipping outward from the roaring mouth
+        const sparkCount = tier === 3 ? 16 : tier === 2 ? 10 : 6;
+        for (let i = 0; i < sparkCount; i++) {
+          const cycle = (now * 0.0022 + i / sparkCount) % 1;
+          const spread = Math.sin(i * 4.3 + now * 0.003) * 0.72;
+          const ang = rayAngle + spread;
+          const dist = 8 + cycle * (mawR * 2.2);
+          const sx = Math.cos(ang) * dist;
+          const sy = Math.sin(ang) * dist;
+          const r = (1 - cycle) * (tier === 3 ? 4.2 : 3.0);
+          ctx.fillStyle = i % 2 === 0
+            ? `rgba(224, 242, 254, ${(1 - cycle) * 0.92 * tierFade})`
+            : `rgba(56, 189, 248, ${(1 - cycle) * 0.85 * tierFade})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, Math.max(0.8, r), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
       } else {
         // TERRABANE LVL 6 ORIGINAL: Blazing molten palm orb + Fiery Boulders (ROCK_PARTICLES)
         const palmRadius = (tier === 3 ? 44 : tier === 2 ? 29 : 18) * palmPulse;
@@ -1042,18 +1206,33 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
         ctx.save();
         ctx.globalCompositeOperation = 'screen';
         ctx.strokeStyle =
-          isVenom
-            ? `rgba(74, 222, 128, ${ringAlpha})`
-            : tier === 3
-              ? `rgba(254, 240, 138, ${ringAlpha})`
-              : isHellfire
-                ? `rgba(239, 68, 68, ${ringAlpha})`
-                : `rgba(251, 146, 60, ${ringAlpha})`;
+          isFrost
+            ? `rgba(125, 211, 252, ${ringAlpha})`
+            : isVenom
+              ? `rgba(74, 222, 128, ${ringAlpha})`
+              : tier === 3
+                ? `rgba(254, 240, 138, ${ringAlpha})`
+                : isHellfire
+                  ? `rgba(239, 68, 68, ${ringAlpha})`
+                  : `rgba(251, 146, 60, ${ringAlpha})`;
         ctx.lineWidth = (1 - lp) * (tier === 3 ? 16 : 10);
         ctx.beginPath();
         ctx.arc(tx, ty, ringRadius, 0, Math.PI * 2);
         ctx.stroke();
-        if (isVenom) {
+        if (isFrost) {
+          ctx.strokeStyle = `rgba(224, 242, 254, ${ringAlpha * 0.85})`;
+          ctx.lineWidth = (1 - lp) * 7;
+          ctx.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const ang = (i * Math.PI) / 3 + lp * 0.7;
+            const px = tx + Math.cos(ang) * ringRadius * 0.78;
+            const py = ty + Math.sin(ang) * ringRadius * 0.78;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.stroke();
+        } else if (isVenom) {
           ctx.strokeStyle = `rgba(196, 181, 253, ${ringAlpha * 0.8})`;
           ctx.lineWidth = (1 - lp) * 6;
           ctx.beginPath();
@@ -1069,9 +1248,11 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
           const pulseR = 26 + pulseP * Math.min(vw, vh) * 0.32;
           ctx.save();
           ctx.globalCompositeOperation = 'screen';
-          ctx.strokeStyle = isVenom
-            ? `rgba(167, 243, 208, ${(1 - pulseP) * 0.9})`
-            : `rgba(254, 240, 138, ${(1 - pulseP) * 0.9})`;
+          ctx.strokeStyle = isFrost
+            ? `rgba(186, 230, 253, ${(1 - pulseP) * 0.92})`
+            : isVenom
+              ? `rgba(167, 243, 208, ${(1 - pulseP) * 0.9})`
+              : `rgba(254, 240, 138, ${(1 - pulseP) * 0.9})`;
           ctx.lineWidth = 8 * (1 - pulseP);
           ctx.beginPath();
           ctx.arc(handX, handY, pulseR, 0, Math.PI * 2);
@@ -1086,7 +1267,7 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
 
     rafId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(rafId);
-  }, [active, launching, assetsReady, customHeroSprite, introFrames, customRockSprites]);
+  }, [active, launching, assetsReady, customHeroSprite, introFrames, customRockSprites, customBeamFrames]);
 
   if (!active && !launching) return null;
 
@@ -1094,23 +1275,30 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
   const metrics = computeSuperPowerStrikeMetrics(casterAttack, baseDamage, holdMs, 1);
   const isHellfireVariant = themeVariant === 'hellfire';
   const isVenomVariant = themeVariant === 'venom';
-  const tierTitle = isVenomVariant
+  const isFrostVariant = themeVariant === 'frost';
+  const tierTitle = isFrostVariant
     ? tier === 3
-      ? 'TIER 3 · TRI-HYDRA SOVEREIGN UNLEASHED!'
+      ? 'TIER 3 · ABSOLUTE ZERO MAW UNLEASHED!'
       : tier === 2
-        ? 'TIER 2 · TWIN SERPENT VENOM SURGE!'
-        : 'TIER 1 · TOXIC FANG ARC'
-    : isHellfireVariant
+        ? 'TIER 2 · CRYO-LANCE HELIX SURGE!'
+        : 'TIER 1 · FROST INHALE (MOUTH)'
+    : isVenomVariant
       ? tier === 3
-        ? 'TIER 3 · OVERLORD SINGULARITY UNLEASHED!'
+        ? 'TIER 3 · TRI-HYDRA SOVEREIGN UNLEASHED!'
         : tier === 2
-          ? 'TIER 2 · ABYSSAL HAND VORTEX SEAL!'
-          : 'TIER 1 · HELLFIRE CIRCLE CHARGE'
-      : tier === 3
-        ? 'TIER 3 · FULL SUPER POWER LAUNCHED!'
-        : tier === 2
-          ? 'TIER 2 · ROCK FIRE UPGRADED!'
-          : 'TIER 1 · SMALL ROCK SPREAD';
+          ? 'TIER 2 · TWIN SERPENT VENOM SURGE!'
+          : 'TIER 1 · TOXIC FANG ARC'
+      : isHellfireVariant
+        ? tier === 3
+          ? 'TIER 3 · OVERLORD SINGULARITY UNLEASHED!'
+          : tier === 2
+            ? 'TIER 2 · ABYSSAL HAND VORTEX SEAL!'
+            : 'TIER 1 · HELLFIRE CIRCLE CHARGE'
+        : tier === 3
+          ? 'TIER 3 · FULL SUPER POWER LAUNCHED!'
+          : tier === 2
+            ? 'TIER 2 · ROCK FIRE UPGRADED!'
+            : 'TIER 1 · SMALL ROCK SPREAD';
   const clampedHoldSec = (holdMs / 1000).toFixed(1);
   const maxHoldSec = (effectiveMaxHoldMs / 1000).toFixed(1);
   const unitCapSec = (unitCapMs / 1000).toFixed(0);
@@ -1128,16 +1316,20 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
       {/* Charge Meter HUD anchored cleanly near bottom-center */}
       <div
         className={`absolute bottom-24 left-1/2 -translate-x-1/2 w-[min(92vw,470px)] rounded-xl border bg-gradient-to-b px-4 py-3 ${
-          isVenomVariant
-            ? 'from-[#0b1f16]/95 via-[#07140e]/95 to-[#040a08]/95 border-emerald-400/75 shadow-[0_12px_36px_rgba(0,0,0,0.92),0_0_28px_rgba(16,185,129,0.45)]'
-            : isHellfireVariant
-              ? 'from-[#1e120c]/95 via-[#130b08]/95 to-[#0b0604]/95 border-red-500/75 shadow-[0_12px_36px_rgba(0,0,0,0.92),0_0_28px_rgba(239,68,68,0.45)]'
-              : 'from-[#1e120c]/95 via-[#130b08]/95 to-[#0b0604]/95 border-amber-400/70 shadow-[0_12px_36px_rgba(0,0,0,0.92),0_0_28px_rgba(249,115,22,0.45)]'
+          isFrostVariant
+            ? 'from-[#071a29]/95 via-[#05121e]/95 to-[#030a12]/95 border-sky-400/75 shadow-[0_12px_36px_rgba(0,0,0,0.92),0_0_28px_rgba(56,189,248,0.45)]'
+            : isVenomVariant
+              ? 'from-[#0b1f16]/95 via-[#07140e]/95 to-[#040a08]/95 border-emerald-400/75 shadow-[0_12px_36px_rgba(0,0,0,0.92),0_0_28px_rgba(16,185,129,0.45)]'
+              : isHellfireVariant
+                ? 'from-[#1e120c]/95 via-[#130b08]/95 to-[#0b0604]/95 border-red-500/75 shadow-[0_12px_36px_rgba(0,0,0,0.92),0_0_28px_rgba(239,68,68,0.45)]'
+                : 'from-[#1e120c]/95 via-[#130b08]/95 to-[#0b0604]/95 border-amber-400/70 shadow-[0_12px_36px_rgba(0,0,0,0.92),0_0_28px_rgba(249,115,22,0.45)]'
         }`}
       >
         <div className="flex items-center justify-between gap-2 mb-1.5">
           <div className="flex items-center gap-1.5">
-            {isVenomVariant ? (
+            {isFrostVariant ? (
+              <Snowflake className="w-4 h-4 animate-spin shrink-0 text-sky-300" style={{ animationDuration: '5s' }} />
+            ) : isVenomVariant ? (
               <Zap className="w-4 h-4 animate-pulse shrink-0 text-emerald-400" />
             ) : (
               <Flame
@@ -1148,7 +1340,11 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
             )}
             <span
               className={`font-display text-xs font-bold tracking-wider ${
-                isVenomVariant ? 'text-emerald-200' : 'text-amber-200'
+                isFrostVariant
+                  ? 'text-sky-200'
+                  : isVenomVariant
+                    ? 'text-emerald-200'
+                    : 'text-amber-200'
               }`}
             >
               {casterName} · EXTRACT Z3 SUPER POWER
@@ -1156,7 +1352,11 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
           </div>
           <span
             className={`font-mono-nums text-xs font-bold ${
-              isVenomVariant ? 'text-emerald-300' : 'text-orange-300'
+              isFrostVariant
+                ? 'text-sky-300'
+                : isVenomVariant
+                  ? 'text-emerald-300'
+                  : 'text-orange-300'
             }`}
           >
             {launching ? 'LAUNCHED!' : `${clampedHoldSec}s / ${maxHoldSec}s`}
@@ -1166,17 +1366,23 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
         <div className="flex items-center justify-between text-[10.5px] font-display font-bold tracking-wider mb-2">
           <span
             className={
-              isVenomVariant
+              isFrostVariant
                 ? tier === 3
-                  ? 'text-emerald-200'
+                  ? 'text-white'
                   : tier === 2
-                    ? 'text-violet-300'
-                    : 'text-emerald-300/90'
-                : tier === 3
-                  ? 'text-yellow-300'
-                  : tier === 2
-                    ? 'text-orange-300'
-                    : 'text-amber-200/90'
+                    ? 'text-sky-200'
+                    : 'text-sky-300/90'
+                : isVenomVariant
+                  ? tier === 3
+                    ? 'text-emerald-200'
+                    : tier === 2
+                      ? 'text-violet-300'
+                      : 'text-emerald-300/90'
+                  : tier === 3
+                    ? 'text-yellow-300'
+                    : tier === 2
+                      ? 'text-orange-300'
+                      : 'text-amber-200/90'
             }
           >
             {tierTitle}
@@ -1184,11 +1390,13 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
           <span className="font-mono-nums text-amber-100">
             {metrics.primaryDamage} DMG
             {metrics.splashScope === 'adjacent'
-              ? isVenomVariant
-                ? ` + ${metrics.splashDamage} ADJ VENOM`
-                : isHellfireVariant
-                  ? ` + ${metrics.splashDamage} ADJ NOVA`
-                  : ` + ${metrics.splashDamage} ADJ ROCKS`
+              ? isFrostVariant
+                ? ` + ${metrics.splashDamage} ADJ FROST`
+                : isVenomVariant
+                  ? ` + ${metrics.splashDamage} ADJ VENOM`
+                  : isHellfireVariant
+                    ? ` + ${metrics.splashDamage} ADJ NOVA`
+                    : ` + ${metrics.splashDamage} ADJ ROCKS`
               : metrics.splashScope === 'all'
                 ? ` + ${metrics.splashDamage} ALL ENEMIES`
                 : ''}
@@ -1202,31 +1410,37 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
               tierNum: 1,
               minMs: 0,
               maxMs: 2000,
-              label: isVenomVariant
-                ? '0–2s · Venom Arc'
-                : isHellfireVariant
-                  ? '0–2s · Hand Circle'
-                  : '0–2s · Small',
+              label: isFrostVariant
+                ? '0–2s · Frost Inhale'
+                : isVenomVariant
+                  ? '0–2s · Venom Arc'
+                  : isHellfireVariant
+                    ? '0–2s · Hand Circle'
+                    : '0–2s · Small',
             },
             {
               tierNum: 2,
               minMs: 2000,
               maxMs: 4000,
-              label: isVenomVariant
-                ? '2–4s · Twin Fang'
-                : isHellfireVariant
-                  ? '2–4s · Vortex Seal'
-                  : '2–4s · Upgrade',
+              label: isFrostVariant
+                ? '2–4s · Cryo Helix'
+                : isVenomVariant
+                  ? '2–4s · Twin Fang'
+                  : isHellfireVariant
+                    ? '2–4s · Vortex Seal'
+                    : '2–4s · Upgrade',
             },
             {
               tierNum: 3,
               minMs: 4000,
               maxMs: 6000,
-              label: isVenomVariant
-                ? '4–6s · Tri-Hydra'
-                : isHellfireVariant
-                  ? '4–6s · Singularity'
-                  : '4–6s · Full',
+              label: isFrostVariant
+                ? '4–6s · Absolute Zero'
+                : isVenomVariant
+                  ? '4–6s · Tri-Hydra'
+                  : isHellfireVariant
+                    ? '4–6s · Singularity'
+                    : '4–6s · Full',
             },
           ].map((seg) => {
             const unlocked = effectiveMaxHoldMs > seg.minMs;
@@ -1240,7 +1454,11 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
               <div key={seg.tierNum} className="space-y-1">
                 <div
                   className={`relative h-2.5 rounded-full bg-black/75 overflow-hidden border ${
-                    isVenomVariant ? 'border-emerald-500/40' : 'border-amber-500/35'
+                    isFrostVariant
+                      ? 'border-sky-400/45'
+                      : isVenomVariant
+                        ? 'border-emerald-500/40'
+                        : 'border-amber-500/35'
                   }`}
                 >
                   {unlocked ? (
@@ -1248,23 +1466,29 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
                       className="h-full transition-[width] duration-75"
                       style={{
                         width: `${fillPct}%`,
-                        background: isVenomVariant
+                        background: isFrostVariant
                           ? seg.tierNum === 3
-                            ? 'linear-gradient(90deg, #22c55e, #c4b5fd)'
+                            ? 'linear-gradient(90deg, #0ea5e9, #f0f9ff)'
                             : seg.tierNum === 2
-                              ? 'linear-gradient(90deg, #10b981, #8b5cf6)'
-                              : 'linear-gradient(90deg, #065f46, #10b981)'
-                          : isHellfireVariant
+                              ? 'linear-gradient(90deg, #0284c7, #7dd3fc)'
+                              : 'linear-gradient(90deg, #0c4a6e, #38bdf8)'
+                          : isVenomVariant
                             ? seg.tierNum === 3
-                              ? 'linear-gradient(90deg, #ef4444, #fde047)'
+                              ? 'linear-gradient(90deg, #22c55e, #c4b5fd)'
                               : seg.tierNum === 2
-                                ? 'linear-gradient(90deg, #b91c1c, #f97316)'
-                                : 'linear-gradient(90deg, #7f1d1d, #dc2626)'
-                            : seg.tierNum === 3
-                              ? 'linear-gradient(90deg, #f97316, #fef08a)'
-                              : seg.tierNum === 2
-                                ? 'linear-gradient(90deg, #ea580c, #fb923c)'
-                                : 'linear-gradient(90deg, #b45309, #f59e0b)',
+                                ? 'linear-gradient(90deg, #10b981, #8b5cf6)'
+                                : 'linear-gradient(90deg, #065f46, #10b981)'
+                            : isHellfireVariant
+                              ? seg.tierNum === 3
+                                ? 'linear-gradient(90deg, #ef4444, #fde047)'
+                                : seg.tierNum === 2
+                                  ? 'linear-gradient(90deg, #b91c1c, #f97316)'
+                                  : 'linear-gradient(90deg, #7f1d1d, #dc2626)'
+                              : seg.tierNum === 3
+                                ? 'linear-gradient(90deg, #f97316, #fef08a)'
+                                : seg.tierNum === 2
+                                  ? 'linear-gradient(90deg, #ea580c, #fb923c)'
+                                  : 'linear-gradient(90deg, #b45309, #f59e0b)',
                       }}
                     />
                   ) : (
@@ -1283,17 +1507,23 @@ export const SuperPowerHoldOverlay: React.FC<SuperPowerHoldOverlayProps> = ({
 
         <div
           className={`mt-2 flex items-center justify-between text-[9.5px] ${
-            isVenomVariant ? 'text-emerald-200/85' : 'text-amber-200/80'
+            isFrostVariant
+              ? 'text-sky-200/85'
+              : isVenomVariant
+                ? 'text-emerald-200/85'
+                : 'text-amber-200/80'
           }`}
         >
           <span>
             {launching
               ? 'Impact unleashed across enemy lines!'
-              : isVenomVariant
-                ? 'Channeling Tri-Hydra venom · Release Left-Click to strike'
-                : isHellfireVariant
-                  ? 'Charging hand vortex circle · Release Left-Click to unleash inferno nova'
-                  : 'Keep holding Left-Click to grow fiery rocks · Release to launch'}
+              : isFrostVariant
+                ? 'Inhaling sub-zero cryo beam from jaws · Release Left-Click to fire'
+                : isVenomVariant
+                  ? 'Channeling Tri-Hydra venom · Release Left-Click to strike'
+                  : isHellfireVariant
+                    ? 'Charging hand vortex circle · Release Left-Click to unleash inferno nova'
+                    : 'Keep holding Left-Click to grow fiery rocks · Release to launch'}
           </span>
           {unitCapMs < 6000 && (
             <span className="inline-flex items-center gap-1 text-amber-300 font-display font-bold">

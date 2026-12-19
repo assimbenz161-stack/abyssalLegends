@@ -5,6 +5,7 @@ import {
   ChevronDown,
   Film,
   Flame,
+  GripVertical,
   Pause,
   Play,
   Plus,
@@ -264,6 +265,8 @@ const FILTER_INPUT_CLASS =
   'bg-[#13100e] border border-[#5b472f] rounded-md px-2.5 py-1.5 text-[11px] text-[#f3ead8] placeholder:text-[#7a6c58] focus:outline-none focus:border-amber-400/80';
 
 const LATEST_MODIFIED_CARD_IDS = [
+  'card-glaciermaw-lvl6',
+  'card-kitsara-lvl1',
   'card-blightfang-lvl6',
   'card-malakor-lvl6',
   'card-ursarion-lvl1',
@@ -273,7 +276,10 @@ const LATEST_MODIFIED_CARD_IDS = [
   'card-vesperion-lvl1',
   'card-kairozen-lvl1',
 ] as const;
-const CHECKED_RECENT_CARDS_STORAGE_KEY = 'abyssal_checked_recent_cards_batch_11';
+
+// Auto-version storage key from the list itself + manual bump so newly updated cards
+// always surface immediately even if an earlier batch was dismissed.
+const CHECKED_RECENT_CARDS_STORAGE_KEY = `abyssal_checked_recent_cards_v3_${LATEST_MODIFIED_CARD_IDS.length}_${LATEST_MODIFIED_CARD_IDS.slice(0, 2).join('_')}`;
 
 function loadCheckedRecentCardIds(): string[] {
   try {
@@ -417,6 +423,8 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
   const [characterPickerOpen, setCharacterPickerOpen] = useState(false);
   const [characterHighlightIdx, setCharacterHighlightIdx] = useState(0);
   const [checkedRecentIds, setCheckedRecentIds] = useState<string[]>(loadCheckedRecentCardIds);
+  const [draggedSlotIdx, setDraggedSlotIdx] = useState<number | null>(null);
+  const [dragOverSlotIdx, setDragOverSlotIdx] = useState<number | null>(null);
   const characterPickerRef = React.useRef<HTMLDivElement | null>(null);
   const characterListRef = React.useRef<HTMLDivElement | null>(null);
 
@@ -426,6 +434,11 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
         (c): c is CardData => Boolean(c) && !checkedRecentIds.includes(c.id)
       ),
     [cards, checkedRecentIds]
+  );
+
+  const totalAvailableRecentCount = useMemo(
+    () => LATEST_MODIFIED_CARD_IDS.filter((id) => cards.some((c) => c.id === id)).length,
+    [cards]
   );
 
   const handleCheckRecentCard = (cardId: string) => {
@@ -441,6 +454,14 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     setCharacterSearch('');
     setCharacterPickerOpen(false);
     selectCardAndStash(cardId);
+  };
+
+  const handleResetRecentCards = () => {
+    soundEngine.playClick();
+    setCheckedRecentIds([]);
+    try {
+      localStorage.removeItem(CHECKED_RECENT_CARDS_STORAGE_KEY);
+    } catch {}
   };
 
   const filteredCharacterGroups = useMemo(() => {
@@ -1339,8 +1360,10 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
 
   const handleToggleStrikeSlot = () => {
     soundEngine.playClick();
+    const strikeIdx = draftSlots.findIndex((s) => s.effectId === 'strike');
+    const targetIdx = strikeIdx >= 0 ? strikeIdx : 0;
     const nextSlots = draftSlots.map((slot, idx) =>
-      idx === 0 ? { ...slot, effectId: 'strike' as const, enabled: !slot.enabled } : slot
+      idx === targetIdx ? { ...slot, effectId: 'strike' as const, enabled: !slot.enabled } : slot
     );
     setDraftSlots(nextSlots);
     persistCardConfig(
@@ -1356,14 +1379,16 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
       attackSequenceId,
       attackSpeed,
       attackSmoothness,
-      `Strike Mode ${nextSlots[0].enabled ? 'enabled' : 'disabled'} on ${selectedCard?.name}.`
+      `Strike Mode ${nextSlots[targetIdx].enabled ? 'enabled' : 'disabled'} on ${selectedCard?.name}.`
     );
   };
 
   const handleSelectGalleryEffect = (effectId: WheelEffectId) => {
     soundEngine.playClick();
-    const targetIdx = selectedSlotIdx === 0 ? 1 : selectedSlotIdx;
-    if (selectedSlotIdx === 0) setSelectedSlotIdx(1);
+    const isStrikeSelected = draftSlots[selectedSlotIdx]?.effectId === 'strike';
+    const fallbackIdx = draftSlots.findIndex((s) => s.effectId !== 'strike');
+    const targetIdx = isStrikeSelected ? (fallbackIdx >= 0 ? fallbackIdx : 1) : selectedSlotIdx;
+    if (isStrikeSelected) setSelectedSlotIdx(targetIdx);
     const nextSlots = draftSlots.map((slot, idx) =>
       idx === targetIdx
         ? {
@@ -1396,9 +1421,9 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
   };
 
   const handleClearSlot = (slotIdx: number) => {
-    if (slotIdx === 0) return;
-    soundEngine.playClick();
     const removedSlot = draftSlots[slotIdx];
+    if (!removedSlot || removedSlot.effectId === 'strike') return;
+    soundEngine.playClick();
     if (selectedCard && removedSlot?.effectId) {
       onArchiveDeletedEffects?.({
         title: `${selectedCard.name} · Slot ${slotIdx + 1} (${WHEEL_EFFECT_META[removedSlot.effectId].label})`,
@@ -1428,21 +1453,67 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     );
   };
 
+  const handleReorderSlots = (fromIdx: number, toIdx: number) => {
+    if (
+      fromIdx === toIdx ||
+      fromIdx < 0 ||
+      toIdx < 0 ||
+      fromIdx >= draftSlots.length ||
+      toIdx >= draftSlots.length
+    ) {
+      return;
+    }
+    soundEngine.playClick();
+    const reordered = [...draftSlots];
+    const [moved] = reordered.splice(fromIdx, 1);
+    reordered.splice(toIdx, 0, moved);
+    const nextSlots = reordered.map((slot, idx) => ({
+      ...slot,
+      slotNumber: idx + 1,
+    }));
+    let nextSelectedIdx = selectedSlotIdx;
+    if (selectedSlotIdx === fromIdx) {
+      nextSelectedIdx = toIdx;
+    } else if (fromIdx < selectedSlotIdx && toIdx >= selectedSlotIdx) {
+      nextSelectedIdx = selectedSlotIdx - 1;
+    } else if (fromIdx > selectedSlotIdx && toIdx <= selectedSlotIdx) {
+      nextSelectedIdx = selectedSlotIdx + 1;
+    }
+    setDraftSlots(nextSlots);
+    setSelectedSlotIdx(nextSelectedIdx);
+    persistCardConfig(
+      nextSlots,
+      wheelShape,
+      ruleMeta,
+      abilitySequenceId,
+      abilitySpeed,
+      abilitySmoothness,
+      summonSequenceId,
+      summonSpeed,
+      summonSmoothness,
+      attackSequenceId,
+      attackSpeed,
+      attackSmoothness,
+      `Moved Slot ${fromIdx + 1} to Slot ${toIdx + 1} on ${selectedCard?.name}.`
+    );
+  };
+
   const handleClearExtraSlots = () => {
     soundEngine.playClick();
-    if (selectedCard && draftSlots.some((s, idx) => idx > 0 && Boolean(s.effectId))) {
+    if (selectedCard && draftSlots.some((s) => s.effectId !== 'strike' && Boolean(s.effectId))) {
       onArchiveDeletedEffects?.({
-        title: `${selectedCard.name} · Wheel Slots 2–5`,
-        summary: `Cleared Slots 2–5 wheel abilities from ${selectedCard.name}.`,
+        title: `${selectedCard.name} · Non-Strike Wheel Slots`,
+        summary: `Cleared non-Strike wheel abilities from ${selectedCard.name}.`,
         scope: 'wheel-slot',
         cardSnapshots: [selectedCard],
       });
     }
-    const nextSlots = draftSlots.map((slot, idx) =>
-      idx === 0 ? slot : { ...slot, effectId: null, enabled: false, value: undefined }
+    const nextSlots = draftSlots.map((slot) =>
+      slot.effectId === 'strike' ? slot : { ...slot, effectId: null, enabled: false, value: undefined }
     );
+    const nextSelectedIdx = nextSlots.findIndex((s) => s.effectId !== 'strike');
     setDraftSlots(nextSlots);
-    setSelectedSlotIdx(1);
+    setSelectedSlotIdx(nextSelectedIdx >= 0 ? nextSelectedIdx : 1);
     persistCardConfig(
       nextSlots,
       wheelShape,
@@ -1980,7 +2051,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     const clickedSlot = draftSlots[slotIdx];
     const hasEffect = Boolean(clickedSlot && isWheelSlotActive(clickedSlot) && clickedSlot.effectId);
     setCenterTab('ability');
-    if (slotIdx === 0) {
+    if (clickedSlot?.effectId === 'strike') {
       setExtractChannel('attack');
       setShowAbilityPickerForFilledSlot(false);
     } else {
@@ -2269,7 +2340,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
           </div>
 
           {/* Quick-check bar for recently updated cards (each chip disappears once clicked) */}
-          {uncheckedRecentCards.length > 0 && (
+          {uncheckedRecentCards.length > 0 ? (
             <div
               data-testid="abilities-recent-check-bar"
               className="rounded-lg border border-amber-400/45 bg-[#16110b] px-2.5 py-2 space-y-1.5"
@@ -2278,6 +2349,17 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                 <span className="font-display text-[9px] font-bold tracking-[0.12em] text-amber-300 uppercase">
                   RECENTLY UPDATED · CLICK TO CHECK ({uncheckedRecentCards.length})
                 </span>
+                {checkedRecentIds.length > 0 && (
+                  <button
+                    type="button"
+                    data-testid="recent-check-show-all"
+                    onClick={handleResetRecentCards}
+                    className="inline-flex items-center gap-1 text-[8.5px] font-display font-bold tracking-wider text-amber-200/80 hover:text-amber-100 uppercase cursor-pointer"
+                  >
+                    <RotateCcw className="w-2.5 h-2.5" />
+                    Show All
+                  </button>
+                )}
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {uncheckedRecentCards.map((recentCard) => {
@@ -2307,7 +2389,17 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                 })}
               </div>
             </div>
-          )}
+          ) : checkedRecentIds.length > 0 && totalAvailableRecentCount > 0 ? (
+            <button
+              type="button"
+              data-testid="recent-check-restore-all"
+              onClick={handleResetRecentCards}
+              className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-amber-400/35 bg-[#16110b]/75 hover:border-amber-400/70 hover:bg-[#1f170f] px-2.5 py-1.5 text-[9px] font-display font-bold tracking-[0.11em] text-amber-200/80 hover:text-amber-100 uppercase cursor-pointer transition-colors"
+            >
+              <RotateCcw className="w-3 h-3" />
+              Show Recently Updated ({totalAvailableRecentCount})
+            </button>
+          ) : null}
 
           {/* STEP 1 — CLICKABLE NOW-EDITING BANNER + SEARCHABLE CHARACTER / SPELL COMBOBOX */}
           <div ref={characterPickerRef} className="relative space-y-2">
@@ -2790,18 +2882,23 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
 
               {/* 5 Scroll Wheel Slots */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className={FILTER_LABEL_CLASS}>
-                    STEP 3 · WHEEL ABILITY — CHOOSE A SLOT ({draftSlots.filter((s) => isWheelSlotActive(s)).length}/5)
-                  </span>
-                  {draftSlots.slice(1).some((s) => isWheelSlotActive(s)) && (
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className={FILTER_LABEL_CLASS}>
+                      STEP 3 · WHEEL ABILITY — CHOOSE A SLOT ({draftSlots.filter((s) => isWheelSlotActive(s)).length}/5)
+                    </span>
+                    <span className="text-[8.5px] text-[#9c8c75] whitespace-nowrap">
+                      · Drag to reorder
+                    </span>
+                  </div>
+                  {draftSlots.some((s) => s.effectId !== 'strike' && isWheelSlotActive(s)) && (
                     <button
                       type="button"
                       onClick={handleClearExtraSlots}
-                      className="inline-flex items-center gap-1 text-[9.5px] font-display font-bold tracking-wider text-[#a7977e] hover:text-rose-300 cursor-pointer"
+                      className="inline-flex items-center gap-1 text-[9.5px] font-display font-bold tracking-wider text-[#a7977e] hover:text-rose-300 cursor-pointer shrink-0"
                     >
                       <RotateCcw className="w-2.5 h-2.5" />
-                      Clear 2–5
+                      Clear Extra
                     </button>
                   )}
                 </div>
@@ -2809,15 +2906,63 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                 <div className="space-y-1.5">
                   {draftSlots.map((slot, slotIdx) => {
                     const isSelected = selectedSlotIdx === slotIdx;
+                    const isStrikeSlot = slot.effectId === 'strike';
                     const hasEffect = isWheelSlotActive(slot) && slot.effectId;
                     const meta = hasEffect ? WHEEL_EFFECT_META[slot.effectId!] : null;
+                    const isDragging = draggedSlotIdx === slotIdx;
+                    const isDropTarget =
+                      draggedSlotIdx !== null &&
+                      dragOverSlotIdx === slotIdx &&
+                      draggedSlotIdx !== slotIdx;
 
                     return (
                       <div
-                        key={`studio-slot-${slot.slotNumber}`}
-                        data-testid={slotIdx > 0 ? `forge-slot-${slot.slotNumber}` : 'forge-slot-1'}
+                        key={`studio-slot-${slot.slotNumber}-${slot.effectId ?? 'empty'}`}
+                        data-testid={`forge-slot-${slot.slotNumber}`}
                         role="button"
                         tabIndex={0}
+                        draggable
+                        onDragStart={(e) => {
+                          setDraggedSlotIdx(slotIdx);
+                          setDragOverSlotIdx(slotIdx);
+                          e.dataTransfer.effectAllowed = 'move';
+                          try {
+                            e.dataTransfer.setData('text/plain', String(slotIdx));
+                          } catch {}
+                        }}
+                        onDragOver={(e) => {
+                          if (draggedSlotIdx === null) return;
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = 'move';
+                          if (dragOverSlotIdx !== slotIdx) {
+                            setDragOverSlotIdx(slotIdx);
+                          }
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverSlotIdx === slotIdx) {
+                            setDragOverSlotIdx(null);
+                          }
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const raw = e.dataTransfer.getData('text/plain');
+                          const parsed = raw !== '' ? Number.parseInt(raw, 10) : NaN;
+                          const fromIdx =
+                            draggedSlotIdx !== null
+                              ? draggedSlotIdx
+                              : Number.isFinite(parsed)
+                                ? parsed
+                                : -1;
+                          setDraggedSlotIdx(null);
+                          setDragOverSlotIdx(null);
+                          if (fromIdx >= 0 && fromIdx !== slotIdx) {
+                            handleReorderSlots(fromIdx, slotIdx);
+                          }
+                        }}
+                        onDragEnd={() => {
+                          setDraggedSlotIdx(null);
+                          setDragOverSlotIdx(null);
+                        }}
                         onClick={() => handleSelectWheelSlotInPanel1(slotIdx)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
@@ -2825,14 +2970,26 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                             handleSelectWheelSlotInPanel1(slotIdx);
                           }
                         }}
-                        className={`relative rounded-lg px-2.5 py-1.5 cursor-pointer transition-all flex items-center gap-2 ${
-                          isSelected
-                            ? 'border-2 border-amber-400 bg-gradient-to-r from-[#3a2b19] to-[#1b150f] shadow-[0_0_12px_rgba(251,191,36,0.25)]'
-                            : hasEffect
-                              ? 'border border-[#614b31] bg-[#181410] hover:border-amber-400/60'
-                              : 'border border-dashed border-[#493b2c] bg-[#14110f] hover:border-[#785e3a]'
+                        className={`relative rounded-lg px-2 py-1.5 cursor-pointer transition-all flex items-center gap-1.5 ${
+                          isDragging ? 'opacity-45 scale-[0.99]' : ''
+                        } ${
+                          isDropTarget
+                            ? 'border-2 border-amber-300 bg-amber-500/15 ring-2 ring-amber-400/50 shadow-[0_0_16px_rgba(251,191,36,0.38)]'
+                            : isSelected
+                              ? 'border-2 border-amber-400 bg-gradient-to-r from-[#3a2b19] to-[#1b150f] shadow-[0_0_12px_rgba(251,191,36,0.25)]'
+                              : hasEffect
+                                ? 'border border-[#614b31] bg-[#181410] hover:border-amber-400/60'
+                                : 'border border-dashed border-[#493b2c] bg-[#14110f] hover:border-[#785e3a]'
                         }`}
                       >
+                        <span
+                          title="Drag to reorder slot"
+                          aria-label={`Drag Slot ${slot.slotNumber} to reorder`}
+                          className="text-[#8e7a60] hover:text-amber-300 cursor-grab active:cursor-grabbing shrink-0 -ml-0.5"
+                        >
+                          <GripVertical className="w-3.5 h-3.5" />
+                        </span>
+
                         <span
                           className={`w-5 h-5 rounded-full flex items-center justify-center font-display text-[10px] font-bold shrink-0 border ${
                             isSelected
@@ -2877,12 +3034,12 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                           </div>
                         </div>
 
-                        {slotIdx === 0 ? (
+                        {isStrikeSlot ? (
                           <button
                             type="button"
                             role="switch"
                             aria-checked={slot.enabled}
-                            aria-label="Toggle Slot 1 Strike Mode"
+                            aria-label={`Toggle Slot ${slot.slotNumber} Strike Mode`}
                             onClick={(e) => {
                               e.stopPropagation();
                               handleToggleStrikeSlot();

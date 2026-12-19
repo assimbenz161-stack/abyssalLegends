@@ -3357,7 +3357,8 @@ export const TacticalBattleView: React.FC<TacticalBattleViewProps> = ({
     const libCard = cardFromLibrary(attacker.card);
     const activeWheelEffect = getUnitActiveWheelEffect(attacker.uid, attacker.card, attacker);
     const slots = getUnitWheelSlots(attacker);
-    if (activeWheelEffect === 'strike' && !slots[0]?.enabled) {
+    const strikeSlot = slots.find((s) => s.effectId === 'strike') ?? slots[0];
+    if (activeWheelEffect === 'strike' && !strikeSlot?.enabled) {
       setCombatLog(
         `${attacker.card.name} has Strike Mode disabled (Pacifist) — scroll to an active Effect Slot to trigger.`
       );

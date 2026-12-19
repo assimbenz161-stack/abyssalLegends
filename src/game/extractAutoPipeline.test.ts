@@ -192,4 +192,28 @@ test('buildExtractAutoProfile resolves Acidic Corrosion as a reusable card-borde
   assert.ok(corrosionProfile.prompts.z3HeroPrompt.includes('Acidic Corrosion'));
 });
 
+test('parseExtractAutoQuery and buildExtractAutoProfile handle super power vs strike intent and unique emission origins', () => {
+  const superParsed = parseExtractAutoQuery('extract auto "glaciermaw lvl 6" super power');
+  assert.equal(superParsed.actionIntent, 'super-power');
+  assert.equal(superParsed.parsedTier, 6);
+  assert.equal(superParsed.cleanName.toLowerCase(), 'glaciermaw lvl 6');
 
+  const strikeParsed = parseExtractAutoQuery('extract auto "kitsara lvl 1" strike');
+  assert.equal(strikeParsed.actionIntent, 'strike');
+  assert.equal(strikeParsed.parsedTier, 1);
+  assert.equal(strikeParsed.cleanName.toLowerCase(), 'kitsara lvl 1');
+
+  const glacierProfile = buildExtractAutoProfile('extract auto "glaciermaw lvl 6" super power', SEED_CARDS);
+  assert.equal(glacierProfile.actionIntent, 'super-power');
+  assert.equal(glacierProfile.card?.id, 'card-glaciermaw-lvl6');
+  assert.equal(glacierProfile.emissionOrigin, 'mouth');
+  assert.equal(glacierProfile.extractZ2.sequenceId, 'glaciermaw_lvl6_strike');
+  assert.ok(glacierProfile.prompts.z3HeroPrompt.includes('MOUTH'));
+  assert.ok(glacierProfile.prompts.z3HeroPrompt.includes('NO outstretched hand'));
+
+  const kitsaraProfile = buildExtractAutoProfile('extract auto "kitsara lvl 1" strike', SEED_CARDS);
+  assert.equal(kitsaraProfile.actionIntent, 'strike');
+  assert.equal(kitsaraProfile.card?.id, 'card-kitsara-lvl1');
+  assert.equal(kitsaraProfile.emissionOrigin, 'tail');
+  assert.equal(kitsaraProfile.extractZ1.sequenceId, 'kitsara_lvl1_strike');
+});

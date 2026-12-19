@@ -25,6 +25,18 @@ import {
   BLIGHTFANG_LVL6_STRIKE_ID,
   BLIGHTFANG_LVL6_STRIP_URL,
   BLIGHTFANG_LVL6_Z3_HERO_URL,
+  KITSARA_LVL1_GIF_URL,
+  KITSARA_LVL1_LOCATION_BG_URL,
+  KITSARA_LVL1_SHEET_URL,
+  KITSARA_LVL1_STRIKE_ID,
+  KITSARA_LVL1_STRIP_URL,
+  GLACIERMAW_LVL6_GIF_URL,
+  GLACIERMAW_LVL6_LOCATION_BG_URL,
+  GLACIERMAW_LVL6_SHEET_URL,
+  GLACIERMAW_LVL6_STRIKE_ID,
+  GLACIERMAW_LVL6_STRIP_URL,
+  GLACIERMAW_LVL6_Z3_HERO_URL,
+  GLACIERMAW_LVL6_Z3_BLUEFIRE_URL,
   MALAKOR_SUMMON_GIF_URL,
   MALAKOR_SUMMON_RGBA_SHEET_URL,
   MALAKOR_SUMMON_SHEET_URL,
@@ -1157,6 +1169,91 @@ test('Blightfang LVL 6 ships Extract Auto Z1/Z2 + unique Tri-Hydra Venom Z3 Supe
     stripIssues,
     [],
     `Blightfang LVL 6 Z1 RGBA strip failed edge QA: ${JSON.stringify(stripIssues)}`
+  );
+});
+
+test('Kitsara LVL 1 Strike and Glaciermaw LVL 6 mouth cryo-beam Super Power ship with clean edges', () => {
+  const kitsara = SEED_CARDS.find((c) => c.id === 'card-kitsara-lvl1');
+  assert.ok(kitsara, 'SEED_CARDS should include card-kitsara-lvl1');
+  assert.equal(kitsara!.attackSequence, KITSARA_LVL1_STRIKE_ID);
+  assert.equal(defaultAttackSequenceForCard(kitsara!), KITSARA_LVL1_STRIKE_ID);
+  assert.equal(resolveCardAttackSequenceId(kitsara!), KITSARA_LVL1_STRIKE_ID);
+
+  const kitsaraPb = resolveCardAttackPlayback(kitsara!);
+  assert.equal(kitsaraPb.sequenceId, KITSARA_LVL1_STRIKE_ID);
+  assert.equal(kitsaraPb.showBreakoutLocation, true);
+  assert.equal(kitsaraPb.locationBgUrl, KITSARA_LVL1_LOCATION_BG_URL);
+  assert.equal(kitsaraPb.frameCount, 6);
+  assert.equal(kitsaraPb.stripUrl, KITSARA_LVL1_STRIP_URL);
+
+  for (const assetUrl of [
+    KITSARA_LVL1_SHEET_URL,
+    KITSARA_LVL1_STRIP_URL,
+    KITSARA_LVL1_GIF_URL,
+    KITSARA_LVL1_LOCATION_BG_URL,
+  ]) {
+    const disk = path.join(process.cwd(), 'public', assetUrl);
+    assert.ok(fs.existsSync(disk), `Missing Kitsara LVL 1 asset at ${disk}`);
+    assert.ok(fs.statSync(disk).size > 5000, `Asset ${assetUrl} unexpectedly small`);
+  }
+  assert.deepEqual(
+    auditSpriteStripEdges(path.join(process.cwd(), 'public', KITSARA_LVL1_STRIP_URL)),
+    []
+  );
+
+  const glaciermaw = SEED_CARDS.find((c) => c.id === 'card-glaciermaw-lvl6');
+  assert.ok(glaciermaw, 'SEED_CARDS should include card-glaciermaw-lvl6');
+  assert.equal(glaciermaw!.attackSequence, GLACIERMAW_LVL6_STRIKE_ID);
+  assert.equal(defaultAttackSequenceForCard(glaciermaw!), GLACIERMAW_LVL6_STRIKE_ID);
+  assert.equal(resolveCardAttackSequenceId(glaciermaw!), GLACIERMAW_LVL6_STRIKE_ID);
+
+  const gmSlots = getCardWheelSlots(glaciermaw!);
+  assert.equal(gmSlots[0].effectId, 'strike');
+  assert.equal(gmSlots[1].effectId, 'shield');
+  assert.equal(gmSlots[1].value, 60);
+  assert.equal(gmSlots[2].effectId, 'super-power');
+  assert.equal(gmSlots[2].value, 96);
+  assert.equal(gmSlots[2].durationMs, 6000);
+  assert.equal(gmSlots[3].effectId, 'upgrade-super-power');
+  assert.equal(gmSlots[3].value, 2);
+
+  const gmPb = resolveCardAttackPlayback(glaciermaw!);
+  assert.equal(gmPb.sequenceId, GLACIERMAW_LVL6_STRIKE_ID);
+  assert.equal(gmPb.showBreakoutLocation, true);
+  assert.equal(gmPb.locationBgUrl, GLACIERMAW_LVL6_LOCATION_BG_URL);
+  assert.equal(gmPb.frameCount, 6);
+  assert.equal(gmPb.stripUrl, GLACIERMAW_LVL6_STRIP_URL);
+
+  const gmHero = resolveExtractAutoLvl3Z3HeroForCard(glaciermaw!);
+  assert.ok(gmHero, 'Glaciermaw LVL 6 must resolve an Extract Z3 hero override');
+  assert.equal(gmHero!.url, GLACIERMAW_LVL6_Z3_HERO_URL);
+  assert.equal(gmHero!.themeVariant, 'frost');
+  assert.equal(gmHero!.chargeStyle, 'mouth-cryo-beam');
+  assert.equal(gmHero!.introStripUrl, GLACIERMAW_LVL6_STRIP_URL);
+  assert.equal(gmHero!.rocksStripUrl, GLACIERMAW_LVL6_Z3_BLUEFIRE_URL);
+  assert.equal(gmHero!.rocksFrameCount, 6);
+  assert.ok(gmHero!.handXPct > 0.58 && gmHero!.handXPct < 0.63);
+  assert.ok(gmHero!.handYPct > 0.34 && gmHero!.handYPct < 0.40);
+
+  const ruleIds = new Set(EXTRACT_AUTO_MANDATORY_RULES.map((r) => r.id));
+  assert.ok(ruleIds.has('rule-11-real-painted-vfx-only'), 'Missing Rule #11 for real painted elemental VFX');
+  assert.ok(ruleIds.has('rule-12-complete-unclipped-z3-cutout'), 'Missing Rule #12 for unclipped Z3 hero cutout');
+
+  for (const assetUrl of [
+    GLACIERMAW_LVL6_SHEET_URL,
+    GLACIERMAW_LVL6_STRIP_URL,
+    GLACIERMAW_LVL6_GIF_URL,
+    GLACIERMAW_LVL6_LOCATION_BG_URL,
+    GLACIERMAW_LVL6_Z3_HERO_URL,
+    GLACIERMAW_LVL6_Z3_BLUEFIRE_URL,
+  ]) {
+    const disk = path.join(process.cwd(), 'public', assetUrl);
+    assert.ok(fs.existsSync(disk), `Missing Glaciermaw LVL 6 asset at ${disk}`);
+    assert.ok(fs.statSync(disk).size > 5000, `Asset ${assetUrl} unexpectedly small`);
+  }
+  assert.deepEqual(
+    auditSpriteStripEdges(path.join(process.cwd(), 'public', GLACIERMAW_LVL6_STRIP_URL)),
+    []
   );
 });
 

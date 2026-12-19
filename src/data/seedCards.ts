@@ -270,7 +270,8 @@ export const SEED_CARDS: CardData[] = [
     health: 128,
     rarity: 'RARE',
     subtitle: 'Level 3: Notched Geometry',
-    effectText: '',
+    effectText:
+      'Super Power : 70 Base DMG (Hold up to 6s)\nUpgrade Super Power : +2s Hold Cap (Max 6s)',
     artKey: 'ironclad-warrior',
     cardFrame: 'evo-l3-notched',
     cardStyle: 'ironclad-steel',
@@ -282,6 +283,13 @@ export const SEED_CARDS: CardData[] = [
     healthIcon: 'heart',
     healthIconColor: '#ef4444',
     sockets: ['armor', 'crit', 'fury', 'thorns', 'haste'],
+    effectSlots: [
+      { slotNumber: 1, effectId: 'strike', enabled: true, durationMs: 1500 },
+      { slotNumber: 2, effectId: 'super-power', enabled: true, durationMs: 6000, value: 70 },
+      { slotNumber: 3, effectId: 'upgrade-super-power', enabled: true, durationMs: 1600, value: 2 },
+      { slotNumber: 4, effectId: null, enabled: false, durationMs: 1500 },
+      { slotNumber: 5, effectId: null, enabled: false, durationMs: 1500 },
+    ],
   },
   {
     id: 'card-ironclad-lvl4',
@@ -411,7 +419,8 @@ export const SEED_CARDS: CardData[] = [
     health: 124,
     rarity: 'RARE',
     subtitle: 'Level 3: Notched Geometry',
-    effectText: '',
+    effectText:
+      'Super Power : 70 Base DMG (Hold up to 6s)\nUpgrade Super Power : +2s Hold Cap (Max 6s)',
     artKey: 'emberfang-warrior',
     cardFrame: 'ember-l3-notched',
     cardStyle: 'emberfang-charcoal',
@@ -423,6 +432,13 @@ export const SEED_CARDS: CardData[] = [
     healthIcon: 'heart',
     healthIconColor: '#94a3b8',
     sockets: ['burn', 'fury', 'crit', 'armor', 'haste'],
+    effectSlots: [
+      { slotNumber: 1, effectId: 'strike', enabled: true, durationMs: 1500 },
+      { slotNumber: 2, effectId: 'super-power', enabled: true, durationMs: 6000, value: 70 },
+      { slotNumber: 3, effectId: 'upgrade-super-power', enabled: true, durationMs: 1600, value: 2 },
+      { slotNumber: 4, effectId: null, enabled: false, durationMs: 1500 },
+      { slotNumber: 5, effectId: null, enabled: false, durationMs: 1500 },
+    ],
   },
   {
     id: 'card-emberfang-lvl4',
@@ -4923,8 +4939,11 @@ export const SEED_CARDS: CardData[] = [
     health: 575,
     rarity: 'LEGENDARY',
     subtitle: 'Level 6: Glacial Leviathan',
-    effectText: '',
+    effectText:
+      'Shield : +60 Shield\nSuper Power : 96 Base DMG (Hold up to 6s)\nUpgrade Super Power : +2s Hold Cap (Max 6s)',
     artKey: 'glaciermaw-lvl6',
+    attackSequence: 'glaciermaw_lvl6_strike',
+    attackBreakoutShowLocation: true,
     cardFrame: 'glac-l6-apex',
     cardStyle: 'glaciermaw-permafrost',
     crestButton: 'glac-l6-crown',
@@ -4935,6 +4954,13 @@ export const SEED_CARDS: CardData[] = [
     healthIcon: 'gem',
     healthIconColor: '#fef08a',
     sockets: ['ice', 'armor', 'guard', 'freeze', 'earth'],
+    effectSlots: [
+      { slotNumber: 1, effectId: 'strike', enabled: true, durationMs: 1500 },
+      { slotNumber: 2, effectId: 'shield', enabled: true, durationMs: 1500, value: 60 },
+      { slotNumber: 3, effectId: 'super-power', enabled: true, durationMs: 6000, value: 96 },
+      { slotNumber: 4, effectId: 'upgrade-super-power', enabled: true, durationMs: 1600, value: 2 },
+      { slotNumber: 5, effectId: null, enabled: false, durationMs: 1500 },
+    ],
   },
 
   // ==========================================
@@ -6419,6 +6445,8 @@ export const SEED_CARDS: CardData[] = [
     subtitle: 'Level 1: Spark Pup',
     effectText: '',
     artKey: 'kitsara-lvl1',
+    attackSequence: 'kitsara_lvl1_strike',
+    attackBreakoutShowLocation: true,
     cardFrame: 'kits-l1-plate',
     cardStyle: 'kitsara-stormtails',
     crestButton: 'kits-l1-gem',

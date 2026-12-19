@@ -88,8 +88,10 @@ export const KAIROZEN_LVL1_STRIKE_ID = 'kairozen_lvl1_strike' as const;
 export const URSARION_LVL1_STRIKE_ID = 'ursarion_lvl1_strike' as const;
 export const RAVENNA_LVL1_STRIKE_ID = 'ravenna_lvl1_strike' as const;
 export const LUMINARA_LVL1_STRIKE_ID = 'luminara_lvl1_strike' as const;
+export const KITSARA_LVL1_STRIKE_ID = 'kitsara_lvl1_strike' as const;
 export const MALAKOR_LVL6_STRIKE_ID = 'malakor_lvl6_strike' as const;
 export const BLIGHTFANG_LVL6_STRIKE_ID = 'blightfang_lvl6_strike' as const;
+export const GLACIERMAW_LVL6_STRIKE_ID = 'glaciermaw_lvl6_strike' as const;
 export const EXTRACT_AUTO_LVL1_PILOT_FAMILIES = new Set<string>([
   'ironclad',
   'drakos',
@@ -131,6 +133,7 @@ export const EXTRACT_AUTO_LVL1_PILOT_FAMILIES = new Set<string>([
   'ursarion',
   'ravenna',
   'luminara',
+  'kitsara',
 ]);
 
 export const IRONCLAD_LVL1_STRIP_URL = '/assets/aistudio/ironclad_lvl1_extract_z1_rgba_sheet.webp';
@@ -293,9 +296,9 @@ export const LUMINARA_LVL1_STRIP_URL = '/assets/aistudio/luminara_lvl1_extract_z
 export const LUMINARA_LVL1_GIF_URL = '/assets/aistudio/luminara_lvl1_extract_z1_clean.webp';
 export const LUMINARA_LVL1_SHEET_URL = '/assets/aistudio/luminara_lvl1_extract_z1_sheet.webp';
 
-export const MALAKOR_LVL6_STRIP_URL = '/assets/aistudio/malakor_lvl6_extract_z1_rgba_sheet.webp';
-export const MALAKOR_LVL6_GIF_URL = '/assets/aistudio/malakor_lvl6_extract_z1_clean.webp';
-export const MALAKOR_LVL6_SHEET_URL = '/assets/aistudio/malakor_lvl6_extract_z1_sheet.webp';
+export const MALAKOR_LVL6_STRIP_URL = '/assets/aistudio/malakor_lvl6_extract_z1_rgba_sheet_v2.webp';
+export const MALAKOR_LVL6_GIF_URL = '/assets/aistudio/malakor_lvl6_extract_z1_clean_v2.webp';
+export const MALAKOR_LVL6_SHEET_URL = '/assets/aistudio/malakor_lvl6_extract_z1_sheet_v2.webp';
 export const MALAKOR_LVL6_LOCATION_BG_URL = '/assets/aistudio/malakor_lvl6_extract_z2_location.webp';
 export const MALAKOR_LVL6_Z3_HERO_URL = '/assets/aistudio/malakor_lvl6_extract_z3_hero.webp';
 export const MALAKOR_LVL6_Z3_ROCKS_URL = '/assets/aistudio/malakor_lvl6_extract_z3_rocks.webp';
@@ -305,6 +308,17 @@ export const BLIGHTFANG_LVL6_GIF_URL = '/assets/aistudio/blightfang_lvl6_extract
 export const BLIGHTFANG_LVL6_SHEET_URL = '/assets/aistudio/blightfang_lvl6_extract_z1_sheet.webp';
 export const BLIGHTFANG_LVL6_LOCATION_BG_URL = '/assets/aistudio/blightfang_lvl6_extract_z2_location.webp';
 export const BLIGHTFANG_LVL6_Z3_HERO_URL = '/assets/aistudio/blightfang_lvl6_extract_z3_hero.webp';
+
+export const KITSARA_LVL1_STRIP_URL = '/assets/aistudio/kitsara_lvl1_extract_z1_rgba_sheet_v2.webp';
+export const KITSARA_LVL1_GIF_URL = '/assets/aistudio/kitsara_lvl1_extract_z1_clean_v2.webp';
+export const KITSARA_LVL1_SHEET_URL = '/assets/aistudio/kitsara_lvl1_extract_z1_sheet_v2.webp';
+
+export const GLACIERMAW_LVL6_STRIP_URL = '/assets/aistudio/glaciermaw_lvl6_extract_z1_rgba_sheet_v3.webp';
+export const GLACIERMAW_LVL6_GIF_URL = '/assets/aistudio/glaciermaw_lvl6_extract_z1_clean_v3.webp';
+export const GLACIERMAW_LVL6_SHEET_URL = '/assets/aistudio/glaciermaw_lvl6_extract_z1_sheet_v3.webp';
+export const GLACIERMAW_LVL6_LOCATION_BG_URL = '/assets/aistudio/glaciermaw_lvl6_extract_z2_location.webp';
+export const GLACIERMAW_LVL6_Z3_HERO_URL = '/assets/aistudio/glaciermaw_lvl6_extract_z3_hero_v2.webp';
+export const GLACIERMAW_LVL6_Z3_BLUEFIRE_URL = '/assets/aistudio/glaciermaw_lvl6_extract_z3_bluefire_v2.webp';
 
 /** Extract Z2 empty character-removed Location scenes extracted directly from each card portrait. */
 export const EMBERFANG_LVL1_LOCATION_BG_URL = '/assets/aistudio/emberfang_lvl1_extract_z2_location.webp';
@@ -337,6 +351,7 @@ export const KAIROZEN_LVL1_LOCATION_BG_URL = '/assets/aistudio/kairozen_lvl1_ext
 export const URSARION_LVL1_LOCATION_BG_URL = '/assets/aistudio/ursarion_lvl1_extract_z2_location.webp';
 export const RAVENNA_LVL1_LOCATION_BG_URL = '/assets/aistudio/ravenna_lvl1_extract_z2_location.webp';
 export const LUMINARA_LVL1_LOCATION_BG_URL = '/assets/aistudio/luminara_lvl1_extract_z2_location.webp';
+export const KITSARA_LVL1_LOCATION_BG_URL = '/assets/aistudio/kitsara_lvl1_extract_z2_location.webp';
 
 export const EXTRACT_AUTO_LVL1_LOCATION_URLS: Record<string, string> = {
   emberfang: EMBERFANG_LVL1_LOCATION_BG_URL,
@@ -369,6 +384,7 @@ export const EXTRACT_AUTO_LVL1_LOCATION_URLS: Record<string, string> = {
   ursarion: URSARION_LVL1_LOCATION_BG_URL,
   ravenna: RAVENNA_LVL1_LOCATION_BG_URL,
   luminara: LUMINARA_LVL1_LOCATION_BG_URL,
+  kitsara: KITSARA_LVL1_LOCATION_BG_URL,
   ironclad: '/assets/aistudio/ironclad_lvl3_extract_z2_location.webp',
 };
 
@@ -2057,6 +2073,48 @@ export const CARD_ATTACK_SEQUENCE_OPTIONS: CardAttackSequenceMeta[] = [
     ],
   },
   {
+    id: KITSARA_LVL1_STRIKE_ID,
+    label: 'KITSARA LVL 1 · SPARK TAIL POUNCE',
+    subtitle: 'Exact LVL 1 portrait — golden lightning fox pup unleashing electric tail fan pounce',
+    gifUrl: KITSARA_LVL1_GIF_URL,
+    rgbaStripUrl: KITSARA_LVL1_STRIP_URL,
+    sheetUrl: KITSARA_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 226,
+    boxHeightPct: 168,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'SPARK CROUCH', description: 'Exact LVL 1 Kitsara coils low with golden lightning crackling across her fluffy ears and tail.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'STATIC CHARGE', description: 'Sparks arc along her paws and twin golden tail tufts as she prepares to bound forward.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'THUNDER LEAP', description: 'Springs forward trailing a sharp ribbon of golden-white electric plasma.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'TAIL FAN BOLT', description: 'Whips her tail unleashing a dazzling golden lightning fan slash across the target.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'ARC RECOIL', description: 'Lands gracefully in a crackling electric arc clearing outward through the mist.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'ALERT GUARD', description: 'Settles lightly back into her playful spark-pup stance facing right.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: GLACIERMAW_LVL6_STRIKE_ID,
+    label: 'GLACIERMAW LVL 6 · ABSOLUTE ZERO MAW',
+    subtitle: 'Exact LVL 6 portrait — Frostwyrm Leviathan roaring a mouth-breathed cryo-beam',
+    gifUrl: GLACIERMAW_LVL6_GIF_URL,
+    rgbaStripUrl: GLACIERMAW_LVL6_STRIP_URL,
+    sheetUrl: GLACIERMAW_LVL6_SHEET_URL,
+    durationMs: 980,
+    boxWidthPct: 244,
+    boxHeightPct: 178,
+    centerLeftPct: '50%',
+    centerTopPct: '42%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'GLACIAL HOVER', description: 'Glaciermaw LVL 6 spreads jagged crystalline wings in sub-zero stillness.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'FROST INHALE', description: 'Rears back as swirling cryo vapor and ice shards pull inward into its jaws.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'MAW IGNITION', description: 'Snaps jaws wide unleashing a blinding cyan cryo-jet straight from its mouth.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'ABSOLUTE ZERO BEAM', description: 'Locks upright roaring an unstoppable mouth-breathed cryo beam (held Z3 pose).', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'SHATTER SHOCKWAVE', description: 'Diamond-dust shockwave and frost lances erupt outward across the frozen sky.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'PERMAFROST SETTLE', description: 'Settles cleanly back into its commanding Frostwyrm Leviathan guard.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
     id: 'custom-movie-gif',
     label: 'CUSTOM EXTRACT Y WEBP',
     subtitle: 'Custom sheet-to-WebP 60fps animation built in Movie Studio',
@@ -2154,6 +2212,7 @@ export function resolveExtractAutoLvl1PilotSequenceId(
   if (match.family === 'ursarion') return URSARION_LVL1_STRIKE_ID;
   if (match.family === 'ravenna') return RAVENNA_LVL1_STRIKE_ID;
   if (match.family === 'luminara') return LUMINARA_LVL1_STRIKE_ID;
+  if (match.family === 'kitsara') return KITSARA_LVL1_STRIKE_ID;
   return null;
 }
 
@@ -2207,8 +2266,8 @@ export interface ExtractAutoLvl3Z3HeroOverride {
   /** Optional pre-cut horizontal transparent projectile strip replacing smoky panel crops. */
   rocksStripUrl?: string | null;
   rocksFrameCount?: number;
-  themeVariant?: 'caldera' | 'hellfire' | 'venom';
-  chargeStyle?: 'rock-barrage' | 'palm-vortex-circle' | 'hydra-venom';
+  themeVariant?: 'caldera' | 'hellfire' | 'venom' | 'frost';
+  chargeStyle?: 'rock-barrage' | 'palm-vortex-circle' | 'hydra-venom' | 'mouth-cryo-beam';
 }
 
 export function isMalakorLvl6Card(
@@ -2233,8 +2292,19 @@ export function isBlightfangLvl6Card(
   );
 }
 
+export function isGlaciermawLvl6Card(
+  card: ExtractAutoCardIdentity | null | undefined
+): boolean {
+  if (!card) return false;
+  return Boolean(
+    card.id === 'card-glaciermaw-lvl6' ||
+      card.artKey === 'glaciermaw-lvl6' ||
+      card.name?.trim().toUpperCase() === 'GLACIERMAW LVL 6'
+  );
+}
+
 /**
- * Per-family Extract Z3 full-body hero sprite for this card (LVL 6 Malakor, LVL 6 Blightfang, or LVL 3 Extract Auto cards).
+ * Per-family Extract Z3 full-body hero sprite for this card (LVL 6 Malakor, Blightfang, Glaciermaw, or LVL 3 Extract Auto cards).
  * Returns null for Terrabane LVL 6 so Terrabane keeps its legacy global sprite.
  */
 export function resolveExtractAutoLvl3Z3HeroForCard(
@@ -2264,6 +2334,23 @@ export function resolveExtractAutoLvl3Z3HeroForCard(
       introHoldFrameIndex: 3,
       themeVariant: 'venom',
       chargeStyle: 'hydra-venom',
+    };
+  }
+  if (isGlaciermawLvl6Card(card)) {
+    return {
+      url: GLACIERMAW_LVL6_Z3_HERO_URL,
+      centerXPct: 0.499,
+      // Mouth emission origin measured directly inside Glaciermaw's roaring open jaws
+      handXPct: 0.6057,
+      handYPct: 0.3653,
+      introStripUrl: GLACIERMAW_LVL6_STRIP_URL,
+      introFrameCount: 6,
+      // Use Frame 1 (100% unclipped roaring open jaws, matches Z3 hero pose seamlessly!)
+      introHoldFrameIndex: 1,
+      rocksStripUrl: GLACIERMAW_LVL6_Z3_BLUEFIRE_URL,
+      rocksFrameCount: 6,
+      themeVariant: 'frost',
+      chargeStyle: 'mouth-cryo-beam',
     };
   }
   const asset = resolveExtractAutoLvl3StrikeForCard(card);
@@ -2317,6 +2404,9 @@ export function defaultAttackSequenceForCard(
   if (isBlightfangLvl6Card(card)) {
     return BLIGHTFANG_LVL6_STRIKE_ID;
   }
+  if (isGlaciermawLvl6Card(card)) {
+    return GLACIERMAW_LVL6_STRIKE_ID;
+  }
   if (
     card.id === 'card-malakor-lvl1' ||
     card.artKey === 'malakor-lvl1' ||
@@ -2364,6 +2454,7 @@ export function resolveCardAttackSequenceId(
     card.attackSequence === 'malakor-caldera-strike' ||
     card.attackSequence === MALAKOR_LVL6_STRIKE_ID ||
     card.attackSequence === BLIGHTFANG_LVL6_STRIKE_ID ||
+    card.attackSequence === GLACIERMAW_LVL6_STRIKE_ID ||
     card.attackSequence === IRONCLAD_LVL1_STRIKE_ID ||
     card.attackSequence === DRAKOS_LVL1_STRIKE_ID ||
     card.attackSequence === DUSKWEAVER_LVL1_STRIKE_ID ||
@@ -2403,7 +2494,8 @@ export function resolveCardAttackSequenceId(
     card.attackSequence === KAIROZEN_LVL1_STRIKE_ID ||
     card.attackSequence === URSARION_LVL1_STRIKE_ID ||
     card.attackSequence === RAVENNA_LVL1_STRIKE_ID ||
-    card.attackSequence === LUMINARA_LVL1_STRIKE_ID
+    card.attackSequence === LUMINARA_LVL1_STRIKE_ID ||
+    card.attackSequence === KITSARA_LVL1_STRIKE_ID
   ) {
     return card.attackSequence;
   }
@@ -2473,6 +2565,9 @@ export function attackSequenceIdsForCard(card: SequenceCardLike): CardAttackSequ
   }
   if (isBlightfangLvl6Card(card)) {
     ids.push(BLIGHTFANG_LVL6_STRIKE_ID);
+  }
+  if (isGlaciermawLvl6Card(card)) {
+    ids.push(GLACIERMAW_LVL6_STRIKE_ID);
   }
   if (
     resolveExtractAutoLvl3StrikeForCard(card) &&
@@ -2621,6 +2716,7 @@ export function resolveBreakoutLocationBgUrl(
     sequenceId === TERRABANE_EXTRACT_Z2_ID ||
     sequenceId === MALAKOR_LVL6_STRIKE_ID ||
     sequenceId === BLIGHTFANG_LVL6_STRIKE_ID ||
+    sequenceId === GLACIERMAW_LVL6_STRIKE_ID ||
     sequenceId.endsWith('_lvl1_strike');
   if (!isExtendedStatic && card?.attackBreakoutShowLocation === false) {
     return null;
@@ -2630,6 +2726,9 @@ export function resolveBreakoutLocationBgUrl(
   }
   if (isBlightfangLvl6Card(card) || sequenceId === BLIGHTFANG_LVL6_STRIKE_ID) {
     return BLIGHTFANG_LVL6_LOCATION_BG_URL;
+  }
+  if (isGlaciermawLvl6Card(card) || sequenceId === GLACIERMAW_LVL6_STRIKE_ID) {
+    return GLACIERMAW_LVL6_LOCATION_BG_URL;
   }
   if (
     card?.artKey === 'terrabane-lvl4' ||
@@ -2763,8 +2862,10 @@ export function resolveCardAttackPlayback(
     sequenceId === URSARION_LVL1_STRIKE_ID ||
     sequenceId === RAVENNA_LVL1_STRIKE_ID ||
     sequenceId === LUMINARA_LVL1_STRIKE_ID ||
+    sequenceId === KITSARA_LVL1_STRIKE_ID ||
     sequenceId === MALAKOR_LVL6_STRIKE_ID ||
-    sequenceId === BLIGHTFANG_LVL6_STRIKE_ID
+    sequenceId === BLIGHTFANG_LVL6_STRIKE_ID ||
+    sequenceId === GLACIERMAW_LVL6_STRIKE_ID
   ) {
     const seqSpec = cardAttackSequenceSpec(sequenceId);
     const durationMs = Math.max(420, Math.round(seqSpec.durationMs / speed));
@@ -2809,8 +2910,10 @@ export function resolveCardAttackPlayback(
       sequenceId === URSARION_LVL1_STRIKE_ID ||
       sequenceId === RAVENNA_LVL1_STRIKE_ID ||
       sequenceId === LUMINARA_LVL1_STRIKE_ID ||
+      sequenceId === KITSARA_LVL1_STRIKE_ID ||
       sequenceId === MALAKOR_LVL6_STRIKE_ID ||
-      sequenceId === BLIGHTFANG_LVL6_STRIKE_ID;
+      sequenceId === BLIGHTFANG_LVL6_STRIKE_ID ||
+      sequenceId === GLACIERMAW_LVL6_STRIKE_ID;
     const autoLvl3Asset =
       sequenceId === TERRABANE_EXTRACT_Z1_ID
         ? resolveExtractAutoLvl3StrikeForCard(card)

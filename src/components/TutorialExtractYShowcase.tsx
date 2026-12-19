@@ -100,6 +100,7 @@ import {
   URSARION_LVL1_STRIKE_ID,
   RAVENNA_LVL1_STRIKE_ID,
   LUMINARA_LVL1_STRIKE_ID,
+  KITSARA_LVL1_STRIKE_ID,
   MALAKOR_ATTACK_GIF_URL,
   MALAKOR_ATTACK_STAGES,
   MALAKOR_LVL6_LOCATION_BG_URL,
@@ -108,6 +109,9 @@ import {
   BLIGHTFANG_LVL6_LOCATION_BG_URL,
   BLIGHTFANG_LVL6_STRIKE_ID,
   BLIGHTFANG_LVL6_Z3_HERO_URL,
+  GLACIERMAW_LVL6_LOCATION_BG_URL,
+  GLACIERMAW_LVL6_STRIKE_ID,
+  GLACIERMAW_LVL6_Z3_HERO_URL,
   MALAKOR_SUMMON_GIF_URL,
   MALAKOR_SUMMON_STAGES,
   TERRABANE_ATTACK_GIF_URL,
@@ -210,7 +214,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
   const [z3LaunchProgress, setZ3LaunchProgress] = useState(0);
   const [z3LastStrikeSummary, setZ3LastStrikeSummary] = useState<string | null>(null);
   const [z3SubTab, setZ3SubTab] = useState<'sandbox' | 'inspector' | 'blueprint'>('sandbox');
-  const [z3ShowcaseChar, setZ3ShowcaseChar] = useState<'terrabane' | 'malakor' | 'blightfang'>('terrabane');
+  const [z3ShowcaseChar, setZ3ShowcaseChar] = useState<'terrabane' | 'malakor' | 'blightfang' | 'glaciermaw'>('terrabane');
   const [z3CutoutBg, setZ3CutoutBg] = useState<'checkerboard' | 'pure-black' | 'battlefield'>('checkerboard');
   const [copiedZ3Prompt, setCopiedZ3Prompt] = useState(false);
   const [z3PreviewStrike, setZ3PreviewStrike] = useState(false);
@@ -273,7 +277,8 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
     | 'kairozen'
     | 'ursarion'
     | 'ravenna'
-    | 'luminara';
+    | 'luminara'
+    | 'kitsara';
   const [pilotPlayingMap, setPilotPlayingMap] = useState<Record<Lvl1PilotKey, boolean>>({
     ironclad: false,
     drakos: false,
@@ -315,6 +320,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
     ursarion: false,
     ravenna: false,
     luminara: false,
+    kitsara: false,
   });
   const [pilotReplayMap, setPilotReplayMap] = useState<Record<Lvl1PilotKey, number>>({
     ironclad: 0,
@@ -357,6 +363,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
     ursarion: 0,
     ravenna: 0,
     luminara: 0,
+    kitsara: 0,
   });
   const [pilotLoop, setPilotLoop] = useState(true);
   const [pilotStatusNote, setPilotStatusNote] = useState<string | null>(null);
@@ -416,6 +423,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
               'ursarion',
               'ravenna',
               'luminara',
+              'kitsara',
             ]
           : [which];
       soundEngine.playAbility(
@@ -526,6 +534,8 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
           'Playing Ravenna LVL 1 — EXACT LVL 1 portrait (storm pirate): deckhand rascal slashing crackling cyan lightning crescents.',
         luminara:
           'Playing Luminara LVL 1 — EXACT LVL 1 portrait (lantern wisp): woodland fairy channeling golden lantern beam & solar starburst.',
+        kitsara:
+          'Playing Kitsara LVL 1 — EXACT LVL 1 portrait (fluffy golden-brown pup, 2 white-tipped tails in all 6 frames): ear-tip & twin-tail golden lightning whip (zero paw starburst).',
       };
       setPilotReplayMap((prev) => {
         const next = { ...prev };
@@ -547,7 +557,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
       }
       setPilotStatusNote(
         which === 'all'
-          ? 'Playing ALL 40 exact-portrait LVL 1 strikes across warriors, archers, wolves, hounds, bears, pirates, fairies, dragons, frostwyrms, krakens, vampires, monks, mages, necromancers, samurai, golems, rogues, phoenixes, executioners, astromancers, treants, cryo lancers, artillerists, banshees, paladins, alchemists, chronomancers, and sirens.'
+          ? 'Playing ALL 41 exact-portrait LVL 1 strikes across warriors, archers, wolves, hounds, foxes, bears, pirates, fairies, dragons, frostwyrms, krakens, vampires, monks, mages, necromancers, samurai, golems, rogues, phoenixes, executioners, astromancers, treants, cryo lancers, artillerists, banshees, paladins, alchemists, chronomancers, and sirens.'
           : notes[which]
       );
     },
@@ -599,6 +609,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
       ursarion: false,
       ravenna: false,
       luminara: false,
+      kitsara: false,
     });
     setPilotStatusNote(null);
   }, []);
@@ -1057,6 +1068,11 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
   const blightfangLv6Card = useMemo(
     () =>
       cards.find((c) => c.id === 'card-blightfang-lvl6' || c.artKey === 'blightfang-lvl6') ?? null,
+    [cards]
+  );
+  const glaciermawLv6Card = useMemo(
+    () =>
+      cards.find((c) => c.id === 'card-glaciermaw-lvl6' || c.artKey === 'glaciermaw-lvl6') ?? null,
     [cards]
   );
   const lvl1PilotCards = useMemo(() => {
@@ -1672,6 +1688,21 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
         btnClass: 'border-yellow-400/70 bg-yellow-900/45 hover:bg-yellow-800/55 text-yellow-100',
         card: build('card-luminara-lvl1', LUMINARA_LVL1_STRIKE_ID),
       },
+      {
+        key: 'kitsara' as const,
+        title: 'KITSARA LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Fluffy Twin-Tail Pup · Ear & Twin-Tail Golden Lightning',
+        badge: '2-TAIL ARC',
+        buttonLabel: 'Test Kitsara LVL 1',
+        seqId: KITSARA_LVL1_STRIKE_ID,
+        borderClass: 'border-amber-300/50 bg-[#1a1409]',
+        titleClass: 'text-amber-100',
+        subtitleClass: 'text-[#e8d29d]',
+        badgeClass: 'border-amber-300/55 bg-amber-950/70 text-amber-200',
+        stageBorderClass: 'border-amber-400/35 bg-[#100c05]',
+        btnClass: 'border-amber-300/70 bg-amber-900/45 hover:bg-amber-800/55 text-amber-100',
+        card: build('card-kitsara-lvl1', KITSARA_LVL1_STRIKE_ID),
+      },
     ];
   }, [cards, tutorialShowLocation]);
   const z1PreviewCard = useMemo<CardData | null>(
@@ -1698,12 +1729,14 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
   );
   const activeZ3Card = useMemo<CardData | null>(
     () =>
-      z3ShowcaseChar === 'blightfang' && blightfangLv6Card
-        ? blightfangLv6Card
-        : z3ShowcaseChar === 'malakor' && malakorLv6Card
-          ? malakorLv6Card
-          : terrabaneLv6Card,
-    [blightfangLv6Card, malakorLv6Card, terrabaneLv6Card, z3ShowcaseChar]
+      z3ShowcaseChar === 'glaciermaw' && glaciermawLv6Card
+        ? glaciermawLv6Card
+        : z3ShowcaseChar === 'blightfang' && blightfangLv6Card
+          ? blightfangLv6Card
+          : z3ShowcaseChar === 'malakor' && malakorLv6Card
+            ? malakorLv6Card
+            : terrabaneLv6Card,
+    [blightfangLv6Card, glaciermawLv6Card, malakorLv6Card, terrabaneLv6Card, z3ShowcaseChar]
   );
   const activeZ3HeroOverride = useMemo(
     () => resolveExtractAutoLvl3Z3HeroForCard(activeZ3Card),
@@ -1715,11 +1748,13 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
         ? {
             ...activeZ3Card,
             attackSequence:
-              z3ShowcaseChar === 'blightfang'
-                ? BLIGHTFANG_LVL6_STRIKE_ID
-                : z3ShowcaseChar === 'malakor'
-                  ? MALAKOR_LVL6_STRIKE_ID
-                  : TERRABANE_EXTRACT_Z2_ID,
+              z3ShowcaseChar === 'glaciermaw'
+                ? GLACIERMAW_LVL6_STRIKE_ID
+                : z3ShowcaseChar === 'blightfang'
+                  ? BLIGHTFANG_LVL6_STRIKE_ID
+                  : z3ShowcaseChar === 'malakor'
+                    ? MALAKOR_LVL6_STRIKE_ID
+                    : TERRABANE_EXTRACT_Z2_ID,
             attackBreakoutShowLocation: tutorialShowLocation,
           }
         : null,
@@ -1891,7 +1926,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                   type="text"
                   value={autoCommandInput}
                   onChange={(e) => setAutoCommandInput(e.target.value)}
-                  placeholder='e.g. extract auto "terrabane lvl 6" or extract auto "malakor"'
+                  placeholder='e.g. extract auto "glaciermaw lvl 6" super power  or  extract auto "kitsara lvl 1" strike'
                   className="w-full bg-transparent border-0 outline-none font-mono text-xs sm:text-sm text-[#f6ead3] placeholder:text-[#8d7c66] focus:ring-0"
                 />
                 <button
@@ -1933,9 +1968,27 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                 T{activeAutoProfile.tier}
               </div>
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-display font-extrabold uppercase tracking-wider text-amber-300">
                     {activeAutoProfile.cleanName}
+                  </span>
+                  <span
+                    className={`text-[10px] font-display font-bold px-2 py-0.5 rounded border uppercase ${
+                      activeAutoProfile.actionIntent === 'super-power'
+                        ? 'bg-sky-950/80 border-sky-400/60 text-sky-200'
+                        : activeAutoProfile.actionIntent === 'strike'
+                          ? 'bg-orange-950/80 border-orange-400/60 text-orange-200'
+                          : 'bg-zinc-900/80 border-zinc-500/50 text-zinc-200'
+                    }`}
+                  >
+                    {activeAutoProfile.actionIntent === 'super-power'
+                      ? 'SUPER POWER · Z3'
+                      : activeAutoProfile.actionIntent === 'strike'
+                        ? 'STRIKE · Z1/Z2'
+                        : 'FULL AUTO'}
+                  </span>
+                  <span className="text-[10px] font-display font-bold px-2 py-0.5 rounded bg-indigo-950/75 border border-indigo-400/50 text-indigo-200 uppercase">
+                    ORIGIN: {activeAutoProfile.emissionOrigin}
                   </span>
                   <span className="text-[10px] font-display font-bold px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200 uppercase">
                     {activeAutoProfile.element}
@@ -1950,7 +2003,10 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                   </span>
                 </div>
                 <div className="text-[11px] text-[#cfbea4] mt-0.5">
-                  {activeAutoProfile.themeDescription}
+                  {activeAutoProfile.themeDescription}{' '}
+                  <span className="text-sky-300/90 font-medium">
+                    · Z3 Style: {activeAutoProfile.superPowerStyleLabel}
+                  </span>
                 </div>
               </div>
             </div>
@@ -2093,7 +2149,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                       </span>
                     </div>
                     <span className="font-mono-nums text-amber-300">
-                      PALM: ({activeAutoProfile.extractZ3.palmCoords.x}, {activeAutoProfile.extractZ3.palmCoords.y})
+                      {activeAutoProfile.extractZ3.emissionOrigin.toUpperCase()}: ({activeAutoProfile.extractZ3.palmCoords.x}, {activeAutoProfile.extractZ3.palmCoords.y})
                     </span>
                   </div>
                 </div>
@@ -2226,11 +2282,11 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                       </span>
                     </div>
                     <div className="rounded-lg border border-emerald-400/40 bg-emerald-950/35 px-3 py-2 text-[11px] text-emerald-100 leading-relaxed">
-                      <span className="font-bold text-emerald-300">PERMANENT ANTI-SQUARE-CUT &amp; LOCATION LOCK:</span>{' '}
-                      Rules #0–#10 live directly inside <span className="font-mono text-emerald-200">extractAutoPipeline.ts</span>,{' '}
+                      <span className="font-bold text-emerald-300">PERMANENT ANTI-CUT, COMPLETE-FRAME &amp; SLOT LOCK (RULES #0–#14):</span>{' '}
+                      NEVER slice a fire vortex, dragon breath, wing, or weapon flat at a sheet edge and hide it inside transparent padding — EVERY single frame’s trimmed silhouette must be 100% complete with zero straight vertical cuts and zero stray next-row flame leaks (verified on <span className="font-mono text-emerald-200">#ff00ff</span> magenta). Enforced in <span className="font-mono text-emerald-200">extractAutoPipeline.ts</span>,{' '}
                       <span className="font-mono text-emerald-200">build_extract_sheet.py</span>,{' '}
-                      <span className="font-mono text-emerald-200">scripts/fix_and_qa_lvl1_edges.mjs</span>, and the{' '}
-                      <span className="font-mono text-emerald-200">attackSequences.test.ts</span> test suite — any flat square cut, missing &ge;12px safe perimeter margin, or skipped location automatically fails tests.
+                      <span className="font-mono text-emerald-200">scripts/fix_and_qa_lvl1_edges.mjs</span>, and{' '}
+                      <span className="font-mono text-emerald-200">attackSequences.test.ts</span> — AND every hero with Z3 Super Power art MUST carry BOTH <span className="font-mono text-emerald-200">super-power</span> and <span className="font-mono text-emerald-200">upgrade-super-power</span> slots.
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                       {EXTRACT_AUTO_MANDATORY_RULES.map((item) => (
@@ -4498,11 +4554,13 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
               </div>
               <div>
                 <div className="text-[10px] font-display font-extrabold uppercase tracking-wider text-amber-300">
-                  {z3ShowcaseChar === 'blightfang'
-                    ? 'Extract Z3 Hydra Venom · Blightfang LVL 6 Sovereign (Tri-Hydra Arc)'
-                    : z3ShowcaseChar === 'malakor'
-                      ? 'Extract Z3 Vortex Circle · Malakor LVL 6 Overlord (Palm Circle Charge)'
-                      : 'Extract Z3 Evolution · Terrabane LVL 6 Caldera Apex (Meteor Barrage)'}
+                  {z3ShowcaseChar === 'glaciermaw'
+                    ? 'Extract Z3 Real Blue Dragon Fire · Glaciermaw LVL 6 (Unclipped Wings · Mouth Breath)'
+                    : z3ShowcaseChar === 'blightfang'
+                      ? 'Extract Z3 Hydra Venom · Blightfang LVL 6 Sovereign (Tri-Hydra Arc)'
+                      : z3ShowcaseChar === 'malakor'
+                        ? 'Extract Z3 Vortex Circle · Malakor LVL 6 Overlord (Palm Circle Charge)'
+                        : 'Extract Z3 Evolution · Terrabane LVL 6 Caldera Apex (Meteor Barrage)'}
                 </div>
                 <div className="text-sm font-display font-bold text-[#f5cf87]">
                   FULL-BODY MODEL, TRANSPARENT CUTOUT &amp; SUPER POWER COMBAT
@@ -4511,7 +4569,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
-              <div className="flex rounded-lg border border-amber-500/40 bg-[#0e0906] p-0.5 mr-1">
+              <div className="flex flex-wrap rounded-lg border border-amber-500/40 bg-[#0e0906] p-0.5 mr-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -4556,6 +4614,21 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                   }`}
                 >
                   BLIGHTFANG LVL 6 (TRI-HYDRA)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playClick();
+                    setZ3ShowcaseChar('glaciermaw');
+                    setZ3LastStrikeSummary(null);
+                  }}
+                  className={`px-2.5 py-1 rounded-md text-[10.5px] font-display font-bold tracking-wider cursor-pointer transition-all ${
+                    z3ShowcaseChar === 'glaciermaw'
+                      ? 'bg-sky-700/85 text-sky-100'
+                      : 'text-[#a9987e] hover:text-sky-200'
+                  }`}
+                >
+                  GLACIERMAW LVL 6 (MOUTH BEAM)
                 </button>
               </div>
               <button
@@ -4758,11 +4831,13 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                     >
                       <img
                         src={
-                          z3ShowcaseChar === 'blightfang'
-                            ? BLIGHTFANG_LVL6_LOCATION_BG_URL
-                            : z3ShowcaseChar === 'malakor'
-                              ? MALAKOR_LVL6_LOCATION_BG_URL
-                              : TERRABANE_LVL4_LOCATION_BG_URL
+                          z3ShowcaseChar === 'glaciermaw'
+                            ? GLACIERMAW_LVL6_LOCATION_BG_URL
+                            : z3ShowcaseChar === 'blightfang'
+                              ? BLIGHTFANG_LVL6_LOCATION_BG_URL
+                              : z3ShowcaseChar === 'malakor'
+                                ? MALAKOR_LVL6_LOCATION_BG_URL
+                                : TERRABANE_LVL4_LOCATION_BG_URL
                         }
                         alt=""
                         className="w-6 h-8 rounded object-cover border border-amber-400/40 shrink-0"
@@ -5026,11 +5101,13 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                     HERO SPRITE PREVIEW ({z3CutoutBg.toUpperCase()})
                   </span>
                   <span className="text-[10px] font-mono-nums text-amber-300">
-                    {z3ShowcaseChar === 'blightfang'
-                      ? 'PRE-CUT RGBA · PALM: (82.1%, 40.9%)'
-                      : z3ShowcaseChar === 'malakor'
-                        ? 'PRE-CUT RGBA · PALM: (72.5%, 34.5%)'
-                        : 'PALM: (827, 396) · CHEST: (518, 413)'}
+                    {z3ShowcaseChar === 'glaciermaw'
+                      ? 'UNCLIPPED WINGS · MOUTH: (60.6%, 36.5%)'
+                      : z3ShowcaseChar === 'blightfang'
+                        ? 'PRE-CUT RGBA · PALM: (82.1%, 40.9%)'
+                        : z3ShowcaseChar === 'malakor'
+                          ? 'PRE-CUT RGBA · PALM: (72.5%, 34.5%)'
+                          : 'PALM: (827, 396) · CHEST: (518, 413)'}
                   </span>
                 </div>
 
@@ -5046,11 +5123,13 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                     z3CutoutBg === 'battlefield'
                       ? {
                           backgroundImage: `url('${
-                            z3ShowcaseChar === 'blightfang'
-                              ? BLIGHTFANG_LVL6_LOCATION_BG_URL
-                              : z3ShowcaseChar === 'malakor'
-                                ? MALAKOR_LVL6_LOCATION_BG_URL
-                                : '/src/assets/images/battle_cavern_bg_1796799135508.jpg'
+                            z3ShowcaseChar === 'glaciermaw'
+                              ? GLACIERMAW_LVL6_LOCATION_BG_URL
+                              : z3ShowcaseChar === 'blightfang'
+                                ? BLIGHTFANG_LVL6_LOCATION_BG_URL
+                                : z3ShowcaseChar === 'malakor'
+                                  ? MALAKOR_LVL6_LOCATION_BG_URL
+                                  : '/src/assets/images/battle_cavern_bg_1796799135508.jpg'
                           }')`,
                         }
                       : undefined
@@ -5058,37 +5137,45 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                 >
                   <img
                     src={
-                      z3ShowcaseChar === 'blightfang'
-                        ? BLIGHTFANG_LVL6_Z3_HERO_URL
-                        : z3ShowcaseChar === 'malakor'
-                          ? MALAKOR_LVL6_Z3_HERO_URL
-                          : EXTRACT_Z3_HERO_URL
+                      z3ShowcaseChar === 'glaciermaw'
+                        ? GLACIERMAW_LVL6_Z3_HERO_URL
+                        : z3ShowcaseChar === 'blightfang'
+                          ? BLIGHTFANG_LVL6_Z3_HERO_URL
+                          : z3ShowcaseChar === 'malakor'
+                            ? MALAKOR_LVL6_Z3_HERO_URL
+                            : EXTRACT_Z3_HERO_URL
                     }
                     alt={
-                      z3ShowcaseChar === 'blightfang'
-                        ? 'Blightfang Level 6 Extract Z3 Full Hero'
-                        : z3ShowcaseChar === 'malakor'
-                          ? 'Malakor Level 6 Extract Z3 Full Hero'
-                          : 'Terrabane Level 6 Extract Z3 Full Hero'
+                      z3ShowcaseChar === 'glaciermaw'
+                        ? 'Glaciermaw Level 6 Extract Z3 Full Hero'
+                        : z3ShowcaseChar === 'blightfang'
+                          ? 'Blightfang Level 6 Extract Z3 Full Hero'
+                          : z3ShowcaseChar === 'malakor'
+                            ? 'Malakor Level 6 Extract Z3 Full Hero'
+                            : 'Terrabane Level 6 Extract Z3 Full Hero'
                     }
                     className="w-full h-full object-contain pointer-events-none select-none drop-shadow-[0_0_24px_rgba(249,115,22,0.4)]"
                   />
-                  {/* Visual Hand Indicator Ring */}
+                  {/* Visual Emission Origin Ring (Palm or Mouth) */}
                   <div
                     className="absolute w-8 h-8 rounded-full border-2 border-amber-300 animate-ping pointer-events-none"
                     style={{
                       left:
-                        z3ShowcaseChar === 'blightfang'
-                          ? '82.1%'
-                          : z3ShowcaseChar === 'malakor'
-                            ? '72.5%'
-                            : '80.7%',
+                        z3ShowcaseChar === 'glaciermaw'
+                          ? '60.6%'
+                          : z3ShowcaseChar === 'blightfang'
+                            ? '82.1%'
+                            : z3ShowcaseChar === 'malakor'
+                              ? '72.5%'
+                              : '80.7%',
                       top:
-                        z3ShowcaseChar === 'blightfang'
-                          ? '40.9%'
-                          : z3ShowcaseChar === 'malakor'
-                            ? '34.5%'
-                            : '38.6%',
+                        z3ShowcaseChar === 'glaciermaw'
+                          ? '36.5%'
+                          : z3ShowcaseChar === 'blightfang'
+                            ? '40.9%'
+                            : z3ShowcaseChar === 'malakor'
+                              ? '34.5%'
+                              : '38.6%',
                       transform: 'translate(-50%, -50%)',
                     }}
                   />
@@ -5096,25 +5183,31 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                     className="absolute px-1.5 py-0.5 rounded bg-black/80 border border-amber-400/70 text-[9px] font-mono-nums font-bold text-amber-200 pointer-events-none"
                     style={{
                       left:
-                        z3ShowcaseChar === 'blightfang'
-                          ? '82.1%'
-                          : z3ShowcaseChar === 'malakor'
-                            ? '72.5%'
-                            : '80.7%',
+                        z3ShowcaseChar === 'glaciermaw'
+                          ? '60.6%'
+                          : z3ShowcaseChar === 'blightfang'
+                            ? '82.1%'
+                            : z3ShowcaseChar === 'malakor'
+                              ? '72.5%'
+                              : '80.7%',
                       top:
-                        z3ShowcaseChar === 'blightfang'
-                          ? '34%'
-                          : z3ShowcaseChar === 'malakor'
-                            ? '28%'
-                            : '32%',
+                        z3ShowcaseChar === 'glaciermaw'
+                          ? '30%'
+                          : z3ShowcaseChar === 'blightfang'
+                            ? '34%'
+                            : z3ShowcaseChar === 'malakor'
+                              ? '28%'
+                              : '32%',
                       transform: 'translate(-50%, -50%)',
                     }}
                   >
-                    {z3ShowcaseChar === 'blightfang'
-                      ? 'PALM LOCK (82.1%, 40.9%)'
-                      : z3ShowcaseChar === 'malakor'
-                        ? 'PALM LOCK (72.5%, 34.5%)'
-                        : 'PALM (827, 396)'}
+                    {z3ShowcaseChar === 'glaciermaw'
+                      ? 'MOUTH LOCK (60.6%, 36.5%)'
+                      : z3ShowcaseChar === 'blightfang'
+                        ? 'PALM LOCK (82.1%, 40.9%)'
+                        : z3ShowcaseChar === 'malakor'
+                          ? 'PALM LOCK (72.5%, 34.5%)'
+                          : 'PALM (827, 396)'}
                   </div>
                 </div>
 
@@ -5525,16 +5618,32 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
         toPos={z3Positions.toPos}
         casterName={
           activeZ3Card?.name ??
-          (z3ShowcaseChar === 'blightfang'
-            ? 'BLIGHTFANG LVL 6'
-            : z3ShowcaseChar === 'malakor'
-              ? 'MALAKOR LVL 6'
-              : 'TERRABANE LVL 6')
+          (z3ShowcaseChar === 'glaciermaw'
+            ? 'GLACIERMAW LVL 6'
+            : z3ShowcaseChar === 'blightfang'
+              ? 'BLIGHTFANG LVL 6'
+              : z3ShowcaseChar === 'malakor'
+                ? 'MALAKOR LVL 6'
+                : 'TERRABANE LVL 6')
         }
-        baseDamage={z3ShowcaseChar === 'blightfang' ? 90 : z3ShowcaseChar === 'malakor' ? 95 : 85}
+        baseDamage={
+          z3ShowcaseChar === 'glaciermaw'
+            ? 96
+            : z3ShowcaseChar === 'blightfang'
+              ? 90
+              : z3ShowcaseChar === 'malakor'
+                ? 95
+                : 85
+        }
         casterAttack={
           activeZ3Card?.attack ??
-          (z3ShowcaseChar === 'blightfang' ? 74 : z3ShowcaseChar === 'malakor' ? 84 : 62)
+          (z3ShowcaseChar === 'glaciermaw'
+            ? 88
+            : z3ShowcaseChar === 'blightfang'
+              ? 74
+              : z3ShowcaseChar === 'malakor'
+                ? 84
+                : 62)
         }
         heroUrl={activeZ3HeroOverride?.url ?? null}
         heroCenterXPct={activeZ3HeroOverride?.centerXPct ?? null}

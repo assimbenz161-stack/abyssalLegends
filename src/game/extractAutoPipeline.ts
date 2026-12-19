@@ -42,6 +42,7 @@ import {
   URSARION_LVL1_STRIKE_ID,
   RAVENNA_LVL1_STRIKE_ID,
   LUMINARA_LVL1_STRIKE_ID,
+  KITSARA_LVL1_STRIKE_ID,
   VALORIS_LVL1_STRIKE_ID,
   VOLTREAVER_LVL1_STRIKE_ID,
   ZEPHYRA_LVL1_STRIKE_ID,
@@ -49,6 +50,8 @@ import {
   MALAKOR_LVL6_Z3_HERO_URL,
   BLIGHTFANG_LVL6_STRIKE_ID,
   BLIGHTFANG_LVL6_Z3_HERO_URL,
+  GLACIERMAW_LVL6_STRIKE_ID,
+  GLACIERMAW_LVL6_Z3_HERO_URL,
   resolveBreakoutLocationBgUrl,
 } from './attackSequences';
 import type { CardAttackSequenceId } from '../types/game';
@@ -70,12 +73,25 @@ import {
   PLAYER_HERO_CIRCLE_FRAME_URL,
 } from './heroLogic';
 
+export type ExtractAutoActionIntent = 'auto' | 'super-power' | 'strike';
+
+export type ExtractAutoEmissionOrigin =
+  | 'hand'
+  | 'mouth'
+  | 'weapon'
+  | 'wings'
+  | 'eyes'
+  | 'tail'
+  | 'chest'
+  | 'ground-slam';
+
 export interface ParsedExtractAutoQuery {
   raw: string;
   cleanName: string;
   parsedTier: number;
   inferredElement: ElementType;
   inferredRole: string;
+  actionIntent: ExtractAutoActionIntent;
 }
 
 export type ExtractAutoMode =
@@ -89,6 +105,9 @@ export type ExtractAutoMode =
 export interface ExtractAutoProfile {
   query: string;
   cleanName: string;
+  actionIntent: ExtractAutoActionIntent;
+  emissionOrigin: ExtractAutoEmissionOrigin;
+  superPowerStyleLabel: string;
   extractionMode: ExtractAutoMode;
   card: CardData | null;
   element: ElementType;
@@ -134,6 +153,8 @@ export interface ExtractAutoProfile {
   /** Extract Z3: hold-to-charge Super Power channel + upgrades + full-body hero sprite */
   extractZ3: {
     heroImageUrl: string;
+    emissionOrigin: ExtractAutoEmissionOrigin;
+    styleLabel: string;
     palmCoords: { x: number; y: number; pctX: number; pctY: number };
     chestCoords: { x: number; y: number; pctX: number; pctY: number };
     tier1HoldMs: number;
@@ -191,11 +212,128 @@ export interface ExtractAutoProfile {
 }
 
 /**
+ * Chooses a distinctive, character-matched Super Power emission origin and visual style
+ * so new characters don't all default to an outstretched hand orb.
+ */
+export function inferEmissionOriginAndStyle(
+  name: string,
+  role: string,
+  element: ElementType
+): {
+  origin: ExtractAutoEmissionOrigin;
+  styleLabel: string;
+  poseGuidance: string;
+  projectileStyle: string;
+} {
+  const hay = `${name} ${role} ${element}`.toLowerCase();
+
+  if (/(glaciermaw|drakos|cindermaw|dragon|wyrm|leviathan|hydra|hound|wolf|gravehowl|serpent|basilisk|maw|fang)/i.test(hay) && !/blightfang.*lvl\s*6/i.test(hay)) {
+    return {
+      origin: 'mouth',
+      styleLabel: /frost|ice|glacier/i.test(hay)
+        ? 'Mouth-Breathed Absolute Zero Cryo-Beam'
+        : 'Jaw-Unleashed Breath Beam & Shockwave Rings',
+      poseGuidance:
+        'Head thrown forward with wide-open roaring jaws glowing intensely inside the throat as the elemental breath energy builds — NO outstretched hand casting orb.',
+      projectileStyle: `${element.toUpperCase()} breath beam erupting straight from the roaring open jaws with traveling shockwave rings`,
+    };
+  }
+  if (/kitsara|kitsune|fox|tail|scorpion|manticore/i.test(hay)) {
+    return {
+      origin: 'tail',
+      styleLabel: 'Whip-Tail Elemental Fan Storm',
+      poseGuidance:
+        'Dynamic leaping or coiled stance with tails fanned wide and crackling with energy arcs launching directly from the tail tips — NO hand orb.',
+      projectileStyle: `${element.toUpperCase()} electric/elemental fan volley whipping outward from the fanned tails`,
+    };
+  }
+  if (/(ironclad|dawnblade|valoris|voltreaver|crimsonhorn|vorgrim|ironvow|kenjira|voltcaliber|ravenna|ronin|samurai|pirate|knight|warrior|squire|blade|sword|axe|spear|hammer|cleaver|halberd)/i.test(hay)) {
+    return {
+      origin: 'weapon',
+      styleLabel: 'Charged Weapon Crescent / Skyfall Strike',
+      poseGuidance:
+        'Both hands gripping the signature weapon from the portrait, raising or driving the blade/axe/hammer tip outward as concentrated energy erupts from the weapon edge — NO bare-hand magic orb.',
+      projectileStyle: `${element.toUpperCase()} colossal blade crescents and impact shockwaves launched from the weapon edge`,
+    };
+  }
+  if (/(zephyra|veilwing|sylphora|solarion|luminara|seraph|valkyrie|angel|harpy|phoenix|pyresoul|wings?|feather)/i.test(hay)) {
+    return {
+      origin: 'wings',
+      styleLabel: 'Wing-Flare Feather & Halo Barrage',
+      poseGuidance:
+        'Wings swept wide and glowing symmetrically behind the shoulders, launching radiating feather-blades or halo beams straight from the wingspan — NO outstretched hand orb.',
+      projectileStyle: `${element.toUpperCase()} sweeping feather-lances and radiant halo rings fired from outstretched wings`,
+    };
+  }
+  if (/(astralon|nyxaris|vesperion|eye|gaze|oracle|seer|cyclops|stare)/i.test(hay)) {
+    return {
+      origin: 'eyes',
+      styleLabel: 'Twin-Eye Astral Gaze Beam',
+      poseGuidance:
+        'Commanding upright silhouette with arms folded or lowered and fiercely blazing eyes focusing twin concentrated gaze beams straight ahead — NO hand orb.',
+      projectileStyle: `${element.toUpperCase()} converging eye-gaze laser beams and geometric star rings`,
+    };
+  }
+  if (/(basaltion|thornguard|ursarion|golem|colossus|crag|quake|slam)/i.test(hay) && !/terrabane/i.test(hay)) {
+    return {
+      origin: 'ground-slam',
+      styleLabel: 'Seismic Ground-Slam Fissure Eruption',
+      poseGuidance:
+        'Heavy low-center stance driving armored fists or hooves down into the earth, erupting jagged tectonic fissures and upward pillar spikes — NO floating palm orb.',
+      projectileStyle: `${element.toUpperCase()} ground-rupturing fissure waves and rising elemental monolith spikes`,
+    };
+  }
+  if (/(kairozen|core|chest|heart|monk|furnace|sunfist)/i.test(hay)) {
+    return {
+      origin: 'chest',
+      styleLabel: 'Chest-Core Reactor Supernova Pulse',
+      poseGuidance:
+        'Broad stance throwing shoulders back to expose the blazing core emblem on the chest, projecting concentric shockwave pulses straight outward — NO side hand orb.',
+      projectileStyle: `${element.toUpperCase()} expanding chest-core shockwave rings and core lance bursts`,
+    };
+  }
+  if (/terrabane/i.test(hay)) {
+    return {
+      origin: 'hand',
+      styleLabel: 'Molten Palm Rock-Barrage Channel',
+      poseGuidance:
+        'Viewer-left arm held in a ready defensive guard with clenched armored gauntlet fist; viewer-right arm extended outward with open five-fingered hand and glowing casting palm unleashing molten rock barrages.',
+      projectileStyle: 'Molten caldera boulders and trailing magma streams',
+    };
+  }
+  if (/malakor/i.test(hay)) {
+    return {
+      origin: 'hand',
+      styleLabel: 'Abyssal Hand Vortex Circle Seal',
+      poseGuidance:
+        'Overlord posture raising one gauntlet to spin a concentric hellfire rune vortex circle before releasing a concentrated inferno nova beam.',
+      projectileStyle: 'Rotating hellfire rune vortex circle erupting into a concentrated inferno nova beam',
+    };
+  }
+  if (/blightfang/i.test(hay)) {
+    return {
+      origin: 'mouth',
+      styleLabel: 'Tri-Hydra Venom Surge',
+      poseGuidance:
+        'Tri-headed Hydra Sovereign flanked by hissing serpent heads unleashing triple serpentine venom streams with violet lightning.',
+      projectileStyle: 'Triple serpentine emerald venom streams interlaced with pale-violet storm arcs',
+    };
+  }
+  return {
+    origin: 'hand',
+    styleLabel: 'Focused Arcane Palm Channel',
+    poseGuidance:
+      'Distinct portrait-matched casting silhouette with clear separation between body and elemental focal point.',
+    projectileStyle: `${element.toUpperCase()} signature arcane stream and ring bursts`,
+  };
+}
+
+/**
  * Parses user input like:
  * - extract auto "terrabane"
- * - extract auto "malakor"
+ * - extract auto "glaciermaw lvl 6" super power
+ * - extract auto "kitsara lvl 1" strike
  * - extract auto "ember drake"
- * - extract auto "shadow fiend lvl 4"
  * - "frost colossus"
  */
 export function parseExtractAutoQuery(rawQuery: string): ParsedExtractAutoQuery {
@@ -208,7 +346,22 @@ export function parseExtractAutoQuery(rawQuery: string): ParsedExtractAutoQuery 
     .replace(/^auto\s+extract\s+/i, '')
     .replace(/^extract\s+/i, '')
     .replace(/^auto\s+/i, '')
-    .replace(/^["'“”‘’](.*)["'“”‘’]$/, '$1')
+    .trim();
+
+  // Detect explicit action intent anywhere in the command (super power / super / ultimate / z3 vs strike / attack / z1 / z2)
+  let actionIntent: ExtractAutoActionIntent = 'auto';
+  if (/\b(super\s*powers?|superpower|super\b|ultimate\b|extract\s*z3|\bz3\b)\b/i.test(cleaned)) {
+    actionIntent = 'super-power';
+  } else if (/\b(strike\b|attack\b|extract\s*z[12]\b|\bz[12]\b)\b/i.test(cleaned)) {
+    actionIntent = 'strike';
+  }
+
+  // Strip trailing/leading intent keywords and quotes cleanly so card name resolution stays exact
+  cleaned = cleaned
+    .replace(/\b(super\s*powers?|superpower|ultimate|extract\s*z[123]|z[123]|strike|attack|super)\b/gi, ' ')
+    .replace(/^["'“”‘’\s]+|["'“”‘’\s]+$/g, '')
+    .replace(/["'“”‘’]/g, ' ')
+    .replace(/\s{2,}/g, ' ')
     .trim();
 
   if (!cleaned) {
@@ -218,8 +371,8 @@ export function parseExtractAutoQuery(rawQuery: string): ParsedExtractAutoQuery 
     cleaned = 'Ironclad LVL 1';
   }
 
-  // Detect tier/level
-  let parsedTier = 6;
+  // Detect tier/level (default LVL 6 for super-power intent, LVL 1 for strike intent when unspecified)
+  let parsedTier = actionIntent === 'strike' ? 1 : 6;
   const tierMatch = cleaned.match(/(?:lvl|level|tier)\s*([1-6])/i);
   if (tierMatch) {
     parsedTier = Math.max(1, Math.min(6, parseInt(tierMatch[1], 10)));
@@ -238,11 +391,11 @@ export function parseExtractAutoQuery(rawQuery: string): ParsedExtractAutoQuery 
     inferredElement = 'FIRE';
   } else if (/(earth|stone|rock|crag|basalt|boulder|crystal|cavern|mountain|forest|verdant|orb|emerald)/i.test(lower)) {
     inferredElement = 'EARTH';
-  } else if (/(water|ice|frost|tidal|ocean|sea|hydro|blizzard|glacial)/i.test(lower)) {
+  } else if (/(water|ice|frost|tidal|ocean|sea|hydro|blizzard|glacial|glacier)/i.test(lower)) {
     inferredElement = 'FROST';
   } else if (/(light|solar|holy|sun|radiant|divine|sanctum|valkyrie|angel|seraph)/i.test(lower)) {
     inferredElement = 'LIGHT';
-  } else if (/(lightning|thunder|storm|volt|electric|spark|tempest|aether|arcane)/i.test(lower)) {
+  } else if (/(lightning|thunder|storm|volt|electric|spark|tempest|aether|arcane|kitsara|kitsune)/i.test(lower)) {
     inferredElement = 'LIGHTNING';
   } else if (/(venom|poison|blight|toxic|alchemy)/i.test(lower)) {
     inferredElement = 'POISON / DARK';
@@ -254,8 +407,10 @@ export function parseExtractAutoQuery(rawQuery: string): ParsedExtractAutoQuery 
     inferredRole = 'Extract S · Chained Spell Scroll';
   } else if (/valkyrie|angel|healer|priest/i.test(lower)) {
     inferredRole = 'Celestial Vanguard';
-  } else if (/drake|dragon|wyrm/i.test(lower)) {
+  } else if (/drake|dragon|wyrm|glaciermaw/i.test(lower)) {
     inferredRole = 'Draconic Colossus';
+  } else if (/kitsara|kitsune|fox/i.test(lower)) {
+    inferredRole = 'Nine-Tail Kitsune';
   } else if (/fiend|demon|assassin|stalker/i.test(lower)) {
     inferredRole = 'Nether Fiend Berserker';
   } else if (/caster|mage|wizard|shaman/i.test(lower)) {
@@ -270,6 +425,7 @@ export function parseExtractAutoQuery(rawQuery: string): ParsedExtractAutoQuery 
     parsedTier,
     inferredElement,
     inferredRole,
+    actionIntent,
   };
 }
 
@@ -335,6 +491,7 @@ export function buildExtractAutoProfile(
   let parsedTier = 6;
   let element: ElementType = 'EARTH';
   let role = 'Apex Titan Colossus';
+  let actionIntent: ExtractAutoActionIntent = 'auto';
 
   if (typeof queryOrCard !== 'string') {
     card = queryOrCard;
@@ -350,9 +507,11 @@ export function buildExtractAutoProfile(
     parsedTier = parsed.parsedTier;
     element = parsed.inferredElement;
     role = parsed.inferredRole;
+    actionIntent = parsed.actionIntent;
     card = resolveCardForExtractAuto(cleanName, parsedTier, availableCards);
     if (card) {
       element = card.element || element;
+      role = card.classification || role;
     }
   }
 
@@ -542,11 +701,17 @@ export function buildExtractAutoProfile(
   const isLuminaraLvl1 =
     (card?.id === 'card-luminara-lvl1' || (/luminara/i.test(cleanName) && parsedTier === 1)) &&
     !isSpellScroll;
+  const isKitsaraLvl1 =
+    (card?.id === 'card-kitsara-lvl1' || (/kitsara/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
   const isMalakorLvl6 =
     (card?.id === 'card-malakor-lvl6' || (/malakor/i.test(cleanName) && parsedTier === 6)) &&
     !isSpellScroll;
   const isBlightfangLvl6 =
     (card?.id === 'card-blightfang-lvl6' || (/blightfang/i.test(cleanName) && parsedTier === 6)) &&
+    !isSpellScroll;
+  const isGlaciermawLvl6 =
+    (card?.id === 'card-glaciermaw-lvl6' || (/glaciermaw/i.test(cleanName) && parsedTier === 6)) &&
     !isSpellScroll;
   const isLvl1PilotCard =
     isIroncladLvl1 ||
@@ -588,7 +753,8 @@ export function buildExtractAutoProfile(
     isKairozenLvl1 ||
     isUrsarionLvl1 ||
     isRavennaLvl1 ||
-    isLuminaraLvl1;
+    isLuminaraLvl1 ||
+    isKitsaraLvl1;
 
   const strikeArchetype: CardStrikeArchetype = inferCardStrikeArchetype(
     card ?? { name: cleanName, element, classification: role }
@@ -676,25 +842,31 @@ export function buildExtractAutoProfile(
                                                                                 ? RAVENNA_LVL1_STRIKE_ID
                                                                                 : isLuminaraLvl1
                                                                                   ? LUMINARA_LVL1_STRIKE_ID
-                                                                                  : null;
+                                                                                  : isKitsaraLvl1
+                                                                                    ? KITSARA_LVL1_STRIKE_ID
+                                                                                    : null;
   const z1SequenceId =
     lvl1SequenceId ??
     (isMalakorLvl6
       ? MALAKOR_LVL6_STRIKE_ID
       : isBlightfangLvl6
         ? BLIGHTFANG_LVL6_STRIKE_ID
-        : isTerrabane
-          ? TERRABANE_EXTRACT_Z1_ID
-          : 'terrabane-extract-z1-strike');
+        : isGlaciermawLvl6
+          ? GLACIERMAW_LVL6_STRIKE_ID
+          : isTerrabane
+            ? TERRABANE_EXTRACT_Z1_ID
+            : 'terrabane-extract-z1-strike');
   const z2SequenceId =
     lvl1SequenceId ??
     (isMalakorLvl6
       ? MALAKOR_LVL6_STRIKE_ID
       : isBlightfangLvl6
         ? BLIGHTFANG_LVL6_STRIKE_ID
-        : isTerrabane
-          ? TERRABANE_EXTRACT_Z2_ID
-          : 'terrabane-extract-z2-strike');
+        : isGlaciermawLvl6
+          ? GLACIERMAW_LVL6_STRIKE_ID
+          : isTerrabane
+            ? TERRABANE_EXTRACT_Z2_ID
+            : 'terrabane-extract-z2-strike');
 
   const locationBgUrl = isCampaignBanner
     ? BUNDLED_ART_URLS.campaignTopBanner
@@ -755,11 +927,13 @@ export function buildExtractAutoProfile(
                   ? MALAKOR_LVL6_Z3_HERO_URL
                   : isBlightfangLvl6
                     ? BLIGHTFANG_LVL6_Z3_HERO_URL
-                    : isTerrabane
-                      ? EXTRACT_Z3_HERO_URL
-                      : card?.customArtUrl || `/assets/aistudio/terrabane_lvl4_location_bg.jpg`;
+                    : isGlaciermawLvl6
+                      ? GLACIERMAW_LVL6_Z3_HERO_URL
+                      : isTerrabane
+                        ? EXTRACT_Z3_HERO_URL
+                        : card?.customArtUrl || `/assets/aistudio/terrabane_lvl4_location_bg.jpg`;
 
-  // Palm coordinates on each Z3 hero canvas
+  // Measured emission origin coordinates (hand, mouth, weapon tip, etc.) on each Z3 hero canvas
   const palmCoords = isMalakorLvl6
     ? {
         x: 609,
@@ -774,12 +948,19 @@ export function buildExtractAutoProfile(
           pctX: 82.07,
           pctY: 40.92,
         }
-      : {
-          x: 827,
-          y: 396,
-          pctX: 80.7,
-          pctY: 38.6,
-        };
+      : isGlaciermawLvl6
+        ? {
+            x: 509,
+            y: 307,
+            pctX: 60.57,
+            pctY: 36.53,
+          }
+        : {
+            x: 827,
+            y: 396,
+            pctX: 80.7,
+            pctY: 38.6,
+          };
   const chestCoords = isMalakorLvl6
     ? {
         x: 358,
@@ -794,12 +975,19 @@ export function buildExtractAutoProfile(
           pctX: 48.16,
           pctY: 52.0,
         }
-      : {
-          x: 518,
-          y: 413,
-          pctX: 50.6,
-          pctY: 40.3,
-        };
+      : isGlaciermawLvl6
+        ? {
+            x: 408,
+            y: 437,
+            pctX: 48.58,
+            pctY: 52.0,
+          }
+        : {
+            x: 518,
+            y: 413,
+            pctX: 50.6,
+            pctY: 40.3,
+          };
 
   const baseAtk = isUnarmedHero
     ? 0
@@ -835,7 +1023,9 @@ export function buildExtractAutoProfile(
                         ? 'Infernal Forge Behemoth wielding twin molten mauls, basalt plate armor, and caldera rift eruptions.'
                         : `${cleanName} (${element.toUpperCase()} Tier ${parsedTier} ${role}) wielding primal ${element} force.`;
 
-  // Prompt Blueprint generation adhering strictly to Extract Auto rules
+  const emissionSpec = inferEmissionOriginAndStyle(cleanName, role, element);
+
+  // Prompt Blueprint generation adhering strictly to Extract Auto rules & unique non-hand emission origins
   const z3HeroPrompt = isSpellScroll
     ? AI_ART_PROMPTS[card?.artKey || 'spell-soul-reaping']?.prompt || AI_ART_PROMPTS['spell-soul-reaping'].prompt
     : isAcidicCorrosion
@@ -853,12 +1043,12 @@ export function buildExtractAutoProfile(
                 : isStage1Portrait
                   ? AI_ART_PROMPTS['campaign-stage1-portrait'].prompt
                   : [
-                      `Full-body AAA dark fantasy character sprite of ${cleanName} (Tier ${parsedTier} ${role}),`,
-                      `matching obsidian volcanic armor, curved helmet horns, blazing elemental crown, glowing molten chest fissure,`,
-                      `spiked pauldrons, twin flame wings, and orbiting runic stones.`,
-                      `GOLDEN RULE 1: Solid #000000 pure black canvas background, completely flat with zero gradient, zero smoke haze, zero floor shadow.`,
-                      `GOLDEN RULE 2: Centered full-body from head horns down to both armored boots with generous >= 15% empty margin on all four edges so horn tips and wings never touch canvas boundaries.`,
-                      `GOLDEN RULE 3: Explicit intact two-hand anatomy: viewer-left arm held in a ready defensive guard with clenched armored gauntlet fist; viewer-right arm extended outward with open five-fingered hand and glowing casting palm facing outward.`,
+                      `Full-body AAA dark fantasy character sprite of ${cleanName} (Tier ${parsedTier} ${role}, ${element.toUpperCase()} element),`,
+                      `signature Super Power style: ${emissionSpec.styleLabel} (emission origin: ${emissionSpec.origin.toUpperCase()}).`,
+                      `Match EXACT armor, anatomy, horns, wings, weapon, and silhouette from ${cleanName}'s portrait — NEVER clone Terrabane or Malakor's pose.`,
+                      `GOLDEN RULE 1: Solid #000000 pure black canvas background, completely flat with zero gradient, zero smoke haze, zero floor shadow, zero text labels.`,
+                      `GOLDEN RULE 2: Centered full-body with generous >= 15% empty margin on all four edges so horn tips, wings, tails, and weapons never touch canvas boundaries.`,
+                      `GOLDEN RULE 3 (UNIQUE EMISSION ORIGIN — ${emissionSpec.origin.toUpperCase()}): ${emissionSpec.poseGuidance}`,
                       `Lossless high-detail AAA game character sprite, 1024x1024, pure #000000 backdrop for edge-flood transparency.`,
                     ].join(' ');
 
@@ -943,11 +1133,20 @@ export function buildExtractAutoProfile(
       }
     : undefined;
 
-  const summary = `Extract Auto resolved ${cleanName} (${extractionMode}) with Extract Z, Z1, Z2, Z3, Y, Spell Scroll Chained Unroll, Campaign cutouts, and weapon-ready Hero support.`;
+  const intentSummary =
+    actionIntent === 'super-power'
+      ? `SUPER POWER (Z3 · ${emissionSpec.origin.toUpperCase()} — ${emissionSpec.styleLabel})`
+      : actionIntent === 'strike'
+        ? `STRIKE (Z1/Z2 · ${strikeArchetypeStyle.shortLabel})`
+        : `FULL AUTO (Z/Z1/Z2/Z3/Y · ${emissionSpec.origin.toUpperCase()})`;
+  const summary = `Extract Auto resolved ${cleanName} [${intentSummary}] (${extractionMode}) with unique ${emissionSpec.origin} emission style and portrait-locked Z2 location.`;
 
   return {
     query: typeof queryOrCard === 'string' ? queryOrCard : cleanName,
     cleanName,
+    actionIntent,
+    emissionOrigin: emissionSpec.origin,
+    superPowerStyleLabel: emissionSpec.styleLabel,
     extractionMode,
     card,
     element,
@@ -989,19 +1188,27 @@ export function buildExtractAutoProfile(
 
     extractZ3: {
       heroImageUrl,
+      emissionOrigin: emissionSpec.origin,
+      styleLabel: emissionSpec.styleLabel,
       palmCoords,
       chestCoords,
       tier1HoldMs: 2000,
       tier2HoldMs: 4000,
       tier3HoldMs: 6000,
-      tier1Title: 'Tier 1 (0–2s) · Small Spread',
-      tier2Title: 'Tier 2 (2–4s) · Upgraded + Splash',
-      tier3Title: 'Tier 3 (4–6s) · Full Super Power',
+      tier1Title: isGlaciermawLvl6
+        ? 'Tier 1 (0–2s) · Frost Inhale (Mouth)'
+        : 'Tier 1 (0–2s) · Small Spread',
+      tier2Title: isGlaciermawLvl6
+        ? 'Tier 2 (2–4s) · Cryo-Lance Helix'
+        : 'Tier 2 (2–4s) · Upgraded + Splash',
+      tier3Title: isGlaciermawLvl6
+        ? 'Tier 3 (4–6s) · Absolute Zero Maw'
+        : 'Tier 3 (4–6s) · Full Super Power',
       tier1Damage: t1Metrics.primaryDamage,
       tier2Damage: t2Metrics.primaryDamage,
       tier3Damage: t3Metrics.primaryDamage,
       splashDescription: `T2 hits adjacent for ${t2Metrics.splashDamage} DMG; T3 detonates across ALL enemies for ${t3Metrics.splashDamage} DMG.`,
-      projectileStyle: `${element.toUpperCase()} molten boulders and trailing energy streams`,
+      projectileStyle: emissionSpec.projectileStyle,
       rulesVerified: {
         rule0ExactPortraitLock: true,
         rule1SolidBlack: true,
@@ -1111,22 +1318,22 @@ export const EXTRACT_AUTO_MANDATORY_RULES: readonly ExtractAutoMandatoryRule[] =
   {
     id: 'rule-3-archetype-logic',
     tag: 'RULE #3 · REQUIRED',
-    title: 'ARCHETYPE ANATOMY & REAL COMBAT STYLE',
-    rule: 'Match the weapon and attack strictly to the portrait: dragons exhale fire straight from the mouth (never give a hatchling a sword), warriors swing their exact axe/sword, mages cast void orbs/beams from their hand & staff, assassins slash twin curved daggers.',
+    title: 'PORTRAIT ANATOMY, TAIL COUNT & EMISSION ORIGIN LOCK',
+    rule: 'Match exact body proportions, limb/tail count across ALL 6 frames, and the portrait’s true energy origin: dragons breathe elemental fire straight from their jaws (never give a hatchling a sword), Kitsara LVL 1 stays a fluffy golden-brown pup with EXACTLY 2 white-tipped tails sparking from BOTH ears and BOTH tails (never morph into an adult fox, drop to 1 tail, or shoot a paw starburst!), warriors swing their exact weapon, assassins slash twin curved daggers.',
     severity: 'required',
   },
   {
     id: 'rule-4-no-fake-svg',
     tag: 'RULE #4 · REQUIRED',
     title: 'NO FAKE SVG OVERLAYS OVER REAL FRAMES',
-    rule: 'When a card uses its own generated 6-frame sprite sheet, render the clean animation frames directly without injecting fake SVG slash or fire overlays on top.',
+    rule: 'When a card uses its own generated 6-frame sprite sheet, render the clean animation frames directly without injecting fake SVG slash, lightning-arc, ice-shard, or fire overlays on top (unboundedProjectileKind = null when frames already paint the attack).',
     severity: 'required',
   },
   {
     id: 'rule-5-gentle-alpha-qa',
     tag: 'RULE #5 · CRITICAL',
     title: 'GENTLE FLOODFILL CUTOUT & MAGENTA QA',
-    rule: 'Use low-fuzz exterior pure-black floodfill (2.0%–4.2%) so dark armor, robes, hoods, and scales stay solid. NEVER seed bottom-center when dark robes touch the bottom edge. Visually verify ALL 6 frames side-by-side on #ff00ff magenta before wiring.',
+    rule: 'Use low-fuzz exterior pure-black floodfill (2.0%–4.2%) so dark armor, robes, hoods, eyes, nose, and scales stay 100% solid. Use connected-component filtering (NOT rectangular face boxes!) for trapped lightning/wing pockets. Visually verify ALL 6 frames AND Z3 hero side-by-side on #ff00ff magenta before wiring.',
     severity: 'critical',
   },
   {
@@ -1140,14 +1347,14 @@ export const EXTRACT_AUTO_MANDATORY_RULES: readonly ExtractAutoMandatoryRule[] =
     id: 'rule-7-no-clipped-projectiles',
     tag: 'RULE #7 · CRITICAL',
     title: 'NO CLIPPED SPELLS OR FIRE BREATH (UNBOUNDED FADE-OUT)',
-    rule: 'Never let a spell beam, void cloud, or dragon fire breath slam flat into a square cell edge! Feather clipped right-edge alpha smoothly to 0, melt harsh dark smoke boxes, keep overlay containers overflow-visible, and project ranged attacks past the card frame so they fade out organically.',
+    rule: 'Never let a spell beam, void cloud, or dragon fire breath slam flat into a square cell edge! Feather clipped right-edge alpha with an organic wavy flame/mist fade (never a straight vertical line), melt harsh dark smoke boxes, keep overlay containers overflow-visible, and project ranged attacks past the card frame so they fade out organically.',
     severity: 'critical',
   },
   {
     id: 'rule-8-unique-projectile-shapes',
     tag: 'RULE #8 · CRITICAL',
     title: 'UNIQUE PROJECTILE SHAPES (NEVER RECOLOR ONE TEMPLATE)',
-    rule: 'Every ranged character MUST have its own unmistakable silhouette and flight motion — never reuse the same generic cone/beam polygon with only a color swap! Example: Drakos launches spinning flying fireball comets + trailing magma globs + heat shockwave rings from its jaws; Duskweaver casts a spinning eclipse void sigil orb with crescent blades, twin helical ribbons, and counter-rotating 3D rune rings.',
+    rule: 'Every ranged character MUST have its own unmistakable silhouette and flight motion — never reuse the same generic cone/beam polygon with only a color swap, and NEVER substitute procedural geometric wireframes (no fake hexagons, snowflakes, triangles, or sine lines) when real painted VFX art should be used.',
     severity: 'critical',
   },
   {
@@ -1161,15 +1368,45 @@ export const EXTRACT_AUTO_MANDATORY_RULES: readonly ExtractAutoMandatoryRule[] =
     id: 'rule-10-zero-square-edge-cuts',
     tag: 'RULE #10 · CRITICAL',
     title: 'ZERO SQUARE / FLAT EDGE CUTS (AUTOMATED PIXEL QA GATE)',
-    rule: 'NEVER ship a sprite frame whose character waist, cloak, weapon, or starburst slams flat against a square cell wall! Every 400×400 frame MUST keep >= 12px clean transparent perimeter on all 4 sides, feather any portrait waist crop softly (36–46px cosine mist), extend clipped starburst/spell rays organically instead of flat slicing, AND pass scripts/fix_and_qa_lvl1_edges.mjs + attackSequences.test.ts pixel border QA before shipping.',
+    rule: 'NEVER ship a sprite frame whose character waist, wingtip, tail, cloak, weapon, or starburst slams flat against a square cell wall! Every 400×400 frame MUST keep >= 12px clean transparent perimeter on all 4 sides, feather any portrait waist crop softly (36–46px cosine mist), extend clipped starburst/spell rays organically instead of flat slicing, AND pass scripts/fix_and_qa_lvl1_edges.mjs + attackSequences.test.ts pixel border QA before shipping.',
+    severity: 'critical',
+  },
+  {
+    id: 'rule-11-real-painted-vfx-only',
+    tag: 'RULE #11 · CRITICAL',
+    title: 'REAL PAINTED ELEMENTAL VFX (NO FAKE PROCEDURAL EFFECTS OR OLD ART)',
+    rule: 'For Super Power beams/breaths/blasts (like Glaciermaw LVL 6 Blue Dragon Fire), ALWAYS generate a dedicated clean 6-frame painted elemental VFX sprite strip on pure #000000 black and composite it with screen blending straight from the character’s true emission anchor (mouth, palm, weapon, tail). NEVER fake dragon fire with canvas cones, sine waves, triangles, or hexagon seals, and NEVER recycle old Terrabane/other-card art!',
+    severity: 'critical',
+  },
+  {
+    id: 'rule-12-complete-unclipped-z3-cutout',
+    tag: 'RULE #12 · CRITICAL',
+    title: 'COMPLETE UNCLIPPED FULL-WINGSPAN Z3 HERO CUTOUT',
+    rule: 'Every Extract Z3 hero cutout MUST show 100% of the character’s full body, BOTH full wingtips, highest horn/crown, single accurate tail, and bottom claws/boots with generous empty transparent padding on ALL 4 sides (left, right, top, bottom) on an 840×840 RGBA canvas — ZERO flat vertical crops on wing edges and ZERO mouth smoke smudges blocking the emission anchor.',
+    severity: 'critical',
+  },
+  {
+    id: 'rule-13-never-pad-hide-inner-flat-cuts',
+    tag: 'RULE #13 · CRITICAL',
+    title: 'NEVER HIDE A FLAT CUT INSIDE PADDING (INNER-BBOX CHECK)',
+    rule: 'NEVER take a frame whose fire vortex, dragon breath, wing, weapon, or cape was ALREADY sliced flat at a 2×3 sheet edge/cell seam and simply shrink/center it onto a padded transparent canvas! Outer border checks will FALSE-PASS while the straight vertical cut remains visible inside the frame. ALWAYS inspect the ACTUAL trimmed bounding box edges of every single frame on #ff00ff magenta: complete/outpaint any sliced vortex or flame plume organically into full tapered wisps, erase ANY stray flame/horn tip leaking from the row below, and confirm zero straight vertical walls anywhere inside the silhouette before shipping.',
+    severity: 'critical',
+  },
+  {
+    id: 'rule-14-all-super-power-slots-locked',
+    tag: 'RULE #14 · CRITICAL',
+    title: 'EVERY SUPER POWER HERO MUST HAVE BOTH SUPER POWER SLOTS',
+    rule: 'ANY card that ships Z3 Super Power art (LVL 6 apex heroes OR LVL 3 Z3 heroes like Emberfang LVL 3 & Ironclad LVL 3) MUST ALWAYS have BOTH effect slots configured in seedCards.ts AND preserved across localStorage hydration in cardLogic.ts: `super-power` (Hold up to 6s) AND `upgrade-super-power` (+2s Hold Cap). Never ship a Super Power hero with blank effect slots.',
     severity: 'critical',
   },
 ] as const;
 
 export const POPULAR_EXTRACT_AUTO_COMMANDS = [
-  'extract auto "blightfang lvl 6"',
-  'extract auto "malakor lvl 6"',
-  'extract auto "ironclad lvl 1"',
+  'extract auto "glaciermaw lvl 6" super power',
+  'extract auto "kitsara lvl 1" strike',
+  'extract auto "blightfang lvl 6" super power',
+  'extract auto "malakor lvl 6" super power',
+  'extract auto "ironclad lvl 1" strike',
   'extract auto "drakos lvl 1"',
   'extract auto "duskweaver lvl 1"',
   'extract auto "blightfang lvl 1"',

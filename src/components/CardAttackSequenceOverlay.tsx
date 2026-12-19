@@ -108,6 +108,10 @@ import {
   URSARION_LVL1_STRIKE_ID,
   RAVENNA_LVL1_STRIKE_ID,
   LUMINARA_LVL1_STRIKE_ID,
+  KITSARA_LVL1_STRIKE_ID,
+  KITSARA_LVL1_GIF_URL,
+  KITSARA_LVL1_STRIP_URL,
+  KITSARA_LVL1_LOCATION_BG_URL,
   MALAKOR_LVL6_STRIKE_ID,
   MALAKOR_LVL6_GIF_URL,
   MALAKOR_LVL6_STRIP_URL,
@@ -119,6 +123,12 @@ import {
   BLIGHTFANG_LVL6_STRIP_URL,
   BLIGHTFANG_LVL6_LOCATION_BG_URL,
   BLIGHTFANG_LVL6_Z3_HERO_URL,
+  GLACIERMAW_LVL6_STRIKE_ID,
+  GLACIERMAW_LVL6_GIF_URL,
+  GLACIERMAW_LVL6_STRIP_URL,
+  GLACIERMAW_LVL6_LOCATION_BG_URL,
+  GLACIERMAW_LVL6_Z3_HERO_URL,
+  GLACIERMAW_LVL6_Z3_BLUEFIRE_URL,
   EMBERFANG_LVL1_LOCATION_BG_URL,
   ZEPHYRA_LVL1_LOCATION_BG_URL,
   GRAVEHOWL_LVL1_LOCATION_BG_URL,
@@ -198,6 +208,14 @@ if (typeof window !== 'undefined') {
     BLIGHTFANG_LVL6_STRIP_URL,
     BLIGHTFANG_LVL6_LOCATION_BG_URL,
     BLIGHTFANG_LVL6_Z3_HERO_URL,
+    KITSARA_LVL1_GIF_URL,
+    KITSARA_LVL1_STRIP_URL,
+    KITSARA_LVL1_LOCATION_BG_URL,
+    GLACIERMAW_LVL6_GIF_URL,
+    GLACIERMAW_LVL6_STRIP_URL,
+    GLACIERMAW_LVL6_LOCATION_BG_URL,
+    GLACIERMAW_LVL6_Z3_HERO_URL,
+    GLACIERMAW_LVL6_Z3_BLUEFIRE_URL,
     VALORIS_LVL1_STRIP_URL,
     UMBRIS_LVL1_GIF_URL,
     UMBRIS_LVL1_STRIP_URL,
@@ -326,8 +344,10 @@ function isBuiltInAttackId(
   | 'ursarion_lvl1_strike'
   | 'ravenna_lvl1_strike'
   | 'luminara_lvl1_strike'
+  | 'kitsara_lvl1_strike'
   | 'malakor_lvl6_strike'
-  | 'blightfang_lvl6_strike' {
+  | 'blightfang_lvl6_strike'
+  | 'glaciermaw_lvl6_strike' {
   return (
     id === 'terrabane-hammer-strike' ||
     id === 'terrabane-extract-z1-strike' ||
@@ -377,8 +397,10 @@ function isBuiltInAttackId(
     id === URSARION_LVL1_STRIKE_ID ||
     id === RAVENNA_LVL1_STRIKE_ID ||
     id === LUMINARA_LVL1_STRIKE_ID ||
+    id === KITSARA_LVL1_STRIKE_ID ||
     id === MALAKOR_LVL6_STRIKE_ID ||
-    id === BLIGHTFANG_LVL6_STRIKE_ID
+    id === BLIGHTFANG_LVL6_STRIKE_ID ||
+    id === GLACIERMAW_LVL6_STRIKE_ID
   );
 }
 
@@ -553,8 +575,10 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
       sequenceId === URSARION_LVL1_STRIKE_ID ||
       sequenceId === RAVENNA_LVL1_STRIKE_ID ||
       sequenceId === LUMINARA_LVL1_STRIKE_ID ||
+      sequenceId === KITSARA_LVL1_STRIKE_ID ||
       sequenceId === MALAKOR_LVL6_STRIKE_ID ||
-      sequenceId === BLIGHTFANG_LVL6_STRIKE_ID) &&
+      sequenceId === BLIGHTFANG_LVL6_STRIKE_ID ||
+      sequenceId === GLACIERMAW_LVL6_STRIKE_ID) &&
     !isSummonMode &&
     !isAbilityMode;
 
@@ -575,35 +599,27 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
           sequenceId === VESPERION_LVL1_STRIKE_ID
         ? 'void-vortex'
         : sequenceId === DRAKOS_LVL1_STRIKE_ID ||
-            sequenceId === CINDERMAW_LVL1_STRIKE_ID ||
-            sequenceId === MALAKOR_LVL6_STRIKE_ID
+            sequenceId === CINDERMAW_LVL1_STRIKE_ID
           ? 'fireball-barrage'
           : sequenceId === FROSTVEIL_LVL1_STRIKE_ID ||
               sequenceId === SYLPHORA_LVL1_STRIKE_ID ||
               sequenceId === KRYOVEX_LVL1_STRIKE_ID ||
               sequenceId === GLACIERMAW_LVL1_STRIKE_ID
             ? 'ice-shards'
-            : sequenceId === VOLTREAVER_LVL1_STRIKE_ID ||
-                sequenceId === ASTRALON_LVL1_STRIKE_ID ||
-                sequenceId === VOLTCALIBER_LVL1_STRIKE_ID ||
-                sequenceId === KENJIRA_LVL1_STRIKE_ID ||
-                sequenceId === RAVENNA_LVL1_STRIKE_ID ||
-                sequenceId === BLIGHTFANG_LVL6_STRIKE_ID
-              ? 'lightning-arc'
-              : sequenceId === PYRESOUL_LVL1_STRIKE_ID ||
-                  sequenceId === SOLARION_LVL1_STRIKE_ID ||
-                  sequenceId === KAIROZEN_LVL1_STRIKE_ID ||
-                  sequenceId === LUMINARA_LVL1_STRIKE_ID
-                ? 'solar-feathers'
-                : sequenceId === TIDEMIR_LVL1_STRIKE_ID ||
-                    sequenceId === THALASSOR_LVL1_STRIKE_ID
-                  ? 'tidal-wave'
-                  : sequenceId === ZEPHYRA_LVL1_STRIKE_ID
-                    ? 'storm-arrow'
-                    : sequenceId === GRAVEHOWL_LVL1_STRIKE_ID ||
-                        sequenceId === VEILWING_LVL1_STRIKE_ID
-                      ? 'sonic-howl'
-                      : null
+            : sequenceId === PYRESOUL_LVL1_STRIKE_ID ||
+                sequenceId === SOLARION_LVL1_STRIKE_ID ||
+                sequenceId === KAIROZEN_LVL1_STRIKE_ID ||
+                sequenceId === LUMINARA_LVL1_STRIKE_ID
+              ? 'solar-feathers'
+              : sequenceId === TIDEMIR_LVL1_STRIKE_ID ||
+                  sequenceId === THALASSOR_LVL1_STRIKE_ID
+                ? 'tidal-wave'
+                : sequenceId === ZEPHYRA_LVL1_STRIKE_ID
+                  ? 'storm-arrow'
+                  : sequenceId === GRAVEHOWL_LVL1_STRIKE_ID ||
+                      sequenceId === VEILWING_LVL1_STRIKE_ID
+                    ? 'sonic-howl'
+                    : null
       : null;
 
   // Load RGBA strip image so 60fps canvas playback tracks speed & smoothness accurately
@@ -861,17 +877,6 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
             const ub = Math.max(0, u - 0.16);
             tailB.style.transform = `translate(${(ub * 148).toFixed(1)}%, ${(-26 - ub * 36).toFixed(1)}%) scale(${(0.55 + ub * 0.4).toFixed(3)}) rotate(${(-14 - ub * 28).toFixed(1)}deg)`;
             tailB.style.opacity = active && u > 0.12 ? Math.min(0.92, alpha).toFixed(3) : '0';
-          }
-        } else if (unboundedProjectileKind === 'lightning-arc') {
-          // Voltreaver: jagged forked storm bolts crackling outward from the spear tip
-          const flicker = 0.72 + Math.sin(u * 46) * 0.28;
-          if (head) {
-            head.style.transform = `translateX(${(u * 38).toFixed(1)}%) scaleX(${(0.3 + Math.min(1, u * 1.9) * 1.15).toFixed(3)})`;
-            head.style.opacity = active ? (alpha * flicker).toFixed(3) : '0';
-          }
-          if (tailA) {
-            tailA.style.transform = `translate(${(u * 155).toFixed(1)}%, ${(Math.sin(u * 28) * 18).toFixed(1)}%) scale(${(0.5 + Math.sin(u * Math.PI) * 0.7).toFixed(3)})`;
-            tailA.style.opacity = active ? alpha.toFixed(3) : '0';
           }
         } else if (unboundedProjectileKind === 'solar-feathers') {
           // Pyresoul: 3 golden blazing phoenix feathers arching and fluttering gracefully outward
@@ -1430,24 +1435,6 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
                 <div ref={projTailBRef} className="absolute left-[6%] top-[16%] w-[30%] aspect-[2/1] pointer-events-none" style={{ opacity: 0, willChange: 'transform, opacity' }}>
                   <svg viewBox="0 0 100 40" className="w-full h-full overflow-visible drop-shadow-[0_0_8px_rgba(186,230,253,0.85)]">
                     <polygon points="4,20 30,8 96,20 30,32" fill="#7dd3fc" stroke="#f0f9ff" strokeWidth="1.6" />
-                  </svg>
-                </div>
-              </div>
-            ) : unboundedProjectileKind === 'lightning-arc' ? (
-              <div className="relative w-full h-full overflow-visible">
-                {/* Voltreaver: jagged forked cyan storm bolts */}
-                <div ref={projHeadRef} className="absolute left-0 top-[20%] w-[160%] h-[60%] pointer-events-none" style={{ transformOrigin: '0% 50%', opacity: 0, willChange: 'transform, opacity' }}>
-                  <svg viewBox="0 0 360 120" className="w-full h-full overflow-visible drop-shadow-[0_0_16px_rgba(56,189,248,0.98)]">
-                    <polyline points="0,60 44,44 76,72 128,32 164,68 220,26 266,64 316,38 358,56" fill="none" stroke="#38bdf8" strokeWidth="7" strokeLinejoin="round" strokeLinecap="round" />
-                    <polyline points="0,60 44,44 76,72 128,32 164,68 220,26 266,64 316,38 358,56" fill="none" stroke="#f0f9ff" strokeWidth="2.8" strokeLinejoin="round" strokeLinecap="round" />
-                    <polyline points="76,72 108,94 148,88 188,108" fill="none" stroke="#7dd3fc" strokeWidth="3.5" strokeLinecap="round" />
-                    <polyline points="128,32 174,10 218,16" fill="none" stroke="#bae6fd" strokeWidth="3" strokeLinecap="round" />
-                  </svg>
-                </div>
-                <div ref={projTailARef} className="absolute left-[10%] top-[34%] w-[24%] aspect-square pointer-events-none" style={{ opacity: 0, willChange: 'transform, opacity' }}>
-                  <svg viewBox="0 0 80 80" className="w-full h-full overflow-visible drop-shadow-[0_0_12px_rgba(125,211,252,0.95)]">
-                    <polygon points="40,4 48,30 76,40 48,50 40,76 32,50 4,40 32,30" fill="#e0f2fe" />
-                    <circle cx="40" cy="40" r="9" fill="#ffffff" />
                   </svg>
                 </div>
               </div>
