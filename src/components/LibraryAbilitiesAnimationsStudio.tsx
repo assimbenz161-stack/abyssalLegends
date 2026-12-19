@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bookmark,
   Check,
+  ChevronDown,
   Film,
   Flame,
   Pause,
@@ -262,6 +263,27 @@ const FILTER_LABEL_CLASS =
 const FILTER_INPUT_CLASS =
   'bg-[#13100e] border border-[#5b472f] rounded-md px-2.5 py-1.5 text-[11px] text-[#f3ead8] placeholder:text-[#7a6c58] focus:outline-none focus:border-amber-400/80';
 
+const LATEST_MODIFIED_CARD_IDS = [
+  'card-emberfang-lvl1',
+  'card-zephyra-lvl1',
+  'card-gravehowl-lvl1',
+  'card-ironvow-lvl1',
+  'card-valoris-lvl1',
+  'card-umbris-lvl1',
+] as const;
+const CHECKED_RECENT_CARDS_STORAGE_KEY = 'abyssal_checked_recent_cards_batch_2';
+
+function loadCheckedRecentCardIds(): string[] {
+  try {
+    const raw = localStorage.getItem(CHECKED_RECENT_CARDS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 const SLOT_DURATION_TICKS_SEC = [0.5, 1.0, 1.5, 2.0, 3.0];
 const SUPER_POWER_DURATION_TICKS_SEC = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
 
@@ -388,12 +410,41 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     [characterGroups, selectedCard]
   );
 
-  // Fast character/spell search (filters the Step 1 grid by name/element/level).
+  // Fast character/spell searchable combobox (filters & ranks prefix matches first).
   const [characterSearch, setCharacterSearch] = useState('');
+  const [characterPickerOpen, setCharacterPickerOpen] = useState(false);
+  const [characterHighlightIdx, setCharacterHighlightIdx] = useState(0);
+  const [checkedRecentIds, setCheckedRecentIds] = useState<string[]>(loadCheckedRecentCardIds);
+  const characterPickerRef = React.useRef<HTMLDivElement | null>(null);
+  const characterListRef = React.useRef<HTMLDivElement | null>(null);
+
+  const uncheckedRecentCards = useMemo(
+    () =>
+      LATEST_MODIFIED_CARD_IDS.map((id) => cards.find((c) => c.id === id)).filter(
+        (c): c is CardData => Boolean(c) && !checkedRecentIds.includes(c.id)
+      ),
+    [cards, checkedRecentIds]
+  );
+
+  const handleCheckRecentCard = (cardId: string) => {
+    soundEngine.playClick();
+    setCheckedRecentIds((prev) => {
+      if (prev.includes(cardId)) return prev;
+      const next = [...prev, cardId];
+      try {
+        localStorage.setItem(CHECKED_RECENT_CARDS_STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    setCharacterSearch('');
+    setCharacterPickerOpen(false);
+    selectCardAndStash(cardId);
+  };
+
   const filteredCharacterGroups = useMemo(() => {
     const q = characterSearch.trim().toLowerCase();
     if (!q) return characterGroups;
-    return characterGroups.filter((g) =>
+    const matches = characterGroups.filter((g) =>
       g.cards.some(
         (c) =>
           c.name.toLowerCase().includes(q) ||
@@ -404,7 +455,28 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
           g.label.toLowerCase().includes(q)
       )
     );
+    return [...matches].sort((a, b) => {
+      const aExact = a.label.toLowerCase() === q ? 0 : a.label.toLowerCase().startsWith(q) ? 1 : 2;
+      const bExact = b.label.toLowerCase() === q ? 0 : b.label.toLowerCase().startsWith(q) ? 1 : 2;
+      if (aExact !== bExact) return aExact - bExact;
+      return a.label.localeCompare(b.label);
+    });
   }, [characterGroups, characterSearch]);
+
+  useEffect(() => {
+    setCharacterHighlightIdx(0);
+  }, [characterSearch, cardCategoryFilter]);
+
+  useEffect(() => {
+    if (!characterPickerOpen) return;
+    const onDocDown = (e: MouseEvent) => {
+      if (characterPickerRef.current && !characterPickerRef.current.contains(e.target as Node)) {
+        setCharacterPickerOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocDown);
+    return () => document.removeEventListener('mousedown', onDocDown);
+  }, [characterPickerOpen]);
 
   // Per-card draft cache: stash the outgoing card's tweaks before switching so each
   // character/level keeps its own ability + animation settings (persisted across restarts).
@@ -667,7 +739,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
       setAttackBreakoutShowLocation(
         typeof cachedDraft.attackBreakoutShowLocation === 'boolean'
           ? cachedDraft.attackBreakoutShowLocation
-          : cachedDraft.attackSequenceId === TERRABANE_EXTRACT_Z2_ID
+          : true
       );
       setSpellTarget(cachedDraft.spellTarget ?? selectedCard?.spellTarget ?? 'enemy-unit');
       setSpellEffect(
@@ -1840,12 +1912,8 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
   const selectAttackSequenceForCard = (nextSeqId: CardAttackSequenceId) => {
     setAttackSequenceId(nextSeqId);
     const nextBreakoutShowLocation =
-      nextSeqId === TERRABANE_EXTRACT_Z2_ID
-        ? true
-        : nextSeqId === TERRABANE_EXTRACT_Z1_ID
-          ? false
-          : attackBreakoutShowLocation;
-    if (nextSeqId === TERRABANE_EXTRACT_Z2_ID || nextSeqId === TERRABANE_EXTRACT_Z1_ID) {
+      nextSeqId === TERRABANE_EXTRACT_Z2_ID ? true : attackBreakoutShowLocation;
+    if (nextSeqId === TERRABANE_EXTRACT_Z2_ID) {
       setAttackBreakoutShowLocation(nextBreakoutShowLocation);
     }
     setExtractChannel('attack');
@@ -2198,107 +2266,282 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
             })}
           </div>
 
-          {/* Active Card Banner */}
-          <div>
-            <div className="mb-1">
-              <span className={FILTER_LABEL_CLASS}>NOW EDITING</span>
-            </div>
-            {selectedCard && (
-              <div className="rounded-lg border border-[#745a36] bg-[#14100d] p-2 flex items-center gap-2.5">
-                {cardPortraitUrl && (
-                  <img
-                    src={cardPortraitUrl}
-                    alt={selectedCard.name}
-                    className="w-10 h-12 rounded object-cover border border-amber-400/50 shrink-0"
-                  />
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="font-display text-xs font-bold tracking-wider text-[#f6e6c4] truncate flex items-center gap-1.5">
-                    <span className="truncate">{selectedCard.name}</span>
-                    {isSpellCard && (
-                      <span className="px-1.5 py-0.2 rounded bg-emerald-950/90 border border-emerald-400/60 text-[8px] text-emerald-200 shrink-0">
-                        SPELL
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[10px] text-[#baa78b] flex items-center gap-1.5 mt-0.5">
-                    <ElementEmblem element={selectedCard.element} className="w-3 h-3" />
-                    <span>{selectedCard.element}</span>
-                    <span>·</span>
-                    <span className="text-amber-200 truncate">
-                      {isSpellCard
-                        ? spellEffectText || selectedCard.effectText || 'Spell Scroll'
-                        : buildEffectTextFromSlots(draftSlots) || 'No Ability'}
-                    </span>
-                  </div>
-                </div>
+          {/* Quick-check bar for recently updated cards (each chip disappears once clicked) */}
+          {uncheckedRecentCards.length > 0 && (
+            <div
+              data-testid="abilities-recent-check-bar"
+              className="rounded-lg border border-amber-400/45 bg-[#16110b] px-2.5 py-2 space-y-1.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-display text-[9px] font-bold tracking-[0.12em] text-amber-300 uppercase">
+                  RECENTLY UPDATED · CLICK TO CHECK ({uncheckedRecentCards.length})
+                </span>
               </div>
-            )}
-          </div>
+              <div className="flex flex-wrap gap-1.5">
+                {uncheckedRecentCards.map((recentCard) => {
+                  const thumb =
+                    cachedArtMap[recentCard.id] ||
+                    recentCard.customArtUrl ||
+                    BUNDLED_CARD_ART[recentCard.artKey] ||
+                    '';
+                  return (
+                    <button
+                      key={recentCard.id}
+                      type="button"
+                      data-testid={`recent-check-${recentCard.id}`}
+                      onClick={() => handleCheckRecentCard(recentCard.id)}
+                      className="flex items-center gap-1.5 rounded-md border border-[#5f492d] bg-[#1e1710] hover:border-amber-400 hover:bg-[#2a1f13] px-1.5 py-1 text-[9.5px] font-display font-bold text-[#f3e3c3] cursor-pointer transition-colors"
+                    >
+                      {thumb && (
+                        <img
+                          src={thumb}
+                          alt={recentCard.name}
+                          className="w-4 h-5 rounded-sm object-cover border border-amber-400/40 shrink-0"
+                        />
+                      )}
+                      <span>{recentCard.name.replace(/\s+LVL\s+/i, ' LV')}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
-          {/* STEP 1 — CHOOSE CHARACTER OR SPELL */}
-          <div>
-            <span className={FILTER_LABEL_CLASS}>
-              STEP 1 · CHOOSE {cardCategoryFilter === 'spell' ? 'SPELL SCROLL' : 'MONSTER / SPELL'}
-            </span>
-            <div className="relative mb-1.5">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#8a7d6a] pointer-events-none" />
+          {/* STEP 1 — CLICKABLE NOW-EDITING BANNER + SEARCHABLE CHARACTER / SPELL COMBOBOX */}
+          <div ref={characterPickerRef} className="relative space-y-2">
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <span className={FILTER_LABEL_CLASS}>NOW EDITING · CLICK TO SWITCH</span>
+                <span className="text-[9.5px] font-mono text-amber-200/75">
+                  {filteredCharacterGroups.length} ready
+                </span>
+              </div>
+              {selectedCard && (
+                <button
+                  type="button"
+                  data-testid="abilities-now-editing-toggle"
+                  aria-expanded={characterPickerOpen}
+                  onClick={() => {
+                    soundEngine.playClick();
+                    setCharacterPickerOpen((prev) => !prev);
+                  }}
+                  className={`w-full text-left rounded-lg border p-2 flex items-center gap-2.5 cursor-pointer transition-colors ${
+                    characterPickerOpen
+                      ? 'border-amber-400 bg-[#1c150f] shadow-[0_0_12px_rgba(251,191,36,0.2)]'
+                      : 'border-[#745a36] bg-[#14100d] hover:border-amber-400/75 hover:bg-[#19130e]'
+                  }`}
+                >
+                  {cardPortraitUrl && (
+                    <img
+                      src={cardPortraitUrl}
+                      alt={selectedCard.name}
+                      className="w-10 h-12 rounded object-cover border border-amber-400/50 shrink-0"
+                    />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="font-display text-xs font-bold tracking-wider text-[#f6e6c4] truncate flex items-center gap-1.5">
+                      <span className="truncate">{selectedCard.name}</span>
+                      {isSpellCard && (
+                        <span className="px-1.5 py-0.2 rounded bg-emerald-950/90 border border-emerald-400/60 text-[8px] text-emerald-200 shrink-0">
+                          SPELL
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[10px] text-[#baa78b] flex items-center gap-1.5 mt-0.5">
+                      <ElementEmblem element={selectedCard.element} className="w-3 h-3" />
+                      <span>{selectedCard.element}</span>
+                      <span>·</span>
+                      <span className="text-amber-200 truncate">
+                        {isSpellCard
+                          ? spellEffectText || selectedCard.effectText || 'Spell Scroll'
+                          : buildEffectTextFromSlots(draftSlots) || 'No Ability'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 text-[9.5px] font-display font-bold text-amber-300/90 shrink-0">
+                    <span>{characterPickerOpen ? 'CLOSE' : 'CHANGE'}</span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform ${characterPickerOpen ? 'rotate-180' : ''}`}
+                    />
+                  </div>
+                </button>
+              )}
+            </div>
+
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-amber-300/80 pointer-events-none" />
               <input
                 type="search"
                 value={characterSearch}
-                onChange={(e) => setCharacterSearch(e.target.value)}
+                onFocus={() => setCharacterPickerOpen(true)}
+                onChange={(e) => {
+                  setCharacterSearch(e.target.value);
+                  setCharacterPickerOpen(true);
+                }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && filteredCharacterGroups[0]) {
-                    handleChooseCharacter(filteredCharacterGroups[0].base);
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setCharacterPickerOpen(true);
+                    const nextIdx = Math.min(
+                      Math.max(0, filteredCharacterGroups.length - 1),
+                      characterHighlightIdx + 1
+                    );
+                    setCharacterHighlightIdx(nextIdx);
+                    const el = characterListRef.current?.querySelector(`[data-idx="${nextIdx}"]`);
+                    el?.scrollIntoView({ block: 'nearest' });
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setCharacterPickerOpen(true);
+                    const nextIdx = Math.max(0, characterHighlightIdx - 1);
+                    setCharacterHighlightIdx(nextIdx);
+                    const el = characterListRef.current?.querySelector(`[data-idx="${nextIdx}"]`);
+                    el?.scrollIntoView({ block: 'nearest' });
+                  } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const pick =
+                      filteredCharacterGroups[characterHighlightIdx] ?? filteredCharacterGroups[0];
+                    if (pick) {
+                      handleChooseCharacter(pick.base);
+                      setCharacterSearch('');
+                      setCharacterPickerOpen(false);
+                    }
+                  } else if (e.key === 'Escape') {
+                    setCharacterSearch('');
+                    setCharacterPickerOpen(false);
                   }
                 }}
-                placeholder="Fast search monster or spell… (name, element)"
+                placeholder="Type name, element, spell, or LV… (↑↓ + Enter)"
                 aria-label="Search characters in Abilities studio"
+                aria-expanded={characterPickerOpen}
+                role="combobox"
+                aria-controls="abilities-character-listbox"
                 data-testid="abilities-character-search"
-                className={`${FILTER_INPUT_CLASS} w-full pl-8`}
+                className={`${FILTER_INPUT_CLASS} w-full pl-8 pr-8`}
               />
               {characterSearch && (
                 <button
                   type="button"
                   aria-label="Clear character search"
-                  onClick={() => setCharacterSearch('')}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[#9b8b74] hover:text-rose-300 cursor-pointer"
+                  onClick={() => {
+                    setCharacterSearch('');
+                    setCharacterPickerOpen(true);
+                  }}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-[#9b8b74] hover:text-rose-300 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
-            {filteredCharacterGroups.length === 0 ? (
-              <p className="text-[10.5px] text-[#b8aa93] py-2">
-                No card matches “{characterSearch.trim()}”.
-              </p>
-            ) : (
-              <div className="space-y-1.5">
-                <select
-                  aria-label="Choose character in Abilities studio"
-                  data-testid="abilities-character-select"
-                  value={selectedCharacterGroup?.base ?? ''}
-                  onChange={(e) => {
-                    if (e.target.value) handleChooseCharacter(e.target.value);
-                  }}
-                  className={`${FILTER_INPUT_CLASS} w-full cursor-pointer`}
-                >
-                  {filteredCharacterGroups.map((group) => (
-                    <option key={group.base} value={group.base}>
-                      {group.label}{' '}
-                      {group.isSpellGroup
-                        ? '(SPELL)'
-                        : `(LV ${group.cards.map((c) => cardLevelNumber(c)).join(' · ')})`}
-                    </option>
-                  ))}
-                </select>
-                {selectedCharacterGroup && (
-                  <p className="text-[9.5px] text-amber-200/80">
-                    {filteredCharacterGroups.length} entries · Active: {selectedCharacterGroup.label}
+
+            {/* Instant visual picker list — click any row OR navigate with ↑/↓ + Enter */}
+            {(characterPickerOpen || characterSearch.trim().length > 0) && (
+              <div
+                ref={characterListRef}
+                id="abilities-character-listbox"
+                role="listbox"
+                className="mt-1.5 max-h-64 overflow-y-auto rounded-lg border border-amber-400/50 bg-[#120e0b]/98 shadow-[0_14px_34px_rgba(0,0,0,0.65)] divide-y divide-[#2e2318]"
+              >
+                {filteredCharacterGroups.length === 0 ? (
+                  <p className="text-[10.5px] text-[#b8aa93] py-3 px-3 text-center">
+                    No card matches “{characterSearch.trim()}”.
                   </p>
+                ) : (
+                  filteredCharacterGroups.map((group, idx) => {
+                    const repCard = group.cards[0];
+                    const thumbUrl = repCard
+                      ? cachedArtMap[repCard.id] ||
+                        repCard.customArtUrl ||
+                        BUNDLED_CARD_ART[repCard.artKey] ||
+                        ''
+                      : '';
+                    const isActive = selectedCharacterGroup?.base === group.base;
+                    const isHighlighted = idx === characterHighlightIdx;
+                    return (
+                      <button
+                        key={group.base}
+                        type="button"
+                        role="option"
+                        data-idx={idx}
+                        aria-selected={isActive}
+                        onMouseEnter={() => setCharacterHighlightIdx(idx)}
+                        onClick={() => {
+                          handleChooseCharacter(group.base);
+                          setCharacterSearch('');
+                          setCharacterPickerOpen(false);
+                        }}
+                        className={`w-full px-2 py-1.5 flex items-center gap-2.5 text-left cursor-pointer transition-colors ${
+                          isHighlighted
+                            ? 'bg-amber-500/20 text-amber-100'
+                            : isActive
+                              ? 'bg-[#2a1f14] text-amber-100'
+                              : 'hover:bg-[#1e1711] text-[#e7d9c2]'
+                        }`}
+                      >
+                        <div className="w-8 h-10 rounded overflow-hidden border border-[#5a442e] bg-[#0a0806] shrink-0">
+                          {thumbUrl ? (
+                            <img
+                              src={thumbUrl}
+                              alt={group.label}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : null}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-display text-[11px] font-bold tracking-wide truncate">
+                              {group.label}
+                            </span>
+                            {group.isSpellGroup && (
+                              <span className="px-1.5 py-0.2 rounded bg-emerald-950/90 border border-emerald-400/55 text-[8px] font-bold text-emerald-200 shrink-0">
+                                SPELL
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 text-[9.5px] text-[#b8a78f] mt-0.5">
+                            {repCard && (
+                              <>
+                                <ElementEmblem element={repCard.element} className="w-2.5 h-2.5" />
+                                <span>{repCard.element}</span>
+                                {!group.isSpellGroup && (
+                                  <>
+                                    <span>·</span>
+                                    <span className="text-amber-200/85 truncate">
+                                      LV {group.cards.map((c) => cardLevelNumber(c)).join(' · ')}
+                                    </span>
+                                  </>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        </div>
+                        {isActive && <Check className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
+                      </button>
+                    );
+                  })
                 )}
               </div>
             )}
+
+            {/* Accessible synced native select fallback */}
+            <select
+              aria-label="Choose character in Abilities studio"
+              data-testid="abilities-character-select"
+              value={selectedCharacterGroup?.base ?? ''}
+              onChange={(e) => {
+                if (e.target.value) handleChooseCharacter(e.target.value);
+              }}
+              tabIndex={-1}
+              className="sr-only"
+            >
+              {filteredCharacterGroups.map((group) => (
+                <option key={group.base} value={group.base}>
+                  {group.label}{' '}
+                  {group.isSpellGroup
+                    ? '(SPELL)'
+                    : `(LV ${group.cards.map((c) => cardLevelNumber(c)).join(' · ')})`}
+                </option>
+              ))}
+            </select>
           </div>
 
           {isSpellCard ? (

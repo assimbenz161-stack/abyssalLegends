@@ -1,13 +1,35 @@
 import type { CardData, ElementType } from '../types/game';
 import { AI_ART_PROMPTS, BUNDLED_ART_URLS, BUNDLED_CARD_ART } from '../data/artRegistry';
 import {
+  BLIGHTFANG_LVL1_STRIKE_ID,
+  CRIMSONHORN_LVL1_STRIKE_ID,
+  DAWNBLADE_LVL1_STRIKE_ID,
+  DRAKOS_LVL1_STRIKE_ID,
+  DUSKWEAVER_LVL1_STRIKE_ID,
+  EMBERFANG_LVL1_STRIKE_ID,
+  FROSTVEIL_LVL1_STRIKE_ID,
+  GRAVEHOWL_LVL1_STRIKE_ID,
+  IRONCLAD_LVL1_STRIKE_ID,
+  IRONVOW_LVL1_STRIKE_ID,
+  PYRESOUL_LVL1_STRIKE_ID,
   TERRABANE_EXTRACT_Z1_ID,
   TERRABANE_EXTRACT_Z2_ID,
   TERRABANE_LVL3_LOCATION_BG_URL,
   TERRABANE_LVL4_LOCATION_BG_URL,
+  TIDEMIR_LVL1_STRIKE_ID,
+  UMBRIS_LVL1_STRIKE_ID,
+  VALORIS_LVL1_STRIKE_ID,
+  VOLTREAVER_LVL1_STRIKE_ID,
+  ZEPHYRA_LVL1_STRIKE_ID,
   resolveBreakoutLocationBgUrl,
 } from './attackSequences';
 import type { CardAttackSequenceId } from '../types/game';
+import {
+  getArchetypeStrikeStyle,
+  inferCardStrikeArchetype,
+  type ArchetypeStrikeStyle,
+  type CardStrikeArchetype,
+} from './attackVisuals';
 import { EXTRACT_Z3_HERO_URL } from './extractZ3SuperSheet';
 import { computeSuperPowerStrikeMetrics } from './battleGridLogic';
 import {
@@ -44,6 +66,8 @@ export interface ExtractAutoProfile {
   element: ElementType;
   tier: 1 | 2 | 3 | 4 | 5 | 6;
   role: string;
+  strikeArchetype: CardStrikeArchetype;
+  strikeArchetypeStyle: ArchetypeStrikeStyle;
   themeDescription: string;
 
   /** Extract Z: compact battlefield-frame 1:1 animation standard */
@@ -96,6 +120,7 @@ export interface ExtractAutoProfile {
     splashDescription: string;
     projectileStyle: string;
     rulesVerified: {
+      rule0ExactPortraitLock: boolean;
       rule1SolidBlack: boolean;
       rule2SafeMargins: boolean;
       rule3ExplicitTwoHands: boolean;
@@ -147,8 +172,10 @@ export interface ExtractAutoProfile {
  */
 export function parseExtractAutoQuery(rawQuery: string): ParsedExtractAutoQuery {
   const trimmed = (rawQuery || '').trim();
-  // Strip commands: extract auto, auto extract, extract, run
+  // Strip commands: extract auto, auto extract, extract:auto:*, extract, run
   let cleaned = trimmed
+    .replace(/^extract:auto:lvl1\s*--cards\s+/i, '')
+    .replace(/^extract:auto:archetype\s*--all\s*/i, 'all archetypes ')
     .replace(/^extract\s+auto\s+/i, '')
     .replace(/^auto\s+extract\s+/i, '')
     .replace(/^extract\s+/i, '')
@@ -159,12 +186,17 @@ export function parseExtractAutoQuery(rawQuery: string): ParsedExtractAutoQuery 
   if (!cleaned) {
     cleaned = 'Terrabane LVL 6';
   }
+  if (/^ironclad\s*,\s*drakos/i.test(cleaned)) {
+    cleaned = 'Ironclad LVL 1';
+  }
 
   // Detect tier/level
   let parsedTier = 6;
   const tierMatch = cleaned.match(/(?:lvl|level|tier)\s*([1-6])/i);
   if (tierMatch) {
     parsedTier = Math.max(1, Math.min(6, parseInt(tierMatch[1], 10)));
+  } else if (/extract:auto:lvl1/i.test(trimmed)) {
+    parsedTier = 1;
   } else if (/apex|final|elder|colossus|titan/i.test(cleaned)) {
     parsedTier = 6;
   }
@@ -362,10 +394,117 @@ export function buildExtractAutoProfile(
   const isEnemyFrameQuery = /enemy|boss|spiked/i.test(cleanName);
   const isTerrabane = /terrabane/i.test(cleanName) || card?.artKey?.includes('terrabane');
   const isMalakor = /malakor/i.test(cleanName) || card?.artKey?.includes('malakor');
+  const isIroncladLvl1 =
+    (card?.id === 'card-ironclad-lvl1' || (/ironclad/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isDrakosLvl1 =
+    (card?.id === 'card-drakos-lvl1' || (/drakos/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isDuskweaverLvl1 =
+    (card?.id === 'card-duskweaver-lvl1' || (/duskweaver/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isBlightfangLvl1 =
+    (card?.id === 'card-blightfang-lvl1' || (/blightfang/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isDawnbladeLvl1 =
+    (card?.id === 'card-dawnblade-lvl1' || (/dawnblade/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isFrostveilLvl1 =
+    (card?.id === 'card-frostveil-lvl1' || (/frostveil/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isVoltreaverLvl1 =
+    (card?.id === 'card-voltreaver-lvl1' || (/voltreaver/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isCrimsonhornLvl1 =
+    (card?.id === 'card-crimsonhorn-lvl1' || (/crimsonhorn/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isPyresoulLvl1 =
+    (card?.id === 'card-pyresoul-lvl1' || (/pyresoul/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isTidemirLvl1 =
+    (card?.id === 'card-tidemir-lvl1' || (/tidemir/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isEmberfangLvl1 =
+    (card?.id === 'card-emberfang-lvl1' || (/emberfang/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isZephyraLvl1 =
+    (card?.id === 'card-zephyra-lvl1' || (/zephyra/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isGravehowlLvl1 =
+    (card?.id === 'card-gravehowl-lvl1' || (/gravehowl/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isIronvowLvl1 =
+    (card?.id === 'card-ironvow-lvl1' || (/ironvow/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isValorisLvl1 =
+    (card?.id === 'card-valoris-lvl1' || (/valoris/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isUmbrisLvl1 =
+    (card?.id === 'card-umbris-lvl1' || (/umbris/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isLvl1PilotCard =
+    isIroncladLvl1 ||
+    isDrakosLvl1 ||
+    isDuskweaverLvl1 ||
+    isBlightfangLvl1 ||
+    isDawnbladeLvl1 ||
+    isFrostveilLvl1 ||
+    isVoltreaverLvl1 ||
+    isCrimsonhornLvl1 ||
+    isPyresoulLvl1 ||
+    isTidemirLvl1 ||
+    isEmberfangLvl1 ||
+    isZephyraLvl1 ||
+    isGravehowlLvl1 ||
+    isIronvowLvl1 ||
+    isValorisLvl1 ||
+    isUmbrisLvl1;
+
+  const strikeArchetype: CardStrikeArchetype = inferCardStrikeArchetype(
+    card ?? { name: cleanName, element, classification: role }
+  );
+  const strikeArchetypeStyle = getArchetypeStrikeStyle(strikeArchetype, element);
 
   // Determine attack sequence IDs & locations
-  const z1SequenceId = isTerrabane ? TERRABANE_EXTRACT_Z1_ID : 'terrabane-extract-z1-strike';
-  const z2SequenceId = isTerrabane ? TERRABANE_EXTRACT_Z2_ID : 'terrabane-extract-z2-strike';
+  const lvl1SequenceId = isIroncladLvl1
+    ? IRONCLAD_LVL1_STRIKE_ID
+    : isDrakosLvl1
+      ? DRAKOS_LVL1_STRIKE_ID
+      : isDuskweaverLvl1
+        ? DUSKWEAVER_LVL1_STRIKE_ID
+        : isBlightfangLvl1
+          ? BLIGHTFANG_LVL1_STRIKE_ID
+          : isDawnbladeLvl1
+            ? DAWNBLADE_LVL1_STRIKE_ID
+            : isFrostveilLvl1
+              ? FROSTVEIL_LVL1_STRIKE_ID
+              : isVoltreaverLvl1
+                ? VOLTREAVER_LVL1_STRIKE_ID
+                : isCrimsonhornLvl1
+                  ? CRIMSONHORN_LVL1_STRIKE_ID
+                  : isPyresoulLvl1
+                    ? PYRESOUL_LVL1_STRIKE_ID
+                    : isTidemirLvl1
+                      ? TIDEMIR_LVL1_STRIKE_ID
+                      : isEmberfangLvl1
+                        ? EMBERFANG_LVL1_STRIKE_ID
+                        : isZephyraLvl1
+                          ? ZEPHYRA_LVL1_STRIKE_ID
+                          : isGravehowlLvl1
+                            ? GRAVEHOWL_LVL1_STRIKE_ID
+                            : isIronvowLvl1
+                              ? IRONVOW_LVL1_STRIKE_ID
+                              : isValorisLvl1
+                                ? VALORIS_LVL1_STRIKE_ID
+                                : isUmbrisLvl1
+                                  ? UMBRIS_LVL1_STRIKE_ID
+                                  : null;
+  const z1SequenceId =
+    lvl1SequenceId ??
+    (isTerrabane ? TERRABANE_EXTRACT_Z1_ID : 'terrabane-extract-z1-strike');
+  const z2SequenceId =
+    lvl1SequenceId ??
+    (isTerrabane ? TERRABANE_EXTRACT_Z2_ID : 'terrabane-extract-z2-strike');
 
   const locationBgUrl = isCampaignBanner
     ? BUNDLED_ART_URLS.campaignTopBanner
@@ -520,22 +659,19 @@ export function buildExtractAutoProfile(
           : isCampaignScene
             ? `Campaign Library Slot Synchronization: customize ${locationName} directly inside General Archives -> Arena & Campaign Artwork or apply Extract Auto across all styles.`
             : [
-                `6-stage action animation sprite sheet of ${cleanName} on solid #000000 pure black background.`,
-                `Frame 1: Ready combat stance inside battlefield frame.`,
-                `Frame 2: Vaulting clean outward beyond card boundary in 3D.`,
-                `Frame 3: Sweeping weapon arc with blazing elemental trails in front of card.`,
-                `Frame 4: Ground smash impact detonating shockwaves.`,
-                `Frame 5: Basalt shards and glowing embers radiating outward.`,
-                `Frame 6: Landing cleanly back into static card frame.`,
-                `Solid #000000 background, zero border collision, perfect edge-flood alpha cutout.`,
+                `GOLDEN RULE 0 (EXACT-LEVEL PORTRAIT LOCK): Generate strictly from THIS card's exact portrait (${cleanName}). NEVER reuse another evolution level's sprite sheet (e.g., never put a Level 3 armored knight or bipedal dragon onto a Level 1 card!).`,
+                `6-stage ${strikeArchetypeStyle.label} sprite sheet of ${cleanName} on solid #000000 pure black background.`,
+                ...strikeArchetypeStyle.promptStages.map((s, idx) => `Frame ${idx + 1}: ${s}`),
+                `Archetype Style: ${strikeArchetypeStyle.animationStyleSummary}`,
+                `Solid #000000 background, zero border collision, zero grid divider lines, perfect edge-flood alpha cutout. RULE #7: For ranged beams, spells, or dragon breath, leave generous empty black margin past the tip — never clip a spell/flame flat against the cell border.`,
               ].join(' ');
 
   const z2LocationScenePrompt = isCampaignScene
     ? AI_ART_PROMPTS['campaign-map-bg'].prompt
     : [
-        `Empty cinematic fantasy environment scene of ${locationName}, completely character-free.`,
-        `Volcanic basalt cavern with glowing lava fissures, magma stalactites, and distant molten cavern rifts.`,
-        `No characters, no creatures, pure atmospheric location backdrop matching the card art perspective 1:1.`,
+        `MANDATORY EXTRACT Z2 STEP (RULE #9 · NEVER SKIP): Empty cinematic fantasy location of ${locationName} extracted 1:1 from ${cleanName}'s exact card portrait background (ImagePaths), completely removing all characters, weapons, text, borders, and spell effects.`,
+        `Match exact lighting, camera angle, flora/masonry/terrain, and color palette of the portrait so toggling Location ON feels seamless behind the breakout sprite.`,
+        `No characters, no creatures, full-bleed environmental plate. Card Location starts toggled ON by default across all cards.`,
       ].join(' ');
 
   const yVfxSheetPrompt = [
@@ -550,13 +686,20 @@ export function buildExtractAutoProfile(
         spellSchool,
         artKey: card?.artKey ?? 'spell-soul-reaping',
       }
-    : {
-        attackSequence: z2SequenceId as CardAttackSequenceId,
-        attackBreakoutShowLocation: true,
-        attackSpeed: 1.0,
-        attackSmoothness: 85,
-        superPowerCapMs: 6000,
-      };
+    : isLvl1PilotCard
+      ? {
+          attackSequence: z1SequenceId as CardAttackSequenceId,
+          attackBreakoutShowLocation: true,
+          attackSpeed: 1.0,
+          attackSmoothness: 85,
+        }
+      : {
+          attackSequence: z2SequenceId as CardAttackSequenceId,
+          attackBreakoutShowLocation: true,
+          attackSpeed: 1.0,
+          attackSmoothness: 85,
+          superPowerCapMs: 6000,
+        };
 
   const spellScrollSpec = isSpellScroll
     ? {
@@ -588,6 +731,8 @@ export function buildExtractAutoProfile(
     element,
     tier: parsedTier as 1 | 2 | 3 | 4 | 5 | 6,
     role,
+    strikeArchetype,
+    strikeArchetypeStyle,
     themeDescription,
 
     extractZ: {
@@ -616,8 +761,8 @@ export function buildExtractAutoProfile(
       locationBgUrl,
       locationName,
       defaultShowLocation: true,
-      sceneDescription: `Empty ${locationName} scene visible inside the static card frame.`,
-      notes: 'Location ON/OFF switch lets players choose between Character Only or Character + Location.',
+      sceneDescription: `Empty ${locationName} scene extracted 1:1 from ${cleanName}'s portrait and shown inside the static card frame.`,
+      notes: 'MANDATORY FOR EVERY CARD: Extract the character-removed empty location from the card portrait and keep Location ON by default across all cards (optional OFF toggle for Character Only).',
     },
 
     extractZ3: {
@@ -636,6 +781,7 @@ export function buildExtractAutoProfile(
       splashDescription: `T2 hits adjacent for ${t2Metrics.splashDamage} DMG; T3 detonates across ALL enemies for ${t3Metrics.splashDamage} DMG.`,
       projectileStyle: `${element.toUpperCase()} molten boulders and trailing energy streams`,
       rulesVerified: {
+        rule0ExactPortraitLock: true,
         rule1SolidBlack: true,
         rule2SafeMargins: true,
         rule3ExplicitTwoHands: true,
@@ -710,7 +856,106 @@ export const EXTRACT_AUTO_CAMPAIGN_RESULTS = [
   },
 ] as const;
 
+export interface ExtractAutoMandatoryRule {
+  id: string;
+  tag: string;
+  title: string;
+  rule: string;
+  severity: 'critical' | 'required';
+}
+
+export const EXTRACT_AUTO_MANDATORY_RULES: readonly ExtractAutoMandatoryRule[] = [
+  {
+    id: 'rule-0-exact-portrait-lock',
+    tag: 'RULE #0 · CRITICAL',
+    title: 'EXACT-LEVEL PORTRAIT LOCK',
+    rule: 'Every card animation MUST be generated directly from THAT exact card’s own portrait file (ImagePaths). NEVER reuse a Level 3 (or any other evolution level’s) sprite sheet on a Level 1 card.',
+    severity: 'critical',
+  },
+  {
+    id: 'rule-1-solid-black',
+    tag: 'RULE #1 · REQUIRED',
+    title: 'SOLID #000000 PURE BLACK BACKGROUND',
+    rule: 'Prompt and generate on 100% flat pure #000000 black with zero gradients, smoke haze, trees, floors, courtyard walls, or atmospheric glow behind the character.',
+    severity: 'required',
+  },
+  {
+    id: 'rule-2-margins-no-grid',
+    tag: 'RULE #2 · REQUIRED',
+    title: 'SAFE MARGINS & ZERO GRID LINES',
+    rule: 'Keep generous empty black padding inside all 4 sides of each 2×3 cell. Strictly NO white/gray dividing lines, NO cell borders, NO text, NO numbers, NO labels. If a sheet still outputs thin grid lines, shave them off before slicing.',
+    severity: 'required',
+  },
+  {
+    id: 'rule-3-archetype-logic',
+    tag: 'RULE #3 · REQUIRED',
+    title: 'ARCHETYPE ANATOMY & REAL COMBAT STYLE',
+    rule: 'Match the weapon and attack strictly to the portrait: dragons exhale fire straight from the mouth (never give a hatchling a sword), warriors swing their exact axe/sword, mages cast void orbs/beams from their hand & staff, assassins slash twin curved daggers.',
+    severity: 'required',
+  },
+  {
+    id: 'rule-4-no-fake-svg',
+    tag: 'RULE #4 · REQUIRED',
+    title: 'NO FAKE SVG OVERLAYS OVER REAL FRAMES',
+    rule: 'When a card uses its own generated 6-frame sprite sheet, render the clean animation frames directly without injecting fake SVG slash or fire overlays on top.',
+    severity: 'required',
+  },
+  {
+    id: 'rule-5-gentle-alpha-qa',
+    tag: 'RULE #5 · CRITICAL',
+    title: 'GENTLE FLOODFILL CUTOUT & MAGENTA QA',
+    rule: 'Use low-fuzz exterior pure-black floodfill (2.0%–4.2%) so dark armor, robes, hoods, and scales stay solid. NEVER seed bottom-center when dark robes touch the bottom edge. Visually verify ALL 6 frames side-by-side on #ff00ff magenta before wiring.',
+    severity: 'critical',
+  },
+  {
+    id: 'rule-6-full-wiring',
+    tag: 'RULE #6 · REQUIRED',
+    title: 'FULL PIPELINE WIRING & EXPORT QUAD',
+    rule: 'Save <family>_lvl<N>_extract_z1_rgba_sheet.webp (2400×400 6×1 strip), _clean.webp (animated loop), _sheet.webp (2×3 grid), AND <family>_lvl<N>_extract_z2_location.webp (empty character-removed backdrop), then wire all 4 into attackSequences.ts, CardAttackSequenceOverlay.tsx, extractAutoPipeline.ts, seedCards.ts, attackSequences.test.ts, and TutorialExtractYShowcase.tsx.',
+    severity: 'required',
+  },
+  {
+    id: 'rule-7-no-clipped-projectiles',
+    tag: 'RULE #7 · CRITICAL',
+    title: 'NO CLIPPED SPELLS OR FIRE BREATH (UNBOUNDED FADE-OUT)',
+    rule: 'Never let a spell beam, void cloud, or dragon fire breath slam flat into a square cell edge! Feather clipped right-edge alpha smoothly to 0, melt harsh dark smoke boxes, keep overlay containers overflow-visible, and project ranged attacks past the card frame so they fade out organically.',
+    severity: 'critical',
+  },
+  {
+    id: 'rule-8-unique-projectile-shapes',
+    tag: 'RULE #8 · CRITICAL',
+    title: 'UNIQUE PROJECTILE SHAPES (NEVER RECOLOR ONE TEMPLATE)',
+    rule: 'Every ranged character MUST have its own unmistakable silhouette and flight motion — never reuse the same generic cone/beam polygon with only a color swap! Example: Drakos launches spinning flying fireball comets + trailing magma globs + heat shockwave rings from its jaws; Duskweaver casts a spinning eclipse void sigil orb with crescent blades, twin helical ribbons, and counter-rotating 3D rune rings.',
+    severity: 'critical',
+  },
+  {
+    id: 'rule-9-always-extract-location-default-on',
+    tag: 'RULE #9 · CRITICAL',
+    title: 'ALWAYS EXTRACT PORTRAIT LOCATION (EXTRACT Z2) & START DEFAULT ON',
+    rule: 'NEVER skip the Location step! Whenever running Extract Auto on ANY card, always extract a clean character-removed empty background scene directly from that card’s own portrait (<family>_lvl<N>_extract_z2_location.webp), wire it into resolveBreakoutLocationBgUrl, and start Card Location toggled ON by default (attackBreakoutShowLocation !== false) across ALL cards.',
+    severity: 'critical',
+  },
+] as const;
+
 export const POPULAR_EXTRACT_AUTO_COMMANDS = [
+  'extract:auto:lvl1 --cards ironclad,drakos,duskweaver,blightfang,dawnblade,frostveil,voltreaver,crimsonhorn,pyresoul,tidemir,emberfang,zephyra,gravehowl,ironvow,valoris,umbris',
+  'extract:auto:archetype --all',
+  'extract auto "ironclad lvl 1"',
+  'extract auto "drakos lvl 1"',
+  'extract auto "duskweaver lvl 1"',
+  'extract auto "blightfang lvl 1"',
+  'extract auto "dawnblade lvl 1"',
+  'extract auto "frostveil lvl 1"',
+  'extract auto "voltreaver lvl 1"',
+  'extract auto "crimsonhorn lvl 1"',
+  'extract auto "pyresoul lvl 1"',
+  'extract auto "tidemir lvl 1"',
+  'extract auto "emberfang lvl 1"',
+  'extract auto "zephyra lvl 1"',
+  'extract auto "gravehowl lvl 1"',
+  'extract auto "ironvow lvl 1"',
+  'extract auto "valoris lvl 1"',
+  'extract auto "umbris lvl 1"',
   'extract auto "acidic corrosion"',
   'extract auto "extract s"',
   'extract auto "soul reaping spell scroll"',

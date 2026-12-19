@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  ChevronDown,
   Download,
   Film,
   Grid,
@@ -14,6 +15,7 @@ import {
   Sword,
   Upload,
   Video,
+  X,
 } from 'lucide-react';
 import type {
   CardAbilitySequenceId,
@@ -740,6 +742,23 @@ export const LibraryMovieStudio: React.FC<LibraryMovieStudioProps> = ({
 
   // ---------------- Part B: Per-Card Strike & Summon Timing / Smoothness ----------------
   const [cardSearch, setCardSearch] = useState('');
+  const [cardPickerOpen, setCardPickerOpen] = useState(false);
+  const [cardHighlightIdx, setCardHighlightIdx] = useState(0);
+  const cardPickerRef = useRef<HTMLDivElement | null>(null);
+  const cardListRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    setCardHighlightIdx(0);
+  }, [cardSearch]);
+  useEffect(() => {
+    if (!cardPickerOpen) return;
+    const onDocDown = (e: MouseEvent) => {
+      if (cardPickerRef.current && !cardPickerRef.current.contains(e.target as Node)) {
+        setCardPickerOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocDown);
+    return () => document.removeEventListener('mousedown', onDocDown);
+  }, [cardPickerOpen]);
   // Movie tab remembers its own last chosen card (defaults to Terrabane LVL 1 Hero).
   const [selectedCardId, setSelectedCardId] = useState<string>(() => {
     try {
@@ -841,12 +860,19 @@ export const LibraryMovieStudio: React.FC<LibraryMovieStudioProps> = ({
   const filteredCards = useMemo(() => {
     const q = cardSearch.trim().toLowerCase();
     if (!q) return cards;
-    return cards.filter(
+    const matches = cards.filter(
       (c) =>
         c.name.toLowerCase().includes(q) ||
         c.element.toLowerCase().includes(q) ||
-        c.rarity.toLowerCase().includes(q)
+        c.rarity.toLowerCase().includes(q) ||
+        (c.cardType === 'spell' && 'spell scroll'.includes(q))
     );
+    return [...matches].sort((a, b) => {
+      const aExact = a.name.toLowerCase() === q ? 0 : a.name.toLowerCase().startsWith(q) ? 1 : 2;
+      const bExact = b.name.toLowerCase() === q ? 0 : b.name.toLowerCase().startsWith(q) ? 1 : 2;
+      if (aExact !== bExact) return aExact - bExact;
+      return a.name.localeCompare(b.name);
+    });
   }, [cards, cardSearch]);
 
   const previewCardModel: CardData | null = useMemo(() => {
@@ -1965,20 +1991,151 @@ export const LibraryMovieStudio: React.FC<LibraryMovieStudioProps> = ({
             )}
           </div>
 
-          {/* Search & Card Picker (<select> for speed) */}
-          <div className="space-y-2">
+          {/* Instant Searchable Card Picker Combobox */}
+          <div ref={cardPickerRef} className="space-y-2 relative">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#a9987e] absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-amber-300/80 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
-                type="text"
+                type="search"
                 value={cardSearch}
-                onChange={(e) => setCardSearch(e.target.value)}
-                placeholder="Filter cards by name or element..."
+                onFocus={() => setCardPickerOpen(true)}
+                onChange={(e) => {
+                  setCardSearch(e.target.value);
+                  setCardPickerOpen(true);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setCardPickerOpen(true);
+                    const nextIdx = Math.min(Math.max(0, filteredCards.length - 1), cardHighlightIdx + 1);
+                    setCardHighlightIdx(nextIdx);
+                    const el = cardListRef.current?.querySelector(`[data-idx="${nextIdx}"]`);
+                    el?.scrollIntoView({ block: 'nearest' });
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setCardPickerOpen(true);
+                    const nextIdx = Math.max(0, cardHighlightIdx - 1);
+                    setCardHighlightIdx(nextIdx);
+                    const el = cardListRef.current?.querySelector(`[data-idx="${nextIdx}"]`);
+                    el?.scrollIntoView({ block: 'nearest' });
+                  } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const pick = filteredCards[cardHighlightIdx] ?? filteredCards[0];
+                    if (pick) {
+                      soundEngine.playClick();
+                      setSelectedCardId(pick.id);
+                      setCardSearch('');
+                      setCardPickerOpen(false);
+                    }
+                  } else if (e.key === 'Escape') {
+                    setCardSearch('');
+                    setCardPickerOpen(false);
+                  }
+                }}
+                placeholder="Type card name, element, or spell… (↑↓ + Enter)"
                 aria-label="Search card for attack tuning"
-                className="w-full fantasy-inset rounded-lg pl-8 pr-3 py-1.5 text-xs text-[#f3ead8] placeholder-[#827460] focus:outline-none focus:ring-1 focus:ring-amber-400"
+                aria-expanded={cardPickerOpen}
+                role="combobox"
+                className="w-full fantasy-inset rounded-lg pl-8 pr-14 py-1.5 text-xs text-[#f3ead8] placeholder-[#827460] focus:outline-none focus:ring-1 focus:ring-amber-400"
               />
+              <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
+                {cardSearch && (
+                  <button
+                    type="button"
+                    aria-label="Clear card search"
+                    onClick={() => {
+                      setCardSearch('');
+                      setCardPickerOpen(true);
+                    }}
+                    className="p-0.5 text-[#9b8b74] hover:text-rose-300 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label="Toggle card picker list"
+                  onClick={() => setCardPickerOpen((prev) => !prev)}
+                  className="p-0.5 text-amber-200/75 hover:text-amber-200 cursor-pointer"
+                >
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform ${cardPickerOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+              </div>
             </div>
 
+            {(cardPickerOpen || cardSearch.trim().length > 0) && (
+              <div
+                ref={cardListRef}
+                role="listbox"
+                className="max-h-60 overflow-y-auto rounded-lg border border-amber-400/50 bg-[#120e0b] shadow-[0_14px_34px_rgba(0,0,0,0.65)] divide-y divide-[#2c2218]"
+              >
+                {filteredCards.length === 0 ? (
+                  <p className="text-[11px] text-[#b8aa93] py-3 px-3 text-center">No cards match filter</p>
+                ) : (
+                  filteredCards.map((card, idx) => {
+                    const spd =
+                      cardTuneRole === 'summon'
+                        ? clampAttackSpeed(card.summonSpeed)
+                        : cardTuneRole === 'ability'
+                          ? clampAttackSpeed(card.abilitySpeed)
+                          : clampAttackSpeed(card.attackSpeed);
+                    const sm =
+                      cardTuneRole === 'summon'
+                        ? clampAttackSmoothness(card.summonSmoothness ?? DEFAULT_CARD_SUMMON_SMOOTHNESS)
+                        : cardTuneRole === 'ability'
+                          ? clampAttackSmoothness(card.abilitySmoothness ?? DEFAULT_CARD_ABILITY_SMOOTHNESS)
+                          : clampAttackSmoothness(card.attackSmoothness);
+                    const isActive = card.id === selectedCard?.id;
+                    const isHighlighted = idx === cardHighlightIdx;
+                    return (
+                      <button
+                        key={card.id}
+                        type="button"
+                        role="option"
+                        data-idx={idx}
+                        aria-selected={isActive}
+                        onMouseEnter={() => setCardHighlightIdx(idx)}
+                        onClick={() => {
+                          soundEngine.playClick();
+                          setSelectedCardId(card.id);
+                          setCardSearch('');
+                          setCardPickerOpen(false);
+                        }}
+                        className={`w-full px-2 py-1.5 flex items-center gap-2.5 text-left cursor-pointer transition-colors ${
+                          isHighlighted
+                            ? 'bg-amber-500/20 text-amber-100'
+                            : isActive
+                              ? 'bg-[#2a1f14] text-amber-100'
+                              : 'hover:bg-[#1e1711] text-[#f3ead8]'
+                        }`}
+                      >
+                        <div className="w-7 h-9 rounded overflow-hidden shrink-0 border border-[#5a442e]">
+                          <FantasyArt
+                            artKey={card.artKey}
+                            customArtUrl={card.customArtUrl}
+                            cachedArtMap={cachedArtMap}
+                            alt={card.name}
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-display text-[10.5px] font-bold truncate">
+                            {card.name}
+                          </div>
+                          <div className="text-[9.5px] text-[#b8a78f]">
+                            {card.element} · {spd.toFixed(2)}x · {sm}%
+                          </div>
+                        </div>
+                        {isActive && <Check className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {/* Accessible synced native select fallback */}
             <select
               data-testid="movie-card-select"
               aria-label="Choose card to customize animation"
@@ -1987,30 +2144,17 @@ export const LibraryMovieStudio: React.FC<LibraryMovieStudioProps> = ({
                 soundEngine.playClick();
                 setSelectedCardId(e.target.value);
               }}
-              className="w-full fantasy-inset rounded-lg px-2.5 py-2 text-xs font-semibold text-[#f3ead8] bg-[#120e0b] border border-[#5a442e] focus:outline-none focus:ring-1 focus:ring-amber-400 cursor-pointer"
+              tabIndex={-1}
+              className="sr-only"
             >
               {filteredCards.length === 0 ? (
                 <option value="">No cards match filter</option>
               ) : (
-                filteredCards.map((card) => {
-                  const spd =
-                    cardTuneRole === 'summon'
-                      ? clampAttackSpeed(card.summonSpeed)
-                      : cardTuneRole === 'ability'
-                        ? clampAttackSpeed(card.abilitySpeed)
-                        : clampAttackSpeed(card.attackSpeed);
-                  const sm =
-                    cardTuneRole === 'summon'
-                      ? clampAttackSmoothness(card.summonSmoothness ?? DEFAULT_CARD_SUMMON_SMOOTHNESS)
-                      : cardTuneRole === 'ability'
-                        ? clampAttackSmoothness(card.abilitySmoothness ?? DEFAULT_CARD_ABILITY_SMOOTHNESS)
-                        : clampAttackSmoothness(card.attackSmoothness);
-                  return (
-                    <option key={card.id} value={card.id}>
-                      {card.name} ({card.element}) · {spd.toFixed(2)}x · {sm}%
-                    </option>
-                  );
-                })
+                filteredCards.map((card) => (
+                  <option key={card.id} value={card.id}>
+                    {card.name} ({card.element})
+                  </option>
+                ))
               )}
             </select>
 

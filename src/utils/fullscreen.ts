@@ -1,18 +1,21 @@
-/**
- * Safely requests fullscreen mode when starting gameplay, ignoring browser or iframe rejections.
- */
 export function enterFullscreenOnPlay(): void {
   if (typeof document === 'undefined') return;
   try {
-    if (document.fullscreenElement) return;
-    const root = document.documentElement;
-    if (typeof root.requestFullscreen === 'function') {
-      const result = root.requestFullscreen();
-      if (result && typeof result.catch === 'function') {
-        result.catch(() => {});
-      }
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+    };
+    if (document.fullscreenElement || doc.webkitFullscreenElement) return;
+    const el = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    if (typeof el.requestFullscreen === 'function') {
+      void el.requestFullscreen().catch(() => {
+        // Fullscreen may be blocked inside embedded preview iframes.
+      });
+    } else if (typeof el.webkitRequestFullscreen === 'function') {
+      void el.webkitRequestFullscreen();
     }
   } catch {
-    // Fullscreen may be blocked inside embedded iframes or without a direct user gesture.
+    // Ignore fullscreen permission errors.
   }
 }

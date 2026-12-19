@@ -39,6 +39,7 @@ import {
 } from './BattlefieldVfxShowcaseEffects';
 import {
   EXTRACT_AUTO_CAMPAIGN_RESULTS,
+  EXTRACT_AUTO_MANDATORY_RULES,
   buildExtractAutoProfile,
   POPULAR_EXTRACT_AUTO_COMMANDS,
   type ExtractAutoProfile,
@@ -59,6 +60,22 @@ import {
   getSuperPowerTierFromHoldMs,
 } from '../game/battleGridLogic';
 import {
+  BLIGHTFANG_LVL1_STRIKE_ID,
+  CRIMSONHORN_LVL1_STRIKE_ID,
+  DAWNBLADE_LVL1_STRIKE_ID,
+  DRAKOS_LVL1_STRIKE_ID,
+  DUSKWEAVER_LVL1_STRIKE_ID,
+  FROSTVEIL_LVL1_STRIKE_ID,
+  IRONCLAD_LVL1_STRIKE_ID,
+  PYRESOUL_LVL1_STRIKE_ID,
+  TIDEMIR_LVL1_STRIKE_ID,
+  VOLTREAVER_LVL1_STRIKE_ID,
+  EMBERFANG_LVL1_STRIKE_ID,
+  ZEPHYRA_LVL1_STRIKE_ID,
+  GRAVEHOWL_LVL1_STRIKE_ID,
+  IRONVOW_LVL1_STRIKE_ID,
+  VALORIS_LVL1_STRIKE_ID,
+  UMBRIS_LVL1_STRIKE_ID,
   MALAKOR_ATTACK_GIF_URL,
   MALAKOR_ATTACK_STAGES,
   MALAKOR_SUMMON_GIF_URL,
@@ -74,6 +91,7 @@ import {
   cardAbilitySequenceSpec,
   cardAttackSequenceSpec,
 } from '../game/attackSequences';
+import { ARCHETYPE_STRIKE_STYLES, type CardStrikeArchetype } from '../game/attackVisuals';
 import type { CardAttackSequenceId } from '../types/game';
 import {
   loadPersistedTutorialShowcaseState,
@@ -181,6 +199,196 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
   const [autoAppliedToast, setAutoAppliedToast] = useState<string | null>(null);
   const [spellAutoFrameIndex, setSpellAutoFrameIndex] = useState<number>(0);
   const [spellAutoPlaying, setSpellAutoPlaying] = useState<boolean>(false);
+
+  // Interactive Level 1 Archetype Pilot Test state (16 exact-portrait LVL 1 cards)
+  type Lvl1PilotKey =
+    | 'ironclad'
+    | 'drakos'
+    | 'duskweaver'
+    | 'blightfang'
+    | 'dawnblade'
+    | 'frostveil'
+    | 'voltreaver'
+    | 'crimsonhorn'
+    | 'pyresoul'
+    | 'tidemir'
+    | 'emberfang'
+    | 'zephyra'
+    | 'gravehowl'
+    | 'ironvow'
+    | 'valoris'
+    | 'umbris';
+  const [pilotPlayingMap, setPilotPlayingMap] = useState<Record<Lvl1PilotKey, boolean>>({
+    ironclad: false,
+    drakos: false,
+    duskweaver: false,
+    blightfang: false,
+    dawnblade: false,
+    frostveil: false,
+    voltreaver: false,
+    crimsonhorn: false,
+    pyresoul: false,
+    tidemir: false,
+    emberfang: false,
+    zephyra: false,
+    gravehowl: false,
+    ironvow: false,
+    valoris: false,
+    umbris: false,
+  });
+  const [pilotReplayMap, setPilotReplayMap] = useState<Record<Lvl1PilotKey, number>>({
+    ironclad: 0,
+    drakos: 0,
+    duskweaver: 0,
+    blightfang: 0,
+    dawnblade: 0,
+    frostveil: 0,
+    voltreaver: 0,
+    crimsonhorn: 0,
+    pyresoul: 0,
+    tidemir: 0,
+    emberfang: 0,
+    zephyra: 0,
+    gravehowl: 0,
+    ironvow: 0,
+    valoris: 0,
+    umbris: 0,
+  });
+  const [pilotLoop, setPilotLoop] = useState(true);
+  const [pilotStatusNote, setPilotStatusNote] = useState<string | null>(null);
+  const pilotTimersRef = useRef<Partial<Record<Lvl1PilotKey, number>>>({});
+
+  useEffect(() => {
+    const timers = pilotTimersRef.current;
+    return () => {
+      (Object.keys(timers) as Lvl1PilotKey[]).forEach((k) => {
+        if (timers[k]) window.clearTimeout(timers[k]);
+      });
+    };
+  }, []);
+
+  const triggerPilotStrike = useCallback(
+    (which: Lvl1PilotKey | 'all') => {
+      const targets: Lvl1PilotKey[] =
+        which === 'all'
+          ? [
+              'ironclad',
+              'drakos',
+              'duskweaver',
+              'blightfang',
+              'dawnblade',
+              'frostveil',
+              'voltreaver',
+              'crimsonhorn',
+              'pyresoul',
+              'tidemir',
+              'emberfang',
+              'zephyra',
+              'gravehowl',
+              'ironvow',
+              'valoris',
+              'umbris',
+            ]
+          : [which];
+      soundEngine.playAbility(
+        which === 'drakos' || which === 'pyresoul' || which === 'emberfang'
+          ? 'flame'
+          : which === 'duskweaver' ||
+              which === 'voltreaver' ||
+              which === 'tidemir' ||
+              which === 'zephyra' ||
+              which === 'gravehowl'
+            ? 'beam'
+            : 'slash'
+      );
+      const stopAfterMs = pilotLoop ? null : 920;
+      const notes: Record<Lvl1PilotKey, string> = {
+        ironclad:
+          'Playing Ironclad LVL 1 — EXACT LVL 1 portrait (bearded iron warrior): battleaxe hoist, golden cleave arc & shockwave.',
+        drakos:
+          'Playing Drakos LVL 1 — EXACT LVL 1 portrait (four-legged magma hatchling): spinning fireball comets & heat shockwave rings from its mouth.',
+        duskweaver:
+          'Playing Duskweaver LVL 1 — EXACT LVL 1 portrait (hooded void apprentice): spinning eclipse void sigil orb & helical rune rings.',
+        blightfang:
+          'Playing Blightfang LVL 1 — EXACT LVL 1 portrait (masked swamp scout): twin curved jade dagger venom X-slash.',
+        dawnblade:
+          'Playing Dawnblade LVL 1 — EXACT LVL 1 portrait (ivory-tunic squire): radiant golden-white longsword crescent.',
+        frostveil:
+          'Playing Frostveil LVL 1 — EXACT LVL 1 portrait (fur-hooded cryo initiate): icy longsword & flying faceted crystal shards.',
+        voltreaver:
+          'Playing Voltreaver LVL 1 — EXACT LVL 1 portrait (iron-masked conduit): storm spear lunge & forked cyan lightning bolts.',
+        crimsonhorn:
+          'Playing Crimsonhorn LVL 1 — EXACT LVL 1 portrait (horned iron brawler): twin notched blood cleaver X-rend.',
+        pyresoul:
+          'Playing Pyresoul LVL 1 — EXACT LVL 1 portrait (ash phoenix hatchling): arching golden solar feathers.',
+        tidemir:
+          'Playing Tidemir LVL 1 — EXACT LVL 1 portrait (coral-antlered sea siren): curling turquoise tidal wave crescent & spray.',
+        emberfang:
+          'Playing Emberfang LVL 1 — EXACT LVL 1 portrait (obsidian volcanic brawler): three-pronged molten claw rend & embers.',
+        zephyra:
+          'Playing Zephyra LVL 1 — EXACT LVL 1 portrait (leather falconer archer): longbow draw & supersonic storm-feathered arrow.',
+        gravehowl:
+          'Playing Gravehowl LVL 1 — EXACT LVL 1 portrait (skeletal-ribbed black wolf): crescent violet sonar howl waves & pounce.',
+        ironvow:
+          'Playing Ironvow LVL 1 — EXACT LVL 1 portrait (cyclops bronze golem): heavy clockwork warhammer smash & forge shockwave.',
+        valoris:
+          'Playing Valoris LVL 1 — EXACT LVL 1 portrait (brown-haired Dawn Squire): radiant golden crossguard longsword cleave.',
+        umbris:
+          'Playing Umbris LVL 1 — EXACT LVL 1 portrait (purple-hooded void rogue): shadow clone dash & twin violet dagger slashes.',
+      };
+      setPilotReplayMap((prev) => {
+        const next = { ...prev };
+        for (const t of targets) next[t] += 1;
+        return next;
+      });
+      setPilotPlayingMap((prev) => {
+        const next = { ...prev };
+        for (const t of targets) next[t] = true;
+        return next;
+      });
+      for (const t of targets) {
+        if (pilotTimersRef.current[t]) window.clearTimeout(pilotTimersRef.current[t]);
+        if (stopAfterMs) {
+          pilotTimersRef.current[t] = window.setTimeout(() => {
+            setPilotPlayingMap((prev) => ({ ...prev, [t]: false }));
+          }, stopAfterMs);
+        }
+      }
+      setPilotStatusNote(
+        which === 'all'
+          ? 'Playing ALL 16 exact-portrait LVL 1 strikes across warriors, archers, wolves, dragons, mages, golems, rogues, phoenixes, and sirens.'
+          : notes[which]
+      );
+    },
+    [pilotLoop]
+  );
+
+  const stopPilotStrikes = useCallback(() => {
+    (Object.keys(pilotTimersRef.current) as Lvl1PilotKey[]).forEach((k) => {
+      if (pilotTimersRef.current[k]) window.clearTimeout(pilotTimersRef.current[k]);
+    });
+    setPilotPlayingMap({
+      ironclad: false,
+      drakos: false,
+      duskweaver: false,
+      blightfang: false,
+      dawnblade: false,
+      frostveil: false,
+      voltreaver: false,
+      crimsonhorn: false,
+      pyresoul: false,
+      tidemir: false,
+      emberfang: false,
+      zephyra: false,
+      gravehowl: false,
+      ironvow: false,
+      valoris: false,
+      umbris: false,
+    });
+    setPilotStatusNote(null);
+  }, []);
+
+  const anyPilotPlaying = Object.values(pilotPlayingMap).some(Boolean);
 
   useEffect(() => {
     if (!spellAutoPlaying) return;
@@ -626,6 +834,261 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
       terrabaneLv4Card,
     [cards, terrabaneLv4Card]
   );
+  const lvl1PilotCards = useMemo(() => {
+    const build = (id: string, seq: string): CardData | null => {
+      const found = cards.find((c) => c.id === id);
+      if (!found) return null;
+      return {
+        ...found,
+        attackSequence: seq,
+        attackBreakoutShowLocation: tutorialShowLocation,
+        attackSpeed: 1.0,
+        attackSmoothness: 85,
+      };
+    };
+    return [
+      {
+        key: 'ironclad' as const,
+        title: 'IRONCLAD LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Bearded Horned Warrior · Golden Battleaxe Cleave',
+        badge: 'WEAPON STRIKE',
+        buttonLabel: 'Test Ironclad LVL 1',
+        seqId: IRONCLAD_LVL1_STRIKE_ID,
+        borderClass: 'border-amber-400/50 bg-[#14110e]',
+        titleClass: 'text-amber-200',
+        subtitleClass: 'text-[#c9b79c]',
+        badgeClass: 'border-amber-400/55 bg-amber-950/70 text-amber-200',
+        stageBorderClass: 'border-amber-500/35 bg-[#090807]',
+        btnClass: 'border-amber-400/70 bg-amber-900/45 hover:bg-amber-800/55 text-amber-100',
+        card: build('card-ironclad-lvl1', IRONCLAD_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'drakos' as const,
+        title: 'DRAKOS LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Magma Hatchling Dragon · Mouth Fire Breath Cone',
+        badge: 'DRAGON BREATH',
+        buttonLabel: 'Test Drakos LVL 1',
+        seqId: DRAKOS_LVL1_STRIKE_ID,
+        borderClass: 'border-orange-400/45 bg-[#180f0a]',
+        titleClass: 'text-orange-200',
+        subtitleClass: 'text-[#cfb098]',
+        badgeClass: 'border-orange-400/55 bg-orange-950/70 text-orange-200',
+        stageBorderClass: 'border-orange-500/35 bg-[#0c0806]',
+        btnClass: 'border-orange-400/70 bg-orange-900/50 hover:bg-orange-800/60 text-orange-100',
+        card: build('card-drakos-lvl1', DRAKOS_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'duskweaver' as const,
+        title: 'DUSKWEAVER LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Hooded Void Apprentice · Staff & Violet Orb Beam',
+        badge: 'MAGE CAST',
+        buttonLabel: 'Test Duskweaver LVL 1',
+        seqId: DUSKWEAVER_LVL1_STRIKE_ID,
+        borderClass: 'border-violet-400/50 bg-[#120d19]',
+        titleClass: 'text-violet-200',
+        subtitleClass: 'text-[#bfb2d6]',
+        badgeClass: 'border-violet-400/55 bg-violet-950/70 text-violet-200',
+        stageBorderClass: 'border-violet-500/35 bg-[#09070d]',
+        btnClass: 'border-violet-400/70 bg-violet-900/50 hover:bg-violet-800/60 text-violet-100',
+        card: build('card-duskweaver-lvl1', DUSKWEAVER_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'blightfang' as const,
+        title: 'BLIGHTFANG LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Masked Swamp Scout · Twin Curved Jade Daggers',
+        badge: 'VENOM X-SLASH',
+        buttonLabel: 'Test Blightfang LVL 1',
+        seqId: BLIGHTFANG_LVL1_STRIKE_ID,
+        borderClass: 'border-emerald-400/50 bg-[#0d1610]',
+        titleClass: 'text-emerald-200',
+        subtitleClass: 'text-[#adcbb7]',
+        badgeClass: 'border-emerald-400/55 bg-emerald-950/70 text-emerald-200',
+        stageBorderClass: 'border-emerald-500/35 bg-[#060b08]',
+        btnClass: 'border-emerald-400/70 bg-emerald-900/50 hover:bg-emerald-800/60 text-emerald-100',
+        card: build('card-blightfang-lvl1', BLIGHTFANG_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'dawnblade' as const,
+        title: 'DAWNBLADE LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Ivory-Tunic Squire · Radiant Solar Longsword',
+        badge: 'SOLAR SLASH',
+        buttonLabel: 'Test Dawnblade LVL 1',
+        seqId: DAWNBLADE_LVL1_STRIKE_ID,
+        borderClass: 'border-yellow-300/50 bg-[#17140b]',
+        titleClass: 'text-yellow-100',
+        subtitleClass: 'text-[#d4c9a8]',
+        badgeClass: 'border-yellow-300/55 bg-yellow-950/70 text-yellow-200',
+        stageBorderClass: 'border-yellow-400/35 bg-[#0b0905]',
+        btnClass: 'border-yellow-300/70 bg-yellow-900/45 hover:bg-yellow-800/55 text-yellow-100',
+        card: build('card-dawnblade-lvl1', DAWNBLADE_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'frostveil' as const,
+        title: 'FROSTVEIL LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Fur-Hooded Initiate · Icy Longsword & Crystal Shards',
+        badge: 'ICE SHARDS',
+        buttonLabel: 'Test Frostveil LVL 1',
+        seqId: FROSTVEIL_LVL1_STRIKE_ID,
+        borderClass: 'border-sky-400/50 bg-[#0d141c]',
+        titleClass: 'text-sky-200',
+        subtitleClass: 'text-[#a8c6dc]',
+        badgeClass: 'border-sky-400/55 bg-sky-950/70 text-sky-200',
+        stageBorderClass: 'border-sky-500/35 bg-[#060a0e]',
+        btnClass: 'border-sky-400/70 bg-sky-900/45 hover:bg-sky-800/55 text-sky-100',
+        card: build('card-frostveil-lvl1', FROSTVEIL_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'voltreaver' as const,
+        title: 'VOLTREAVER LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Iron-Masked Conduit · Storm Spear & Forked Bolts',
+        badge: 'STORM SPEAR',
+        buttonLabel: 'Test Voltreaver LVL 1',
+        seqId: VOLTREAVER_LVL1_STRIKE_ID,
+        borderClass: 'border-cyan-300/50 bg-[#0b151a]',
+        titleClass: 'text-cyan-100',
+        subtitleClass: 'text-[#a7cdd8]',
+        badgeClass: 'border-cyan-300/55 bg-cyan-950/70 text-cyan-200',
+        stageBorderClass: 'border-cyan-400/35 bg-[#050b0e]',
+        btnClass: 'border-cyan-300/70 bg-cyan-900/45 hover:bg-cyan-800/55 text-cyan-100',
+        card: build('card-voltreaver-lvl1', VOLTREAVER_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'crimsonhorn' as const,
+        title: 'CRIMSONHORN LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Horned Brawler · Twin Notched Blood Cleavers',
+        badge: 'TWIN CLEAVER',
+        buttonLabel: 'Test Crimsonhorn LVL 1',
+        seqId: CRIMSONHORN_LVL1_STRIKE_ID,
+        borderClass: 'border-red-400/50 bg-[#1a0d0e]',
+        titleClass: 'text-red-200',
+        subtitleClass: 'text-[#d4b0b2]',
+        badgeClass: 'border-red-400/55 bg-red-950/70 text-red-200',
+        stageBorderClass: 'border-red-500/35 bg-[#0d0607]',
+        btnClass: 'border-red-400/70 bg-red-900/45 hover:bg-red-800/55 text-red-100',
+        card: build('card-crimsonhorn-lvl1', CRIMSONHORN_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'pyresoul' as const,
+        title: 'PYRESOUL LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Black-Ash Hatchling · Golden Solar Feathers',
+        badge: 'FIRE FEATHERS',
+        buttonLabel: 'Test Pyresoul LVL 1',
+        seqId: PYRESOUL_LVL1_STRIKE_ID,
+        borderClass: 'border-amber-300/55 bg-[#1b1208]',
+        titleClass: 'text-amber-100',
+        subtitleClass: 'text-[#dac39a]',
+        badgeClass: 'border-amber-300/55 bg-amber-950/70 text-amber-200',
+        stageBorderClass: 'border-amber-400/35 bg-[#0d0904]',
+        btnClass: 'border-amber-300/70 bg-amber-900/45 hover:bg-amber-800/55 text-amber-100',
+        card: build('card-pyresoul-lvl1', PYRESOUL_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'tidemir' as const,
+        title: 'TIDEMIR LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Coral-Antlered Siren · Turquoise Tidal Wave',
+        badge: 'TIDAL WAVE',
+        buttonLabel: 'Test Tidemir LVL 1',
+        seqId: TIDEMIR_LVL1_STRIKE_ID,
+        borderClass: 'border-teal-400/50 bg-[#0a1717]',
+        titleClass: 'text-teal-200',
+        subtitleClass: 'text-[#a3cec9]',
+        badgeClass: 'border-teal-400/55 bg-teal-950/70 text-teal-200',
+        stageBorderClass: 'border-teal-500/35 bg-[#050c0c]',
+        btnClass: 'border-teal-400/70 bg-teal-900/45 hover:bg-teal-800/55 text-teal-100',
+        card: build('card-tidemir-lvl1', TIDEMIR_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'emberfang' as const,
+        title: 'EMBERFANG LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Obsidian Volcanic Brawler · Three-Pronged Molten Claws',
+        badge: 'MOLTEN CLAWS',
+        buttonLabel: 'Test Emberfang LVL 1',
+        seqId: EMBERFANG_LVL1_STRIKE_ID,
+        borderClass: 'border-orange-500/50 bg-[#190e0a]',
+        titleClass: 'text-orange-200',
+        subtitleClass: 'text-[#d4b29c]',
+        badgeClass: 'border-orange-500/55 bg-orange-950/70 text-orange-200',
+        stageBorderClass: 'border-orange-500/35 bg-[#0c0705]',
+        btnClass: 'border-orange-500/70 bg-orange-900/45 hover:bg-orange-800/55 text-orange-100',
+        card: build('card-emberfang-lvl1', EMBERFANG_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'zephyra' as const,
+        title: 'ZEPHYRA LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Leather Falconer Scout · Longbow & Storm-Feathered Arrow',
+        badge: 'STORM ARROW',
+        buttonLabel: 'Test Zephyra LVL 1',
+        seqId: ZEPHYRA_LVL1_STRIKE_ID,
+        borderClass: 'border-teal-300/50 bg-[#0b1615]',
+        titleClass: 'text-teal-100',
+        subtitleClass: 'text-[#a6ccc8]',
+        badgeClass: 'border-teal-300/55 bg-teal-950/70 text-teal-200',
+        stageBorderClass: 'border-teal-400/35 bg-[#050b0a]',
+        btnClass: 'border-teal-300/70 bg-teal-900/45 hover:bg-teal-800/55 text-teal-100',
+        card: build('card-zephyra-lvl1', ZEPHYRA_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'gravehowl' as const,
+        title: 'GRAVEHOWL LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Spectral-Ribbed Wolf · Crescent Violet Sonar Howl Waves',
+        badge: 'SONIC HOWL',
+        buttonLabel: 'Test Gravehowl LVL 1',
+        seqId: GRAVEHOWL_LVL1_STRIKE_ID,
+        borderClass: 'border-purple-400/50 bg-[#140d1b]',
+        titleClass: 'text-purple-200',
+        subtitleClass: 'text-[#c3b2d9]',
+        badgeClass: 'border-purple-400/55 bg-purple-950/70 text-purple-200',
+        stageBorderClass: 'border-purple-500/35 bg-[#0a060e]',
+        btnClass: 'border-purple-400/70 bg-purple-900/45 hover:bg-purple-800/55 text-purple-100',
+        card: build('card-gravehowl-lvl1', GRAVEHOWL_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'ironvow' as const,
+        title: 'IRONVOW LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Cyclops Bronze Golem · Clockwork Hammer & Buckler Smash',
+        badge: 'FORGE HAMMER',
+        buttonLabel: 'Test Ironvow LVL 1',
+        seqId: IRONVOW_LVL1_STRIKE_ID,
+        borderClass: 'border-amber-500/50 bg-[#17110b]',
+        titleClass: 'text-amber-200',
+        subtitleClass: 'text-[#cfbea3]',
+        badgeClass: 'border-amber-500/55 bg-amber-950/70 text-amber-200',
+        stageBorderClass: 'border-amber-600/35 bg-[#0b0805]',
+        btnClass: 'border-amber-500/70 bg-amber-900/45 hover:bg-amber-800/55 text-amber-100',
+        card: build('card-ironvow-lvl1', IRONVOW_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'valoris' as const,
+        title: 'VALORIS LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Brown-Haired Dawn Squire · Radiant Golden Longsword Cleave',
+        badge: 'DAWN CLEAVE',
+        buttonLabel: 'Test Valoris LVL 1',
+        seqId: VALORIS_LVL1_STRIKE_ID,
+        borderClass: 'border-yellow-400/50 bg-[#181409]',
+        titleClass: 'text-yellow-100',
+        subtitleClass: 'text-[#d9cda4]',
+        badgeClass: 'border-yellow-400/55 bg-yellow-950/70 text-yellow-200',
+        stageBorderClass: 'border-yellow-500/35 bg-[#0c0a04]',
+        btnClass: 'border-yellow-400/70 bg-yellow-900/45 hover:bg-yellow-800/55 text-yellow-100',
+        card: build('card-valoris-lvl1', VALORIS_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'umbris' as const,
+        title: 'UMBRIS LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Purple-Hooded Void Rogue · Twin Daggers & Shadow Clone Dash',
+        badge: 'VOID PHANTOM',
+        buttonLabel: 'Test Umbris LVL 1',
+        seqId: UMBRIS_LVL1_STRIKE_ID,
+        borderClass: 'border-fuchsia-400/50 bg-[#160c1a]',
+        titleClass: 'text-fuchsia-200',
+        subtitleClass: 'text-[#cfafd8]',
+        badgeClass: 'border-fuchsia-400/55 bg-fuchsia-950/70 text-fuchsia-200',
+        stageBorderClass: 'border-fuchsia-500/35 bg-[#0b060e]',
+        btnClass: 'border-fuchsia-400/70 bg-fuchsia-900/45 hover:bg-fuchsia-800/55 text-fuchsia-100',
+        card: build('card-umbris-lvl1', UMBRIS_LVL1_STRIKE_ID),
+      },
+    ];
+  }, [cards, tutorialShowLocation]);
   const z1PreviewCard = useMemo<CardData | null>(
     () =>
       terrabaneLv3Card
@@ -804,8 +1267,8 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
             <p className="text-xs sm:text-sm text-[#d6c9b2] leading-relaxed">
               <strong>Extract Auto</strong> combines every extraction tier into a single automated pipeline:
               <strong>Extract Z</strong> (battlefield frame 1:1), <strong>Extract Z1</strong> (static-card 3D character breakout),
-              <strong>Extract Z2</strong> (toggleable location scene backdrop), <strong>Extract Z3</strong> (6s hold-to-charge Super Power + lossless unclipped hero sprite with 3 Golden Rules),
-              and <strong>Extract Y</strong> (6-layer elemental VFX). Type or click any command below to immediately synthesize and test the full suite!
+              <strong>Extract Z2</strong> (mandatory portrait-extracted empty location scene, <strong>toggled ON by default on every card</strong>), <strong>Extract Z3</strong> (6s hold-to-charge Super Power + lossless unclipped hero sprite with 3 Golden Rules),
+              and <strong>Extract Y</strong> (6-layer elemental VFX). Never skip the Location extraction step!
             </p>
 
             {/* Arcane Terminal Command Bar */}
@@ -876,6 +1339,11 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                   </span>
                   <span className="text-[10px] font-display font-bold px-2 py-0.5 rounded bg-emerald-950/70 border border-emerald-500/40 text-emerald-300">
                     {activeAutoProfile.role}
+                  </span>
+                  <span
+                    className={`text-[10px] font-display font-bold px-2 py-0.5 rounded border ${activeAutoProfile.strikeArchetypeStyle.badgeColor}`}
+                  >
+                    {activeAutoProfile.strikeArchetypeStyle.shortLabel}
                   </span>
                 </div>
                 <div className="text-[11px] text-[#cfbea4] mt-0.5">
@@ -1092,6 +1560,272 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                         <div className="text-[9px] text-[#a89880] truncate">{item.mode}</div>
                       </button>
                     ))}
+                  </div>
+                </div>
+
+                {/* Archetype Strike Logic & Level 1 Pilot Test Workbench */}
+                <div className="fantasy-panel rounded-xl p-4 sm:p-5 space-y-4 border border-orange-400/55 bg-gradient-to-br from-[#1b120d] via-[#15100f] to-[#12101a] md:col-span-2 lg:col-span-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#4c3823] pb-3">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2 mb-1">
+                        <span className="px-2 py-0.5 rounded text-[10px] font-display font-extrabold uppercase tracking-wider bg-orange-500/20 border border-orange-400/50 text-orange-200">
+                          ARCHETYPE STRIKE LOGIC
+                        </span>
+                        <span className="px-2 py-0.5 rounded text-[10px] font-display font-bold uppercase bg-violet-950/70 border border-violet-400/45 text-violet-200">
+                          LEVEL 1 PILOT · 16 CARDS
+                        </span>
+                      </div>
+                      <h3 className="font-display text-sm sm:text-base font-bold tracking-wider text-[#f5d28c] flex items-center gap-2">
+                        <Sword className="w-4 h-4 text-amber-300" />
+                        EACH CARD STRIKES IN ITS OWN STYLE (DRAGON BREATH VS WARRIOR WEAPON VS MAGE CAST)
+                      </h3>
+                      <p className="text-[11px] text-[#d6c9b2] mt-0.5 leading-relaxed">
+                        Extract Auto classifies every card by anatomy and class so dragons launch fireballs, archers
+                        loose storm arrows, wolves unleash sonar howl waves, warriors and golems swing exact weapons,
+                        mages cast void orbs, rogues blitz twin daggers, sirens summon tidal waves, and phoenix chicks
+                        fling golden feathers. Test all 16 enabled Level 1 cards below — each generated strictly from its
+                        own exact Level 1 portrait.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleRunExtractAuto(
+                            'extract:auto:lvl1 --cards ironclad,drakos,duskweaver,blightfang,dawnblade,frostveil,voltreaver,crimsonhorn,pyresoul,tidemir,emberfang,zephyra,gravehowl,ironvow,valoris,umbris'
+                          )
+                        }
+                        className="px-2.5 py-1.5 rounded-md font-mono text-[10px] border border-amber-400/55 bg-[#291b0f] text-amber-200 hover:bg-[#3a2614] cursor-pointer"
+                      >
+                        extract:auto:lvl1 --cards 16
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRunExtractAuto('extract:auto:archetype --all')}
+                        className="px-2.5 py-1.5 rounded-md font-mono text-[10px] border border-cyan-400/45 bg-[#102028] text-cyan-200 hover:bg-[#17303c] cursor-pointer"
+                      >
+                        extract:auto:archetype --all
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Permanent Extract Auto Rules Checklist (Never Forget!) */}
+                  <div className="rounded-xl border-2 border-rose-400/65 bg-gradient-to-br from-[#2a0f14] via-[#1c1112] to-[#120d10] p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rose-400/35 pb-2">
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck className="w-5 h-5 text-rose-300 shrink-0" />
+                        <span className="font-display text-xs sm:text-sm font-extrabold tracking-wider text-rose-200 uppercase">
+                          EXTRACT AUTO · PERMANENT RULES CHECKLIST (DO NOT FORGET)
+                        </span>
+                      </div>
+                      <span className="text-[10px] font-mono text-rose-200/85">
+                        {EXTRACT_AUTO_MANDATORY_RULES.length} MANDATORY RULES
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                      {EXTRACT_AUTO_MANDATORY_RULES.map((item) => (
+                        <div
+                          key={item.id}
+                          className={`rounded-lg p-3 border text-[11px] leading-relaxed space-y-1 ${
+                            item.severity === 'critical'
+                              ? 'bg-[#2b1016]/85 border-rose-400/55 text-[#f7dcd8]'
+                              : 'bg-black/45 border-amber-400/35 text-[#e4d7c2]'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-display font-extrabold tracking-wider border ${
+                                item.severity === 'critical'
+                                  ? 'bg-rose-950/90 border-rose-400/70 text-rose-200'
+                                  : 'bg-amber-950/80 border-amber-400/55 text-amber-200'
+                              }`}
+                            >
+                              {item.tag}
+                            </span>
+                            <span className="font-display text-[10.5px] font-bold tracking-wide text-[#f8e6c1]">
+                              {item.title}
+                            </span>
+                          </div>
+                          <p className="text-[10.5px]">{item.rule}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 3 Archetype Classification Cards */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    {(['dragon_breath', 'warrior_slash', 'mage_blast'] as CardStrikeArchetype[]).map((archId) => {
+                      const style = ARCHETYPE_STRIKE_STYLES[archId];
+                      const isActiveMatch = activeAutoProfile.strikeArchetype === archId;
+                      return (
+                        <div
+                          key={archId}
+                          className={`rounded-xl p-3.5 border transition-all space-y-2 ${
+                            isActiveMatch
+                              ? 'bg-[#211711] border-amber-400 shadow-[0_0_16px_rgba(245,158,11,0.22)]'
+                              : 'bg-black/40 border-[#443322]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`text-[10px] font-display font-extrabold px-2 py-0.5 rounded border ${style.badgeColor}`}
+                            >
+                              {style.shortLabel}
+                            </span>
+                            {isActiveMatch && (
+                              <span className="text-[9.5px] font-display font-bold text-amber-300">
+                                ACTIVE PROFILE
+                              </span>
+                            )}
+                          </div>
+                          <div className="font-display text-xs font-bold text-[#f3e3c6]">
+                            {style.label}
+                          </div>
+                          <p className="text-[11px] text-[#cbbba2] leading-relaxed">
+                            {style.animationStyleSummary}
+                          </p>
+                          <div className="pt-2 border-t border-[#3b2c1d] grid grid-cols-2 gap-1.5 text-[9.5px] text-[#a9987e]">
+                            <div>
+                              <span className="text-amber-200/90 font-bold">Windup:</span> {style.windupLabel}
+                            </div>
+                            <div>
+                              <span className="text-amber-200/90 font-bold">Release:</span> {style.releaseLabel}
+                            </div>
+                            <div>
+                              <span className="text-amber-200/90 font-bold">Impact:</span> {style.impactLabel}
+                            </div>
+                            <div>
+                              <span className="text-amber-200/90 font-bold">Return:</span> {style.recoveryLabel}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Interactive 5-Card Level 1 Test Workbench */}
+                  <div className="rounded-xl border border-amber-500/45 bg-[#0c0a0d] p-4 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Flame className="w-4 h-4 text-orange-400" />
+                        <span className="font-display text-xs font-bold tracking-wider text-amber-200">
+                          INTERACTIVE LEVEL 1 PILOT TEST WORKBENCH (16 EXACT-PORTRAIT CARDS)
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="flex items-center gap-1.5 text-[10.5px] font-display font-bold text-amber-200 cursor-pointer select-none px-2 py-1 rounded border border-amber-500/40 bg-amber-950/35">
+                          <input
+                            type="checkbox"
+                            checked={tutorialShowLocation}
+                            onChange={(e) => setTutorialShowLocation(e.target.checked)}
+                            className="accent-amber-400"
+                          />
+                          LOCATION {tutorialShowLocation ? 'ON' : 'OFF'}
+                        </label>
+                        <label className="flex items-center gap-1.5 text-[10.5px] font-display font-bold text-[#c9baa2] cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={pilotLoop}
+                            onChange={(e) => setPilotLoop(e.target.checked)}
+                            className="accent-amber-400"
+                          />
+                          LOOP
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => triggerPilotStrike('all')}
+                          className="btn-bronze-gold px-3 py-1.5 rounded-md text-[10.5px] font-display font-bold tracking-wider cursor-pointer"
+                        >
+                          TEST ALL 16
+                        </button>
+                        {anyPilotPlaying && (
+                          <button
+                            type="button"
+                            onClick={stopPilotStrikes}
+                            className="px-3 py-1.5 rounded-md text-[10.5px] font-display font-bold border border-[#5a422a] bg-[#1a130e] text-[#d6c9b2] hover:border-amber-400/60 cursor-pointer flex items-center gap-1"
+                          >
+                            <RotateCcw className="w-3 h-3" /> STOP
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {pilotStatusNote && (
+                      <div className="px-3 py-2 rounded-lg bg-emerald-950/65 border border-emerald-500/45 text-[11px] text-emerald-200 font-medium">
+                        {pilotStatusNote}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                      {lvl1PilotCards.map((pilot) => (
+                        <div
+                          key={pilot.key}
+                          className={`rounded-xl border p-4 flex flex-col items-center space-y-3 ${pilot.borderClass}`}
+                        >
+                          <div className="w-full flex items-center justify-between gap-2">
+                            <div>
+                              <div className={`font-display text-xs font-bold ${pilot.titleClass}`}>
+                                {pilot.title}
+                              </div>
+                              <div className={`text-[10px] ${pilot.subtitleClass}`}>
+                                {pilot.subtitle}
+                              </div>
+                            </div>
+                            <span
+                              className={`px-2 py-0.5 rounded text-[9.5px] font-display font-bold border whitespace-nowrap ${pilot.badgeClass}`}
+                            >
+                              {pilot.badge}
+                            </span>
+                          </div>
+
+                          <div
+                            className={`relative w-full h-[265px] rounded-xl border flex items-center justify-center overflow-visible ${pilot.stageBorderClass}`}
+                          >
+                            {pilot.card && (
+                              <BattleCardTile
+                                card={pilot.card}
+                                cachedArtMap={cachedArtMap}
+                                variant="board"
+                                cardScale={1.06}
+                                currentHealth={pilot.card.health}
+                                maxHealth={pilot.card.health}
+                                attackSequenceActive={pilotPlayingMap[pilot.key]}
+                                attackSequenceLoop={pilotLoop}
+                                attackSequenceReplayKey={`${pilot.key}-${pilotReplayMap[pilot.key]}`}
+                              />
+                            )}
+                          </div>
+
+                          <div className="w-full flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => triggerPilotStrike(pilot.key)}
+                              className={`flex-1 py-2 px-3 rounded-lg font-display text-[11px] font-bold tracking-wider cursor-pointer border flex items-center justify-center gap-1.5 ${pilot.btnClass}`}
+                            >
+                              {pilot.key === 'drakos' ? (
+                                <Flame className="w-3.5 h-3.5" />
+                              ) : (
+                                <Sword className="w-3.5 h-3.5" />
+                              )}
+                              {pilot.buttonLabel}
+                            </button>
+                            {onUpdateCard && pilot.card && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  soundEngine.playClick();
+                                  onUpdateCard(pilot.card!);
+                                  setPilotStatusNote(`Applied ${pilot.seqId} to ${pilot.card!.name}!`);
+                                }}
+                                className="px-3 py-2 rounded-lg font-display text-[10.5px] font-bold border border-emerald-500/55 bg-emerald-950/55 text-emerald-200 hover:bg-emerald-900/60 cursor-pointer"
+                              >
+                                Apply
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -3799,11 +4533,11 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                 Terrabane LVL 3 &amp; LVL 4 — Extract Z1 (Character Only) &amp; Extract Z2 (Character + Location)
               </div>
               <p className="text-[11px] text-[#cde3ec] leading-relaxed">
-                Both <strong>Extract Z1</strong> (Terrabane LVL 3) and <strong>Extract Z2</strong> (Terrabane
-                LVL 4) permanently lock the card tile <strong>100% static</strong> while the character leaps
-                far outside the frame. Use the <strong>Location ON/OFF</strong> option in Action Studio to
-                show either <strong>Character Only</strong> (Z1 default) or <strong>Character + Location</strong>{' '}
-                (Z2 default).
+                Both <strong>Extract Z1</strong> and <strong>Extract Z2</strong> permanently lock the
+                card tile <strong>100% static</strong> while the character leaps far outside the frame.
+                <strong>Card Location starts toggled ON by default across ALL cards</strong> (Rule #9), showing
+                each card&apos;s character-removed portrait location inside the static frame, with the
+                Action Studio toggle available to switch to <strong>Character Only (OFF)</strong> anytime.
               </p>
             </div>
 

@@ -415,3 +415,200 @@ export function cardWheelAttackSpec(
       return resolveBattleModeActionVisual(card, wheelEffectToModeId(effectId));
   }
 }
+
+export type CardStrikeArchetype = 'dragon_breath' | 'warrior_slash' | 'mage_blast';
+
+export interface ArchetypeStrikeStyle {
+  id: CardStrikeArchetype;
+  label: string;
+  shortLabel: string;
+  actionVerb: string;
+  badgeColor: string;
+  accentHex: string;
+  secondaryHex: string;
+  vfxType: SkillVfxType;
+  windupLabel: string;
+  releaseLabel: string;
+  impactLabel: string;
+  recoveryLabel: string;
+  animationStyleSummary: string;
+  projectileStyle: string;
+  promptStages: [string, string, string, string, string, string];
+}
+
+export const ARCHETYPE_STRIKE_STYLES: Record<CardStrikeArchetype, ArchetypeStrikeStyle> = {
+  dragon_breath: {
+    id: 'dragon_breath',
+    label: 'Dragon / Beast · Mouth Fire Breath',
+    shortLabel: 'DRAGON BREATH',
+    actionVerb: 'exhales a roaring inferno breath',
+    badgeColor: 'text-orange-300 border-orange-400/55 bg-orange-950/60',
+    accentHex: '#f97316',
+    secondaryHex: '#fde047',
+    vfxType: 'flame',
+    windupLabel: 'Head Rear & Jaw Ignite',
+    releaseLabel: 'Forward Surge & Flame Cone',
+    impactLabel: 'Scorching Breath Detonation',
+    recoveryLabel: 'Ember Plume & Guard',
+    animationStyleSummary:
+      'Rearing head windup, jaw ignites with elemental fire, forward lunge releasing a directed mouth breath cone and scorching ember blast.',
+    projectileStyle: 'directed mouth fire breath cone with trailing molten sparks',
+    promptStages: [
+      'Battle-ready stance inside the static card frame with embers swirling at the jaws.',
+      'Rearing head backward and inhaling fiercely as molten fire ignites deep in the throat.',
+      'Surging forward past the card border with jaws wide open exhaling a roaring fire breath jet.',
+      'Full-power elemental breath cone detonating across the target area in incandescent flames.',
+      'Explosive fiery shockwave and drifting cinder sparks radiating outward from impact.',
+      'Closing jaws cleanly as trailing smoke clears back into the static card frame.',
+    ],
+  },
+  warrior_slash: {
+    id: 'warrior_slash',
+    label: 'Warrior / Knight · Weapon Strike',
+    shortLabel: 'WEAPON STRIKE',
+    actionVerb: 'cleaves with heavy weapon force',
+    badgeColor: 'text-amber-200 border-amber-400/55 bg-amber-950/60',
+    accentHex: '#f59e0b',
+    secondaryHex: '#fef3c7',
+    vfxType: 'slash',
+    windupLabel: 'Weapon Draw & Overhead Raise',
+    releaseLabel: 'Direct Melee Leap & Cleave Arc',
+    impactLabel: 'Heavy Weapon Impact Shockwave',
+    recoveryLabel: 'Ground Brace & Guard Return',
+    animationStyleSummary:
+      'Weapon draw and overhead hoist, direct melee leap forward, heavy broadsword/battleaxe crescent slash with metal sparks and impact shockwave.',
+    projectileStyle: 'crescent melee slash arc with steel sparks and radial shockwave',
+    promptStages: [
+      'Guarded melee stance gripping battleaxe/broadsword cleanly inside the static card frame.',
+      'Vaulting outward while hoisting the heavy weapon high overhead with glowing edge energy.',
+      'Driving forward in a wide, blistering crescent weapon slash arc past the card boundary.',
+      'Heavy downward weapon slam detonating cracked ground fissures and metallic sparks.',
+      'Radial kinetic shockwave ring and flying stone debris erupting around the strike zone.',
+      'Recovering smoothly into battle-ready weapon guard inside the static card frame.',
+    ],
+  },
+  mage_blast: {
+    id: 'mage_blast',
+    label: 'Mage / Mystic · Arcane Spellcast',
+    shortLabel: 'ARCANE CAST',
+    actionVerb: 'channels an ethereal spell rupture',
+    badgeColor: 'text-cyan-200 border-cyan-400/55 bg-cyan-950/60',
+    accentHex: '#38bdf8',
+    secondaryHex: '#e0f2fe',
+    vfxType: 'lightning',
+    windupLabel: 'Chanted Sigil & Staff Focus',
+    releaseLabel: 'Arcane Orb & Dimensional Beam',
+    impactLabel: 'Ethereal Rupture & Pulse',
+    recoveryLabel: 'Runic Dissolve & Poise',
+    animationStyleSummary:
+      'Floating spell focus and orbiting rune sigil charge, staff/palm release projecting a piercing elemental beam and dimensional impact pulse.',
+    projectileStyle: 'channeled rune beam and pulsing arcane orb rupture',
+    promptStages: [
+      'Poised casting stance inside the static card frame with faint runes orbiting the palms.',
+      'Raising staff or open hands as a luminous geometric spell sigil spins rapidly.',
+      'Launching a piercing elemental energy beam and glowing arcane orb beyond the card frame.',
+      'Target-zone dimensional rupture releasing concentric rings of raw mana.',
+      'Shifting astral sparks and glowing runic shards scattering outward after impact.',
+      'Hands lowering gracefully as fading sigils settle back into the static card frame.',
+    ],
+  },
+};
+
+type ArchetypeCardLike = Partial<
+  Pick<CardData, 'id' | 'name' | 'artKey' | 'classification' | 'element' | 'attackIcon' | 'subtitle'>
+> | null;
+
+const DRAGON_ARCHETYPE_RE =
+  /\b(drakos|drake|dragon|wyrm|wyvern|serpent|hydra|basilisk|cindermaw|blightfang|emberfang|glaciermaw|crimsonhorn|hellhound|beast|maw|fang)\b/i;
+
+const MAGE_ARCHETYPE_RE =
+  /\b(mage|wizard|mystic|arcanist|sorcer|witch|shaman|oracle|seer|weaver|frostveil|astralon|duskweaver|celestara|luminara|nyxaris|somnia|sylphora|nephara|nerion|morgatha|mycelia|kitsara|kairozen|veilwing|vesperion|zephyra|cryo|pyro|necro|shadow|astral|void|rune|spell)\b/i;
+
+const WARRIOR_ARCHETYPE_RE =
+  /\b(warrior|knight|guardian|vanguard|warden|paladin|berserker|crusader|colossus|titan|juggernaut|ironclad|dawnblade|ironvow|thornguard|halvor|aurelius|basaltion|terrabane|malakor|gorokan|riftwarden|valoris|voltcaliber|voltreaver|vorgrim|chelonar|karkinos|kenjira|uros|ursarion|blade|axe|hammer|maul|shield|sword|lance|spear)\b/i;
+
+/**
+ * Classifies a card into its natural anatomical strike style so Extract Auto
+ * gives dragons mouth fire breath, warriors heavy weapon strikes, and mages spellcasts.
+ */
+export function inferCardStrikeArchetype(card: ArchetypeCardLike): CardStrikeArchetype {
+  if (!card) return 'warrior_slash';
+  const haystack = [
+    card.id ?? '',
+    card.name ?? '',
+    card.artKey ?? '',
+    card.classification ?? '',
+    card.subtitle ?? '',
+  ].join(' ');
+
+  if (DRAGON_ARCHETYPE_RE.test(haystack)) {
+    return 'dragon_breath';
+  }
+  if (MAGE_ARCHETYPE_RE.test(haystack)) {
+    return 'mage_blast';
+  }
+  if (WARRIOR_ARCHETYPE_RE.test(haystack)) {
+    return 'warrior_slash';
+  }
+  if (card.attackIcon === 'flame') {
+    return 'dragon_breath';
+  }
+  if (card.attackIcon === 'zap' || card.attackIcon === 'bolt' || card.attackIcon === 'skull') {
+    return 'mage_blast';
+  }
+  return 'warrior_slash';
+}
+
+export function getArchetypeStrikeStyle(
+  archetype: CardStrikeArchetype,
+  element?: CardData['element']
+): ArchetypeStrikeStyle {
+  const base = ARCHETYPE_STRIKE_STYLES[archetype];
+  if (!element) return base;
+  const elem = getElementDefaultAttackStyle(element);
+  if (archetype === 'dragon_breath') {
+    return {
+      ...base,
+      accentHex: element === 'FIRE' ? base.accentHex : elem.beamColor,
+      secondaryHex: element === 'FIRE' ? base.secondaryHex : elem.beamSecondary,
+      vfxType: element === 'FIRE' ? 'flame' : elem.vfxType,
+    };
+  }
+  if (archetype === 'mage_blast') {
+    return {
+      ...base,
+      accentHex: elem.beamColor,
+      secondaryHex: elem.beamSecondary,
+      vfxType: elem.vfxType,
+    };
+  }
+  return {
+    ...base,
+    accentHex: element === 'DARK' ? '#a855f7' : elem.beamColor,
+    secondaryHex: elem.beamSecondary,
+  };
+}
+
+export function resolveArchetypeAttackVisual(
+  card: ArchetypeCardLike
+): ResolvedAttackVisual & { archetype: CardStrikeArchetype; archetypeStyle: ArchetypeStrikeStyle } {
+  const archetype = inferCardStrikeArchetype(card);
+  const style = getArchetypeStrikeStyle(archetype, card?.element);
+  return {
+    id:
+      archetype === 'dragon_breath'
+        ? 'flame-beam'
+        : archetype === 'mage_blast'
+          ? 'storm-lightning'
+          : 'crimson-slash',
+    label: style.shortLabel,
+    beamColor: style.accentHex,
+    beamSecondary: style.secondaryHex,
+    vfxType: style.vfxType,
+    spawnSkulls: card?.element === 'DARK' || card?.element === 'POISON / DARK',
+    isCrit: archetype === 'warrior_slash',
+    archetype,
+    archetypeStyle: style,
+  };
+}
+

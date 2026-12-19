@@ -189,10 +189,10 @@ test('resolveCardAttackSequenceId enables Terrabane Lv1-Lv6 and Malakor v1 by de
   );
 
   // Other cards default to 'none' unless assigned
-  assert.equal(resolveCardAttackSequenceId({ id: 'card-frostveil-lvl1' }), 'none');
+  assert.equal(resolveCardAttackSequenceId({ id: 'card-sylphora-lvl1' }), 'none');
   assert.equal(
     resolveCardAttackSequenceId({
-      id: 'card-frostveil-lvl1',
+      id: 'card-sylphora-lvl1',
       attackSequence: TERRABANE_XXV_BREAKOUT_ID,
     }),
     TERRABANE_XXV_BREAKOUT_ID
@@ -231,16 +231,16 @@ test('per-character sequence option helpers scope strike arts to the chosen char
   assert.ok(!attackSequenceOptionsForCard(malakor1).some((o) => o.id === 'terrabane-hammer-strike'));
 
   // Generic cards get none/custom only; an already-equipped cross sequence stays visible.
-  assert.deepEqual(attackSequenceIdsForCard({ id: 'card-frostveil-lvl1' }), ['none']);
+  assert.deepEqual(attackSequenceIdsForCard({ id: 'card-sylphora-lvl1' }), ['none']);
   assert.deepEqual(
-    attackSequenceIdsForCard({ id: 'card-frostveil-lvl1', attackSequence: 'terrabane-hammer-strike' }),
+    attackSequenceIdsForCard({ id: 'card-sylphora-lvl1', attackSequence: 'terrabane-hammer-strike' }),
     ['none', 'terrabane-hammer-strike']
   );
 
   // Summon/ability channels are likewise character-scoped.
   assert.deepEqual(summonSequenceIdsForCard(terrabane1), ['none', 'terrabane-summon-rise']);
   assert.deepEqual(summonSequenceIdsForCard(malakor1), ['none', 'malakor-summon-erupt']);
-  assert.deepEqual(summonSequenceIdsForCard({ id: 'card-frostveil-lvl1' }), ['none']);
+  assert.deepEqual(summonSequenceIdsForCard({ id: 'card-sylphora-lvl1' }), ['none']);
   assert.deepEqual(abilitySequenceIdsForCard(terrabane2), ['none', 'terrabane-ability-draw']);
   assert.deepEqual(abilitySequenceIdsForCard(malakor1), ['none']);
 });
@@ -449,16 +449,16 @@ test('Extract Z1 on Terrabane LVL 3 keeps card static, extends character further
 
   const fastZ1 = resolveCardAttackPlayback({ ...lvl3, attackSpeed: 2.0 });
   assert.equal(fastZ1.durationMs, 780);
-  assert.equal(playback.showBreakoutLocation, false);
+  assert.equal(playback.showBreakoutLocation, true);
   assert.equal(playback.locationBgUrl, TERRABANE_LVL3_LOCATION_BG_URL);
 
-  const lvl3WithLocation = resolveCardAttackPlayback({ ...lvl3, attackBreakoutShowLocation: true });
-  assert.equal(lvl3WithLocation.showBreakoutLocation, true);
-  assert.equal(lvl3WithLocation.locationBgUrl, TERRABANE_LVL3_LOCATION_BG_URL);
+  const lvl3WithLocationOff = resolveCardAttackPlayback({ ...lvl3, attackBreakoutShowLocation: false });
+  assert.equal(lvl3WithLocationOff.showBreakoutLocation, false);
+  assert.equal(lvl3WithLocationOff.locationBgUrl, TERRABANE_LVL3_LOCATION_BG_URL);
 
   const resetLvl3 = buildTerrabaneDefaultExtractYCard(lvl3);
   assert.equal(resetLvl3.attackSequence, TERRABANE_EXTRACT_Z1_ID);
-  assert.equal(resetLvl3.attackBreakoutShowLocation, false);
+  assert.equal(resetLvl3.attackBreakoutShowLocation, true);
 });
 
 test('Extract Z2 on Terrabane LVL 4 keeps card static, toggles scene Location ON/OFF, and ships RGBA + location assets', () => {
@@ -722,29 +722,31 @@ test('Terrabane Extract Y Draw 1 Card ability WebP assets, stages, and playback 
   assert.equal(spec.stages.length, 6);
 });
 
-test('universal Card Location toggle preserves attackBreakoutShowLocation and resolves valid locationBgUrl for any card', () => {
+test('universal Card Location defaults ON across all cards and honors explicit false opt-out', () => {
   const frostveil = SEED_CARDS.find((c) => c.id === 'card-frostveil-lvl1')!;
   const defaultFrost = resolveCardAttackPlayback(frostveil);
-  assert.equal(defaultFrost.showBreakoutLocation, false);
-
-  const frostLocationOn = resolveCardAttackPlayback({
-    ...frostveil,
-    attackBreakoutShowLocation: true,
-  });
-  assert.equal(frostLocationOn.showBreakoutLocation, true);
-  assert.ok(frostLocationOn.locationBgUrl && frostLocationOn.locationBgUrl.length > 0);
+  assert.equal(defaultFrost.showBreakoutLocation, true);
+  assert.ok(defaultFrost.locationBgUrl && defaultFrost.locationBgUrl.length > 0);
   assert.equal(
-    resolveBreakoutLocationBgUrl({ ...frostveil, attackBreakoutShowLocation: true }, 'none'),
-    frostLocationOn.locationBgUrl
+    resolveBreakoutLocationBgUrl(frostveil, 'none'),
+    defaultFrost.locationBgUrl
   );
 
-  const malakor = SEED_CARDS.find((c) => c.id === 'card-malakor-lvl1')!;
-  const malakorLocationOn = resolveCardAttackPlayback({
-    ...malakor,
-    attackBreakoutShowLocation: true,
+  const frostLocationOff = resolveCardAttackPlayback({
+    ...frostveil,
+    attackBreakoutShowLocation: false,
   });
-  assert.equal(malakorLocationOn.showBreakoutLocation, true);
-  assert.ok(malakorLocationOn.locationBgUrl && malakorLocationOn.locationBgUrl.length > 0);
+  assert.equal(frostLocationOff.showBreakoutLocation, false);
+
+  const malakor = SEED_CARDS.find((c) => c.id === 'card-malakor-lvl1')!;
+  const malakorDefault = resolveCardAttackPlayback(malakor);
+  assert.equal(malakorDefault.showBreakoutLocation, true);
+  assert.ok(malakorDefault.locationBgUrl && malakorDefault.locationBgUrl.length > 0);
+  const malakorLocationOff = resolveCardAttackPlayback({
+    ...malakor,
+    attackBreakoutShowLocation: false,
+  });
+  assert.equal(malakorLocationOff.showBreakoutLocation, false);
 });
 
 test('Extract Auto LVL3 strike registry auto-wires generated strikes for non-Terrabane LVL 3 cards', () => {
@@ -781,10 +783,61 @@ test('Extract Auto LVL3 strike registry auto-wires generated strikes for non-Ter
     }
   }
 
-  // LVL 1 family cards stay without a strike, and Terrabane keeps its built-in Z1 asset.
-  const ironcladLvl1 = SEED_CARDS.find((c) => c.id === 'card-ironclad-lvl1')!;
-  assert.equal(defaultAttackSequenceForCard(ironcladLvl1), 'none');
-  assert.equal(resolveCardAttackSequenceId(ironcladLvl1), 'none');
+  // Level 1 pilot families (16 exact-portrait cards) resolve their own strikes.
+  const lvl1Expected: Array<[string, string, string]> = [
+    ['card-ironclad-lvl1', 'ironclad_lvl1_strike', 'ironclad'],
+    ['card-drakos-lvl1', 'drakos_lvl1_strike', 'drakos'],
+    ['card-duskweaver-lvl1', 'duskweaver_lvl1_strike', 'duskweaver'],
+    ['card-blightfang-lvl1', 'blightfang_lvl1_strike', 'blightfang'],
+    ['card-dawnblade-lvl1', 'dawnblade_lvl1_strike', 'dawnblade'],
+    ['card-frostveil-lvl1', 'frostveil_lvl1_strike', 'frostveil'],
+    ['card-voltreaver-lvl1', 'voltreaver_lvl1_strike', 'voltreaver'],
+    ['card-crimsonhorn-lvl1', 'crimsonhorn_lvl1_strike', 'crimsonhorn'],
+    ['card-pyresoul-lvl1', 'pyresoul_lvl1_strike', 'pyresoul'],
+    ['card-tidemir-lvl1', 'tidemir_lvl1_strike', 'tidemir'],
+    ['card-emberfang-lvl1', 'emberfang_lvl1_strike', 'emberfang'],
+    ['card-zephyra-lvl1', 'zephyra_lvl1_strike', 'zephyra'],
+    ['card-gravehowl-lvl1', 'gravehowl_lvl1_strike', 'gravehowl'],
+    ['card-ironvow-lvl1', 'ironvow_lvl1_strike', 'ironvow'],
+    ['card-valoris-lvl1', 'valoris_lvl1_strike', 'valoris'],
+    ['card-umbris-lvl1', 'umbris_lvl1_strike', 'umbris'],
+  ];
+  const lvl1LocationFamilies = new Set([
+    'emberfang',
+    'zephyra',
+    'gravehowl',
+    'ironvow',
+    'valoris',
+    'umbris',
+  ]);
+  for (const [cardId, seqId, family] of lvl1Expected) {
+    const c = SEED_CARDS.find((card) => card.id === cardId)!;
+    assert.equal(defaultAttackSequenceForCard(c), seqId);
+    assert.equal(resolveCardAttackSequenceId(c), seqId);
+    const playback = resolveCardAttackPlayback(c);
+    assert.equal(playback.showBreakoutLocation, true, `${cardId} should start with Location ON`);
+    assert.equal(
+      resolveCardAttackPlayback({ ...c, attackBreakoutShowLocation: false }).showBreakoutLocation,
+      false
+    );
+    if (lvl1LocationFamilies.has(family)) {
+      const expectedLocationUrl = `/assets/aistudio/${family}_lvl1_extract_z2_location.webp`;
+      assert.equal(playback.locationBgUrl, expectedLocationUrl);
+      assert.equal(resolveBreakoutLocationBgUrl(c, resolveCardAttackSequenceId(c)), expectedLocationUrl);
+      const locDisk = path.join(process.cwd(), 'public', expectedLocationUrl);
+      assert.ok(fs.existsSync(locDisk), `Missing LVL1 location asset at ${locDisk}`);
+      assert.ok(fs.statSync(locDisk).size > 5000);
+    }
+    for (const suffix of ['rgba_sheet.webp', 'clean.webp', 'sheet.webp']) {
+      const disk = path.join(process.cwd(), 'public/assets/aistudio', `${family}_lvl1_extract_z1_${suffix}`);
+      assert.ok(fs.existsSync(disk), `Missing LVL1 asset at ${disk}`);
+      assert.ok(fs.statSync(disk).size > 1000);
+    }
+  }
+  // Un-piloted LVL 1 family cards stay without a strike, and Terrabane keeps its built-in Z1 asset.
+  const sylphoraLvl1 = SEED_CARDS.find((c) => c.id === 'card-sylphora-lvl1')!;
+  assert.equal(defaultAttackSequenceForCard(sylphoraLvl1), 'none');
+  assert.equal(resolveCardAttackSequenceId(sylphoraLvl1), 'none');
   const terrabaneLvl3 = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl3')!;
   assert.equal(resolveExtractAutoLvl3StrikeForCard(terrabaneLvl3), null);
   assert.equal(
