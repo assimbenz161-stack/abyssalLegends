@@ -96,6 +96,18 @@ import {
   VEILWING_LVL1_STRIKE_ID,
   CINDERMAW_LVL1_STRIKE_ID,
   BASALTION_LVL1_STRIKE_ID,
+  SOLARION_LVL1_STRIKE_ID,
+  PLAGUEBORN_LVL1_STRIKE_ID,
+  RIFTWARDEN_LVL1_STRIKE_ID,
+  GLACIERMAW_LVL1_STRIKE_ID,
+  MORGATHA_LVL1_STRIKE_ID,
+  KENJIRA_LVL1_STRIKE_ID,
+  THALASSOR_LVL1_STRIKE_ID,
+  VESPERION_LVL1_STRIKE_ID,
+  KAIROZEN_LVL1_STRIKE_ID,
+  URSARION_LVL1_STRIKE_ID,
+  RAVENNA_LVL1_STRIKE_ID,
+  LUMINARA_LVL1_STRIKE_ID,
   EMBERFANG_LVL1_LOCATION_BG_URL,
   ZEPHYRA_LVL1_LOCATION_BG_URL,
   GRAVEHOWL_LVL1_LOCATION_BG_URL,
@@ -280,7 +292,19 @@ function isBuiltInAttackId(
   | 'voltcaliber_lvl1_strike'
   | 'veilwing_lvl1_strike'
   | 'cindermaw_lvl1_strike'
-  | 'basaltion_lvl1_strike' {
+  | 'basaltion_lvl1_strike'
+  | 'solarion_lvl1_strike'
+  | 'plagueborn_lvl1_strike'
+  | 'riftwarden_lvl1_strike'
+  | 'glaciermaw_lvl1_strike'
+  | 'morgatha_lvl1_strike'
+  | 'kenjira_lvl1_strike'
+  | 'thalassor_lvl1_strike'
+  | 'vesperion_lvl1_strike'
+  | 'kairozen_lvl1_strike'
+  | 'ursarion_lvl1_strike'
+  | 'ravenna_lvl1_strike'
+  | 'luminara_lvl1_strike' {
   return (
     id === 'terrabane-hammer-strike' ||
     id === 'terrabane-extract-z1-strike' ||
@@ -317,7 +341,19 @@ function isBuiltInAttackId(
     id === VOLTCALIBER_LVL1_STRIKE_ID ||
     id === VEILWING_LVL1_STRIKE_ID ||
     id === CINDERMAW_LVL1_STRIKE_ID ||
-    id === BASALTION_LVL1_STRIKE_ID
+    id === BASALTION_LVL1_STRIKE_ID ||
+    id === SOLARION_LVL1_STRIKE_ID ||
+    id === PLAGUEBORN_LVL1_STRIKE_ID ||
+    id === RIFTWARDEN_LVL1_STRIKE_ID ||
+    id === GLACIERMAW_LVL1_STRIKE_ID ||
+    id === MORGATHA_LVL1_STRIKE_ID ||
+    id === KENJIRA_LVL1_STRIKE_ID ||
+    id === THALASSOR_LVL1_STRIKE_ID ||
+    id === VESPERION_LVL1_STRIKE_ID ||
+    id === KAIROZEN_LVL1_STRIKE_ID ||
+    id === URSARION_LVL1_STRIKE_ID ||
+    id === RAVENNA_LVL1_STRIKE_ID ||
+    id === LUMINARA_LVL1_STRIKE_ID
   );
 }
 
@@ -479,7 +515,19 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
       sequenceId === VOLTCALIBER_LVL1_STRIKE_ID ||
       sequenceId === VEILWING_LVL1_STRIKE_ID ||
       sequenceId === CINDERMAW_LVL1_STRIKE_ID ||
-      sequenceId === BASALTION_LVL1_STRIKE_ID) &&
+      sequenceId === BASALTION_LVL1_STRIKE_ID ||
+      sequenceId === SOLARION_LVL1_STRIKE_ID ||
+      sequenceId === PLAGUEBORN_LVL1_STRIKE_ID ||
+      sequenceId === RIFTWARDEN_LVL1_STRIKE_ID ||
+      sequenceId === GLACIERMAW_LVL1_STRIKE_ID ||
+      sequenceId === MORGATHA_LVL1_STRIKE_ID ||
+      sequenceId === KENJIRA_LVL1_STRIKE_ID ||
+      sequenceId === THALASSOR_LVL1_STRIKE_ID ||
+      sequenceId === VESPERION_LVL1_STRIKE_ID ||
+      sequenceId === KAIROZEN_LVL1_STRIKE_ID ||
+      sequenceId === URSARION_LVL1_STRIKE_ID ||
+      sequenceId === RAVENNA_LVL1_STRIKE_ID ||
+      sequenceId === LUMINARA_LVL1_STRIKE_ID) &&
     !isSummonMode &&
     !isAbilityMode;
 
@@ -494,22 +542,32 @@ export const CardAttackSequenceOverlay: React.FC<CardAttackSequenceOverlayProps>
     | 'sonic-howl'
     | null =
     !isSummonMode && !isAbilityMode
-      ? sequenceId === DUSKWEAVER_LVL1_STRIKE_ID
+      ? sequenceId === DUSKWEAVER_LVL1_STRIKE_ID ||
+          sequenceId === RIFTWARDEN_LVL1_STRIKE_ID ||
+          sequenceId === MORGATHA_LVL1_STRIKE_ID ||
+          sequenceId === VESPERION_LVL1_STRIKE_ID
         ? 'void-vortex'
         : sequenceId === DRAKOS_LVL1_STRIKE_ID ||
             sequenceId === CINDERMAW_LVL1_STRIKE_ID
           ? 'fireball-barrage'
           : sequenceId === FROSTVEIL_LVL1_STRIKE_ID ||
               sequenceId === SYLPHORA_LVL1_STRIKE_ID ||
-              sequenceId === KRYOVEX_LVL1_STRIKE_ID
+              sequenceId === KRYOVEX_LVL1_STRIKE_ID ||
+              sequenceId === GLACIERMAW_LVL1_STRIKE_ID
             ? 'ice-shards'
             : sequenceId === VOLTREAVER_LVL1_STRIKE_ID ||
                 sequenceId === ASTRALON_LVL1_STRIKE_ID ||
-                sequenceId === VOLTCALIBER_LVL1_STRIKE_ID
+                sequenceId === VOLTCALIBER_LVL1_STRIKE_ID ||
+                sequenceId === KENJIRA_LVL1_STRIKE_ID ||
+                sequenceId === RAVENNA_LVL1_STRIKE_ID
               ? 'lightning-arc'
-              : sequenceId === PYRESOUL_LVL1_STRIKE_ID
+              : sequenceId === PYRESOUL_LVL1_STRIKE_ID ||
+                  sequenceId === SOLARION_LVL1_STRIKE_ID ||
+                  sequenceId === KAIROZEN_LVL1_STRIKE_ID ||
+                  sequenceId === LUMINARA_LVL1_STRIKE_ID
                 ? 'solar-feathers'
-                : sequenceId === TIDEMIR_LVL1_STRIKE_ID
+                : sequenceId === TIDEMIR_LVL1_STRIKE_ID ||
+                    sequenceId === THALASSOR_LVL1_STRIKE_ID
                   ? 'tidal-wave'
                   : sequenceId === ZEPHYRA_LVL1_STRIKE_ID
                     ? 'storm-arrow'

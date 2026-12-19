@@ -30,6 +30,18 @@ import {
   VEILWING_LVL1_STRIKE_ID,
   CINDERMAW_LVL1_STRIKE_ID,
   BASALTION_LVL1_STRIKE_ID,
+  SOLARION_LVL1_STRIKE_ID,
+  PLAGUEBORN_LVL1_STRIKE_ID,
+  RIFTWARDEN_LVL1_STRIKE_ID,
+  GLACIERMAW_LVL1_STRIKE_ID,
+  MORGATHA_LVL1_STRIKE_ID,
+  KENJIRA_LVL1_STRIKE_ID,
+  THALASSOR_LVL1_STRIKE_ID,
+  VESPERION_LVL1_STRIKE_ID,
+  KAIROZEN_LVL1_STRIKE_ID,
+  URSARION_LVL1_STRIKE_ID,
+  RAVENNA_LVL1_STRIKE_ID,
+  LUMINARA_LVL1_STRIKE_ID,
   VALORIS_LVL1_STRIKE_ID,
   VOLTREAVER_LVL1_STRIKE_ID,
   ZEPHYRA_LVL1_STRIKE_ID,
@@ -490,6 +502,42 @@ export function buildExtractAutoProfile(
   const isBasaltionLvl1 =
     (card?.id === 'card-basaltion-lvl1' || (/basaltion/i.test(cleanName) && parsedTier === 1)) &&
     !isSpellScroll;
+  const isSolarionLvl1 =
+    (card?.id === 'card-solarion-lvl1' || (/solarion/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isPlaguebornLvl1 =
+    (card?.id === 'card-plagueborn-lvl1' || (/plagueborn/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isRiftwardenLvl1 =
+    (card?.id === 'card-riftwarden-lvl1' || (/riftwarden/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isGlaciermawLvl1 =
+    (card?.id === 'card-glaciermaw-lvl1' || (/glaciermaw/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isMorgathaLvl1 =
+    (card?.id === 'card-morgatha-lvl1' || (/morgatha/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isKenjiraLvl1 =
+    (card?.id === 'card-kenjira-lvl1' || (/kenjira/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isThalassorLvl1 =
+    (card?.id === 'card-thalassor-lvl1' || (/thalassor/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isVesperionLvl1 =
+    (card?.id === 'card-vesperion-lvl1' || (/vesperion/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isKairozenLvl1 =
+    (card?.id === 'card-kairozen-lvl1' || (/kairozen/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isUrsarionLvl1 =
+    (card?.id === 'card-ursarion-lvl1' || (/ursarion/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isRavennaLvl1 =
+    (card?.id === 'card-ravenna-lvl1' || (/ravenna/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
+  const isLuminaraLvl1 =
+    (card?.id === 'card-luminara-lvl1' || (/luminara/i.test(cleanName) && parsedTier === 1)) &&
+    !isSpellScroll;
   const isLvl1PilotCard =
     isIroncladLvl1 ||
     isDrakosLvl1 ||
@@ -518,7 +566,19 @@ export function buildExtractAutoProfile(
     isVoltcaliberLvl1 ||
     isVeilwingLvl1 ||
     isCindermawLvl1 ||
-    isBasaltionLvl1;
+    isBasaltionLvl1 ||
+    isSolarionLvl1 ||
+    isPlaguebornLvl1 ||
+    isRiftwardenLvl1 ||
+    isGlaciermawLvl1 ||
+    isMorgathaLvl1 ||
+    isKenjiraLvl1 ||
+    isThalassorLvl1 ||
+    isVesperionLvl1 ||
+    isKairozenLvl1 ||
+    isUrsarionLvl1 ||
+    isRavennaLvl1 ||
+    isLuminaraLvl1;
 
   const strikeArchetype: CardStrikeArchetype = inferCardStrikeArchetype(
     card ?? { name: cleanName, element, classification: role }
@@ -582,7 +642,31 @@ export function buildExtractAutoProfile(
                                                         ? CINDERMAW_LVL1_STRIKE_ID
                                                         : isBasaltionLvl1
                                                           ? BASALTION_LVL1_STRIKE_ID
-                                                          : null;
+                                                          : isSolarionLvl1
+                                                            ? SOLARION_LVL1_STRIKE_ID
+                                                            : isPlaguebornLvl1
+                                                              ? PLAGUEBORN_LVL1_STRIKE_ID
+                                                              : isRiftwardenLvl1
+                                                                ? RIFTWARDEN_LVL1_STRIKE_ID
+                                                                : isGlaciermawLvl1
+                                                                  ? GLACIERMAW_LVL1_STRIKE_ID
+                                                                  : isMorgathaLvl1
+                                                                    ? MORGATHA_LVL1_STRIKE_ID
+                                                                    : isKenjiraLvl1
+                                                                      ? KENJIRA_LVL1_STRIKE_ID
+                                                                      : isThalassorLvl1
+                                                                        ? THALASSOR_LVL1_STRIKE_ID
+                                                                        : isVesperionLvl1
+                                                                          ? VESPERION_LVL1_STRIKE_ID
+                                                                          : isKairozenLvl1
+                                                                            ? KAIROZEN_LVL1_STRIKE_ID
+                                                                            : isUrsarionLvl1
+                                                                              ? URSARION_LVL1_STRIKE_ID
+                                                                              : isRavennaLvl1
+                                                                                ? RAVENNA_LVL1_STRIKE_ID
+                                                                                : isLuminaraLvl1
+                                                                                  ? LUMINARA_LVL1_STRIKE_ID
+                                                                                  : null;
   const z1SequenceId =
     lvl1SequenceId ??
     (isTerrabane ? TERRABANE_EXTRACT_Z1_ID : 'terrabane-extract-z1-strike');
@@ -1029,7 +1113,7 @@ export const EXTRACT_AUTO_MANDATORY_RULES: readonly ExtractAutoMandatoryRule[] =
 ] as const;
 
 export const POPULAR_EXTRACT_AUTO_COMMANDS = [
-  'extract:auto:lvl1 --cards ironclad,drakos,duskweaver,blightfang,dawnblade,frostveil,voltreaver,crimsonhorn,pyresoul,tidemir,emberfang,zephyra,gravehowl,ironvow,valoris,umbris,sylphora,vorgrim,astralon,nyxaris,thornguard,kryovex,terrabane,aurelius,voltcaliber,veilwing,cindermaw,basaltion',
+  'extract:auto:lvl1 --cards ironclad,drakos,duskweaver,blightfang,dawnblade,frostveil,voltreaver,crimsonhorn,pyresoul,tidemir,emberfang,zephyra,gravehowl,ironvow,valoris,umbris,sylphora,vorgrim,astralon,nyxaris,thornguard,kryovex,terrabane,aurelius,voltcaliber,veilwing,cindermaw,basaltion,solarion,plagueborn,riftwarden,glaciermaw,morgatha,kenjira,thalassor,vesperion,kairozen,ursarion,ravenna,luminara',
   'extract:auto:archetype --all',
   'extract auto "ironclad lvl 1"',
   'extract auto "drakos lvl 1"',
@@ -1059,6 +1143,18 @@ export const POPULAR_EXTRACT_AUTO_COMMANDS = [
   'extract auto "veilwing lvl 1"',
   'extract auto "cindermaw lvl 1"',
   'extract auto "basaltion lvl 1"',
+  'extract auto "solarion lvl 1"',
+  'extract auto "plagueborn lvl 1"',
+  'extract auto "riftwarden lvl 1"',
+  'extract auto "glaciermaw lvl 1"',
+  'extract auto "morgatha lvl 1"',
+  'extract auto "kenjira lvl 1"',
+  'extract auto "thalassor lvl 1"',
+  'extract auto "vesperion lvl 1"',
+  'extract auto "kairozen lvl 1"',
+  'extract auto "ursarion lvl 1"',
+  'extract auto "ravenna lvl 1"',
+  'extract auto "luminara lvl 1"',
   'extract auto "acidic corrosion"',
   'extract auto "extract s"',
   'extract auto "soul reaping spell scroll"',

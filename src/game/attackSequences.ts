@@ -76,6 +76,18 @@ export const VOLTCALIBER_LVL1_STRIKE_ID = 'voltcaliber_lvl1_strike' as const;
 export const VEILWING_LVL1_STRIKE_ID = 'veilwing_lvl1_strike' as const;
 export const CINDERMAW_LVL1_STRIKE_ID = 'cindermaw_lvl1_strike' as const;
 export const BASALTION_LVL1_STRIKE_ID = 'basaltion_lvl1_strike' as const;
+export const SOLARION_LVL1_STRIKE_ID = 'solarion_lvl1_strike' as const;
+export const PLAGUEBORN_LVL1_STRIKE_ID = 'plagueborn_lvl1_strike' as const;
+export const RIFTWARDEN_LVL1_STRIKE_ID = 'riftwarden_lvl1_strike' as const;
+export const GLACIERMAW_LVL1_STRIKE_ID = 'glaciermaw_lvl1_strike' as const;
+export const MORGATHA_LVL1_STRIKE_ID = 'morgatha_lvl1_strike' as const;
+export const KENJIRA_LVL1_STRIKE_ID = 'kenjira_lvl1_strike' as const;
+export const THALASSOR_LVL1_STRIKE_ID = 'thalassor_lvl1_strike' as const;
+export const VESPERION_LVL1_STRIKE_ID = 'vesperion_lvl1_strike' as const;
+export const KAIROZEN_LVL1_STRIKE_ID = 'kairozen_lvl1_strike' as const;
+export const URSARION_LVL1_STRIKE_ID = 'ursarion_lvl1_strike' as const;
+export const RAVENNA_LVL1_STRIKE_ID = 'ravenna_lvl1_strike' as const;
+export const LUMINARA_LVL1_STRIKE_ID = 'luminara_lvl1_strike' as const;
 export const EXTRACT_AUTO_LVL1_PILOT_FAMILIES = new Set<string>([
   'ironclad',
   'drakos',
@@ -105,6 +117,18 @@ export const EXTRACT_AUTO_LVL1_PILOT_FAMILIES = new Set<string>([
   'veilwing',
   'cindermaw',
   'basaltion',
+  'solarion',
+  'plagueborn',
+  'riftwarden',
+  'glaciermaw',
+  'morgatha',
+  'kenjira',
+  'thalassor',
+  'vesperion',
+  'kairozen',
+  'ursarion',
+  'ravenna',
+  'luminara',
 ]);
 
 export const IRONCLAD_LVL1_STRIP_URL = '/assets/aistudio/ironclad_lvl1_extract_z1_rgba_sheet.webp';
@@ -219,6 +243,54 @@ export const BASALTION_LVL1_STRIP_URL = '/assets/aistudio/basaltion_lvl1_extract
 export const BASALTION_LVL1_GIF_URL = '/assets/aistudio/basaltion_lvl1_extract_z1_clean.webp';
 export const BASALTION_LVL1_SHEET_URL = '/assets/aistudio/basaltion_lvl1_extract_z1_sheet.webp';
 
+export const SOLARION_LVL1_STRIP_URL = '/assets/aistudio/solarion_lvl1_extract_z1_rgba_sheet.webp';
+export const SOLARION_LVL1_GIF_URL = '/assets/aistudio/solarion_lvl1_extract_z1_clean.webp';
+export const SOLARION_LVL1_SHEET_URL = '/assets/aistudio/solarion_lvl1_extract_z1_sheet.webp';
+
+export const PLAGUEBORN_LVL1_STRIP_URL = '/assets/aistudio/plagueborn_lvl1_extract_z1_rgba_sheet.webp';
+export const PLAGUEBORN_LVL1_GIF_URL = '/assets/aistudio/plagueborn_lvl1_extract_z1_clean.webp';
+export const PLAGUEBORN_LVL1_SHEET_URL = '/assets/aistudio/plagueborn_lvl1_extract_z1_sheet.webp';
+
+export const RIFTWARDEN_LVL1_STRIP_URL = '/assets/aistudio/riftwarden_lvl1_extract_z1_rgba_sheet.webp';
+export const RIFTWARDEN_LVL1_GIF_URL = '/assets/aistudio/riftwarden_lvl1_extract_z1_clean.webp';
+export const RIFTWARDEN_LVL1_SHEET_URL = '/assets/aistudio/riftwarden_lvl1_extract_z1_sheet.webp';
+
+export const GLACIERMAW_LVL1_STRIP_URL = '/assets/aistudio/glaciermaw_lvl1_extract_z1_rgba_sheet.webp';
+export const GLACIERMAW_LVL1_GIF_URL = '/assets/aistudio/glaciermaw_lvl1_extract_z1_clean.webp';
+export const GLACIERMAW_LVL1_SHEET_URL = '/assets/aistudio/glaciermaw_lvl1_extract_z1_sheet.webp';
+
+export const MORGATHA_LVL1_STRIP_URL = '/assets/aistudio/morgatha_lvl1_extract_z1_rgba_sheet.webp';
+export const MORGATHA_LVL1_GIF_URL = '/assets/aistudio/morgatha_lvl1_extract_z1_clean.webp';
+export const MORGATHA_LVL1_SHEET_URL = '/assets/aistudio/morgatha_lvl1_extract_z1_sheet.webp';
+
+export const KENJIRA_LVL1_STRIP_URL = '/assets/aistudio/kenjira_lvl1_extract_z1_rgba_sheet.webp';
+export const KENJIRA_LVL1_GIF_URL = '/assets/aistudio/kenjira_lvl1_extract_z1_clean.webp';
+export const KENJIRA_LVL1_SHEET_URL = '/assets/aistudio/kenjira_lvl1_extract_z1_sheet.webp';
+
+export const THALASSOR_LVL1_STRIP_URL = '/assets/aistudio/thalassor_lvl1_extract_z1_rgba_sheet.webp';
+export const THALASSOR_LVL1_GIF_URL = '/assets/aistudio/thalassor_lvl1_extract_z1_clean.webp';
+export const THALASSOR_LVL1_SHEET_URL = '/assets/aistudio/thalassor_lvl1_extract_z1_sheet.webp';
+
+export const VESPERION_LVL1_STRIP_URL = '/assets/aistudio/vesperion_lvl1_extract_z1_rgba_sheet.webp';
+export const VESPERION_LVL1_GIF_URL = '/assets/aistudio/vesperion_lvl1_extract_z1_clean.webp';
+export const VESPERION_LVL1_SHEET_URL = '/assets/aistudio/vesperion_lvl1_extract_z1_sheet.webp';
+
+export const KAIROZEN_LVL1_STRIP_URL = '/assets/aistudio/kairozen_lvl1_extract_z1_rgba_sheet.webp';
+export const KAIROZEN_LVL1_GIF_URL = '/assets/aistudio/kairozen_lvl1_extract_z1_clean.webp';
+export const KAIROZEN_LVL1_SHEET_URL = '/assets/aistudio/kairozen_lvl1_extract_z1_sheet.webp';
+
+export const URSARION_LVL1_STRIP_URL = '/assets/aistudio/ursarion_lvl1_extract_z1_rgba_sheet.webp';
+export const URSARION_LVL1_GIF_URL = '/assets/aistudio/ursarion_lvl1_extract_z1_clean.webp';
+export const URSARION_LVL1_SHEET_URL = '/assets/aistudio/ursarion_lvl1_extract_z1_sheet.webp';
+
+export const RAVENNA_LVL1_STRIP_URL = '/assets/aistudio/ravenna_lvl1_extract_z1_rgba_sheet.webp';
+export const RAVENNA_LVL1_GIF_URL = '/assets/aistudio/ravenna_lvl1_extract_z1_clean.webp';
+export const RAVENNA_LVL1_SHEET_URL = '/assets/aistudio/ravenna_lvl1_extract_z1_sheet.webp';
+
+export const LUMINARA_LVL1_STRIP_URL = '/assets/aistudio/luminara_lvl1_extract_z1_rgba_sheet.webp';
+export const LUMINARA_LVL1_GIF_URL = '/assets/aistudio/luminara_lvl1_extract_z1_clean.webp';
+export const LUMINARA_LVL1_SHEET_URL = '/assets/aistudio/luminara_lvl1_extract_z1_sheet.webp';
+
 /** Extract Z2 empty character-removed Location scenes extracted directly from each card portrait. */
 export const EMBERFANG_LVL1_LOCATION_BG_URL = '/assets/aistudio/emberfang_lvl1_extract_z2_location.webp';
 export const ZEPHYRA_LVL1_LOCATION_BG_URL = '/assets/aistudio/zephyra_lvl1_extract_z2_location.webp';
@@ -238,6 +310,18 @@ export const VOLTCALIBER_LVL1_LOCATION_BG_URL = '/assets/aistudio/voltcaliber_lv
 export const VEILWING_LVL1_LOCATION_BG_URL = '/assets/aistudio/veilwing_lvl1_extract_z2_location.webp';
 export const CINDERMAW_LVL1_LOCATION_BG_URL = '/assets/aistudio/cindermaw_lvl1_extract_z2_location.webp';
 export const BASALTION_LVL1_LOCATION_BG_URL = '/assets/aistudio/basaltion_lvl1_extract_z2_location.webp';
+export const SOLARION_LVL1_LOCATION_BG_URL = '/assets/aistudio/solarion_lvl1_extract_z2_location.webp';
+export const PLAGUEBORN_LVL1_LOCATION_BG_URL = '/assets/aistudio/plagueborn_lvl1_extract_z2_location.webp';
+export const RIFTWARDEN_LVL1_LOCATION_BG_URL = '/assets/aistudio/riftwarden_lvl1_extract_z2_location.webp';
+export const GLACIERMAW_LVL1_LOCATION_BG_URL = '/assets/aistudio/glaciermaw_lvl1_extract_z2_location.webp';
+export const MORGATHA_LVL1_LOCATION_BG_URL = '/assets/aistudio/morgatha_lvl1_extract_z2_location.webp';
+export const KENJIRA_LVL1_LOCATION_BG_URL = '/assets/aistudio/kenjira_lvl1_extract_z2_location.webp';
+export const THALASSOR_LVL1_LOCATION_BG_URL = '/assets/aistudio/thalassor_lvl1_extract_z2_location.webp';
+export const VESPERION_LVL1_LOCATION_BG_URL = '/assets/aistudio/vesperion_lvl1_extract_z2_location.webp';
+export const KAIROZEN_LVL1_LOCATION_BG_URL = '/assets/aistudio/kairozen_lvl1_extract_z2_location.webp';
+export const URSARION_LVL1_LOCATION_BG_URL = '/assets/aistudio/ursarion_lvl1_extract_z2_location.webp';
+export const RAVENNA_LVL1_LOCATION_BG_URL = '/assets/aistudio/ravenna_lvl1_extract_z2_location.webp';
+export const LUMINARA_LVL1_LOCATION_BG_URL = '/assets/aistudio/luminara_lvl1_extract_z2_location.webp';
 
 export const EXTRACT_AUTO_LVL1_LOCATION_URLS: Record<string, string> = {
   emberfang: EMBERFANG_LVL1_LOCATION_BG_URL,
@@ -258,6 +342,18 @@ export const EXTRACT_AUTO_LVL1_LOCATION_URLS: Record<string, string> = {
   veilwing: VEILWING_LVL1_LOCATION_BG_URL,
   cindermaw: CINDERMAW_LVL1_LOCATION_BG_URL,
   basaltion: BASALTION_LVL1_LOCATION_BG_URL,
+  solarion: SOLARION_LVL1_LOCATION_BG_URL,
+  plagueborn: PLAGUEBORN_LVL1_LOCATION_BG_URL,
+  riftwarden: RIFTWARDEN_LVL1_LOCATION_BG_URL,
+  glaciermaw: GLACIERMAW_LVL1_LOCATION_BG_URL,
+  morgatha: MORGATHA_LVL1_LOCATION_BG_URL,
+  kenjira: KENJIRA_LVL1_LOCATION_BG_URL,
+  thalassor: THALASSOR_LVL1_LOCATION_BG_URL,
+  vesperion: VESPERION_LVL1_LOCATION_BG_URL,
+  kairozen: KAIROZEN_LVL1_LOCATION_BG_URL,
+  ursarion: URSARION_LVL1_LOCATION_BG_URL,
+  ravenna: RAVENNA_LVL1_LOCATION_BG_URL,
+  luminara: LUMINARA_LVL1_LOCATION_BG_URL,
   ironclad: '/assets/aistudio/ironclad_lvl3_extract_z2_location.webp',
 };
 
@@ -1652,6 +1748,258 @@ export const CARD_ATTACK_SEQUENCE_OPTIONS: CardAttackSequenceMeta[] = [
     ],
   },
   {
+    id: SOLARION_LVL1_STRIKE_ID,
+    label: 'SOLARION LVL 1 · SUNBURST LANCE',
+    subtitle: 'Exact LVL 1 portrait — sun-crowned paladin unleashing gilded solar spear & halo ring',
+    gifUrl: SOLARION_LVL1_GIF_URL,
+    rgbaStripUrl: SOLARION_LVL1_STRIP_URL,
+    sheetUrl: SOLARION_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'DAWN GUARD', description: 'Exact LVL 1 Solarion holds her gilded sun-spear poised in silver plate.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'SOLAR CHARGE', description: 'Raises the spearhead high as a golden sunburst halo ignites.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'LANCE BEAM', description: 'Lunges forward driving a blazing spear-tip beam of golden sunlight.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'SUN RING HALO', description: 'Detonates a spiked hollow golden sun-ring starburst rightward.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'RADIANT LOWER', description: 'Lowers the lance gracefully as tiny golden motes scatter.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'CITADEL REST', description: 'Stands upright with sun-spear grounded beside gleaming armor.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: PLAGUEBORN_LVL1_STRIKE_ID,
+    label: 'PLAGUEBORN LVL 1 · BLIGHT FLASK SHATTER',
+    subtitle: 'Exact LVL 1 portrait — plague doctor hurling glowing emerald flask & acid splash',
+    gifUrl: PLAGUEBORN_LVL1_GIF_URL,
+    rgbaStripUrl: PLAGUEBORN_LVL1_STRIP_URL,
+    sheetUrl: PLAGUEBORN_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'VIAL INSPECT', description: 'Exact LVL 1 Plagueborn holds two glowing emerald alchemy vials ready.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'FLASK WINDUP', description: 'Draws back the uncorked bottle as neon-green fumes curl off the neck.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'ACID PITCH', description: 'Hurls the glowing green glass flask along an arcing spark trail.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'BLIGHT SPLASH', description: 'Shatters the flask into jagged emerald acid droplets and rising vapor.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'FUME DRIFT', description: 'Recovers forward while dissipating toxic droplets settle in air.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'FRESH VIAL', description: 'Readies another glowing emerald flask at his leather belt.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: RIFTWARDEN_LVL1_STRIKE_ID,
+    label: 'RIFTWARDEN LVL 1 · CHRONO RIFT SPIRAL',
+    subtitle: 'Exact LVL 1 portrait — hourglass sentinel unleashing hollow cyan time-portal vortex',
+    gifUrl: RIFTWARDEN_LVL1_GIF_URL,
+    rgbaStripUrl: RIFTWARDEN_LVL1_STRIP_URL,
+    sheetUrl: RIFTWARDEN_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'HOURGLASS HOLD', description: 'Exact LVL 1 Riftwarden cradles her glowing cyan hourglass upright.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'SAND TILT', description: 'Tilts the brass frame as turquoise temporal wisps swirl outward.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'RIFT ARCS', description: 'Extends the hourglass flinging twin sweeping cyan chrono-sand ribbons.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'TIME PORTAL', description: 'Opens a spinning hollow turquoise portal spiral spraying sand shards.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'TEMPORAL CALM', description: 'Draws the hourglass back while fine cyan rift light fades clean.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'TIMELINE RESET', description: 'Holds the quiet glowing hourglass steady in her cloister cloak.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: GLACIERMAW_LVL1_STRIKE_ID,
+    label: 'GLACIERMAW LVL 1 · RIME HATCHLING BREATH',
+    subtitle: 'Exact LVL 1 portrait — frostwyrm hatchling in glowing egg unleashing frost breath & ice shards',
+    gifUrl: GLACIERMAW_LVL1_GIF_URL,
+    rgbaStripUrl: GLACIERMAW_LVL1_STRIP_URL,
+    sheetUrl: GLACIERMAW_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'EGG HATCH', description: 'Exact LVL 1 Glaciermaw perches alertly inside his cracked glowing cyan ice egg.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'FROST INHALE', description: 'Draws a chilling breath as swirling teal frost mist curls around his neck.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'RIME CONE', description: 'Blasts a fierce torrent of glowing cyan frost breath tapering cleanly forward.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'SHARD BURST', description: 'Spits crystalline ice shards framed by a spinning blizzard swirl around the egg.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'SNOW SNEEZE', description: 'Recoils with eyes squeezed shut letting out playful smoke puffs and frost sparks.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'PERCH READY', description: 'Settles calmly inside the glowing cracked eggshell ready to strike again.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: MORGATHA_LVL1_STRIKE_ID,
+    label: 'MORGATHA LVL 1 · GRAVE SOUL VORTEX',
+    subtitle: 'Exact LVL 1 portrait — hooded necromancer casting twin soul wisps & hollow emerald portal',
+    gifUrl: MORGATHA_LVL1_GIF_URL,
+    rgbaStripUrl: MORGATHA_LVL1_STRIP_URL,
+    sheetUrl: MORGATHA_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'CRYPT STANCE', description: 'Exact LVL 1 Morgatha stands poised in her tattered violet cloak gripping her bone staff.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'STAFF RAISE', description: 'Hoists the gnarled bone staff overhead igniting spectral emerald flames at the tip.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'SOUL WISPS', description: 'Thrusts her staff forward summoning twin undulating green soul wisp tendrils.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'EMERALD PORTAL', description: 'Opens a blazing hollow emerald necromantic vortex right before her outstretched hand.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'ASH DISSIPATE', description: 'Lowers her staff steadily as lingering green grave sparks curl into air.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'GRAVE STILL', description: 'Plants her bone staff upright returning to her quiet sentinel silhouette.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: KENJIRA_LVL1_STRIKE_ID,
+    label: 'KENJIRA LVL 1 · STORM RONIN DRAW',
+    subtitle: 'Exact LVL 1 portrait — bamboo-hat samurai drawing crackling triple lightning crescent blades',
+    gifUrl: KENJIRA_LVL1_GIF_URL,
+    rgbaStripUrl: KENJIRA_LVL1_STRIP_URL,
+    sheetUrl: KENJIRA_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'IAIJUTSU POISE', description: 'Exact LVL 1 Kenjira stands ready under her bamboo kasa hat gripping her sheathed katana.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'SPARK DRAW', description: 'Crouches low as crisp white-blue lightning crackles along the drawn scabbard.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'FIRST CRESCENT', description: 'Sweeps her katana out carving a blazing white-blue crescent arc across the air.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'TRIPLE TEMPEST', description: 'Launches triple razor-sharp electric crescent waves splitting forked lightning bolts.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'STATIC BLADE', description: 'Holds her low follow-through as crackling thunder arcs fade down the steel edge.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'WIND RESHEATHE', description: 'Resheathes the katana upright while her royal-blue haori billows in alpine wind.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: THALASSOR_LVL1_STRIKE_ID,
+    label: 'THALASSOR LVL 1 · ABYSSAL WHIRLPOOL',
+    subtitle: 'Exact LVL 1 portrait — barnacle baby kraken lashing tidal whip & hollow whirlpool vortex',
+    gifUrl: THALASSOR_LVL1_GIF_URL,
+    rgbaStripUrl: THALASSOR_LVL1_STRIP_URL,
+    sheetUrl: THALASSOR_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'COILED FLOAT', description: 'Exact LVL 1 Thalassor hovers poised with barnacle-crusted mantle and glowing turquoise eyes.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'TIDE GATHER', description: 'Pulls curling tentacles inward as dark turquoise current wisps swirl around its dome.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'WHIP LASH', description: 'Snaps twin front tentacles outward unleashing a curling turquoise tidal whip arc.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'MAELSTROM RING', description: 'Propels a spinning hollow turquoise whirlpool vortex ringed in spraying brine droplets.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'BUBBLE DRIFT', description: 'Recoils softly through glowing turquoise deep-sea bubbles.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'REEF STANCE', description: 'Settles calm with splayed tentacles eyeing the next prey.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: VESPERION_LVL1_STRIKE_ID,
+    label: 'VESPERION LVL 1 · CRIMSON FANG VORTEX',
+    subtitle: 'Exact LVL 1 portrait — nightspawn vampire unleashing blood-mist swirl & ruby fang slashes',
+    gifUrl: VESPERION_LVL1_GIF_URL,
+    rgbaStripUrl: VESPERION_LVL1_STRIP_URL,
+    sheetUrl: VESPERION_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'NIGHT POISE', description: 'Exact LVL 1 Vesperion stands upright in his tattered obsidian cloak and dark leather armor.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'BLOOD GATHER', description: 'Crouches with cloak billowing while crimson blood-mist coils around his clawed palm.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'BAT REND', description: 'Lunges forward unleashing twin glowing ruby slash arcs flanked by dark crimson bat sparks.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'CRIMSON VORTEX', description: 'Whips a swirling blood-mist spiral behind him while hurling triple razor ruby fang slashes.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'PETAL DRIFT', description: 'Lands smoothly as crimson embers and night petals scatter across his cape.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'CRYPT STILL', description: 'Returns upright beneath his high obsidian collar with glowing red gaze.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: KAIROZEN_LVL1_STRIKE_ID,
+    label: 'KAIROZEN LVL 1 · SUNFIST HALO STRIKE',
+    subtitle: 'Exact LVL 1 portrait — temple monk punching blazing golden shockwave beam & solar halo',
+    gifUrl: KAIROZEN_LVL1_GIF_URL,
+    rgbaStripUrl: KAIROZEN_LVL1_STRIP_URL,
+    sheetUrl: KAIROZEN_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'TEMPLE GUARD', description: 'Exact LVL 1 Kairozen holds a crisp martial stance in her burnt-orange monk tunic and sash.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'QI IGNITE', description: 'Snaps her right punch forward as warm golden solar qi sparks blaze off her knuckles.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'DAWN THRUST', description: 'Fires a focused golden straight punch through a glowing amber shockwave ring and light beam.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'SUNFIST HALO', description: 'Peak lunge unleashes a blazing hollow golden solar-flare halo radiating fiery arcs outward.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'SPARK RECOIL', description: 'Draws back smoothly into guard as fading golden qi flecks drift past her wrists.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'MONK RESET', description: 'Returns cleanly to balanced upright stance facing right with trailing headband.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: URSARION_LVL1_STRIKE_ID,
+    label: 'URSARION LVL 1 · BRIAR CLAW REND',
+    subtitle: 'Exact LVL 1 portrait — iron-collared bear unleashing emerald claw arcs & hollow druid ring',
+    gifUrl: URSARION_LVL1_GIF_URL,
+    rgbaStripUrl: URSARION_LVL1_STRIP_URL,
+    sheetUrl: URSARION_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'WILDWOOD GUARD', description: 'Exact LVL 1 Ursarion stands alert on all fours wearing its jagged iron-thorn collar.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'BRIAR REAR', description: 'Rears back roaring as emerald earth-magic sparks gather along its raised paw.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'EMERALD CLAW', description: 'Lunges right tearing three jagged emerald-amber claw arcs and stone shards.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'DRUID RING', description: 'Peak impact manifests a glowing hollow emerald-amber thorn shockwave ring.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'MOSS SETTLE', description: 'Drops onto heavy paws through swirling translucent emerald aura wisps and embers.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'SENTINEL STILL', description: 'Returns smoothly to a grounded low guard facing right with glowing amber eyes.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: RAVENNA_LVL1_STRIKE_ID,
+    label: 'RAVENNA LVL 1 · STORM CUTLASS ARC',
+    subtitle: 'Exact LVL 1 portrait — pirate rascal slashing crackling cyan-white lightning crescents',
+    gifUrl: RAVENNA_LVL1_GIF_URL,
+    rgbaStripUrl: RAVENNA_LVL1_STRIP_URL,
+    sheetUrl: RAVENNA_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'DECKHAND STANCE', description: 'Exact LVL 1 Ravenna grips her curved steel cutlass beneath her weathered tricorn hat.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'STORM CHARGE', description: 'Raises her blade overhead as electric cyan-white storm lightning arcs along the edge.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'GALE SLASH', description: 'Sweeps forward releasing a wide crescent wave of crackling lightning and spray sparks.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'SQUALL CROSS', description: 'Twin crossed cyan lightning bolts detonate sharply off her thrusting cutlass tip.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'ARC DISSIPATE', description: 'Lowers her smoking crackling blade as fading storm sparks drift around her coat.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'CAPTAIN POISE', description: 'Resets cleanly facing right with cutlass ready and windblown hair settled.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
+    id: LUMINARA_LVL1_STRIKE_ID,
+    label: 'LUMINARA LVL 1 · LANTERN STARBURST',
+    subtitle: 'Exact LVL 1 portrait — woodland fairy channeling golden lantern beam & solar starburst',
+    gifUrl: LUMINARA_LVL1_GIF_URL,
+    rgbaStripUrl: LUMINARA_LVL1_STRIP_URL,
+    sheetUrl: LUMINARA_LVL1_SHEET_URL,
+    durationMs: 920,
+    boxWidthPct: 222,
+    boxHeightPct: 166,
+    centerLeftPct: '50%',
+    centerTopPct: '44%',
+    stages: [
+      { stageNumber: 1, frameLabel: 'FRAME 1', stageTitle: 'WISP HOVER', description: 'Exact LVL 1 Luminara floats with veined golden wings beside her glowing brass lantern.', bgSize: '200% 300%', bgPosition: '0% 0%', rgbaStripPosition: '0% 0%' },
+      { stageNumber: 2, frameLabel: 'FRAME 2', stageTitle: 'RADIANT GATHER', description: 'Extends both hands as swirling warm-white light wisps flare around the lantern glass.', bgSize: '200% 300%', bgPosition: '100% 0%', rgbaStripPosition: '20% 0%' },
+      { stageNumber: 3, frameLabel: 'FRAME 3', stageTitle: 'LANTERN BEAM', description: 'Channels a concentrated golden star-beam streaming rightward across the twilight.', bgSize: '200% 300%', bgPosition: '0% 50%', rgbaStripPosition: '40% 0%' },
+      { stageNumber: 4, frameLabel: 'FRAME 4', stageTitle: 'SOLAR FLARE', description: 'Peak burst unleashes a brilliant hollow golden starburst halo radiating sharp light rays.', bgSize: '200% 300%', bgPosition: '100% 50%', rgbaStripPosition: '60% 0%' },
+      { stageNumber: 5, frameLabel: 'FRAME 5', stageTitle: 'FIREFLY DRIFT', description: 'Wings steady as a soft golden halo and warm firefly sparks orbit her lantern.', bgSize: '200% 300%', bgPosition: '0% 100%', rgbaStripPosition: '80% 0%' },
+      { stageNumber: 6, frameLabel: 'FRAME 6', stageTitle: 'TWILIGHT STILL', description: 'Hovers serenely facing right beside her steadily glowing golden lantern.', bgSize: '200% 300%', bgPosition: '100% 100%', rgbaStripPosition: '100% 0%' },
+    ],
+  },
+  {
     id: 'custom-movie-gif',
     label: 'CUSTOM EXTRACT Y WEBP',
     subtitle: 'Custom sheet-to-WebP 60fps animation built in Movie Studio',
@@ -1737,6 +2085,18 @@ export function resolveExtractAutoLvl1PilotSequenceId(
   if (match.family === 'veilwing') return VEILWING_LVL1_STRIKE_ID;
   if (match.family === 'cindermaw') return CINDERMAW_LVL1_STRIKE_ID;
   if (match.family === 'basaltion') return BASALTION_LVL1_STRIKE_ID;
+  if (match.family === 'solarion') return SOLARION_LVL1_STRIKE_ID;
+  if (match.family === 'plagueborn') return PLAGUEBORN_LVL1_STRIKE_ID;
+  if (match.family === 'riftwarden') return RIFTWARDEN_LVL1_STRIKE_ID;
+  if (match.family === 'glaciermaw') return GLACIERMAW_LVL1_STRIKE_ID;
+  if (match.family === 'morgatha') return MORGATHA_LVL1_STRIKE_ID;
+  if (match.family === 'kenjira') return KENJIRA_LVL1_STRIKE_ID;
+  if (match.family === 'thalassor') return THALASSOR_LVL1_STRIKE_ID;
+  if (match.family === 'vesperion') return VESPERION_LVL1_STRIKE_ID;
+  if (match.family === 'kairozen') return KAIROZEN_LVL1_STRIKE_ID;
+  if (match.family === 'ursarion') return URSARION_LVL1_STRIKE_ID;
+  if (match.family === 'ravenna') return RAVENNA_LVL1_STRIKE_ID;
+  if (match.family === 'luminara') return LUMINARA_LVL1_STRIKE_ID;
   return null;
 }
 
@@ -1910,7 +2270,19 @@ export function resolveCardAttackSequenceId(
     card.attackSequence === VOLTCALIBER_LVL1_STRIKE_ID ||
     card.attackSequence === VEILWING_LVL1_STRIKE_ID ||
     card.attackSequence === CINDERMAW_LVL1_STRIKE_ID ||
-    card.attackSequence === BASALTION_LVL1_STRIKE_ID
+    card.attackSequence === BASALTION_LVL1_STRIKE_ID ||
+    card.attackSequence === SOLARION_LVL1_STRIKE_ID ||
+    card.attackSequence === PLAGUEBORN_LVL1_STRIKE_ID ||
+    card.attackSequence === RIFTWARDEN_LVL1_STRIKE_ID ||
+    card.attackSequence === GLACIERMAW_LVL1_STRIKE_ID ||
+    card.attackSequence === MORGATHA_LVL1_STRIKE_ID ||
+    card.attackSequence === KENJIRA_LVL1_STRIKE_ID ||
+    card.attackSequence === THALASSOR_LVL1_STRIKE_ID ||
+    card.attackSequence === VESPERION_LVL1_STRIKE_ID ||
+    card.attackSequence === KAIROZEN_LVL1_STRIKE_ID ||
+    card.attackSequence === URSARION_LVL1_STRIKE_ID ||
+    card.attackSequence === RAVENNA_LVL1_STRIKE_ID ||
+    card.attackSequence === LUMINARA_LVL1_STRIKE_ID
   ) {
     return card.attackSequence;
   }
@@ -2243,7 +2615,19 @@ export function resolveCardAttackPlayback(
     sequenceId === VOLTCALIBER_LVL1_STRIKE_ID ||
     sequenceId === VEILWING_LVL1_STRIKE_ID ||
     sequenceId === CINDERMAW_LVL1_STRIKE_ID ||
-    sequenceId === BASALTION_LVL1_STRIKE_ID
+    sequenceId === BASALTION_LVL1_STRIKE_ID ||
+    sequenceId === SOLARION_LVL1_STRIKE_ID ||
+    sequenceId === PLAGUEBORN_LVL1_STRIKE_ID ||
+    sequenceId === RIFTWARDEN_LVL1_STRIKE_ID ||
+    sequenceId === GLACIERMAW_LVL1_STRIKE_ID ||
+    sequenceId === MORGATHA_LVL1_STRIKE_ID ||
+    sequenceId === KENJIRA_LVL1_STRIKE_ID ||
+    sequenceId === THALASSOR_LVL1_STRIKE_ID ||
+    sequenceId === VESPERION_LVL1_STRIKE_ID ||
+    sequenceId === KAIROZEN_LVL1_STRIKE_ID ||
+    sequenceId === URSARION_LVL1_STRIKE_ID ||
+    sequenceId === RAVENNA_LVL1_STRIKE_ID ||
+    sequenceId === LUMINARA_LVL1_STRIKE_ID
   ) {
     const seqSpec = cardAttackSequenceSpec(sequenceId);
     const durationMs = Math.max(420, Math.round(seqSpec.durationMs / speed));
@@ -2275,7 +2659,19 @@ export function resolveCardAttackPlayback(
       sequenceId === VOLTCALIBER_LVL1_STRIKE_ID ||
       sequenceId === VEILWING_LVL1_STRIKE_ID ||
       sequenceId === CINDERMAW_LVL1_STRIKE_ID ||
-      sequenceId === BASALTION_LVL1_STRIKE_ID;
+      sequenceId === BASALTION_LVL1_STRIKE_ID ||
+      sequenceId === SOLARION_LVL1_STRIKE_ID ||
+      sequenceId === PLAGUEBORN_LVL1_STRIKE_ID ||
+      sequenceId === RIFTWARDEN_LVL1_STRIKE_ID ||
+      sequenceId === GLACIERMAW_LVL1_STRIKE_ID ||
+      sequenceId === MORGATHA_LVL1_STRIKE_ID ||
+      sequenceId === KENJIRA_LVL1_STRIKE_ID ||
+      sequenceId === THALASSOR_LVL1_STRIKE_ID ||
+      sequenceId === VESPERION_LVL1_STRIKE_ID ||
+      sequenceId === KAIROZEN_LVL1_STRIKE_ID ||
+      sequenceId === URSARION_LVL1_STRIKE_ID ||
+      sequenceId === RAVENNA_LVL1_STRIKE_ID ||
+      sequenceId === LUMINARA_LVL1_STRIKE_ID;
     const autoLvl3Asset =
       sequenceId === TERRABANE_EXTRACT_Z1_ID
         ? resolveExtractAutoLvl3StrikeForCard(card)

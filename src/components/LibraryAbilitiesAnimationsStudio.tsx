@@ -264,14 +264,14 @@ const FILTER_INPUT_CLASS =
   'bg-[#13100e] border border-[#5b472f] rounded-md px-2.5 py-1.5 text-[11px] text-[#f3ead8] placeholder:text-[#7a6c58] focus:outline-none focus:border-amber-400/80';
 
 const LATEST_MODIFIED_CARD_IDS = [
-  'card-veilwing-lvl1',
-  'card-cindermaw-lvl1',
-  'card-basaltion-lvl1',
-  'card-terrabane-lvl1',
-  'card-aurelius-lvl1',
-  'card-voltcaliber-lvl1',
+  'card-ursarion-lvl1',
+  'card-ravenna-lvl1',
+  'card-luminara-lvl1',
+  'card-thalassor-lvl1',
+  'card-vesperion-lvl1',
+  'card-kairozen-lvl1',
 ] as const;
-const CHECKED_RECENT_CARDS_STORAGE_KEY = 'abyssal_checked_recent_cards_batch_5';
+const CHECKED_RECENT_CARDS_STORAGE_KEY = 'abyssal_checked_recent_cards_batch_9';
 
 function loadCheckedRecentCardIds(): string[] {
   try {

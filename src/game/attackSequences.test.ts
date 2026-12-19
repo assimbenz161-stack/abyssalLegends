@@ -191,10 +191,10 @@ test('resolveCardAttackSequenceId enables Terrabane Lv1-Lv6 and Malakor v1 by de
   );
 
   // Other cards default to 'none' unless assigned
-  assert.equal(resolveCardAttackSequenceId({ id: 'card-solarion-lvl1' }), 'none');
+  assert.equal(resolveCardAttackSequenceId({ id: 'card-vanta-lvl1' }), 'none');
   assert.equal(
     resolveCardAttackSequenceId({
-      id: 'card-solarion-lvl1',
+      id: 'card-vanta-lvl1',
       attackSequence: TERRABANE_XXV_BREAKOUT_ID,
     }),
     TERRABANE_XXV_BREAKOUT_ID
@@ -227,9 +227,9 @@ test('per-character sequence option helpers scope strike arts to the chosen char
   assert.ok(!attackSequenceOptionsForCard(malakor1).some((o) => o.id === 'terrabane-hammer-strike'));
 
   // Generic cards get none/custom only; an already-equipped cross sequence stays visible.
-  assert.deepEqual(attackSequenceIdsForCard({ id: 'card-solarion-lvl1' }), ['none']);
+  assert.deepEqual(attackSequenceIdsForCard({ id: 'card-vanta-lvl1' }), ['none']);
   assert.deepEqual(
-    attackSequenceIdsForCard({ id: 'card-solarion-lvl1', attackSequence: 'terrabane-hammer-strike' }),
+    attackSequenceIdsForCard({ id: 'card-vanta-lvl1', attackSequence: 'terrabane-hammer-strike' }),
     ['none', 'terrabane-hammer-strike']
   );
 
@@ -237,7 +237,7 @@ test('per-character sequence option helpers scope strike arts to the chosen char
   assert.deepEqual(summonSequenceIdsForCard(terrabane1), ['none']);
   assert.deepEqual(summonSequenceIdsForCard(terrabane2), ['none', 'terrabane-summon-rise']);
   assert.deepEqual(summonSequenceIdsForCard(malakor1), ['none', 'malakor-summon-erupt']);
-  assert.deepEqual(summonSequenceIdsForCard({ id: 'card-solarion-lvl1' }), ['none']);
+  assert.deepEqual(summonSequenceIdsForCard({ id: 'card-vanta-lvl1' }), ['none']);
   assert.deepEqual(abilitySequenceIdsForCard(terrabane1), ['none']);
   assert.deepEqual(abilitySequenceIdsForCard(terrabane2), ['none', 'terrabane-ability-draw']);
   assert.deepEqual(abilitySequenceIdsForCard(malakor1), ['none']);
@@ -817,6 +817,18 @@ test('Extract Auto LVL3 strike registry auto-wires generated strikes for non-Ter
     ['card-veilwing-lvl1', 'veilwing_lvl1_strike', 'veilwing'],
     ['card-cindermaw-lvl1', 'cindermaw_lvl1_strike', 'cindermaw'],
     ['card-basaltion-lvl1', 'basaltion_lvl1_strike', 'basaltion'],
+    ['card-solarion-lvl1', 'solarion_lvl1_strike', 'solarion'],
+    ['card-plagueborn-lvl1', 'plagueborn_lvl1_strike', 'plagueborn'],
+    ['card-riftwarden-lvl1', 'riftwarden_lvl1_strike', 'riftwarden'],
+    ['card-glaciermaw-lvl1', 'glaciermaw_lvl1_strike', 'glaciermaw'],
+    ['card-morgatha-lvl1', 'morgatha_lvl1_strike', 'morgatha'],
+    ['card-kenjira-lvl1', 'kenjira_lvl1_strike', 'kenjira'],
+    ['card-thalassor-lvl1', 'thalassor_lvl1_strike', 'thalassor'],
+    ['card-vesperion-lvl1', 'vesperion_lvl1_strike', 'vesperion'],
+    ['card-kairozen-lvl1', 'kairozen_lvl1_strike', 'kairozen'],
+    ['card-ursarion-lvl1', 'ursarion_lvl1_strike', 'ursarion'],
+    ['card-ravenna-lvl1', 'ravenna_lvl1_strike', 'ravenna'],
+    ['card-luminara-lvl1', 'luminara_lvl1_strike', 'luminara'],
   ];
   const lvl1LocationFamilies = new Set([
     'emberfang',
@@ -837,6 +849,18 @@ test('Extract Auto LVL3 strike registry auto-wires generated strikes for non-Ter
     'veilwing',
     'cindermaw',
     'basaltion',
+    'solarion',
+    'plagueborn',
+    'riftwarden',
+    'glaciermaw',
+    'morgatha',
+    'kenjira',
+    'thalassor',
+    'vesperion',
+    'kairozen',
+    'ursarion',
+    'ravenna',
+    'luminara',
   ]);
   for (const [cardId, seqId, family] of lvl1Expected) {
     const c = SEED_CARDS.find((card) => card.id === cardId)!;
@@ -863,9 +887,9 @@ test('Extract Auto LVL3 strike registry auto-wires generated strikes for non-Ter
     }
   }
   // Un-piloted LVL 1 family cards stay without a strike, and Terrabane LVL 3 keeps its built-in Z1 asset.
-  const solarionLvl1 = SEED_CARDS.find((c) => c.id === 'card-solarion-lvl1')!;
-  assert.equal(defaultAttackSequenceForCard(solarionLvl1), 'none');
-  assert.equal(resolveCardAttackSequenceId(solarionLvl1), 'none');
+  const vantaLvl1 = SEED_CARDS.find((c) => c.id === 'card-vanta-lvl1')!;
+  assert.equal(defaultAttackSequenceForCard(vantaLvl1), 'none');
+  assert.equal(resolveCardAttackSequenceId(vantaLvl1), 'none');
   const terrabaneLvl3 = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl3')!;
   assert.equal(resolveExtractAutoLvl3StrikeForCard(terrabaneLvl3), null);
   assert.equal(
@@ -964,13 +988,13 @@ test('Spell Scroll cards default to 6-frame spell-scroll-unroll playback without
   assert.equal(customSpellPlayback.centerTopPct, '52%');
 });
 
-test('Rule #10 automated pixel QA: all 28 Level 1 RGBA strips have clean perimeter margins and zero flat edge cuts', () => {
+test('Rule #10 automated pixel QA: all 40 Level 1 RGBA strips have clean perimeter margins and zero flat edge cuts', () => {
   const assetsDir = path.join(process.cwd(), 'public', 'assets', 'aistudio');
   const lvl1Strips = fs
     .readdirSync(assetsDir)
     .filter((f) => f.endsWith('_lvl1_extract_z1_rgba_sheet.webp'))
     .sort();
-  assert.ok(lvl1Strips.length >= 28, `Expected at least 28 LVL1 RGBA strips, found ${lvl1Strips.length}`);
+  assert.ok(lvl1Strips.length >= 40, `Expected at least 40 LVL1 RGBA strips, found ${lvl1Strips.length}`);
 
   for (const file of lvl1Strips) {
     const issues = auditSpriteStripEdges(path.join(assetsDir, file));

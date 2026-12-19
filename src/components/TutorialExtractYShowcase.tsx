@@ -88,6 +88,18 @@ import {
   VEILWING_LVL1_STRIKE_ID,
   CINDERMAW_LVL1_STRIKE_ID,
   BASALTION_LVL1_STRIKE_ID,
+  SOLARION_LVL1_STRIKE_ID,
+  PLAGUEBORN_LVL1_STRIKE_ID,
+  RIFTWARDEN_LVL1_STRIKE_ID,
+  GLACIERMAW_LVL1_STRIKE_ID,
+  MORGATHA_LVL1_STRIKE_ID,
+  KENJIRA_LVL1_STRIKE_ID,
+  THALASSOR_LVL1_STRIKE_ID,
+  VESPERION_LVL1_STRIKE_ID,
+  KAIROZEN_LVL1_STRIKE_ID,
+  URSARION_LVL1_STRIKE_ID,
+  RAVENNA_LVL1_STRIKE_ID,
+  LUMINARA_LVL1_STRIKE_ID,
   MALAKOR_ATTACK_GIF_URL,
   MALAKOR_ATTACK_STAGES,
   MALAKOR_SUMMON_GIF_URL,
@@ -212,7 +224,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
   const [spellAutoFrameIndex, setSpellAutoFrameIndex] = useState<number>(0);
   const [spellAutoPlaying, setSpellAutoPlaying] = useState<boolean>(false);
 
-  // Interactive Level 1 Archetype Pilot Test state (28 exact-portrait LVL 1 cards)
+  // Interactive Level 1 Archetype Pilot Test state (31 exact-portrait LVL 1 cards)
   type Lvl1PilotKey =
     | 'ironclad'
     | 'drakos'
@@ -241,7 +253,19 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
     | 'voltcaliber'
     | 'veilwing'
     | 'cindermaw'
-    | 'basaltion';
+    | 'basaltion'
+    | 'solarion'
+    | 'plagueborn'
+    | 'riftwarden'
+    | 'glaciermaw'
+    | 'morgatha'
+    | 'kenjira'
+    | 'thalassor'
+    | 'vesperion'
+    | 'kairozen'
+    | 'ursarion'
+    | 'ravenna'
+    | 'luminara';
   const [pilotPlayingMap, setPilotPlayingMap] = useState<Record<Lvl1PilotKey, boolean>>({
     ironclad: false,
     drakos: false,
@@ -271,6 +295,18 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
     veilwing: false,
     cindermaw: false,
     basaltion: false,
+    solarion: false,
+    plagueborn: false,
+    riftwarden: false,
+    glaciermaw: false,
+    morgatha: false,
+    kenjira: false,
+    thalassor: false,
+    vesperion: false,
+    kairozen: false,
+    ursarion: false,
+    ravenna: false,
+    luminara: false,
   });
   const [pilotReplayMap, setPilotReplayMap] = useState<Record<Lvl1PilotKey, number>>({
     ironclad: 0,
@@ -301,6 +337,18 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
     veilwing: 0,
     cindermaw: 0,
     basaltion: 0,
+    solarion: 0,
+    plagueborn: 0,
+    riftwarden: 0,
+    glaciermaw: 0,
+    morgatha: 0,
+    kenjira: 0,
+    thalassor: 0,
+    vesperion: 0,
+    kairozen: 0,
+    ursarion: 0,
+    ravenna: 0,
+    luminara: 0,
   });
   const [pilotLoop, setPilotLoop] = useState(true);
   const [pilotStatusNote, setPilotStatusNote] = useState<string | null>(null);
@@ -348,6 +396,18 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
               'veilwing',
               'cindermaw',
               'basaltion',
+              'solarion',
+              'plagueborn',
+              'riftwarden',
+              'glaciermaw',
+              'morgatha',
+              'kenjira',
+              'thalassor',
+              'vesperion',
+              'kairozen',
+              'ursarion',
+              'ravenna',
+              'luminara',
             ]
           : [which];
       soundEngine.playAbility(
@@ -365,7 +425,14 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
               which === 'astralon' ||
               which === 'kryovex' ||
               which === 'voltcaliber' ||
-              which === 'veilwing'
+              which === 'veilwing' ||
+              which === 'solarion' ||
+              which === 'riftwarden' ||
+              which === 'glaciermaw' ||
+              which === 'morgatha' ||
+              which === 'thalassor' ||
+              which === 'kairozen' ||
+              which === 'luminara'
             ? 'beam'
             : 'slash'
       );
@@ -427,6 +494,30 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
           'Playing Cindermaw LVL 1 — EXACT LVL 1 portrait (ash pup ember hound): leaping flame breath & cinder starburst.',
         basaltion:
           'Playing Basaltion LVL 1 — EXACT LVL 1 portrait (quarry shard basalt golem): amber seismic punch & rock fragments.',
+        solarion:
+          'Playing Solarion LVL 1 — EXACT LVL 1 portrait (sunfeather novice paladin): gilded sun-spear beam & hollow solar halo.',
+        plagueborn:
+          'Playing Plagueborn LVL 1 — EXACT LVL 1 portrait (blight alchemist): tossed emerald flask shattering into acid splash.',
+        riftwarden:
+          'Playing Riftwarden LVL 1 — EXACT LVL 1 portrait (chrono sentinel): cyan hourglass opening spinning time-portal spiral.',
+        glaciermaw:
+          'Playing Glaciermaw LVL 1 — EXACT LVL 1 portrait (frostwyrm hatchling): frost breath cone & blizzard ice shards around glowing egg.',
+        morgatha:
+          'Playing Morgatha LVL 1 — EXACT LVL 1 portrait (grave necromancer): twin soul wisps & hollow emerald vortex portal.',
+        kenjira:
+          'Playing Kenjira LVL 1 — EXACT LVL 1 portrait (storm ronin): bamboo-hat samurai drawing crackling triple lightning crescent blades.',
+        thalassor:
+          'Playing Thalassor LVL 1 — EXACT LVL 1 portrait (abyssal kraken): barnacle baby kraken lashing tidal whip & hollow whirlpool vortex.',
+        vesperion:
+          'Playing Vesperion LVL 1 — EXACT LVL 1 portrait (crimson vampire): nightspawn unleashing blood-mist spiral & ruby fang slashes.',
+        kairozen:
+          'Playing Kairozen LVL 1 — EXACT LVL 1 portrait (sunfist monk): temple novice punching blazing golden shockwave & solar halo.',
+        ursarion:
+          'Playing Ursarion LVL 1 — EXACT LVL 1 portrait (ironhide druid): collared bear unleashing emerald claw arcs & hollow druid ring.',
+        ravenna:
+          'Playing Ravenna LVL 1 — EXACT LVL 1 portrait (storm pirate): deckhand rascal slashing crackling cyan lightning crescents.',
+        luminara:
+          'Playing Luminara LVL 1 — EXACT LVL 1 portrait (lantern wisp): woodland fairy channeling golden lantern beam & solar starburst.',
       };
       setPilotReplayMap((prev) => {
         const next = { ...prev };
@@ -448,7 +539,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
       }
       setPilotStatusNote(
         which === 'all'
-          ? 'Playing ALL 28 exact-portrait LVL 1 strikes across warriors, archers, wolves, hounds, dragons, mages, golems, rogues, phoenixes, executioners, astromancers, treants, cryo lancers, artillerists, banshees, and sirens.'
+          ? 'Playing ALL 40 exact-portrait LVL 1 strikes across warriors, archers, wolves, hounds, bears, pirates, fairies, dragons, frostwyrms, krakens, vampires, monks, mages, necromancers, samurai, golems, rogues, phoenixes, executioners, astromancers, treants, cryo lancers, artillerists, banshees, paladins, alchemists, chronomancers, and sirens.'
           : notes[which]
       );
     },
@@ -488,6 +579,18 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
       veilwing: false,
       cindermaw: false,
       basaltion: false,
+      solarion: false,
+      plagueborn: false,
+      riftwarden: false,
+      glaciermaw: false,
+      morgatha: false,
+      kenjira: false,
+      thalassor: false,
+      vesperion: false,
+      kairozen: false,
+      ursarion: false,
+      ravenna: false,
+      luminara: false,
     });
     setPilotStatusNote(null);
   }, []);
@@ -1371,6 +1474,186 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
         btnClass: 'border-amber-400/70 bg-stone-800/60 hover:bg-stone-700/70 text-amber-100',
         card: build('card-basaltion-lvl1', BASALTION_LVL1_STRIKE_ID),
       },
+      {
+        key: 'solarion' as const,
+        title: 'SOLARION LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Sunfeather Novice · Gilded Sun-Spear & Hollow Solar Halo Ring',
+        badge: 'SUN LANCE',
+        buttonLabel: 'Test Solarion LVL 1',
+        seqId: SOLARION_LVL1_STRIKE_ID,
+        borderClass: 'border-amber-300/50 bg-[#1a160c]',
+        titleClass: 'text-amber-100',
+        subtitleClass: 'text-[#e2d8b8]',
+        badgeClass: 'border-yellow-300/55 bg-amber-950/70 text-yellow-100',
+        stageBorderClass: 'border-amber-400/35 bg-[#0e0c06]',
+        btnClass: 'border-yellow-300/70 bg-amber-900/45 hover:bg-amber-800/55 text-yellow-50',
+        card: build('card-solarion-lvl1', SOLARION_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'plagueborn' as const,
+        title: 'PLAGUEBORN LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Blight Apprentice · Thrown Emerald Flask & Acid Shatter Splash',
+        badge: 'BLIGHT VIAL',
+        buttonLabel: 'Test Plagueborn LVL 1',
+        seqId: PLAGUEBORN_LVL1_STRIKE_ID,
+        borderClass: 'border-emerald-500/50 bg-[#0d1710]',
+        titleClass: 'text-emerald-100',
+        subtitleClass: 'text-[#b7d6be]',
+        badgeClass: 'border-emerald-400/55 bg-emerald-950/70 text-emerald-200',
+        stageBorderClass: 'border-emerald-500/35 bg-[#060c07]',
+        btnClass: 'border-emerald-400/70 bg-emerald-900/45 hover:bg-emerald-800/55 text-emerald-100',
+        card: build('card-plagueborn-lvl1', PLAGUEBORN_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'riftwarden' as const,
+        title: 'RIFTWARDEN LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Chronos Initiate · Hourglass & Hollow Cyan Time-Portal Spiral',
+        badge: 'CHRONO RIFT',
+        buttonLabel: 'Test Riftwarden LVL 1',
+        seqId: RIFTWARDEN_LVL1_STRIKE_ID,
+        borderClass: 'border-cyan-400/50 bg-[#0c161d]',
+        titleClass: 'text-cyan-100',
+        subtitleClass: 'text-[#b7d4e2]',
+        badgeClass: 'border-cyan-300/55 bg-cyan-950/70 text-cyan-200',
+        stageBorderClass: 'border-cyan-500/35 bg-[#060b0f]',
+        btnClass: 'border-cyan-400/70 bg-cyan-900/45 hover:bg-cyan-800/55 text-cyan-100',
+        card: build('card-riftwarden-lvl1', RIFTWARDEN_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'glaciermaw' as const,
+        title: 'GLACIERMAW LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Rime Hatchling · Frost Breath Cone & Blizzard Ice Shards',
+        badge: 'RIME BREATH',
+        buttonLabel: 'Test Glaciermaw LVL 1',
+        seqId: GLACIERMAW_LVL1_STRIKE_ID,
+        borderClass: 'border-sky-400/50 bg-[#0b1822]',
+        titleClass: 'text-sky-100',
+        subtitleClass: 'text-[#b7d6ea]',
+        badgeClass: 'border-sky-300/55 bg-sky-950/70 text-sky-200',
+        stageBorderClass: 'border-sky-500/35 bg-[#060c12]',
+        btnClass: 'border-sky-400/70 bg-sky-900/45 hover:bg-sky-800/55 text-sky-100',
+        card: build('card-glaciermaw-lvl1', GLACIERMAW_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'morgatha' as const,
+        title: 'MORGATHA LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Grave Initiate · Twin Soul Wisps & Hollow Emerald Portal',
+        badge: 'SOUL VORTEX',
+        buttonLabel: 'Test Morgatha LVL 1',
+        seqId: MORGATHA_LVL1_STRIKE_ID,
+        borderClass: 'border-emerald-400/50 bg-[#140e1f]',
+        titleClass: 'text-emerald-100',
+        subtitleClass: 'text-[#c9b8df]',
+        badgeClass: 'border-emerald-300/55 bg-emerald-950/70 text-emerald-200',
+        stageBorderClass: 'border-emerald-500/35 bg-[#0b0712]',
+        btnClass: 'border-emerald-400/70 bg-emerald-900/45 hover:bg-emerald-800/55 text-emerald-100',
+        card: build('card-morgatha-lvl1', MORGATHA_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'kenjira' as const,
+        title: 'KENJIRA LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Straw Hat Drifter · Triple Lightning Crescent Katana Draw',
+        badge: 'STORM RONIN',
+        buttonLabel: 'Test Kenjira LVL 1',
+        seqId: KENJIRA_LVL1_STRIKE_ID,
+        borderClass: 'border-blue-400/50 bg-[#0d1524]',
+        titleClass: 'text-blue-100',
+        subtitleClass: 'text-[#b7cceb]',
+        badgeClass: 'border-blue-300/55 bg-blue-950/70 text-blue-200',
+        stageBorderClass: 'border-blue-500/35 bg-[#060a14]',
+        btnClass: 'border-blue-400/70 bg-blue-900/45 hover:bg-blue-800/55 text-blue-100',
+        card: build('card-kenjira-lvl1', KENJIRA_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'thalassor' as const,
+        title: 'THALASSOR LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Barnacle Hatchling · Tidal Whip & Hollow Whirlpool Vortex',
+        badge: 'ABYSSAL KRAKEN',
+        buttonLabel: 'Test Thalassor LVL 1',
+        seqId: THALASSOR_LVL1_STRIKE_ID,
+        borderClass: 'border-teal-400/50 bg-[#071819]',
+        titleClass: 'text-teal-100',
+        subtitleClass: 'text-[#a5d7d5]',
+        badgeClass: 'border-teal-300/55 bg-teal-950/70 text-teal-200',
+        stageBorderClass: 'border-teal-500/35 bg-[#040d0e]',
+        btnClass: 'border-teal-400/70 bg-teal-900/45 hover:bg-teal-800/55 text-teal-100',
+        card: build('card-thalassor-lvl1', THALASSOR_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'vesperion' as const,
+        title: 'VESPERION LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Nightspawn · Blood-Mist Vortex & Triple Ruby Fang Slashes',
+        badge: 'CRIMSON VAMPIRE',
+        buttonLabel: 'Test Vesperion LVL 1',
+        seqId: VESPERION_LVL1_STRIKE_ID,
+        borderClass: 'border-rose-500/50 bg-[#1a090d]',
+        titleClass: 'text-rose-100',
+        subtitleClass: 'text-[#e0b2bb]',
+        badgeClass: 'border-rose-400/55 bg-rose-950/70 text-rose-200',
+        stageBorderClass: 'border-rose-500/35 bg-[#100407]',
+        btnClass: 'border-rose-400/70 bg-rose-900/45 hover:bg-rose-800/55 text-rose-100',
+        card: build('card-vesperion-lvl1', VESPERION_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'kairozen' as const,
+        title: 'KAIROZEN LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Temple Novice · Sunfist Beam & Hollow Golden Solar Halo',
+        badge: 'SUNFIST MONK',
+        buttonLabel: 'Test Kairozen LVL 1',
+        seqId: KAIROZEN_LVL1_STRIKE_ID,
+        borderClass: 'border-amber-400/50 bg-[#1c1308]',
+        titleClass: 'text-amber-100',
+        subtitleClass: 'text-[#e2cda2]',
+        badgeClass: 'border-amber-300/55 bg-amber-950/70 text-amber-200',
+        stageBorderClass: 'border-amber-500/35 bg-[#100a04]',
+        btnClass: 'border-amber-400/70 bg-amber-900/45 hover:bg-amber-800/55 text-amber-100',
+        card: build('card-kairozen-lvl1', KAIROZEN_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'ursarion' as const,
+        title: 'URSARION LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Cub Sentinel · Emerald Claw Arcs & Hollow Druid Ring',
+        badge: 'IRONHIDE DRUID',
+        buttonLabel: 'Test Ursarion LVL 1',
+        seqId: URSARION_LVL1_STRIKE_ID,
+        borderClass: 'border-emerald-500/50 bg-[#0b1710]',
+        titleClass: 'text-emerald-100',
+        subtitleClass: 'text-[#b4d6c0]',
+        badgeClass: 'border-emerald-400/55 bg-emerald-950/70 text-emerald-200',
+        stageBorderClass: 'border-emerald-500/35 bg-[#060d09]',
+        btnClass: 'border-emerald-400/70 bg-emerald-900/45 hover:bg-emerald-800/55 text-emerald-100',
+        card: build('card-ursarion-lvl1', URSARION_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'ravenna' as const,
+        title: 'RAVENNA LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Deckhand Rascal · Storm Lightning Cutlass & Cross Bolts',
+        badge: 'STORM PIRATE',
+        buttonLabel: 'Test Ravenna LVL 1',
+        seqId: RAVENNA_LVL1_STRIKE_ID,
+        borderClass: 'border-cyan-400/50 bg-[#08171c]',
+        titleClass: 'text-cyan-100',
+        subtitleClass: 'text-[#a8d8e2]',
+        badgeClass: 'border-cyan-300/55 bg-cyan-950/70 text-cyan-200',
+        stageBorderClass: 'border-cyan-500/35 bg-[#050e12]',
+        btnClass: 'border-cyan-400/70 bg-cyan-900/45 hover:bg-cyan-800/55 text-cyan-100',
+        card: build('card-ravenna-lvl1', RAVENNA_LVL1_STRIKE_ID),
+      },
+      {
+        key: 'luminara' as const,
+        title: 'LUMINARA LVL 1 (EXACT PORTRAIT)',
+        subtitle: 'Wisp Spark · Golden Lantern Beam & Solar Starburst',
+        badge: 'LANTERN WISP',
+        buttonLabel: 'Test Luminara LVL 1',
+        seqId: LUMINARA_LVL1_STRIKE_ID,
+        borderClass: 'border-yellow-400/50 bg-[#1a1507]',
+        titleClass: 'text-yellow-100',
+        subtitleClass: 'text-[#e5d59f]',
+        badgeClass: 'border-yellow-300/55 bg-yellow-950/70 text-yellow-200',
+        stageBorderClass: 'border-yellow-500/35 bg-[#100c04]',
+        btnClass: 'border-yellow-400/70 bg-yellow-900/45 hover:bg-yellow-800/55 text-yellow-100',
+        card: build('card-luminara-lvl1', LUMINARA_LVL1_STRIKE_ID),
+      },
     ];
   }, [cards, tutorialShowLocation]);
   const z1PreviewCard = useMemo<CardData | null>(
@@ -1856,7 +2139,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                           ARCHETYPE STRIKE LOGIC
                         </span>
                         <span className="px-2 py-0.5 rounded text-[10px] font-display font-bold uppercase bg-violet-950/70 border border-violet-400/45 text-violet-200">
-                          LEVEL 1 PILOT · 16 CARDS
+                          LEVEL 1 PILOT · 40 CARDS
                         </span>
                       </div>
                       <h3 className="font-display text-sm sm:text-base font-bold tracking-wider text-[#f5d28c] flex items-center gap-2">
@@ -1867,7 +2150,7 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                         Extract Auto classifies every card by anatomy and class so dragons launch fireballs, archers
                         loose storm arrows, wolves unleash sonar howl waves, warriors and golems swing exact weapons,
                         mages cast void orbs, rogues blitz twin daggers, sirens summon tidal waves, and phoenix chicks
-                        fling golden feathers. Test all 28 enabled Level 1 cards below — each generated strictly from its
+                        fling golden feathers. Test all 40 enabled Level 1 cards below — each generated strictly from its
                         own exact Level 1 portrait.
                       </p>
                     </div>
@@ -1876,12 +2159,12 @@ export const TutorialExtractYShowcase: React.FC<TutorialExtractYShowcaseProps> =
                         type="button"
                         onClick={() =>
                           handleRunExtractAuto(
-                            'extract:auto:lvl1 --cards ironclad,drakos,duskweaver,blightfang,dawnblade,frostveil,voltreaver,crimsonhorn,pyresoul,tidemir,emberfang,zephyra,gravehowl,ironvow,valoris,umbris,sylphora,vorgrim,astralon,nyxaris,thornguard,kryovex,terrabane,aurelius,voltcaliber,veilwing,cindermaw,basaltion'
+                            'extract:auto:lvl1 --cards ironclad,drakos,duskweaver,blightfang,dawnblade,frostveil,voltreaver,crimsonhorn,pyresoul,tidemir,emberfang,zephyra,gravehowl,ironvow,valoris,umbris,sylphora,vorgrim,astralon,nyxaris,thornguard,kryovex,terrabane,aurelius,voltcaliber,veilwing,cindermaw,basaltion,solarion,plagueborn,riftwarden,glaciermaw,morgatha,kenjira,thalassor,vesperion,kairozen,ursarion,ravenna,luminara'
                           )
                         }
                         className="px-2.5 py-1.5 rounded-md font-mono text-[10px] border border-amber-400/55 bg-[#291b0f] text-amber-200 hover:bg-[#3a2614] cursor-pointer"
                       >
-                        extract:auto:lvl1 --cards 28
+                        extract:auto:lvl1 --cards 40
                       </button>
                       <button
                         type="button"
