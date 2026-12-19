@@ -123,28 +123,6 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
     launchProgress: number;
   } | null>(null);
 
-  const defaultEnemy = useMemo(
-    () =>
-      enemyCards.find((c) => c.id === 'card-malakor-lvl1' && c.id !== card.id) ??
-      enemyCards.find((c) => c.id === 'card-crimsonhorn-lvl1' && c.id !== card.id) ??
-      enemyCards.find((c) => c.id !== card.id) ??
-      card,
-    [enemyCards, card]
-  );
-  const [enemyHp, setEnemyHp] = useState(defaultEnemy.health);
-  const [enemyHit, setEnemyHit] = useState(false);
-  const [enemyImpacts, setEnemyImpacts] = useState<ActiveBoardTargetImpact[]>([]);
-
-  const stageRef = useRef<HTMLDivElement | null>(null);
-  const slotRef = useRef<HTMLDivElement | null>(null);
-  const cardAnchorRef = useRef<HTMLDivElement | null>(null);
-  const enemyAnchorRef = useRef<HTMLDivElement | null>(null);
-  const vfxRef = useRef<BattleVfxHandle | null>(null);
-  const timersRef = useRef<number[]>([]);
-  const superRafRef = useRef<number | null>(null);
-  const superLaunchRafRef = useRef<number | null>(null);
-  const superCleanupRef = useRef<(() => void) | null>(null);
-
   const resolvedSlots = useMemo(
     () => (slots && slots.length === 5 ? slots : getCardWheelSlots(card)),
     [slots, card]
@@ -167,17 +145,49 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
     }
   }, [activeSlotIndex]);
 
-  useEffect(() => {
-    setEnemyHp(defaultEnemy.health);
-    setEnemyImpacts([]);
-    setTransformedCard(null);
-  }, [defaultEnemy.id, defaultEnemy.health, card.id]);
-
   const activeSlotObj = resolvedSlots[previewSlotIdx];
   const resolvedEffectId: WheelEffectId =
     activeSlotObj?.enabled && activeSlotObj.effectId
       ? activeSlotObj.effectId
       : fallbackEffectId;
+
+  const defaultEnemy = useMemo(() => {
+    if (resolvedEffectId === 'acidic-corrosion') {
+      return (
+        enemyCards.find((c) => c.id === 'card-terrabane-lvl1' && c.id !== card.id) ??
+        enemyCards.find((c) => c.id === 'card-terrabane-lvl2' && c.id !== card.id) ??
+        enemyCards.find((c) => c.id === 'card-malakor-lvl1' && c.id !== card.id) ??
+        enemyCards.find((c) => c.id !== card.id) ??
+        card
+      );
+    }
+    return (
+      enemyCards.find((c) => c.id === 'card-malakor-lvl1' && c.id !== card.id) ??
+      enemyCards.find((c) => c.id === 'card-crimsonhorn-lvl1' && c.id !== card.id) ??
+      enemyCards.find((c) => c.id !== card.id) ??
+      card
+    );
+  }, [enemyCards, card, resolvedEffectId]);
+
+  const [enemyHp, setEnemyHp] = useState(defaultEnemy.health);
+  const [enemyHit, setEnemyHit] = useState(false);
+  const [enemyImpacts, setEnemyImpacts] = useState<ActiveBoardTargetImpact[]>([]);
+
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const slotRef = useRef<HTMLDivElement | null>(null);
+  const cardAnchorRef = useRef<HTMLDivElement | null>(null);
+  const enemyAnchorRef = useRef<HTMLDivElement | null>(null);
+  const vfxRef = useRef<BattleVfxHandle | null>(null);
+  const timersRef = useRef<number[]>([]);
+  const superRafRef = useRef<number | null>(null);
+  const superLaunchRafRef = useRef<number | null>(null);
+  const superCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    setEnemyHp(defaultEnemy.health);
+    setEnemyImpacts([]);
+    setTransformedCard(null);
+  }, [defaultEnemy.id, defaultEnemy.health, card.id]);
 
   const effectMeta = WHEEL_EFFECT_META[resolvedEffectId];
   const resolvedWheelIndex = previewSlotIdx;
@@ -392,12 +402,12 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
       setAnimTriggerToken((t) => t + 1);
       setArenaShake(false);
       setEnemyHp(defaultEnemy.health);
-      setEnemyImpacts([]);
       if (effId === 'acidic-corrosion') {
         setStageNotice(
-          `Casting Acidic Corrosion on ${defaultEnemy.name} — applies General border art & deals -${resolveSlotValue(targetSlot, 'acidic-corrosion')} HP at End of Turn.`
+          `Casting Acidic Corrosion on ${defaultEnemy.name} — applies General green border art & deals -${resolveSlotValue(targetSlot, 'acidic-corrosion')} HP at End of Turn.`
         );
       } else {
+        setEnemyImpacts([]);
         setStageNotice(null);
       }
 
@@ -703,14 +713,29 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
 
         {resolvedEffectId === 'acidic-corrosion' && (
           <div className="mb-2.5 rounded-lg border border-lime-500/45 bg-[#0f1a10] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
-            <span className="font-display text-[10px] font-bold tracking-wider text-lime-200">
-              END OF EACH TURN · TARGET LOSES -{slotValue} HP
-            </span>
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="relative w-7 h-9 rounded-[4px] border border-[#5b6659]/80 bg-[#14201b] shrink-0">
+                <img
+                  src="/assets/vfx/extract_y/acidic_corrosion_frame.png"
+                  alt="Extracted Acidic Corrosion green border layer"
+                  className="pointer-events-none absolute -inset-[2px] w-[calc(100%+4px)] h-[calc(100%+4px)] object-fill"
+                  style={{ filter: 'drop-shadow(0 0 5px rgba(163, 230, 53, 0.95))' }}
+                />
+              </div>
+              <div className="min-w-0">
+                <div className="font-display text-[10px] font-bold tracking-wider text-lime-200 truncate">
+                  GENERAL GREEN ART ON TARGET ({defaultEnemy.name})
+                </div>
+                <div className="text-[10px] text-lime-300/80">
+                  End of Each Turn: target loses -{slotValue} HP
+                </div>
+              </div>
+            </div>
             <button
               type="button"
               data-testid="effect-preview-end-turn-tick-btn"
               onClick={triggerManualEndOfTurnTick}
-              className="px-2.5 py-0.5 rounded border border-lime-400/80 bg-lime-950/80 hover:bg-lime-900 font-display text-[9.5px] font-bold tracking-wider text-lime-100 cursor-pointer"
+              className="px-2.5 py-0.5 rounded border border-lime-400/80 bg-lime-950/80 hover:bg-lime-900 font-display text-[9.5px] font-bold tracking-wider text-lime-100 cursor-pointer shrink-0"
             >
               END TURN TICK (-{slotValue} HP)
             </button>
@@ -766,7 +791,7 @@ export const EffectPreviewModal: React.FC<EffectPreviewModalProps> = ({
                   cachedArtMap={cachedArtMap}
                   variant="board"
                   ownerSide="enemy"
-                  cardScale={0.8}
+                  cardScale={resolvedEffectId === 'acidic-corrosion' ? 0.88 : 0.8}
                   currentHealth={enemyHp}
                   maxHealth={defaultEnemy.health}
                   activeImpacts={enemyImpacts}

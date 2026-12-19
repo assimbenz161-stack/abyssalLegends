@@ -1597,6 +1597,20 @@ export const BattleCardTile: React.FC<BattleCardTileProps> = memo(function Battl
               </div>
             );
           })()}
+
+          {!hideStaticCardForSequence && activeImpacts && activeImpacts.length > 0 && (
+            <div className="pointer-events-none absolute inset-0 z-30">
+              {activeImpacts.map((imp) => (
+                <TargetImpactOverlay
+                  key={`${imp.effectId}-${imp.artworkId}`}
+                  artworkId={imp.artworkId}
+                  speed={imp.speed}
+                  transparency={imp.transparency}
+                  variant={impactVariant ?? 'board'}
+                />
+              ))}
+            </div>
+          )}
         </div>
 
         {attackSequencePlaying && (

@@ -375,7 +375,7 @@ export const TargetImpactOverlay: React.FC<TargetImpactOverlayProps> = ({
       {/* Acidic Corrosion — General reusable extracted toxic-lime border layer (transparent center for any card) */}
       {art.styleKind === 'acid-corrosion' && (
         <picture
-          className={`pointer-events-none absolute -inset-[6px] w-[calc(100%+12px)] h-[calc(100%+12px)] ${
+          className={`pointer-events-none absolute -inset-[4px] w-[calc(100%+8px)] h-[calc(100%+8px)] ${
             variant === 'hero' ? 'rounded-full overflow-hidden' : ''
           }`}
           style={{ transform: 'translateZ(18px)' }}
@@ -388,7 +388,7 @@ export const TargetImpactOverlay: React.FC<TargetImpactOverlayProps> = ({
             className="w-full h-full object-fill select-none"
             style={{
               filter:
-                'drop-shadow(0 0 8px rgba(132, 204, 22, 0.94)) drop-shadow(0 0 18px rgba(21, 128, 61, 0.65))',
+                'drop-shadow(0 0 10px rgba(163, 230, 53, 0.98)) drop-shadow(0 0 22px rgba(22, 163, 74, 0.8))',
             }}
           />
         </picture>

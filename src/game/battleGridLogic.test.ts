@@ -2141,6 +2141,57 @@ test('Acidic Corrosion attaches acidic-corrosion-layer and deals exact tweaked T
   assert.equal(endTick.events.length, 1);
   assert.equal(endTick.events[0]?.damage, 22);
   assert.equal(endTick.nextState.enemyBoard[CENTER_SLOT_INDEX]?.currentHealth, 178);
+
+  // Normal Strike / attack from Medusara LVL 1 also coats surviving Terrabane LVL 1 with acidic-corrosion-layer
+  const terrabane = SEED_CARDS.find((c) => c.id === 'card-terrabane-lvl1')!;
+  const medusara = SEED_CARDS.find((c) => c.id === 'card-medusara-lvl1')!;
+  const medVsTerra = {
+    ...initial,
+    playerBoard: initial.playerBoard.map((u, idx) =>
+      idx === 0
+        ? {
+            uid: 'p-med',
+            card: medusara,
+            currentHealth: medusara.health,
+            maxHealth: medusara.health,
+            attack: medusara.attack,
+            isCommander: false,
+            hasAttacked: false,
+          }
+        : u
+    ),
+    enemyBoard: initial.enemyBoard.map((u, idx) =>
+      idx === 0
+        ? {
+            uid: 'e-terra',
+            card: terrabane,
+            currentHealth: terrabane.health,
+            maxHealth: terrabane.health,
+            attack: terrabane.attack,
+            isCommander: false,
+            hasAttacked: false,
+          }
+        : u
+    ),
+  };
+  const strikeHit = resolveBoardUnitAttack(
+    medVsTerra,
+    'player',
+    0,
+    0,
+    'strike',
+    DEFAULT_TARGET_IMPACTS,
+    'strike'
+  );
+  assert.ok(strikeHit.event);
+  assert.equal(
+    strikeHit.nextState.enemyBoard[0]?.activeImpacts?.[0]?.effectId,
+    'acidic-corrosion'
+  );
+  assert.equal(
+    strikeHit.nextState.enemyBoard[0]?.activeImpacts?.[0]?.artworkId,
+    'acidic-corrosion-layer'
+  );
 });
 
 

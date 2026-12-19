@@ -1419,9 +1419,24 @@ export function resolveBoardUnitAttack(
     currentHealth: nextAttackerHp,
     hasAttacked: true,
   };
-  const impactId = wheelEffectOverride
+  const atkSlots = attacker.isCommander
+    ? resolveCommanderWheelSlots(
+        attacker.card,
+        undefined,
+        attacker.heroEffectSlots,
+        attacker.allowTransform
+      )
+    : getCardWheelSlots(attacker.card);
+  const attackerAcidSlot = atkSlots.find((s) => s.enabled && s.effectId === 'acidic-corrosion');
+  const rawImpactId = wheelEffectOverride
     ? wheelEffectToTargetImpactId(wheelEffectOverride)
     : effectModeToTargetImpactId(mode);
+  const impactId =
+    rawImpactId && rawImpactId !== 'strike'
+      ? rawImpactId
+      : attackerAcidSlot
+        ? 'acidic-corrosion'
+        : rawImpactId;
   if (impactId === 'heal' || impactId === 'shield' || impactId === 'overcharge') {
     updatedAttacker = attachUnitTargetImpact(
       updatedAttacker,
@@ -1447,19 +1462,10 @@ export function resolveBoardUnitAttack(
       impactId === 'drain' ||
       impactId === 'acidic-corrosion'
     ) {
-      let tickOverride: number | undefined;
-      if (impactId === 'acidic-corrosion' && wheelEffectOverride === 'acidic-corrosion') {
-        const atkSlots = attacker.isCommander
-          ? resolveCommanderWheelSlots(
-              attacker.card,
-              undefined,
-              attacker.heroEffectSlots,
-              attacker.allowTransform
-            )
-          : getCardWheelSlots(attacker.card);
-        const matched = atkSlots.find((s) => s.enabled && s.effectId === 'acidic-corrosion');
-        tickOverride = resolveSlotValue(matched, 'acidic-corrosion');
-      }
+      const tickOverride =
+        impactId === 'acidic-corrosion' && attackerAcidSlot
+          ? resolveSlotValue(attackerAcidSlot, 'acidic-corrosion')
+          : undefined;
       updatedDefender = attachUnitTargetImpact(
         updatedDefender,
         impactId,

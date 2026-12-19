@@ -958,6 +958,7 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
     : 0;
   useEffect(() => {
     if (
+      activeSlotEffectId === 'acidic-corrosion' ||
       activeSlotEffectId === 'burn' ||
       activeSlotEffectId === 'poison' ||
       activeSlotEffectId === 'curse'
@@ -3907,16 +3908,44 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                       </div>
                     </div>
 
-                    {/* Inline Status DoT visual control when burn / poison / curse is active */}
-                    {(activeSlotEffectId === 'burn' ||
+                    {/* Inline Status DoT / General Border Art control when acidic-corrosion / burn / poison / curse is active */}
+                    {(activeSlotEffectId === 'acidic-corrosion' ||
+                      activeSlotEffectId === 'burn' ||
                       activeSlotEffectId === 'poison' ||
                       activeSlotEffectId === 'curse') && (
-                      <div className="rounded-md border border-orange-500/40 bg-[#1a110b] p-2.5 space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-display text-[9.5px] font-bold tracking-wider text-orange-200 uppercase">
-                            STATUS DOT VISUAL ({activeImpactMeta.title})
+                      <div
+                        data-testid="studio-status-art-panel"
+                        className={`rounded-md border p-2.5 space-y-2 ${
+                          activeSlotEffectId === 'acidic-corrosion'
+                            ? 'border-lime-500/55 bg-[#0c1710]'
+                            : 'border-orange-500/40 bg-[#1a110b]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span
+                            className={`font-display text-[9.5px] font-bold tracking-wider uppercase ${
+                              activeSlotEffectId === 'acidic-corrosion'
+                                ? 'text-lime-300'
+                                : 'text-orange-200'
+                            }`}
+                          >
+                            {activeSlotEffectId === 'acidic-corrosion'
+                              ? 'GENERAL BORDER ART · ACIDIC CORROSION'
+                              : `STATUS DOT VISUAL (${activeImpactMeta.title})`}
                           </span>
                           <div className="flex items-center gap-1.5">
+                            {activeSlotEffectId === 'acidic-corrosion' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  soundEngine.playModalOpen();
+                                  setEffectPreviewOpen(true);
+                                }}
+                                className="px-2 py-0.5 rounded border border-lime-400/80 bg-lime-950/80 hover:bg-lime-900 text-[9px] font-display font-bold text-lime-100 cursor-pointer"
+                              >
+                                WATCH STAGE
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => {
@@ -3936,6 +3965,65 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                             </button>
                           </div>
                         </div>
+
+                        {activeSlotEffectId === 'acidic-corrosion' && (() => {
+                          const sampleVictim =
+                            cards.find(
+                              (c) =>
+                                c.id === 'card-terrabane-lvl1' && c.id !== selectedCard?.id
+                            ) ??
+                            cards.find((c) => c.cardType !== 'spell' && c.id !== selectedCard?.id) ??
+                            previewCardWithDraft ??
+                            selectedCard;
+                          if (!sampleVictim) return null;
+                          const sampleImpact = {
+                            effectId: 'acidic-corrosion' as const,
+                            artworkId:
+                              draftImpactConfig.effectId === 'acidic-corrosion'
+                                ? draftImpactConfig.artworkId
+                                : savedTargetImpacts['acidic-corrosion'].artworkId,
+                            timing: 'end-of-turn' as const,
+                            speed:
+                              draftImpactConfig.effectId === 'acidic-corrosion'
+                                ? draftImpactConfig.speed
+                                : savedTargetImpacts['acidic-corrosion'].speed,
+                            transparency:
+                              draftImpactConfig.effectId === 'acidic-corrosion'
+                                ? draftImpactConfig.transparency
+                                : savedTargetImpacts['acidic-corrosion'].transparency,
+                            turnsRemaining: 3,
+                            tickDamage: activeSlotValue,
+                            tickHeal: 0,
+                            sourceCardName: selectedCard?.name ?? 'MEDUSARA LVL 1',
+                          };
+                          return (
+                            <div className="rounded border border-lime-500/35 bg-[#08100a] p-2 flex items-center gap-3">
+                              <div className="shrink-0">
+                                <BattleCardTile
+                                  card={sampleVictim}
+                                  cachedArtMap={cachedArtMap}
+                                  variant="board"
+                                  cardScale={0.56}
+                                  currentHealth={sampleVictim.health}
+                                  maxHealth={sampleVictim.health}
+                                  activeImpacts={[sampleImpact]}
+                                  impactVariant="preview"
+                                  ariaLabel={`Poisoned ${sampleVictim.name} preview`}
+                                />
+                              </div>
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="font-display text-[9.5px] font-bold text-lime-200 tracking-wide">
+                                  EXTRACTED GREEN ART ON TARGET
+                                </div>
+                                <p className="text-[10px] leading-snug text-[#c7d6c3]">
+                                  Attacked / poisoned cards get this reusable green border layer and lose{' '}
+                                  <strong className="text-lime-300">-{activeSlotValue} HP</strong> at End of Turn.
+                                </p>
+                              </div>
+                            </div>
+                          );
+                        })()}
+
                         <div className="flex gap-1.5 overflow-x-auto pb-0.5">
                           {availableImpactArtworks.map((artOpt) => {
                             const isSel = draftImpactConfig.artworkId === artOpt.id;
@@ -3949,11 +4037,11 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                                 }}
                                 className={`px-2 py-1 rounded border flex items-center gap-1.5 shrink-0 cursor-pointer ${
                                   isSel
-                                    ? 'border-amber-400 bg-[#2d1e11]'
+                                    ? 'border-lime-400 bg-[#1a2b1d]'
                                     : 'border-[#4a3a27] bg-[#14100c]'
                                 }`}
                               >
-                                <TargetImpactArtworkThumb artwork={artOpt} className="w-6 h-6 shrink-0" />
+                                <TargetImpactArtworkThumb artwork={artOpt} className="w-7 h-7 shrink-0" />
                                 <span className="font-display text-[8.5px] font-bold text-[#fde68a]">
                                   {artOpt.shortName}
                                 </span>
@@ -4814,10 +4902,19 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
                           ? [
                               {
                                 effectId: 'acidic-corrosion',
-                                artworkId: savedTargetImpacts['acidic-corrosion'].artworkId,
-                                timing: savedTargetImpacts['acidic-corrosion'].timing,
-                                speed: savedTargetImpacts['acidic-corrosion'].speed,
-                                transparency: savedTargetImpacts['acidic-corrosion'].transparency,
+                                artworkId:
+                                  draftImpactConfig.effectId === 'acidic-corrosion'
+                                    ? draftImpactConfig.artworkId
+                                    : savedTargetImpacts['acidic-corrosion'].artworkId,
+                                timing: 'end-of-turn',
+                                speed:
+                                  draftImpactConfig.effectId === 'acidic-corrosion'
+                                    ? draftImpactConfig.speed
+                                    : savedTargetImpacts['acidic-corrosion'].speed,
+                                transparency:
+                                  draftImpactConfig.effectId === 'acidic-corrosion'
+                                    ? draftImpactConfig.transparency
+                                    : savedTargetImpacts['acidic-corrosion'].transparency,
                                 turnsRemaining: 3,
                                 tickDamage: activeSlotValue,
                                 tickHeal: 0,
@@ -5011,7 +5108,13 @@ export const LibraryAbilitiesAnimationsStudio: React.FC<
             enemyCards={cards}
             initialSimTurns={simTurnsSurvived}
             initialSuperCapMs={studioSimSuperCapMs}
-            activeImpactConfig={dotKey ? savedTargetImpacts[dotKey] : undefined}
+            activeImpactConfig={
+              dotKey
+                ? draftImpactConfig.effectId === dotKey
+                  ? draftImpactConfig
+                  : savedTargetImpacts[dotKey]
+                : undefined
+            }
             cachedArtMap={cachedArtMap}
             onClose={() => setEffectPreviewOpen(false)}
           />

@@ -47,6 +47,7 @@ export const STORAGE_KEYS = {
   LEGACY_VISUAL_ART_STRIP_V1: 'abyssal_legends_legacy_art_strip_v1',
   CORE_CARDS_AND_XXV_CLEANUP_V1: 'abyssal_legends_core_cleanup_xxv_v1',
   MALAKOR_DRAG_ABILITY_V1: 'abyssal_legends_malakor_drag_ability_v1',
+  MEDUSARA_ACIDIC_CORROSION_V1: 'abyssal_legends_medusara_acid_v1',
   OPTIONS_SECTIONS_OPEN_V3: 'abyssal_legends_options_open_v3',
   GLOBAL_DEFAULT_SETTINGS: 'abyssal_legends_global_default_settings_v1',
   GLOBAL_DEFAULT_GAME: 'abyssal_legends_global_default_game_v1',
@@ -1388,6 +1389,40 @@ export function applyMalakorDragAbilityExample(card: CardData): CardData {
   };
 }
 
+/** Configure Medusara LVL 1-6 with Slot 2 Acidic Corrosion (General green border layer + End-of-Turn damage). */
+export function applyMedusaraAcidicCorrosionExample(card: CardData): CardData {
+  const defaultValues: Record<string, number> = {
+    'card-medusara-lvl1': 35,
+    'card-medusara-lvl2': 45,
+    'card-medusara-lvl3': 58,
+    'card-medusara-lvl4': 72,
+    'card-medusara-lvl5': 90,
+    'card-medusara-lvl6': 110,
+  };
+  const baseVal = defaultValues[card.id];
+  if (!baseVal) return card;
+  const baseSlots = getCardWheelSlots(card);
+  if (baseSlots.some((s) => s.enabled && s.effectId === 'acidic-corrosion')) return card;
+  const targetIdx = baseSlots.findIndex((s, i) => i > 0 && !s.effectId);
+  const slotIdx = targetIdx >= 0 ? targetIdx : 1;
+  const nextSlots = baseSlots.map((slot, idx) =>
+    idx === slotIdx
+      ? {
+          slotNumber: slot.slotNumber,
+          effectId: 'acidic-corrosion' as const,
+          enabled: true,
+          durationMs: 1500,
+          value: baseVal,
+        }
+      : slot
+  );
+  return {
+    ...card,
+    effectSlots: nextSlots,
+    effectText: buildEffectTextFromSlots(nextSlots),
+  };
+}
+
 export function loadPersistedCards(): CardData[] {
   try {
     if (typeof localStorage === 'undefined') return SEED_CARDS;
@@ -1418,6 +1453,9 @@ export function loadPersistedCards(): CardData[] {
           c.id === 'card-malakor-lvl3'
         ) {
           return applyMalakorDragAbilityExample(c);
+        }
+        if (c.id.startsWith('card-medusara-lvl')) {
+          return applyMedusaraAcidicCorrosionExample(c);
         }
         return c;
       });
@@ -1885,6 +1923,17 @@ export function loadPersistedCards(): CardData[] {
         return updated;
       });
       localStorage.setItem(STORAGE_KEYS.MALAKOR_DRAG_ABILITY_V1, '1');
+    }
+
+    // One-time migration: equip Medusara LVL 1-6 with Slot 2 Acidic Corrosion (General green border layer).
+    if (!localStorage.getItem(STORAGE_KEYS.MEDUSARA_ACIDIC_CORROSION_V1)) {
+      merged = merged.map((c) => {
+        if (c.isCustom || !c.id.startsWith('card-medusara-lvl')) return c;
+        const updated = applyMedusaraAcidicCorrosionExample(c);
+        if (updated !== c) changed = true;
+        return updated;
+      });
+      localStorage.setItem(STORAGE_KEYS.MEDUSARA_ACIDIC_CORROSION_V1, '1');
     }
 
     const cleanedAndDeduped = deduplicateAndSanitizeCards(merged);
